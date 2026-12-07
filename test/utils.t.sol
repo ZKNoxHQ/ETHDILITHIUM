@@ -2,7 +2,7 @@
 pragma solidity ^0.8.13;
 
 import {Test} from "forge-std/Test.sol";
-import {expand, compact} from "../src/ZKNOX_dilithium_utils.sol";
+import {expand, compact, bitUnpackAtOffset} from "../src/ZKNOX_dilithium_utils.sol";
 
 contract UtilsTest is Test {
     function testCompactExpand() public pure {
@@ -49,6 +49,81 @@ contract UtilsTest is Test {
         uint256[] memory cNttBack = compact(cNttexpand);
         for (uint256 i = 0; i < 32; i++) {
             assertEq(cNtt[i], cNttBack[i]);
+        }
+    }
+
+    function _scalarUnpack(bytes memory data, uint256 coeffBits, uint256 startBitOffset, uint256 numCoeffs)
+        internal
+        pure
+        returns (uint256[] memory out)
+    {
+        out = new uint256[](numCoeffs);
+        for (uint256 i = 0; i < numCoeffs; i++) {
+            uint256 bitPos = startBitOffset + i * coeffBits;
+            uint256 acc = 0;
+            for (uint256 b = 0; b < coeffBits; b++) {
+                uint256 bp = bitPos + b;
+                uint256 byteIdx = bp >> 3;
+                if (byteIdx < data.length) {
+                    uint256 bitVal = (uint8(data[byteIdx]) >> (bp & 7)) & 1;
+                    acc |= bitVal << b;
+                }
+            }
+            out[i] = acc;
+        }
+    }
+
+    function testBitUnpackAtOffset18ProductionSlicesAndFallbacks() public pure {
+        bytes memory buf = new bytes(2304);
+        for (uint256 i = 0; i < 2304; i++) {
+            buf[i] = bytes1(uint8(uint256(keccak256(abi.encodePacked(i)))));
+        }
+        // All 4 production unpackZ offsets: startBitOffset = 0, 4608, 9216, 13824 (byteOffset = 0, 576, 1152, 1728).
+        for (uint256 sliceIdx = 0; sliceIdx < 4; sliceIdx++) {
+            uint256 startBit = sliceIdx * 4608;
+            uint256[] memory expected = _scalarUnpack(buf, 18, startBit, 256);
+            uint256[] memory unpacked = bitUnpackAtOffset(buf, 18, startBit, 256);
+            assertEq(unpacked.length, 256);
+            for (uint256 j = 0; j < 256; j++) {
+                assertEq(unpacked[j], expected[j]);
+            }
+        }
+
+        // Fallback paths: non-byte-aligned startBitOffset, truncated buffer (< 576 bytes left), and 20-bit width.
+        uint256[] memory unaligned = bitUnpackAtOffset(buf, 18, 3, 256);
+        uint256[] memory expectedUnaligned = _scalarUnpack(buf, 18, 3, 256);
+        for (uint256 j = 0; j < 256; j++) {
+            assertEq(unaligned[j], expectedUnaligned[j]);
+        }
+
+        bytes memory shortBuf = new bytes(575);
+        for (uint256 i = 0; i < 575; i++) {
+            shortBuf[i] = buf[i];
+        }
+        uint256[] memory truncated = bitUnpackAtOffset(shortBuf, 18, 0, 256);
+        uint256[] memory expectedTruncated = _scalarUnpack(shortBuf, 18, 0, 256);
+        for (uint256 j = 0; j < 256; j++) {
+            assertEq(truncated[j], expectedTruncated[j]);
+        }
+    }
+
+    /// forge-config: default.fuzz.runs = 10000
+    /// forge-config: lite.fuzz.runs = 10000
+    function testFuzzBitUnpackAtOffset18(bytes32 seed, uint16 rawOffset) public pure {
+        // Cover the four production unpackZ offsets (0, 576, 1152, 1728) frequently plus arbitrary byte offsets.
+        uint256 byteOff = (rawOffset & 3) == 0 ? ((uint256(rawOffset >> 2) & 3) * 576) : (uint256(rawOffset) % 1729);
+        bytes memory buf = new bytes(2304 + 17);
+        for (uint256 off = 0; off < buf.length; off += 32) {
+            bytes32 word = keccak256(abi.encodePacked(seed, off));
+            for (uint256 k = 0; k < 32 && off + k < buf.length; k++) {
+                buf[off + k] = word[k];
+            }
+        }
+
+        uint256[] memory expected = _scalarUnpack(buf, 18, byteOff * 8, 256);
+        uint256[] memory unpacked = bitUnpackAtOffset(buf, 18, byteOff * 8, 256);
+        for (uint256 j = 0; j < 256; j++) {
+            assertEq(unpacked[j], expected[j]);
         }
     }
 }

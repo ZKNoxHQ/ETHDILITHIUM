@@ -66,13 +66,65 @@ function bitUnpackAtOffset(bytes memory inputBytes, uint256 coeffBits, uint256 s
     require(coeffBits > 0 && coeffBits <= 256, "invalid coeffBits");
 
     result = new uint256[](numCoeffs);
+    uint256 inputLen = inputBytes.length;
+
+    // SWAR fast path for byte-aligned 256 x 18-bit ML-DSA-44 z-polynomial slices (576 bytes):
+    // two masked multiplications per 9-byte half gather four 3-byte chunks onto 30-bit-pitched
+    // lanes without carry overlap, and one 16-bit delta swap lands all 8 fields onto 32-bit lanes.
+    if (coeffBits == 18 && numCoeffs == 256 && (startBitOffset & 7) == 0) {
+        uint256 byteOffset = startBitOffset >> 3;
+        if (byteOffset <= inputLen && inputLen - byteOffset >= 576) {
+            assembly ("memory-safe") {
+                // p = (inputBytes + 32 + byteOffset) - 14 = inputBytes + 18 + byteOffset places each
+                // 18-byte group in bits 0..143 of mload(p); all four pre-masks zero bits 144..255, and
+                // the final load at p + 558 reads through inputBytes + 32 + byteOffset + 575 (in bounds).
+                let p := add(add(inputBytes, 18), byteOffset)
+                let out := add(result, 32)
+                let end := add(out, 8192)
+
+                let C1 := 0x10000000000040000000000100000000000000000000
+                let C2 := 0x4000000000010000000000000000000000000000000000000000000
+                let CL1 := 0x10000000000040000000000100
+                let CL2 := 0x4000000000010000000000000000000000000
+                let D1 := 0xf0000003f3fc3c0ffff0300000000000000000000000000000000
+                let D2 := 0x303fffc000ff3f00000000000000000000000000000000000000000000000
+                let MS := 0x3fc00000ff000003fc00000ff00000003fc00000ff000003fc00000ff
+
+                for {} lt(out, end) {
+                    out := add(out, 256)
+                    p := add(p, 18)
+                } {
+                    let w := mload(p)
+                    let y :=
+                        or(
+                            or(and(mul(and(w, 0xffffffffff00000000), C1), D1), and(mul(and(w, 0xffffffff), C2), D2)),
+                            shr(
+                                128,
+                                or(
+                                    and(mul(and(w, 0xffffffffff00000000000000000000000000), CL1), D1),
+                                    and(mul(and(w, 0xffffffff000000000000000000), CL2), D2)
+                                )
+                            )
+                        )
+                    let packed := xor(y, mul(and(xor(y, shr(16, y)), MS), 0x10001))
+                    mstore(out, and(packed, 0xffffffff))
+                    mstore(add(out, 32), and(shr(32, packed), 0xffffffff))
+                    mstore(add(out, 64), and(shr(64, packed), 0xffffffff))
+                    mstore(add(out, 96), and(shr(96, packed), 0xffffffff))
+                    mstore(add(out, 128), and(shr(128, packed), 0xffffffff))
+                    mstore(add(out, 160), and(shr(160, packed), 0xffffffff))
+                    mstore(add(out, 192), and(shr(192, packed), 0xffffffff))
+                    mstore(add(out, 224), shr(224, packed))
+                }
+            }
+            return result;
+        }
+    }
 
     uint256 coeffMask;
     unchecked {
         coeffMask = coeffBits == 256 ? type(uint256).max : (uint256(1) << coeffBits) - 1;
     }
-
-    uint256 inputLen = inputBytes.length;
 
     assembly {
         let inputData := add(inputBytes, 32)
