@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 # gen_f1600_170.py -- emits test/f1600_170.hex: the external Keccak-f[1600] and
 # batched SHAKE256 helper contract (21,554 bytes of EVM runtime; 29,145 frame
 # gas on the 800-byte permutation interface, 29,102 gas for the 24-round core).
@@ -17,8 +18,10 @@
 # - Built on MuncleUscles/pq-ratchets PR #68 (@using-system, zero-gap 64-byte
 #   lane slots), PR #65 (@instasamer, fused MUL replicate-and-rotate), PR #58
 #   (@kirilaa, cross-round stack carry), and PR #57 (David Riudor / @riudor,
-#   Apache-2.0, one-shift rho, in-place slot permutation, complement pattern
-#   and searched theta/chi schedules).
+#   one-shift rho, in-place slot permutation, complement pattern and searched
+#   theta/chi schedules). All five pq-ratchets contributors confirmed
+#   CC0-1.0 OR MIT OR Apache-2.0 licensing (elected here under MIT) in
+#   https://github.com/MuncleUscles/pq-ratchets/issues/112.
 # - Descends from ZKNoxHQ/ETHFALCON pythonref/gen_keccak_helper.py (Q-form
 #   replicated-lane helper and dual raw-permutation / SHAKE256 calldata
 #   interface, MIT).
