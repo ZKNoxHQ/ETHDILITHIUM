@@ -277,31 +277,31 @@ function _unpackZRotCalldata87(bytes calldata zBytes) pure returns (uint256[][] 
                     shr(8, and(w, 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00)),
                     shl(8, and(w, 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff))
                 )
-                {
-                    let V :=
-                        or(
-                            and(mulmod(and(w, _Z65R1A), _Z65K1A, not(0)), _Z65TE),
-                            and(mulmod(and(w, _Z65R1B), _Z65K1B, not(0)), _Z65TO)
-                        )
-                    // f >= 121 and f <= 1048455: bit 24 of each lane of both (f + 2^24 - lo) and
-                    // (2^24 + hi - f) stays set; the lanes' bits 24 are checked once at the end
-                    good := and(good, and(add(V, _ZLO87), sub(_ZHI87, V)))
-                    // z = q + gamma1 - f, lazy (in (0, 2q))
-                    mstore(dst, sub(_ZQG1_65, V))
-                }
-                {
-                    let V :=
-                        or(
-                            and(mulmod(and(w, _Z65R2A), _Z65K2A, not(0)), _Z65TE),
-                            and(mulmod(and(w, _Z65R2B), _Z65K2B, not(0)), _Z65TO)
-                        )
-                    good := and(good, and(add(V, _ZLO87), sub(_ZHI87, V)))
-                    mstore(add(dst, 32), sub(_ZQG1_65, V))
-                }
+                let V :=
+                    or(
+                        and(mulmod(and(w, _Z65R1A), _Z65K1A, not(0)), _Z65TE),
+                        and(mulmod(and(w, _Z65R1B), _Z65K1B, not(0)), _Z65TO)
+                    )
+                // z = q + gamma1 - f, lazy (in (0, 2q))
+                mstore(dst, sub(_ZQG1_65, V))
+                let V2 :=
+                    or(
+                        and(mulmod(and(w, _Z65R2A), _Z65K2A, not(0)), _Z65TE),
+                        and(mulmod(and(w, _Z65R2B), _Z65K2B, not(0)), _Z65TO)
+                    )
+                mstore(add(dst, 32), sub(_ZQG1_65, V2))
+                // f >= 121 and f <= 1048455 on the eight fields at once: the 20-bit fields
+                // of the second word go to the upper halves of the lanes of the first
+                // (eight 32-bit lanes, a field plus 2^24 - lo or 2^24 + hi minus a field
+                // staying inside 25 bits), and bit 24 of each lane of both
+                // (f + 2^24 - lo) and (2^24 + hi - f) stays set; the lanes' bits 24 are
+                // checked once at the end
+                V := or(V, shl(32, V2))
+                good := and(good, and(add(V, or(_ZLO87, shl(32, _ZLO87))), sub(or(_ZHI87, shl(32, _ZHI87)), V)))
             }
         }
     }
-    normOk = (good & _B24) == _B24;
+    normOk = (good & (_B24 | (_B24 << 32))) == (_B24 | (_B24 << 32));
 }
 
 /// @notice First stage of the ML-DSA-87 verification on the signature left in

@@ -289,34 +289,34 @@ function _unpackZRotCalldata(bytes calldata zBytes) pure returns (uint256[][] me
                     shr(8, and(w, 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00)),
                     shl(8, and(w, 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff))
                 )
-                {
-                    let V :=
-                        and(
-                            or(
-                                or(mulmod(and(w, _ZR1A), _ZK1A, not(0)), mulmod(and(w, _ZR1B), _ZK1B, not(0))),
-                                mulmod(and(w, _ZR1C), _ZK1C, not(0))
-                            ),
-                            _M18X4
-                        )
-                    // f >= 79 and f <= 262065: bit 24 of each lane of both (f + 2^24 - lo) and
-                    // (2^24 + hi - f) stays set; the lanes' bits 24 are checked once at the end
-                    good := and(good, and(add(V, _ZLO), sub(_ZHI, V)))
-                    // z = q + gamma1 - f, lazy (in (0, 2q))
-                    mstore(dst, sub(_ZQG1, V))
-                }
-                {
-                    let V :=
+                let V :=
+                    and(
                         or(
-                            and(mulmod(and(w, _ZR2A), _ZK2A, not(0)), _ZT2A),
-                            and(mulmod(and(w, _ZR2B), _ZK2B, not(0)), _ZT2B)
-                        )
-                    good := and(good, and(add(V, _ZLO), sub(_ZHI, V)))
-                    mstore(add(dst, 32), sub(_ZQG1, V))
-                }
+                            or(mulmod(and(w, _ZR1A), _ZK1A, not(0)), mulmod(and(w, _ZR1B), _ZK1B, not(0))),
+                            mulmod(and(w, _ZR1C), _ZK1C, not(0))
+                        ),
+                        _M18X4
+                    )
+                // z = q + gamma1 - f, lazy (in (0, 2q))
+                mstore(dst, sub(_ZQG1, V))
+                let V2 :=
+                    or(
+                        and(mulmod(and(w, _ZR2A), _ZK2A, not(0)), _ZT2A),
+                        and(mulmod(and(w, _ZR2B), _ZK2B, not(0)), _ZT2B)
+                    )
+                mstore(add(dst, 32), sub(_ZQG1, V2))
+                // f >= 79 and f <= 262065 on the eight fields at once: the 18-bit fields
+                // of the second word go to the upper halves of the lanes of the first
+                // (eight 32-bit lanes, a field plus 2^24 - lo or 2^24 + hi minus a field
+                // staying inside 25 bits), and bit 24 of each lane of both
+                // (f + 2^24 - lo) and (2^24 + hi - f) stays set; the lanes' bits 24 are
+                // checked once at the end
+                V := or(V, shl(32, V2))
+                good := and(good, and(add(V, or(_ZLO, shl(32, _ZLO))), sub(or(_ZHI, shl(32, _ZHI)), V)))
             }
         }
     }
-    normOk = (good & _B24) == _B24;
+    normOk = (good & (_B24 | (_B24 << 32))) == (_B24 | (_B24 << 32));
 }
 
 /// @notice First stage of the verification on the signature left in the
