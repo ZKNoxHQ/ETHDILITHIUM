@@ -808,3 +808,34 @@ octets.
   noyaux en produits scalaires). Le portage sur le 65 et le 87 (de l'ordre
   de −70 k et −95 k) les unifierait ; il demande l'éponge compacte pour
   tenir sous EIP-170 et une nouvelle validation KAT de ces deux contrats.
+
+**Extension au ML-DSA-65 (2026-11-25, 2)**
+
+À la demande de Renaud, le 65 passe sur les mêmes noyaux ; la contrainte de
+bytecode ne vaut plus que pour le 87.
+
+- Le noyau direct et la table sont partagés tels quels. Le matvec est le même
+  générateur à cinq colonnes (`_matvecRowDotCalldata65`), avec les constantes
+  du 44 : cinq produits plus q·2^23 font au plus 4,22·10^14, sous le biais
+  q·2^26 = 5,62·10^14 ; les lanes croisées restent sous 2^50. La borne tient
+  jusqu'à sept colonnes (5,619·10^14), ce qui laisse le 87 portable sans
+  changer les constantes.
+- Nouveau fichier `ZKNOX_dilithium65_core_dot.sol` à côté de
+  `ZKNOX_dilithium65_core_packed.sol`, que le 87 importe et qui n'est pas
+  modifié.
+- Décodeur 20 bits : lu sur un mot qui commence un octet avant les 20 octets
+  utiles. Ce décalage coupe le flux sur ses octets impairs après l'échange
+  par paires, et les huit morceaux d'un groupe tiennent alors en deux
+  multiplications ; aligné sur le flux il en faut trois (coût estimé 195
+  contre 155 par paire de mots). Précondition : z n'est pas à l'offset 0 du
+  calldata, ce qui est acquis derrière un sélecteur (le vérifieur passe
+  `signature[48:3248]`). L'octet lu en trop tombe hors de tous les masques.
+- UseHint reste `useHintPacked65` : diviser par 2 γ2 avec 16 valeurs de
+  HighBits est déjà une multiplication et un décalage, la forme fractionnaire
+  ne retire aucune opération du chemin sans hint.
+- Éponge compacte et `sampleInBallCompactTau` comme pour le 44 : taille
+  23 976 octets, marge 600 (elle était de 934).
+- `make bench` : 1 198 467 → 1 113 813 (−7,1 %). Validation : KAT, ACVP,
+  vecteurs ecml-signer, `make test_kat100` (118 vecteurs dont les 100 du
+  .rsp), fuzz et motifs saturants contre les noyaux de référence.
+- Le 87 garde les noyaux d'ADR-008 / ADR-011 / ADR-012 ; bytecode identique.

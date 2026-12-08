@@ -284,24 +284,28 @@ contract DilithiumCoreDotTest is Test {
 
     // ------------------------------------------------------------------ second stage
 
-    /// a key of the calldata layout with fields drawn by `field(seed, poly, word, f)`
-    function _key(uint256 seed, bool sat) internal pure returns (bytes memory key) {
+    /// a key of the calldata layout. mode 0: fields drawn below q. mode 1: every
+    /// field q - 1. mode 2: A at q - 1 on the odd fields and 0 on the even ones,
+    /// t1 the other way round. mode 3: the mirror of mode 2.
+    function _key(uint256 seed, uint256 mode) internal pure returns (bytes memory key) {
         key = new bytes(KEY_BYTES);
         for (uint256 f = 0; f < KEY_POLYS; f++) {
             uint256 base = f * POLY_BYTES;
             assembly ("memory-safe") {
                 mstore(add(add(key, 32), base), 32)
             }
+            // the parity of the fields set to q - 1 in modes 2 and 3
+            uint256 par = (mode == 2) == (f < KEY_POLYS - 4) ? 1 : 0;
             for (uint256 m = 0; m < 32; m++) {
                 uint256 w;
-                if (sat) {
-                    for (uint256 k = 0; k < 8; k++) {
-                        w |= (q - 1) << (32 * k);
-                    }
-                } else {
+                if (mode == 0) {
                     uint256 r = uint256(keccak256(abi.encodePacked(seed, f, m)));
                     for (uint256 k = 0; k < 8; k++) {
                         w |= (((r >> (32 * k)) & 0xffffffff) % q) << (32 * k);
+                    }
+                } else {
+                    for (uint256 k = 0; k < 8; k++) {
+                        if (mode == 1 || (k & 1) == par) w |= (q - 1) << (32 * k);
                     }
                 }
                 assembly ("memory-safe") {
@@ -316,81 +320,105 @@ contract DilithiumCoreDotTest is Test {
     }
 
     /// 64 packed words of lanes < q, plus `lift` (0 or q on every lane)
-    function _packed(uint256 seed, uint256 lift, bool sat) internal pure returns (uint256[] memory A) {
+    function _packed(uint256 seed, uint256 lift) internal pure returns (uint256[] memory A) {
         A = new uint256[](64);
         for (uint256 w = 0; w < 64; w++) {
-            if (sat) {
-                A[w] = (q - 1) | ((q - 1) << 64) | ((q - 1) << 128) | ((q - 1) << 192);
-            } else {
-                uint256 r = uint256(keccak256(abi.encodePacked(seed, w)));
-                A[w] = ((r & 0xffffffff) % q) | ((((r >> 32) & 0xffffffff) % q) << 64)
-                    | ((((r >> 64) & 0xffffffff) % q) << 128) | ((((r >> 96) & 0xffffffff) % q) << 192);
-            }
+            uint256 r = uint256(keccak256(abi.encodePacked(seed, w)));
+            A[w] = ((r & 0xffffffff) % q) | ((((r >> 32) & 0xffffffff) % q) << 64)
+                | ((((r >> 64) & 0xffffffff) % q) << 128) | ((((r >> 96) & 0xffffffff) % q) << 192);
             A[w] += lift;
         }
     }
 
-    function _inputs(uint256 seed, bool sat)
+    /// saturating polynomials. kind 0: zero. kind 1: every lane 2q - 1 (lazy
+    /// maximum of the forward kernel's input). kind 2: every lane q - 1.
+    /// kind 3: (q - 1) at coefficient 0 only, whose transform is q - 1 at
+    /// every position (the maximum of the matvec's operands).
+    function _shape(uint256 kind) internal pure returns (uint256[] memory A) {
+        A = new uint256[](64);
+        if (kind == 3) {
+            A[0] = q - 1;
+        } else if (kind != 0) {
+            uint256 v = kind == 1 ? 2 * q - 1 : q - 1;
+            for (uint256 w = 0; w < 64; w++) {
+                A[w] = v | (v << 64) | (v << 128) | (v << 192);
+            }
+        }
+    }
+
+    /// random inputs (pattern 0) or one of the saturating patterns:
+    ///   1  z lanes 2q - 1, c lanes q - 1
+    ///   2  zHat and cHat at q - 1 everywhere: every product at its maximum
+    ///   3  zHat at q - 1, c = 0: the largest raw lanes of the matvec
+    ///   4  z = 0, cHat at q - 1: the largest subtraction, the smallest raw lanes
+    ///   5, 6  pattern 2 on the keys of modes 2 and 3: lanes 0 and 2 of every
+    ///      word at their minimum and lanes 1 and 3 at their maximum, and the
+    ///      reverse (the two extremes of the differences of the in-word pass)
+    function _inputs(uint256 seed, uint256 pattern)
         internal
         pure
         returns (uint256[][] memory z, uint256[] memory c, uint256[4] memory masks)
     {
         z = new uint256[][](4);
         for (uint256 j = 0; j < 4; j++) {
-            // lazy lanes, as the decoder produces them: the saturated case is 2q - 1
-            z[j] = _packed(seed ^ (j + 1), (sat || (seed >> j) & 1 == 1) ? Q4 : 0, sat);
+            if (pattern == 0) z[j] = _packed(seed ^ (j + 1), (seed >> j) & 1 == 1 ? Q4 : 0);
+            else z[j] = _shape(pattern == 1 ? 1 : (pattern == 4 ? 0 : 3));
         }
-        c = _packed(seed ^ 77, 0, sat);
+        if (pattern == 0) c = _packed(seed ^ 77, 0);
+        else c = _shape(pattern == 1 ? 2 : (pattern == 3 ? 0 : 3));
         for (uint256 i = 0; i < 4; i++) {
-            masks[i] = sat
+            masks[i] = pattern != 0
                 ? type(uint256).max
                 : uint256(keccak256(abi.encodePacked(seed, "h", i)))
                     & uint256(keccak256(abi.encodePacked(seed, "g", i)));
         }
     }
 
-    function _checkCore2(uint256 seed, bool sat) internal view returns (uint256 gasDot, uint256 gasRef) {
-        bytes memory key = _key(seed, sat);
+    function _checkCore2(uint256 seed, uint256 pattern) internal view returns (uint256 gasDot, uint256 gasRef) {
+        bytes memory key = _key(seed, pattern == 0 ? 0 : (pattern < 5 ? 1 : pattern - 3));
         bytes memory ref;
         bytes memory got;
         {
-            (uint256[][] memory z, uint256[] memory c, uint256[4] memory masks) = _inputs(seed, sat);
+            (uint256[][] memory z, uint256[] memory c, uint256[4] memory masks) = _inputs(seed, pattern);
             (ref, gasRef) = h.core2Ref(key, z, c, masks);
         }
         {
-            (uint256[][] memory z, uint256[] memory c, uint256[4] memory masks) = _inputs(seed, sat);
+            (uint256[][] memory z, uint256[] memory c, uint256[4] memory masks) = _inputs(seed, pattern);
             (got, gasDot) = h.core2Dot(key, z, c, masks);
         }
         assertEq(got.length, 768);
         assertEq(keccak256(got), keccak256(ref));
         {
-            (uint256[][] memory z, uint256[] memory c, uint256[4] memory masks) = _inputs(seed, sat);
+            (uint256[][] memory z, uint256[] memory c, uint256[4] memory masks) = _inputs(seed, pattern);
             assertEq(keccak256(h.core2DotMem(key, z, c, masks)), keccak256(ref));
         }
     }
 
     /// random key (fields < q), random lazy z, random c, random hint masks
     function testFuzz_core2Dot_matches_reference(uint256 seed) public view {
-        _checkCore2(seed, false);
+        _checkCore2(seed, 0);
     }
 
-    /// every lane and every key field at its maximum: the bounds of the dot
-    /// products, of the accumulators and of the in-word pass are reached
+    /// the inputs that reach the bounds of the dot products, of the
+    /// accumulators and of the in-word pass, in the coefficient domain and in
+    /// the NTT domain
     function test_core2Dot_saturated() public view {
-        _checkCore2(0, true);
+        for (uint256 pattern = 1; pattern <= 6; pattern++) {
+            _checkCore2(0, pattern);
+        }
     }
 
     /// memory key whose rows are not laid out as the blob: the copy path of _matvecRowDotMem
     function test_core2Dot_mem_scattered() public view {
-        bytes memory key = _key(42, false);
-        (uint256[][] memory z, uint256[] memory c, uint256[4] memory masks) = _inputs(42, false);
+        bytes memory key = _key(42, 0);
+        (uint256[][] memory z, uint256[] memory c, uint256[4] memory masks) = _inputs(42, 0);
         (bytes memory ref,) = h.core2Ref(key, z, c, masks);
-        (z, c, masks) = _inputs(42, false);
+        (z, c, masks) = _inputs(42, 0);
         assertEq(keccak256(h.core2DotMemScattered(key, z, c, masks)), keccak256(ref));
     }
 
     function test_core2Dot_gas() public view {
-        (uint256 gasDot, uint256 gasRef) = _checkCore2(1, false);
+        (uint256 gasDot, uint256 gasRef) = _checkCore2(1, 0);
         console.log("second stage, reference kernels:", gasRef);
         console.log("second stage, dot kernels      :", gasDot);
     }

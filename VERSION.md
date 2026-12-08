@@ -1,5 +1,80 @@
 # VERSION.md — changelog
 
+## [unreleased] — 2026-11-25 (2) — ML-DSA-65 sur les noyaux en produits scalaires, décodage de z 20 bits par rotations
+
+### Measured (`make bench`, profil par défaut ; 173/173 tests sur les deux profils, `make test_kat100` 2/2)
+| | d46aa70 | 2026-11-25 | **après** | delta total |
+|---|---:|---:|---:|---:|
+| `ZKNOX_dilithium65.verify` (ML-DSA-65, exécution) | 1 198 467 | 1 198 467 | **1 113 813** | −7,1 % |
+| transaction complète du 65 sur le KAT (`test/dilithium65_key.t.sol`) | 1 756 537 | 1 756 537 | **1 671 883** | −4,8 % |
+| second étage du 65 seul (`test_dot65_gas`) | 772 941 | 772 941 | **707 123** | −8,5 % |
+| décodage de z du 65 (`test_dot65_gas`) | 69 491 | 69 491 | **54 678** | −21,3 % |
+| runtime size 65 (marge EIP-170) | 23 642 (934) | 23 642 (934) | **23 976 (600)** | |
+
+Synthèse des quatre vérifieurs après cette série (exécution, `make bench`) :
+
+| | d46aa70 | **après** | delta | calldata | transaction sur le KAT | taille (marge) |
+|---|---:|---:|---:|---:|---:|---:|
+| ML-DSA-44 (`ZKNOX_dilithium`) | 1 006 093 | **933 224** | −7,2 % | 309 468 | 1 259 513 | 22 926 (1 650) |
+| ETH (`ZKNOX_ethdilithium`) | 679 733 | **568 851** | −16,3 % | clé en SSTORE2 | | 22 467 (2 109) |
+| ML-DSA-65 (`ZKNOX_dilithium65`) | 1 198 467 | **1 113 813** | −7,1 % | 538 132 | 1 671 883 | 23 976 (600) |
+| ML-DSA-87 (`ZKNOX_dilithium87`) | 1 633 524 | 1 633 524 | non porté | 934 400 | 2 584 979 | 23 803 (773) |
+
+44 et ETH : chiffres de l'entrée précédente, bytecode inchangé depuis. 87 :
+bytecode déployé identique à d46aa70. API, format de clé et vecteurs de test
+inchangés.
+
+### Changed
+- **`ZKNOX_dilithium65`** passe sur les noyaux d'ADR-013 :
+  `dilithiumCore1DotCalldata65` et `dilithiumCore2DotCalldata65` (nouveau
+  fichier `src/ZKNOX_dilithium65_core_dot.sol`), `sampleInBallCompactTau` et
+  `shake256AnyCompact` (`src/ZKNOX_shake_compact.sol`). Les formes de
+  `ZKNOX_dilithium65_core_packed.sol` restent la référence des tests et ne
+  sont pas modifiées (le 87 en importe ses constantes).
+- **NTT directe et table** : `nttFwMontPackedDotTb` et `_TW_DOT` du 44, tels
+  quels (six transformées, −8,0 k chacune).
+- **Matvec à cinq colonnes** (`_matvecRowDotCalldata65`, engendré par
+  `gen_core_dot.py 65`) : même découpage de lanes et mêmes constantes que le
+  44. Bornes : cinq produits plus q·2^23 restent sous le biais q·2^26, les
+  lanes croisées sous 2^50.
+- **Décodage de z sur 20 bits** (`_unpackZRotCalldata65`) : le mot est lu un
+  octet avant ses 20 octets, un étage d'échange par paires, puis quatre
+  rotations par `mulmod(·, K, 2^256 − 1)` de quatre morceaux chacune (champs
+  0 et 2, champs 1 et 3). L'ancien décodeur inversait les 32 octets en cinq
+  étages.
+- **SampleInBall τ = 49** tiré sur les lanes packées. Avec l'éponge compacte,
+  le reste du gain hors second étage et décodage est d'environ 4 k.
+- **UseHint inchangé** : avec γ2 = (q − 1)/32, HighBits est déjà une
+  multiplication et un décalage dans `useHintPacked65` ; la forme
+  fractionnaire n'y gagne rien.
+
+### Added
+- `src/ZKNOX_dilithium65_core_dot.sol`, gabarits
+  `pythonref/ntt_mont/core65_dot_head.sol.in` et `core65_dot_tail.sol.in` ;
+  `gen_core_dot.py` prend le nombre de colonnes en paramètre (`44` par
+  défaut, `65`).
+- `model_ntt_dot.py` : matvec à quatre et cinq colonnes avec les deux
+  extrêmes d'écart entre lanes voisines, décodeur 20 bits (aucune retenue
+  n'atteint un bit gardé, chaque bit d'entrée à sa place, octet étranger sans
+  effet).
+- `test/dilithium65_core_dot.t.sol` (8) : décodeur en fuzz, aux bornes de
+  norme (196 / 197, 1 048 379 / 1 048 380 dans les huit positions de champ)
+  et avec des octets quelconques avant et après z ; premier étage sur la
+  signature du KAT et 40 inversions de bit ; second étage en fuzz contre
+  `dilithiumCore2Calldata65` et sur six motifs saturants.
+- `test/dilithium_core_dot.t.sol` (44) : mêmes six motifs saturants, dont
+  quatre dans le domaine NTT (z = (q − 1)·δ0, dont la transformée vaut q − 1
+  partout) et deux à écart maximal entre lanes voisines (clé à q − 1 sur les
+  champs impairs et 0 sur les pairs, et l'inverse). Mutations vérifiées : le
+  biais ramené à q·2^25 ne fait échouer que ces motifs (le fuzz aléatoire
+  passe) ; le décalage ramené à q·2^22 fait échouer motifs et fuzz.
+
+### Non fait
+- ML-DSA-87 : même portage (sept colonnes, décodeur 20 bits identique au 65),
+  de l'ordre de −115 k estimés à partir des gains mesurés sur le 65
+  (8 transformées, 224 paires de mots décodées, 8 lignes). La borne du biais
+  tient encore à sept colonnes (7 (q − 1)² + q·2^23 < q·2^26, marge 0,1 %).
+
 ## [unreleased] — 2026-11-25 — gas 44 et ETH : couches intra-mot en produits scalaires, décodage de z par rotations, UseHint par partie fractionnaire, SampleInBall ETH packé (branche de travail sur `mldsa87` d46aa70)
 
 ### Measured (`make bench`, profil par défaut ; 165/165 tests sur les deux profils)

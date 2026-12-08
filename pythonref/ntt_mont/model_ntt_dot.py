@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # model_ntt_dot.py -- Python model of the dot kernels of DECISIONS.md ADR-013
-# (src/ZKNOX_NTT_dilithium_dot.sol, src/ZKNOX_dilithium_core_dot.sol), ML-DSA-44,
-# q = 8380417. Every constant is read from the Solidity sources and every
+# (src/ZKNOX_NTT_dilithium_dot.sol, src/ZKNOX_dilithium_core_dot.sol,
+# src/ZKNOX_dilithium65_core_dot.sol), ML-DSA-44 and ML-DSA-65, q = 8380417.
+# Every constant is read from the Solidity sources and every
 # check is on the word arithmetic the EVM performs (256-bit words, wrap on
 # mul / add / sub), against scalar references.
 #
@@ -13,14 +14,18 @@
 #                   the two scalar layers t = 2, 1 (random, lazy, saturated)
 #   3. inverse      the lane-split matvec and the in-word pass as two-term
 #                   products on 128-bit lanes, against the scalar row and the
-#                   two scalar layers t = 1, 2 (random, saturated), with the
-#                   no-borrow / no-carry bounds asserted
-#   4. z decoder    the swap stage and the five rotations of
-#                   _unpackZRotCalldata: no carry can reach a kept bit, for
+#                   two scalar layers t = 1, 2 (random, saturated, largest
+#                   gaps between neighbouring lanes), with the no-borrow /
+#                   no-carry bounds asserted, for four columns (ML-DSA-44) and
+#                   five (ML-DSA-65)
+#   4. z decoder    the swap stage and the rotations of _unpackZRotCalldata
+#                   (18-bit fields) and _unpackZRotCalldata65 (20-bit fields,
+#                   read one byte early): no carry can reach a kept bit, for
 #                   any input, and every input bit lands where BitUnpack
 #                   puts it
-#   5. UseHint      the fixed-point form of useHintFrac against FIPS 204
-#                   UseHint, for EVERY r in [0, q) and both hint values
+#   5. UseHint      the fixed-point form of useHintFrac (ML-DSA-44) against
+#                   FIPS 204 UseHint, for EVERY r in [0, q) and both hint
+#                   values (ML-DSA-65 keeps useHintPacked65)
 #
 # Uses numpy for step 5 when it is installed (2 s), plain Python otherwise
 # (about a minute).
@@ -43,7 +48,9 @@ NTT = src("ZKNOX_NTT_dilithium.sol")
 MONT = src("ZKNOX_NTT_dilithium_mont.sol")
 DOT = src("ZKNOX_NTT_dilithium_dot.sol")
 CORE = src("ZKNOX_dilithium_core_dot.sol")
+CORE65 = src("ZKNOX_dilithium65_core_dot.sol")
 PACKED = src("ZKNOX_dilithium_core_packed.sol")
+PACKED65 = src("ZKNOX_dilithium65_core_packed.sol")
 
 
 def const(text, name):
@@ -191,18 +198,20 @@ def inv_ref(x, n):
 
 def matvec_word(z, f, n):
     """one output word of _matvecRowDot*: z[j] the four coefficients of column
-    j (j = 4: cHat), f[j] the four key fields (j = 4: t1), n the packed word"""
+    j (the last one: cHat), f[j] the four key fields (the last one: t1), n the
+    packed word"""
+    L = len(z) - 1
     el = ol = 0
-    for j in range(5):
+    for j in range(L + 1):
         zE, zO = z[j][0] | (z[j][2] << 64), z[j][1] | (z[j][3] << 64)
         a = word(f[j], 32)
-        if j < 4:
+        if j < L:
             el, ol = el + zE * (a & DME), ol + zO * (a & DMO)
         else:
             el, ol = el + DOFFE - zE * (a & DME), ol + DOFFO - zO * (a & DMO)
     # no lane borrowed or carried: the word arithmetic is the lane arithmetic
     assert 0 <= el < 1 << 256 and 0 <= ol < 1 << 256
-    x = [sum(z[j][i] * f[j][i] for j in range(4)) + OFFW - z[4][i] * f[4][i] for i in range(4)]
+    x = [sum(z[j][i] * f[j][i] for j in range(L)) + OFFW - z[L][i] * f[L][i] for i in range(4)]
     assert all(0 <= v < 2**49 for v in x)
     e = el & DLN02
     o = (ol >> 32) & DLN02
@@ -220,23 +229,30 @@ def matvec_word(z, f, n):
         return (mul(v, T) >> 128) % q
 
     y = [top(s, DT0), top(d, (P1 >> (32 * j)) & DMP), top(s, (P2 >> (32 * j)) & DMP), top(d, (P3 >> (32 * j)) & DMP)]
-    want = [(sum(z[jj][i] * f[jj][i] for jj in range(4)) - z[4][i] * f[4][i]) % q for i in range(4)]
+    want = [(sum(z[jj][i] * f[jj][i] for jj in range(L)) - z[L][i] * f[L][i]) % q for i in range(4)]
     assert y == inv_ref(want, n), n
 
 
-for n in range(64):
-    sat = [[q - 1] * 4 for _ in range(5)]
-    zero = [[0] * 4 for _ in range(5)]
-    matvec_word(sat, sat, n)
-    matvec_word(sat[:4] + [[0] * 4], sat, n)  # largest raw lanes
-    matvec_word(zero[:4] + [[q - 1] * 4], sat, n)  # smallest raw lanes
-    for _ in range(100):
-        matvec_word(
-            [[rng.randrange(q) for _ in range(4)] for _ in range(5)],
-            [[rng.randrange(q) for _ in range(4)] for _ in range(5)],
-            n,
-        )
-print("3. matvec + inverse in-word pass: 64 words x 103 cases, no borrow, no carry")
+for L in (4, 5):
+    # the bias covers a raw lane of L columns
+    assert L * (q - 1) ** 2 + OFFW < (q << 26)
+    sat = [[q - 1] * 4 for _ in range(L + 1)]
+    zero = [[0] * 4 for _ in range(L + 1)]
+    lo_hi = [[0, q - 1, 0, q - 1]] * L + [[q - 1, 0, q - 1, 0]]  # lanes 0, 2 smallest, 1, 3 largest
+    hi_lo = [[q - 1, 0, q - 1, 0]] * L + [[0, q - 1, 0, q - 1]]
+    for n in range(64):
+        matvec_word(sat, sat, n)
+        matvec_word(sat[:L] + [[0] * 4], sat, n)  # largest raw lanes
+        matvec_word(zero[:L] + [[q - 1] * 4], sat, n)  # smallest raw lanes
+        matvec_word(sat, lo_hi, n)  # the two extremes of the differences
+        matvec_word(sat, hi_lo, n)
+        for _ in range(100):
+            matvec_word(
+                [[rng.randrange(q) for _ in range(4)] for _ in range(L + 1)],
+                [[rng.randrange(q) for _ in range(4)] for _ in range(L + 1)],
+                n,
+            )
+print("3. matvec + inverse in-word pass: 4 and 5 columns, 64 words x 105 cases, no borrow, no carry")
 
 # ---------------------------------------------------------------------------
 # 4. z decoder
@@ -313,7 +329,36 @@ assert decode(M256) == decode_ref(M256)
 for _ in range(20000):
     w = rng.getrandbits(256)
     assert decode(w) == decode_ref(w)
-print("4. z decoder: kept bits carry-free, 256 single-bit inputs, 20000 random words")
+
+# ML-DSA-65: 20-bit fields, the word read one byte before its 20 bytes
+Z65 = {k: const(CORE65, "_Z65" + k) for k in ("R1A", "K1A", "R1B", "K1B", "R2A", "K2A", "R2B", "K2B", "TE", "TO")}
+M20X4 = const(PACKED65, "_M20X4")
+assert Z65["TE"] & Z65["TO"] == 0 and Z65["TE"] | Z65["TO"] == M20X4
+
+
+def decode65(w):
+    w = ((w & SWH) >> 8) + ((w & SWL) << 8)
+    V1 = (mulmod_ones(w & Z65["R1A"], Z65["K1A"]) & Z65["TE"]) | (mulmod_ones(w & Z65["R1B"], Z65["K1B"]) & Z65["TO"])
+    V2 = (mulmod_ones(w & Z65["R2A"], Z65["K2A"]) & Z65["TE"]) | (mulmod_ones(w & Z65["R2B"], Z65["K2B"]) & Z65["TO"])
+    return V1, V2
+
+
+def decode65_ref(w):
+    """BitUnpack of bytes 1 .. 20 of the read: eight 20-bit fields"""
+    v = int.from_bytes(w.to_bytes(32, "big")[1:21], "little")
+    f = [(v >> (20 * i)) & 0xFFFFF for i in range(8)]
+    return word(f[:4]), word(f[4:])
+
+
+for r, k, keep in (("R1A", "K1A", "TE"), ("R1B", "K1B", "TO"), ("R2A", "K2A", "TE"), ("R2B", "K2B", "TO")):
+    assert tainted(Z65[r], Z65[k]) & Z65[keep] == 0, r
+for bit in range(256):
+    assert decode65(1 << bit) == decode65_ref(1 << bit), bit
+assert decode65(M256) == decode65_ref(M256)
+for _ in range(20000):
+    w = rng.getrandbits(256)
+    assert decode65(w) == decode65_ref(w)
+print("4. z decoders (18 and 20 bits): kept bits carry-free, 256 single-bit inputs, 20000 random words each")
 
 # ---------------------------------------------------------------------------
 # 5. UseHint as a fixed-point fraction
@@ -375,5 +420,5 @@ try:
 except ImportError:
     for v in range(q):
         assert usehint_ref(0, v) == usehint_frac(0, v) and usehint_ref(1, v) == usehint_frac(1, v), v
-print("5. UseHint: all %d values of r, h = 0 and h = 1" % q)
+print("5. UseHint (ML-DSA-44): all %d values of r, h = 0 and h = 1" % q)
 print("OK")
