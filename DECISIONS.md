@@ -871,3 +871,54 @@ direct, la table et les constantes du matvec.
   `_matvecRowInvC*`, `_unpackZPackedLazyCalldata*` et `useHintPacked` (44)
   ne servent plus qu'aux chemins de référence en mémoire et aux tests
   différentiels.
+
+## ADR-014 — Fusion de la fin de la NTT inverse avec UseHint
+
+Les quatre vérifieurs ne consomment les coefficients de l'inverse que pour
+calculer w1. Les trois derniers étages et la normalisation par 1/256 sont
+composés à la génération à partir des racines inverses de référence. Une
+ligne est encodée dès la sortie de l'inverse. Les noyaux qui produisent des
+coefficients canoniques restent disponibles pour les tests différentiels.
+
+Pour une lane de 64 bits, soit B = 2^64. Chaque poids w dans [0,q) devient
+C = ceil(B w/q). La partie basse de la somme des produits x C approxime
+B r/q sur le cercle modulo B, pour r = somme(x w) mod q. Les opérandes
+positifs d'une sortie ont une somme < 64q. Les arrondis par excès coûtent
+moins de 64q unités de phase. Par récurrence sur les quatre lanes, la retenue
+entrante est aussi au plus 64q, car chaque C < B. L'erreur totale est donc
+inférieure à 128q + 1 < 2^30 unités, y compris au retour à zéro.
+
+Pour m = 44 ou 16 valeurs de HighBits, on ajoute à la phase
+floor(B/(2m)) − 2^33, puis on lit son indice parmi 2m intervalles.
+Cet indice vaut exactement 2 HighBits + [LowBits > 0]. En effet q − 1 est
+multiple de 2m. Chaque frontière non nulle j q/(2m) tombe entre les entiers
+j (q−1)/(2m) et j (q−1)/(2m) + 1, ce qui donne les conventions de FIPS 204
+aux centres et aux demi-intervalles. Pour r ≠ 0, la distance à une frontière
+vaut au moins B/(2m q). Cette marge couvre le décalage de 2^33, l'erreur de
+phase et la troncature de moins de 2^32 unités du décodeur à 44 valeurs. Le
+décalage négatif attribue r = 0 à la cellule zéro. Le bit bas donne le sens
+du hint, y compris pour le dernier intervalle qui revient à HighBits = 0.
+
+Sur la passe directe à twiddles littéraux, le générateur précalcule
+wMont × (−q⁻¹) mod 2^32. Le produit par la lane tient dans 64 bits. La
+réduction de Montgomery donne la même valeur et économise un masque.
+
+Mesures sur les mêmes entrées de `test/benchmarks.t.sol`, à partir de
+`8430a13`, avec solc 0.8.30, via-IR, Osaka et un million de runs.
+
+| Vérifieur | Gas avant | Gas après | Octets runtime avant | Octets runtime après |
+|---|---:|---:|---:|---:|
+| ML-DSA-44 | 933 224 | 910 852 | 22 926 | 21 302 |
+| ETHDilithium | 568 851 | 542 657 | 22 467 | 20 482 |
+| ML-DSA-65 | 1 113 813 | 1 062 312 | 23 976 | 21 638 |
+| ML-DSA-87 | 1 520 873 | 1 451 773 | 24 137 | 21 830 |
+
+Les tests `test_gasPerVerification` du dépôt estiment la transaction complète
+à 1 237 141, 1 620 382 et 2 403 228 gas pour les variantes NIST 44, 65 et 87.
+Le calldata de chaque vecteur est identique avant et après. Les quatre ABI JSON
+compilées sont identiques à celles du commit de départ.
+
+`test/phase_hint.t.sol` confronte la sortie de l'inverse au noyau canonique
+et force les deux signes d'erreur aux frontières. Avec NumPy,
+`pythonref/ntt_mont/model_ntt_dot.py` contrôle les 8 380 417 résidus pour
+chacun des deux γ2 aux deux extrémités de l'intervalle d'erreur.

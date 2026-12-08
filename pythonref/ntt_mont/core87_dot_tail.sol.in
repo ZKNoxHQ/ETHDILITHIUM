@@ -103,11 +103,7 @@ function dilithiumCore2DotCalldata87(
     nttFwMontPackedDotTb(c, tb, zs + 0x7000);
     // the eight rows land in the seven packed z arrays and the c array, dead
     // since the split (l + 1 = k = 8)
-    uint256[][] memory w = new uint256[][](8);
-    for (uint256 i = 0; i < 7; i++) {
-        w[i] = zp[i];
-    }
-    w[7] = c;
+    wPrimeBytes = phaseHintBuffer(1024);
     uint256 aRow;
     uint256 t1;
     assembly ("memory-safe") {
@@ -115,12 +111,13 @@ function dilithiumCore2DotCalldata87(
         t1 := add(key.offset, add(mul(56, POLY_BYTES87), 32))
     }
     for (uint256 i = 0; i < 8; i++) {
-        _matvecRowDotCalldata87(aRow, zs, t1, w[i], ti + 256);
-        nttInvMontPackedTailTb(w[i], ti);
+        uint256[] memory row = i < 7 ? zp[i] : c;
+        _matvecRowDotCalldata87(aRow, zs, t1, row, ti + 256);
+        nttInvPhaseTailTb(row, ti);
+        writePhaseHint16(hintMasks[i], row, wPrimeBytes, i);
         unchecked {
             aRow += 7 * POLY_BYTES87;
             t1 += POLY_BYTES87;
         }
     }
-    wPrimeBytes = useHintPacked87(hintMasks, w);
 }

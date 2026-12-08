@@ -12,8 +12,8 @@
 //     table  : _tablesDot                             one copy per verification
 //     zHat_j : nttFwMontPackedDotTb(z_j)              canonical lanes, lane split
 //     cHat   : nttFwMontPackedDotTb(c)
-//     w_i    : _matvecRowDot*(row i), then nttInvMontPackedTailTb
-//     w1     : useHintFrac(h, w)
+//     w_i    : _matvecRowDot*(row i), then nttInvPhaseTailTb
+//     w1     : writePhaseHint44 on the fractional inverse output
 //
 // The in-word layers of both transforms are dot products
 // (ZKNOX_NTT_dilithium_dot.sol); the matvec kernels below are generated
@@ -21,8 +21,8 @@
 pragma solidity ^0.8.25;
 
 import {PubKey} from "./ZKNOX_dilithium_utils.sol";
-import {nttInvMontPackedTailTb} from "./ZKNOX_NTT_dilithium_mont.sol";
-import {nttFwMontPackedDotTb, _tablesDot} from "./ZKNOX_NTT_dilithium_dot.sol";
+import {phaseHintBuffer, writePhaseHint44} from "./ZKNOX_dilithium_phase_hint.sol";
+import {nttFwMontPackedDotTb, nttInvPhaseTailTb, _tablesDot} from "./ZKNOX_NTT_dilithium_dot.sol";
 import {
     _parseHintBytes,
     BadLength,

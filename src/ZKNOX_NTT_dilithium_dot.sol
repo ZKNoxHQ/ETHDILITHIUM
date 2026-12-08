@@ -39,7 +39,7 @@
 // word 4k + j.
 pragma solidity ^0.8.25;
 
-import {_M32, _QINV, _Q4_2} from "./ZKNOX_NTT_dilithium_mont.sol";
+import {_M32, _QINV, _Q4_1, _Q4_2, _Q4_4, _Q4_8, _Q4_16, _Q4_32} from "./ZKNOX_NTT_dilithium_mont.sol";
 
 // the low 32 bits of the four lanes; 2^27 - 1 and -(2^27 - 1) mod q on lanes 1 and 3
 uint256 constant _DOT_M32 = 0xffffffff00000000ffffffff00000000ffffffff00000000ffffffff;
@@ -92,69 +92,71 @@ function nttFwMontPackedDotTb(uint256[] memory A, uint256 tb, uint256 d) pure {
                 let c0, c2, c4, c6
                 {
                     let u0 := mload(p)
-                    let t := mul(mload(add(p, 0x400)), 0x64f7)
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    let t :=
+                        shr(
+                            32,
+                            add(
+                                mul(mload(add(p, 0x400)), 0x64f7),
+                                mul(and(mul(mload(add(p, 0x400)), 0x92e0bb09), m32), 8380417)
+                            )
+                        )
                     let a0 := add(u0, t)
                     u0 := sub(add(u0, _Q4_2), t)
                     let u2 := mload(add(p, 0x200))
-                    t := mul(mload(add(p, 0x600)), 0x64f7)
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    t := shr(
+                        32,
+                        add(
+                            mul(mload(add(p, 0x600)), 0x64f7),
+                            mul(and(mul(mload(add(p, 0x600)), 0x92e0bb09), m32), 8380417)
+                        )
+                    )
                     let a2 := add(u2, t)
                     u2 := sub(add(u2, _Q4_2), t)
-                    t := mul(a2, 0x581103)
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    t := shr(32, add(mul(a2, 0x581103), mul(and(mul(a2, 0x73078efd), m32), 8380417)))
                     c0 := add(a0, t)
                     c2 := sub(add(a0, _Q4_2), t)
-                    t := mul(u2, 0x77f504)
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    t := shr(32, add(mul(u2, 0x77f504), mul(and(mul(u2, 0x72e78afc), m32), 8380417)))
                     c4 := add(u0, t)
                     c6 := sub(add(u0, _Q4_2), t)
                 }
                 {
                     let u1 := mload(add(p, 0x100))
-                    let t := mul(mload(add(p, 0x500)), 0x64f7)
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    let t :=
+                        shr(
+                            32,
+                            add(
+                                mul(mload(add(p, 0x500)), 0x64f7),
+                                mul(and(mul(mload(add(p, 0x500)), 0x92e0bb09), m32), 8380417)
+                            )
+                        )
                     let a1 := add(u1, t)
                     let b1 := sub(add(u1, _Q4_2), t)
                     u1 := mload(add(p, 0x300))
-                    t := mul(mload(add(p, 0x700)), 0x64f7)
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    t := shr(
+                        32,
+                        add(
+                            mul(mload(add(p, 0x700)), 0x64f7),
+                            mul(and(mul(mload(add(p, 0x700)), 0x92e0bb09), m32), 8380417)
+                        )
+                    )
                     let a3 := add(u1, t)
                     u1 := sub(add(u1, _Q4_2), t)
-                    t := mul(a3, 0x581103)
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    t := shr(32, add(mul(a3, 0x581103), mul(and(mul(a3, 0x73078efd), m32), 8380417)))
                     a3 := sub(add(a1, _Q4_2), t)
                     a1 := add(a1, t)
-                    t := mul(u1, 0x77f504)
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    t := shr(32, add(mul(u1, 0x77f504), mul(and(mul(u1, 0x72e78afc), m32), 8380417)))
                     u1 := sub(add(b1, _Q4_2), t)
                     b1 := add(b1, t)
-                    t := mul(a1, 0x39e44)
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    t := shr(32, add(mul(a1, 0x39e44), mul(and(mul(a1, 0x9e33e1bc), m32), 8380417)))
                     mstore(p, add(c0, t))
                     mstore(add(p, 0x100), sub(add(c0, _Q4_2), t))
-                    t := mul(a3, 0x740119)
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    t := shr(32, add(mul(a3, 0x740119), mul(and(mul(a3, 0xa7e8dee7), m32), 8380417)))
                     mstore(add(p, 0x200), add(c2, t))
                     mstore(add(p, 0x300), sub(add(c2, _Q4_2), t))
-                    t := mul(b1, 0x728129)
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    t := shr(32, add(mul(b1, 0x728129), mul(and(mul(b1, 0x9fe85ed7), m32), 8380417)))
                     mstore(add(p, 0x400), add(c4, t))
                     mstore(add(p, 0x500), sub(add(c4, _Q4_2), t))
-                    t := mul(u1, 0x71e24)
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    t := shr(32, add(mul(u1, 0x71e24), mul(and(mul(u1, 0x9e3461dc), m32), 8380417)))
                     mstore(add(p, 0x600), add(c6, t))
                     mstore(add(p, 0x700), sub(add(c6, _Q4_2), t))
                 }
@@ -352,6 +354,168 @@ function nttFwMontPackedDotTb(uint256[] memory A, uint256 tb, uint256 d) pure {
                 p := add(p, 0x100)
                 d := add(d, 0x200)
                 tu := add(tu, 0x100)
+            }
+        }
+    }
+}
+
+/// @dev The last six inverse layers for verification. The final octet writes
+///      four Q0.64 fractions per word, consumed by the phase hint encoders.
+///      With B = 2^64 the error from B*r/q is < 2^30 + 1 units modulo B.
+///      Every sum uses at most four operands, totalling < 64q. Rounding each
+///      multiplier upward adds < 64q units. The carry from the previous
+///      lane adds at most 64q more. All four lanes satisfy the same bound.
+function nttInvPhaseTailTb(uint256[] memory A, uint256 tb) pure {
+    assembly ("memory-safe") {
+        {
+            let p := add(A, 32)
+            let m32 := _M32
+            let tw := tb
+            for { let end := add(p, 0x800) } lt(p, end) {} {
+                // the block's seven twiddles (t = 16 at 0, t = 8 at 32 and 64, t = 4 at
+                // 96 .. 192), composed once in the table (one word per block)
+                mstore(0, mload(tw))
+                tw := add(tw, 32)
+                let b0, b1, b2, b3
+                {
+                    let u := mload(p)
+                    let v := mload(add(p, 0x20))
+                    let t := mul(sub(add(u, _Q4_1), v), and(shr(96, mload(0)), 0xffffffff))
+                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
+                    t := shr(32, t)
+                    u := add(u, v)
+                    v := mload(add(p, 0x40))
+                    let w := mload(add(p, 0x60))
+                    let s := mul(sub(add(v, _Q4_1), w), and(shr(128, mload(0)), 0xffffffff))
+                    s := add(s, mul(and(mul(and(s, m32), _QINV), m32), 8380417))
+                    s := shr(32, s)
+                    v := add(v, w)
+                    w := mul(sub(add(u, _Q4_2), v), and(shr(32, mload(0)), 0xffffffff))
+                    w := add(w, mul(and(mul(and(w, m32), _QINV), m32), 8380417))
+                    w := shr(32, w)
+                    b0 := add(u, v)
+                    b2 := w
+                    w := mul(sub(add(t, _Q4_2), s), and(shr(32, mload(0)), 0xffffffff))
+                    w := add(w, mul(and(mul(and(w, m32), _QINV), m32), 8380417))
+                    w := shr(32, w)
+                    b1 := add(t, s)
+                    b3 := w
+                }
+                {
+                    let u := mload(add(p, 0x80))
+                    let v := mload(add(p, 0xa0))
+                    let t := mul(sub(add(u, _Q4_1), v), and(shr(160, mload(0)), 0xffffffff))
+                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
+                    t := shr(32, t)
+                    u := add(u, v)
+                    v := mload(add(p, 0xc0))
+                    let w := mload(add(p, 0xe0))
+                    let s := mul(sub(add(v, _Q4_1), w), and(shr(192, mload(0)), 0xffffffff))
+                    s := add(s, mul(and(mul(and(s, m32), _QINV), m32), 8380417))
+                    s := shr(32, s)
+                    v := add(v, w)
+                    w := mul(sub(add(u, _Q4_2), v), and(shr(64, mload(0)), 0xffffffff))
+                    w := add(w, mul(and(mul(and(w, m32), _QINV), m32), 8380417))
+                    w := shr(32, w)
+                    u := add(u, v)
+                    v := mul(sub(add(t, _Q4_2), s), and(shr(64, mload(0)), 0xffffffff))
+                    v := add(v, mul(and(mul(and(v, m32), _QINV), m32), 8380417))
+                    v := shr(32, v)
+                    t := add(t, s)
+                    s := mul(sub(add(b0, _Q4_4), u), and(mload(0), 0xffffffff))
+                    s := add(s, mul(and(mul(and(s, m32), _QINV), m32), 8380417))
+                    s := shr(32, s)
+                    mstore(add(p, 0x80), s)
+                    mstore(p, add(b0, u))
+                    s := mul(sub(add(b1, _Q4_4), t), and(mload(0), 0xffffffff))
+                    s := add(s, mul(and(mul(and(s, m32), _QINV), m32), 8380417))
+                    s := shr(32, s)
+                    mstore(add(p, 0xa0), s)
+                    mstore(add(p, 0x20), add(b1, t))
+                    s := mul(sub(add(b2, _Q4_4), w), and(mload(0), 0xffffffff))
+                    s := add(s, mul(and(mul(and(s, m32), _QINV), m32), 8380417))
+                    s := shr(32, s)
+                    mstore(add(p, 0xc0), s)
+                    mstore(add(p, 0x40), add(b2, w))
+                    s := mul(sub(add(b3, _Q4_4), v), and(mload(0), 0xffffffff))
+                    s := add(s, mul(and(mul(and(s, m32), _QINV), m32), 8380417))
+                    s := shr(32, s)
+                    mstore(add(p, 0xe0), s)
+                    mstore(add(p, 0x60), add(b3, v))
+                }
+                p := add(p, 0x100)
+            }
+        }
+        {
+            let p := add(A, 32)
+            for { let end := add(p, 0x100) } lt(p, end) { p := add(p, 32) } {
+                let d0, d1, d2, d3
+                {
+                    let s0
+                    {
+                        let x := mload(p)
+                        let y := mload(add(p, 0x100))
+                        s0 := add(x, y)
+                        d0 := sub(add(x, _Q4_8), y)
+                    }
+                    let s1
+                    {
+                        let x := mload(add(p, 0x200))
+                        let y := mload(add(p, 0x300))
+                        s1 := add(x, y)
+                        d1 := sub(add(x, _Q4_8), y)
+                    }
+                    let s2
+                    {
+                        let x := mload(add(p, 0x400))
+                        let y := mload(add(p, 0x500))
+                        s2 := add(x, y)
+                        d2 := sub(add(x, _Q4_8), y)
+                    }
+                    let s3
+                    {
+                        let x := mload(add(p, 0x600))
+                        let y := mload(add(p, 0x700))
+                        s3 := add(x, y)
+                        d3 := sub(add(x, _Q4_8), y)
+                    }
+                    let ss0 := add(s0, s1)
+                    let ss1 := add(s2, s3)
+                    s0 := sub(add(s0, _Q4_16), s1)
+                    s2 := sub(add(s2, _Q4_16), s3)
+                    mstore(p, mul(add(ss0, ss1), 0xff00000200801c07))
+                    mstore(add(p, 0x400), mul(sub(add(ss0, _Q4_32), ss1), 0x16d1f44f6ff35e0))
+                    mstore(add(p, 0x200), add(mul(s0, 0x688d1875030fd9f1), mul(s2, 0x668cf871024fb1e8)))
+                    mstore(add(p, 0x600), add(mul(s0, 0x668cf871024fb1e8), mul(s2, 0x688d1875030fd9f1)))
+                }
+                mstore(
+                    add(p, 0x100),
+                    add(
+                        add(mul(d0, 0x6a61cb9e23f1c029), mul(d1, 0x326017a1281ac461)),
+                        add(mul(d2, 0x725817211817c3c1), mul(d3, 0x2a61cc1e43f8c1a9))
+                    )
+                )
+                mstore(
+                    add(p, 0x500),
+                    add(
+                        add(mul(d0, 0x326017a1281ac461), mul(d1, 0x959e3461dc0e3fd8)),
+                        add(mul(d2, 0xd59e33e1bc073e58), mul(d3, 0x725817211817c3c1))
+                    )
+                )
+                mstore(
+                    add(p, 0x300),
+                    add(
+                        add(mul(d0, 0x725817211817c3c1), mul(d1, 0xd59e33e1bc073e58)),
+                        add(mul(d2, 0x959e3461dc0e3fd8), mul(d3, 0x326017a1281ac461))
+                    )
+                )
+                mstore(
+                    add(p, 0x700),
+                    add(
+                        add(mul(d0, 0x2a61cc1e43f8c1a9), mul(d1, 0x725817211817c3c1)),
+                        add(mul(d2, 0x326017a1281ac461), mul(d3, 0x6a61cb9e23f1c029))
+                    )
+                )
             }
         }
     }

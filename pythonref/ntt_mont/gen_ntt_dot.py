@@ -10,8 +10,9 @@
 #
 # The two packed passes (t = 128 .. 4) are taken from
 # nttFwMontPackedFusedTbSplit in src/ZKNOX_NTT_dilithium_mont.sol (the second
-# one with its stores replaced), and the twiddles from its _TW_MONT; only the
-# in-word pass and the layout of its constants are new.
+# one with its stores replaced), and the twiddles from its _TW_MONT. The
+# verifier-specific inverse tail composes the last three layers with 1/256
+# and passes fixed-point coefficients directly to the hint encoders.
 # pythonref/ntt_mont/model_ntt_dot.py checks the constants and the bounds on a
 # model. See DECISIONS.md ADR-013.
 import os
@@ -100,6 +101,73 @@ def fn_asm_blocks(name):
         k += 1
         blocks.append(TEXT[s:k])
     return blocks
+
+
+def folded_forward_constants(body):
+    """Fold QINV into each literal twiddle; x * correction fits in each lane."""
+    pattern = (r"(\b(?:let )?(\w+) := )mul\(([^\n]+), (0x[0-9a-f]+)\)\n\s*"
+               r"\2 := add\(\2, mul\(and\(mul\(and\(\2, m32\), _QINV\), m32\), 8380417\)\)\n\s*"
+               r"\2 := shr\(32, \2\)")
+    def fold(match):
+        assignment, _, x, wm = match.groups()
+        correction = -int(wm, 16) * pow(q, -1, 2**32) % 2**32
+        return f"{assignment}shr(32, add(mul({x}, {wm}), mul(and(mul({x}, {hex(correction)}), m32), {q})))"
+
+    body, count = re.subn(pattern, fold, body)
+    assert count == 12, "first forward octet changed"
+    return body
+
+
+def phase_dot(terms):
+    """Packed fractional sum: lane i approximates (sum x*w mod q) / q in Q0.64."""
+    assert len(terms) in (1, 2, 4)
+    products = []
+    for weight, operand in terms:
+        multiplier = ((weight % q) * 2**64 + q - 1) // q
+        products.append(f"mul({operand}, {hex(multiplier)})")
+    while len(products) > 1:
+        products = [f"add({products[i]}, {products[i + 1]})" for i in range(0, len(products), 2)]
+    return products[0]
+
+
+def inverse_phase_octet():
+    # The first eight inverse roots fit in word zero of the scalar reference table.
+    scalar = open(os.path.join(HERE, "..", "..", "src", "ZKNOX_NTT_dilithium.sol")).read()
+    inverse = re.findall(r"uint256\[32\] memory psirev = \[(.*?)\];", scalar, re.S)[1]
+    roots = int(re.search(r"0x[0-9a-fA-F]+", inverse).group(), 16)
+    _, root, a, b, *t = [fld(roots, j) for j in range(8)]
+    norm = pow(256, -1, q)
+    scaled_root = norm * root
+
+    def addr(i):
+        return f"add(p, {hex(256 * i)})" if i else "p"
+
+    def store(i, terms):
+        return f"mstore({addr(i)}, {phase_dot(terms)})"
+
+    # Pair sums feed the even outputs. Pair differences feed the odd outputs.
+    # The additions of 8q/16q/32q keep these integer operands nonnegative
+    # lane by lane until conversion to fixed point in the final dot product.
+    lines = ["{", "let p := add(A, 32)",
+             "for { let end := add(p, 0x100) } lt(p, end) { p := add(p, 32) } {",
+             "let d0, d1, d2, d3", "{"]
+    for j in range(4):
+        lines.extend([f"let s{j}", "{", f"let x := mload({addr(2 * j)})",
+                      f"let y := mload({addr(2 * j + 1)})", f"s{j} := add(x, y)",
+                      f"d{j} := sub(add(x, _Q4_8), y)", "}"])
+    lines.extend(["let ss0 := add(s0, s1)", "let ss1 := add(s2, s3)",
+                  "s0 := sub(add(s0, _Q4_16), s1)", "s2 := sub(add(s2, _Q4_16), s3)",
+                  store(0, [(norm, "add(ss0, ss1)")]),
+                  store(4, [(scaled_root, "sub(add(ss0, _Q4_32), ss1)")]),
+                  store(2, [(norm * a, "s0"), (norm * b, "s2")]),
+                  store(6, [(scaled_root * a, "s0"), (-scaled_root * b, "s2")]), "}"])
+    # The four odd outputs combine the same four pair differences. Compose the
+    # last three layers and the normalization in the scalar field at generation time.
+    for i, factors in [(1, [norm] * 4), (5, [scaled_root, scaled_root, -scaled_root, -scaled_root]),
+                       (3, [norm * a, -norm * a, norm * b, -norm * b]),
+                       (7, [scaled_root * a, -scaled_root * a, -scaled_root * b, scaled_root * b])]:
+        lines.append(store(i, [(factor * t[j], f"d{j}") for j, factor in enumerate(factors)]))
+    return "\n".join(lines + ["}", "}"])
 
 
 FWA, FWB, _FWC = fn_asm_blocks("nttFwMontPackedFusedTbSplit")
@@ -197,7 +265,7 @@ OUT = f"""// SPDX-License-Identifier: MIT
 // word 4k + j.
 pragma solidity ^0.8.25;
 
-import {{_M32, _QINV, _Q4_2}} from "./ZKNOX_NTT_dilithium_mont.sol";
+import {{_M32, _QINV, _Q4_1, _Q4_2, _Q4_4, _Q4_8, _Q4_16, _Q4_32}} from "./ZKNOX_NTT_dilithium_mont.sol";
 
 // the low 32 bits of the four lanes; 2^27 - 1 and -(2^27 - 1) mod q on lanes 1 and 3
 uint256 constant _DOT_M32 = {hex(DM32)};
@@ -242,10 +310,27 @@ function _tablesDot() pure returns (uint256 tb, uint256 ti) {{
 /// @param tb forward pointer of _tablesDot
 function nttFwMontPackedDotTb(uint256[] memory A, uint256 tb, uint256 d) pure {{
     assembly ("memory-safe") {{
-        {FWA}
+        {folded_forward_constants(FWA)}
         {fused_b()}
     }}
 }}
 """
 
+# Use the canonical inverse kernel through its middle three layers. Its inputs
+# are the four canonical in-word results from the matvec, hence its outputs < 8q.
+MID_INV, _ = fn_asm_blocks("nttInvMontPackedTailTb")
+OUT += f"""
+/// @dev The last six inverse layers for verification. The final octet writes
+///      four Q0.64 fractions per word, consumed by the phase hint encoders.
+///      With B = 2^64 the error from B*r/q is < 2^30 + 1 units modulo B.
+///      Every sum uses at most four operands, totalling < 64q. Rounding each
+///      multiplier upward adds < 64q units. The carry from the previous
+///      lane adds at most 64q more. All four lanes satisfy the same bound.
+function nttInvPhaseTailTb(uint256[] memory A, uint256 tb) pure {{
+    assembly ("memory-safe") {{
+        {MID_INV}
+        {inverse_phase_octet()}
+    }}
+}}
+"""
 sys.stdout.write(OUT)

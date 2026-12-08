@@ -38,13 +38,13 @@ make bench
 
 |Signature verification | Gas cost|Status|
 |-|-|-|
-|Dilithium (ML-DSA-44)|0.93M + 0.31M calldata (was 8.1M)| :white_check_mark: (NIST MLDSA KAT pass)|
-|ETHDilithium|0.57M (was 4.9M)| :white_check_mark: (MLDSAETH KAT pass)|
-|Dilithium65 (ML-DSA-65)|1.11M + 0.54M calldata| :white_check_mark: (NIST ML-DSA-65 KAT and ACVP sigVer vectors pass)|
-|Dilithium87 (ML-DSA-87)|1.52M + 0.93M calldata| :white_check_mark: (NIST ML-DSA-87 KAT and ACVP sigVer vectors pass)|
+|Dilithium (ML-DSA-44)|0.91M + 0.31M calldata (was 8.1M)| :white_check_mark: (NIST MLDSA KAT pass)|
+|ETHDilithium|0.54M (was 4.9M)| :white_check_mark: (MLDSAETH KAT pass)|
+|Dilithium65 (ML-DSA-65)|1.06M + 0.54M calldata| :white_check_mark: (NIST ML-DSA-65 KAT and ACVP sigVer vectors pass)|
+|Dilithium87 (ML-DSA-87)|1.45M + 0.93M calldata| :white_check_mark: (NIST ML-DSA-87 KAT and ACVP sigVer vectors pass)|
 
 Exact figures (`make bench`, solc 0.8.30 via-IR, `optimizer_runs = 1000000`,
-see DECISIONS.md ADR-004): 933,224, 568,851, 1,113,813 and 1,520,873. The
+see DECISIONS.md ADR-004): 910,852, 542,657, 1,062,312 and 1,451,773. The
 three NIST figures are execution only: the expanded key travels in the calldata
 of every verification with the signature and is read in place from there,
 21,216 bytes for ML-DSA-44 (309,468 of calldata per transaction with the
@@ -56,7 +56,7 @@ SSTORE2 blob.
 |-|-|
 |nttFw / nttInv, one coefficient per word, mulmod|181,666 / 215,127|
 |nttFwMont / nttInvMont, packed 4x64-bit lanes, radix-8 fused passes, Montgomery|48,319 / 50,811|
-|forward transform as the verifiers run it (lane-split output): mulmod in-word layers / dot-product in-word layers (ML-DSA-44, ETHDilithium)|39,085 / 31,082|
+|forward transform as the verifiers run it (lane-split output): mulmod in-word layers / dot-product in-word layers (ML-DSA-44, ETHDilithium)|39,085 / 30,890|
 
 Both verifiers run on the packed 4x64-bit-lane layout end to end: z decoded
 packed from the calldata with its norm check, the key used in place from the
@@ -69,7 +69,8 @@ both NTT directions, hints and w1 encoding
 checked against the scalar code in `test/`). In the four verifiers the two
 in-word layers of both transforms are dot products read off the top lane of
 one 256-bit multiplication and z is decoded without a byte reversal;
-ML-DSA-44 and ETHDilithium also read UseHint off a fixed-point fraction
+all four read UseHint directly from the final inverse radix-8 pass in fixed point
+(DECISIONS.md ADR-014 and `src/ZKNOX_dilithium_phase_hint.sol`)
 (`src/ZKNOX_NTT_dilithium_dot.sol`, `src/ZKNOX_dilithium_core_dot.sol`,
 `src/ZKNOX_dilithium65_core_dot.sol`, `src/ZKNOX_dilithium87_core_dot.sol`,
 DECISIONS.md ADR-013; constants and bounds checked by
@@ -94,7 +95,7 @@ checks the length and returns the key, which the caller binds to an account
 with keccak256. `encodePubKeyFlat(aHat, tr, t1)` builds it in Solidity
 (`script/Deploy_MLDSA_PK.s.sol` `flatKey()`), and from a seed
 `pythonref/prepare_pk_for_deployment.py NIST <seed> flat` (the `abi` mode keeps
-the SSTORE2 blob of ETHDilithium). Runtime size 22,926 bytes. 
+the SSTORE2 blob of ETHDilithium). Runtime size 21,302 bytes.
 
 ## ML-DSA-65
 `src/ZKNOX_dilithium65.sol` verifies ML-DSA-65 (FIPS 204, k = 6, l = 5, tau = 49,
@@ -139,7 +140,7 @@ the scalar references are in `src/ZKNOX_dilithium65_core.sol`.
 * **Deployment**: `script/deploy_dilithium65.sh` / `DeployDilithium65.s.sol`
   (needs `F1600_HELPER`, the same Keccak-f[1600] helper as ML-DSA-44; checks
   the NIST KAT on the deployed verifier). One contract per chain, nothing to
-  install per key. Runtime size 23,976 bytes.
+  install per key. Runtime size 21,638 bytes.
 
 ## ML-DSA-87
 `src/ZKNOX_dilithium87.sol` verifies ML-DSA-87 (FIPS 204, k = 8, l = 7,
@@ -172,13 +173,13 @@ matvec) and the scalar references in `src/ZKNOX_dilithium87_core.sol`.
   `ML-DSA-{keyGen,sigGen,sigVer}-FIPS204/internalProjection.json`
   (usnistgov/ACVP-Server); the 15 sigVer vectors of the external / pure
   interface are checked on-chain with NIST's expected verdicts.
-* **Cost**: 1,520,873 of execution, 934,400 of calldata (858,840 for the
-  key), 2,472,328 for the whole transaction on the KAT, 72,640 bytes of
+* **Cost**: 1,451,773 of execution, 934,400 of calldata (858,840 for the
+  key). The transaction-cost test estimates 2,403,228 gas on the KAT with 72,640 bytes of
   calldata (`test/dilithium87_key.t.sol`).
 * **Tests**: `make test_verifier87`; `make bench` includes `MLDSA87`.
 * **Deployment**: `script/deploy_dilithium87.sh` / `DeployDilithium87.s.sol`
   (needs `F1600_HELPER`, the same Keccak-f[1600] helper; checks the NIST KAT
-  on the deployed verifier). Runtime size 24,137 bytes.
+  on the deployed verifier). Runtime size 21,830 bytes.
 
 ## EXAMPLE 
 An example of key generation, signature and verification in python is provided in the directory `pythonref/`.
