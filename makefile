@@ -23,6 +23,11 @@ gen_test_vectors:
 gen_test_vectors65:
 	node js/gen_test_vectors65.js 10
 
+# ML-DSA-44: end-to-end vectors of the js key helper (noble keys and signatures,
+# keys expanded as in js/execute.js, plus the wrong expansions of issue #41)
+gen_test_vectors44:
+	node js/gen_test_vectors44.js
+
 
 # TESTS
 
