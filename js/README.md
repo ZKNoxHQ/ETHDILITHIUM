@@ -35,7 +35,7 @@ verifies the result with the three verifiers: `make test_onthefly`.
 
 # ML-DSA-44 signer (`mldsa44.js`)
 
-ML-DSA-44 (FIPS 204, security category 2) for the `ZKNOX_dilithium` verifier,
+ML-DSA-44 (FIPS 204, security category 2) for the `ZKNOX_dilithium44` verifier,
 on `@noble/post-quantum` (`ml_dsa44`), same interface as `mldsa65.js`.
 
 * **Library**: `js/mldsa44.js`: `keygen(seed?)`, `sign(msg, secretKey, opts)`
@@ -47,14 +47,14 @@ on `@noble/post-quantum` (`ml_dsa44`), same interface as `mldsa65.js`.
   (`keygen`, `pubkey`, `setkey`, `sign`, `sign-hash`, `verify`).
 * **On-chain key**: 21,216 bytes, the 16 + 4 polynomials (A row by row, four
   per row, then t1), each a length word of 32 and 32 words of eight 32-bit
-  fields, then a length word of 64 and tr. `ZKNOX_dilithium.setKey(key)`
+  fields, then a length word of 64 and tr. `ZKNOX_dilithium44.setKey(key)`
   checks the length and returns `key`. The signature is the plain 2420-byte
   FIPS 204 encoding returned by `sign`.
 * **Checks**: `node js/test_mldsa44.js` replays ACVP keyGen (25), sigGen
   external/pure (30), sigVer external/pure (15) and the 100 signatures of
   `PQCsignKAT_Dilithium2.rsp`.
 * **Test vectors of the Solidity suite**: `node js/gen_test_vectors44.js [rspCounts]`
-  writes `test/dilithiumKATS.t.sol` (KAT count 0, hex literals) and
+  writes `test/dilithium44KATS.t.sol` (KAT count 0, hex literals) and
   `test/KAT/mldsa44_vectors.json` / `mldsa44_kat0.json`.
 
 # ML-DSA-65 signer (`mldsa65.js`)
@@ -129,7 +129,7 @@ Not updated on this branch: they deploy an ML-DSA-44 public
 key as a `PKContract` and an ERC-4337 account that points at it, the design
 that preceded the key in calldata. The verifiers of this repository take the
 expanded key in the calldata of each verification and have nothing to deploy
-per key, so these scripts do not match `ZKNOX_dilithium` as it is here. They
+per key, so these scripts do not match `ZKNOX_dilithium44` as it is here. They
 are outside the scope of the audit.
 
 ```

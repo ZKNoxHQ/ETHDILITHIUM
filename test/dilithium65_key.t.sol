@@ -4,9 +4,9 @@
 pragma solidity ^0.8.25;
 
 import {Test, console} from "forge-std/Test.sol";
-import {ZKNOX_dilithium65} from "../src/ZKNOX_dilithium65.sol";
-import {readPubKeyCalldata65, POLY_BYTES65, KEY_POLYS65, KEY_BYTES65} from "../src/ZKNOX_dilithium65_core_packed.sol";
-import {BadPubKeyBlob} from "../src/ZKNOX_dilithium_core_packed.sol";
+import {ZKNOX_dilithium65} from "../src/dilithium65/ZKNOX_dilithium65.sol";
+import {readPubKeyCalldata65, POLY_BYTES65, KEY_POLYS65, KEY_BYTES65} from "../src/dilithium65/ZKNOX_dilithium65_core_packed.sol";
+import {BadPubKeyBlob} from "../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
 import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
 import {F1600Helper} from "./F1600Helper.sol";
 

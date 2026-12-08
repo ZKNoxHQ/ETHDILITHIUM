@@ -26,7 +26,7 @@ uint256 constant _FRM = 0x2008021;
 uint256 constant _F48X4 = 0x0000ffffffffffff0000ffffffffffff0000ffffffffffff0000ffffffffffff;
 uint256 constant _R86G2 = 0x00000000007cf80000000000007cf80000000000007cf80000000000007cf800;
 
-/// @dev _unpackZPackedLazyCalldata (ZKNOX_dilithium_core_packed.sol) without
+/// @dev _unpackZPackedLazyCalldata (ZKNOX_dilithium44_core_packed.sol) without
 ///      the byte reversal of the 32-byte word: same four packed polynomials,
 ///      lazy lanes q + gamma1 - f in (0, 2q), same strict norm check
 ///      (f in [79, 262065] on every coefficient). One swap of the bytes in
@@ -105,7 +105,7 @@ function dilithiumCore1DotCalldata(bytes calldata signature)
 }
 
 /// @notice w1Encode(UseHint(h, w)), FIPS 204, ML-DSA-44: the 768 bytes of
-///         useHintPacked (ZKNOX_dilithium_core_packed.sol), with HighBits read
+///         useHintPacked (ZKNOX_dilithium44_core_packed.sol), with HighBits read
 ///         off a fixed-point fraction. For y = r + gamma2 - 1,
 ///             F = (y * ceil(2^48 / (q - 1))) mod 2^48
 ///         is the fractional part of y / (q - 1) on 48 bits, q - 1 being

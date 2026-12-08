@@ -2,7 +2,7 @@
 // License: This software is licensed under MIT License
 // FILE: js/mldsa44.js
 // Description: ML-DSA-44 (FIPS 204, security category 2) signer for the
-// ZKNOX_dilithium verifier: key generation and signing through
+// ZKNOX_dilithium44 verifier: key generation and signing through
 // @noble/post-quantum, and the expansion of a FIPS 204 public key into the
 // on-chain form the verifier reads from the calldata of every verification:
 //
@@ -13,7 +13,7 @@
 //   field f of word m) behind a length word of 32. The key is one flat run of
 //   21,216 bytes: polynomial f < 16 is aHat[f / 4][f % 4], f >= 16 is
 //   t1[f - 16], then a length word of 64 and tr (encodePublicKey44).
-//   ZKNOX_dilithium.setKey(key) checks the length and returns it unchanged:
+//   ZKNOX_dilithium44.setKey(key) checks the length and returns it unchanged:
 //   it is the `pk` argument of verify, nothing is stored on chain.
 //
 // The signature handed to the verifier is the plain 2420-byte FIPS 204
@@ -132,7 +132,7 @@ export function expandPublicKey44(publicKey) {
   return { aHat, t1Hat, tr };
 }
 
-/** Flat key layout read by readPubKeyCalldata (ZKNOX_dilithium_core_packed.sol). */
+/** Flat key layout read by readPubKeyCalldata (ZKNOX_dilithium44_core_packed.sol). */
 export const POLY_BYTES44 = 1056; // [32][32 words], used in place as a uint256[32]
 export const KEY_POLYS44 = 20; // 16 of A plus 4 of t1
 export const KEY_BYTES44 = KEY_POLYS44 * POLY_BYTES44 + 96; // 21,216, tr included

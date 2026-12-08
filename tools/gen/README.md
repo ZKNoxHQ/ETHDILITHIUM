@@ -7,7 +7,7 @@ verifiers do not depend on Python.
 | Script | Emits / checks | Status |
 |-|-|-|
 | `gen_ntt_dot.py` | `src/ZKNOX_NTT_dilithium_dot.sol` | reproduces the file byte for byte |
-| `gen_core_dot.py [44\|65\|87]` | `src/ZKNOX_dilithium{,65,87}_core_dot.sol`, from the `core*_dot_{head,tail}.sol.in` parts beside it | reproduces the three files byte for byte |
+| `gen_core_dot.py [44\|65\|87]` | `src/dilithium{44,65,87}/ZKNOX_dilithium{44,65,87}_core_dot.sol`, from the `core*_dot_{head,tail}.sol.in` parts beside it | reproduces the three files byte for byte |
 | `gen_ntt_mont.py` | first version of `src/ZKNOX_NTT_dilithium_mont.sol` | **stale**: see below |
 | `model_ntt_mont.py` | schedule and lane bounds of the Montgomery NTT | passes |
 | `model_ntt_dot.py` | constants and bounds of the dot kernels, z decoders, UseHint | passes |
@@ -15,7 +15,7 @@ verifiers do not depend on Python.
 Regenerating a file (from the repository root):
 
 ```bash
-python3 tools/gen/gen_core_dot.py 65 | forge fmt --raw - > src/ZKNOX_dilithium65_core_dot.sol
+python3 tools/gen/gen_core_dot.py 65 | forge fmt --raw - > src/dilithium65/ZKNOX_dilithium65_core_dot.sol
 ```
 
 `make check_generated` regenerates the four reproducible files and fails if any

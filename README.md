@@ -5,9 +5,9 @@ post-quantum signature standard, for the three parameter sets:
 
 | Parameter set | Category | Verifier | Public key / signature |
 |-|-|-|-|
-| ML-DSA-44 | 2 | `src/ZKNOX_dilithium.sol` | 1312 / 2420 bytes |
-| ML-DSA-65 | 3 | `src/ZKNOX_dilithium65.sol` | 1952 / 3309 bytes |
-| ML-DSA-87 | 5 | `src/ZKNOX_dilithium87.sol` | 2592 / 4627 bytes |
+| ML-DSA-44 | 2 | `src/dilithium44/ZKNOX_dilithium44.sol` | 1312 / 2420 bytes |
+| ML-DSA-65 | 3 | `src/dilithium65/ZKNOX_dilithium65.sol` | 1952 / 3309 bytes |
+| ML-DSA-87 | 5 | `src/dilithium87/ZKNOX_dilithium87.sol` | 2592 / 4627 bytes |
 
 **This is an experimental work, not audited: DO NOT USE IN PRODUCTION, LOSS OF FUND WILL OCCUR**
 
@@ -78,7 +78,7 @@ Whole transaction, key and signature in the calldata (test/dilithium*_key.t.sol)
 
 |Signature verification | Execution gas | Calldata gas | Status|
 |-|-|-|-|
-|ML-DSA-44 (`ZKNOX_dilithium`)|0.92M|0.31M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
+|ML-DSA-44 (`ZKNOX_dilithium44`)|0.92M|0.31M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
 |ML-DSA-65 (`ZKNOX_dilithium65`)|1.11M|0.54M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
 |ML-DSA-87 (`ZKNOX_dilithium87`)|1.52M|0.93M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
 
@@ -113,18 +113,21 @@ encoding (DECISIONS.md ADR-001, ADR-002, ADR-008, ADR-011, ADR-013).
 
 | File | Content |
 |-|-|
-| `src/ZKNOX_dilithium{,65,87}.sol` | the verifier contracts |
-| `src/ZKNOX_dilithium{,65,87}_core_dot.sol` | the kernels the verifiers run (generated, `tools/gen/gen_core_dot.py`) |
-| `src/ZKNOX_dilithium{,65,87}_core_packed.sol` | key and signature decoding, hints, w1, and the reference forms of the kernels, which the tests hold the dot kernels to |
-| `src/ZKNOX_dilithium{,65,87}_core.sol`, `ZKNOX_hint.sol`, `ZKNOX_SampleInBall.sol`, `ZKNOX_NTT_dilithium.sol`, `ZKNOX_shake.sol` | scalar references of the tests |
-| `src/ZKNOX_NTT_dilithium_mont.sol`, `ZKNOX_NTT_dilithium_dot.sol` | the packed NTT kernels |
-| `src/ZKNOX_shake_fast.sol`, `ZKNOX_shake_compact.sol` | SHAKE256 and SampleInBall on the Keccak-f[1600] helper |
+| `src/dilithium{44,65,87}/` | one directory per parameter set (`*` below is 44, 65 or 87) |
+| `src/dilithium*/ZKNOX_dilithium*.sol` | the verifier contracts |
+| `src/dilithium*/ZKNOX_dilithium*_core_dot.sol` | the kernels the verifiers run (generated, `tools/gen/gen_core_dot.py`) |
+| `src/dilithium*/ZKNOX_dilithium*_core_packed.sol` | key and signature decoding, hints, w1, and the reference forms of the kernels, which the tests hold the dot kernels to |
+| `src/dilithium*/ZKNOX_dilithium*_core.sol`, `src/ZKNOX_hint.sol`, `ZKNOX_SampleInBall.sol`, `ZKNOX_NTT_dilithium.sol`, `ZKNOX_shake.sol` | scalar references of the tests |
+| `src/dilithium{65,87}/ZKNOX_dilithium{65,87}_utils.sol`, `src/ZKNOX_dilithium_utils.sol` | parameters of the 65 and 87; q, the key and signature structs, the scalar helpers shared by the three |
+| `src/ZKNOX_NTT_dilithium_mont.sol`, `ZKNOX_NTT_dilithium_dot.sol` | the packed NTT kernels, shared |
+| `src/ZKNOX_shake_fast.sol`, `ZKNOX_shake_compact.sol` | SHAKE256 and SampleInBall on the Keccak-f[1600] helper, shared |
 
 SHAKE256 runs on an external Keccak-f[1600] helper contract bound by code hash
 (`src/ZKNOX_shake_fast.sol`, sponge glue and helper bytecode from
-fireblocks-labs/evm-ml-dsa-verifier, MIT): deploy it once per chain with
-`script/DeployF1600Helper.s.sol` (~4.32M gas) and pass its address to the
-verifiers' constructors. See `VERSION.md` and `DECISIONS.md` for the history
+fireblocks-labs/evm-ml-dsa-verifier, MIT): it is deployed once per chain (raw
+runtime `test/f1600_170.hex`, 21,622 bytes, ~4.32M gas) and its address is
+passed to the verifiers' constructors, which check its code hash. The tests
+create it themselves. See `VERSION.md` and `DECISIONS.md` for the history
 and the reasons of each choice (both are written in French).
 
 ## KEYS
@@ -172,8 +175,8 @@ the same with the 32-byte hash as message and an empty context.
 * `PQCsignKAT_Dilithium{2,3,5}.rsp`: 100 vectors each of the reference
   implementation's `PQCgenKAT_sign` (FIPS 204 ML-DSA-44 / 65 / 87), regenerated
   identically by `c-ref` (`make test_cref_kat`). Count 0 is the literal test
-  `test/dilithium{,65,87}KATS.t.sol` and the benchmark vector, the first 10
-  counts go through `test/dilithium{,65,87}_vectors.t.sol`, all 100 through
+  `test/dilithium{44,65,87}KATS.t.sol` and the benchmark vector, the first 10
+  counts go through `test/dilithium{44,65,87}_vectors.t.sol`, all 100 through
   `make test_kat100_*`.
 * `ACVP_ML-DSA-{44,65,87}_{keyGen,sigGen,sigVer}-FIPS204.json`: the groups of
   each parameter set from `ML-DSA-{keyGen,sigGen,sigVer}-FIPS204/internalProjection.json`
@@ -185,14 +188,6 @@ the same with the 32-byte hash as message and an empty context.
   `js/gen_test_vectors{44,65,87}.js`.
 * `ecml_device_vectors.json`: signatures of the ECML-Signer Ledger app.
 
-## DEPLOYMENT
-
-`script/DeployF1600Helper.s.sol` (once per chain), then
-`script/deploy_dilithium_internal.sh` (ML-DSA-44),
-`script/deploy_dilithium65.sh`, `script/deploy_dilithium87.sh` with
-`F1600_HELPER` set to the helper's address. Each script checks a known vector
-on the deployed verifier. One contract per parameter set and per chain.
-
 ## SCOPE OF THIS BRANCH
 
 `for-audit` is one commit on `perf/dot-kernels` (`8430a13`) that removes what
@@ -203,7 +198,15 @@ the NIST verifiers do not use (DECISIONS.md ADR-014):
 * the Python implementation and signer (`pythonref/`): the ML-DSA-44 tests that
   called it now read NIST vectors like the ML-DSA-65 and -87 ones, and fresh
   signatures come from noble;
-* `dilizkium/` and `c-lowram/` (the low-RAM C code now lives in the Ledger app).
+* `dilizkium/` and `c-lowram/` (the low-RAM C code now lives in the Ledger app);
+* the deployment scripts (`script/*.s.sol`, `script/*.sh`), which are not part
+  of this work; `script/` keeps the two awk filters of `make bench`.
+
+It also gives the ML-DSA-44 contract and files the suffix of the two others
+(`ZKNOX_dilithium` is `ZKNOX_dilithium44`, its tests `test/dilithium44*`) and
+puts each parameter set in its own directory, `src/dilithium{44,65,87}/`. File
+and contract names only; the shared `ZKNOX_dilithium_utils.sol`, NTT, hint and
+SHAKE files stay at the root of `src/` under their names.
 
 The runtime bytecode of the three verifiers is the one of that commit, byte
 for byte (metadata hash aside).

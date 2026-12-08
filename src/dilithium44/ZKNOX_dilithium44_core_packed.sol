@@ -2,7 +2,7 @@
 // Copyright (C) 2026 - ZKNOX
 // License: This software is licensed under MIT License
 // This Code may be reused including this header, license and copyright notice.
-// FILE: ZKNOX_dilithium_core_packed.sol
+// FILE: ZKNOX_dilithium44_core_packed.sol
 // Description: second stage of the verification (A.z - c.t1, inverse NTT,
 // hints, w1 encoding) on the packed 4x64-bit-lane layout.
 //
@@ -31,14 +31,14 @@
 //   a0 > 0  <=>  2g2 < D <= 2g2 + (q-1)/2
 //   h = 1: a1 <- a1 + (a0 > 0 ? 1 : 43) mod 44
 // verified exhaustively against useHintDilithium's arithmetic for every r in
-// [0, q) and both hint values (test/dilithium_core_packed.t.sol).
+// [0, q) and both hint values (test/dilithium44_core_packed.t.sol).
 //
 // Packed layout and fused passes after fireblocks-labs/evm-ml-dsa-verifier
 // (MIT, cca262b); the kernels are ZKNOX's. See DECISIONS.md.
 pragma solidity ^0.8.25;
 
-import {q, PubKey, Signature} from "./ZKNOX_dilithium_utils.sol";
-import {nttFwMontPackedFusedTbSplit, nttInvMontPackedTailTb, _tablesMont} from "./ZKNOX_NTT_dilithium_mont.sol";
+import {q, PubKey, Signature} from "../ZKNOX_dilithium_utils.sol";
+import {nttFwMontPackedFusedTbSplit, nttInvMontPackedTailTb, _tablesMont} from "../ZKNOX_NTT_dilithium_mont.sol";
 
 error BadPubKeyBlob();
 error BadLength();
@@ -96,7 +96,7 @@ uint256 constant _SPREADH = 0x00000000000000002000000000000000400000000000000080
 
 // One polynomial of the expanded key as it is laid out: a length word of 32,
 // then its 32 words, used in place as a uint256[32]. Literals, so that inline
-// assembly can use them; test/dilithium_key.t.sol checks they agree.
+// assembly can use them; test/dilithium44_key.t.sol checks they agree.
 uint256 constant POLY_BYTES = 1056;
 uint256 constant KEY_POLYS = 20; // 16 of A plus 4 of t1
 uint256 constant KEY_BYTES = 21216; // KEY_POLYS * POLY_BYTES + 96, tr included
@@ -1098,7 +1098,7 @@ function _hintMasks(uint256[][] memory h) pure returns (uint256[4] memory masks)
 
 /// @notice w1Encode(UseHint(h, w)), FIPS 204, ML-DSA-44 (gamma2 = (q-1)/88,
 ///         6 bits per coefficient): 768 bytes, the same bytes as the scalar
-///         useHintDilithium (ZKNOX_dilithium_core.sol).
+///         useHintDilithium (ZKNOX_dilithium44_core.sol).
 ///         Per lane, a1 = floor((r + gamma2 - 1) / (2 gamma2)) is one multiply
 ///         by ceil(2^48 / (2 gamma2)) and a shift (exact for every r < q, lane
 ///         products < 2^54), then 44 -> 0. The four 6-bit values of a word go

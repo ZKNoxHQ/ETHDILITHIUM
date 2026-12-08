@@ -6,7 +6,7 @@ pragma solidity ^0.8.13;
 // form (A_hat = ExpandA(rho), t1 = NTT(t1 * 2^13), tr = SHAKE256(pk, 64)) by js/mldsa87.js.
 
 import {Test, console} from "forge-std/Test.sol";
-import {ZKNOX_dilithium87} from "../src/ZKNOX_dilithium87.sol";
+import {ZKNOX_dilithium87} from "../src/dilithium87/ZKNOX_dilithium87.sol";
 import {F1600Helper} from "./F1600Helper.sol";
 
 contract KATDilithium87Test is Test {

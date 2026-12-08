@@ -9,7 +9,7 @@
 ### Measured (`make bench`, via-IR, `optimizer_runs = 1000000` ; 176/176 tests sur les deux profils)
 | | `perf/dot-kernels` `8430a13` | **`for-audit`** |
 |---|---:|---:|
-| `ZKNOX_dilithium.verify` (ML-DSA-44, exécution) | 933 224 (signature Python) | **919 136** (KAT, compte 0) |
+| `ZKNOX_dilithium44.verify` (ML-DSA-44, exécution) | 933 224 (signature Python) | **919 136** (KAT, compte 0) |
 | `ZKNOX_dilithium65.verify` (ML-DSA-65, exécution) | 1 113 813 | **1 113 813** |
 | `ZKNOX_dilithium87.verify` (ML-DSA-87, exécution) | 1 520 873 | **1 520 872** |
 | transaction complète sur le KAT, 44 / 65 / 87 | — / 1 671 883 / 2 472 328 | **1 250 327 / 1 671 883 / 2 472 328** |
@@ -29,10 +29,16 @@ contrat de test autour de l'appel.
 - `test/ethdilithium*.sol`, `test/keccak_prng.t.sol`, `test/seed.sol`, les
   tests KeccakPRNG de `test/SampleInBall.t.sol`, `testVerifyShorter`
   (signature Python), les formes « clé en mémoire » de
-  `test/dilithium_core_dot.t.sol`.
-- `script/DeployETHDilithiumInternal.s.sol`, `script/Deploy_MLDSAETH_PK.s.sol`,
+  `test/dilithium44_core_dot.t.sol`.
+- Les scripts de déploiement, qui ne font pas partie de ce travail :
+  `script/DeployETHDilithiumInternal.s.sol`, `script/Deploy_MLDSAETH_PK.s.sol`,
   `script/Deploy_MLDSA_PK.s.sol`, `script/deploy_ethdilithium_internal.sh`,
-  `script/deploy_pk.sh`, `script/localdeps.py`.
+  `script/deploy_pk.sh`, `script/localdeps.py`, puis
+  `script/DeployDilithiumInternal.s.sol`, `script/DeployDilithium65.s.sol`,
+  `script/DeployDilithium87.s.sol`, `script/DeployF1600Helper.s.sol`,
+  `script/BaseScript.sol`, `script/deploy_dilithium_internal.sh`,
+  `script/deploy_dilithium65.sh`, `script/deploy_dilithium87.sh`. `script/`
+  ne garde que les deux filtres awk de `make bench`.
 - `pythonref/`, `dilizkium/`, `c-lowram/`, le sous-module `lib/sstore2`.
 - Dans `c-ref` : le commutateur `ETHDILITHIUM`, `keccak_prng.*`,
   `keccak256.*`, `test_keccak_prng.c`, `test_sample_in_ball.c`, `test_poly.c`,
@@ -45,7 +51,7 @@ contrat de test autour de l'appel.
   `test/KAT/PQCsignKAT_Dilithium2.rsp`, `ACVP_ML-DSA-44_*.json` (extraits de
   usnistgov/ACVP-Server `975de31`, la même extraction que pour le 65 et le
   87, qu'elle reproduit à l'octet), `mldsa44_kat0.json`,
-  `mldsa44_vectors.json` ; `test/dilithium_vectors.t.sol` (15 vecteurs ACVP
+  `mldsa44_vectors.json` ; `test/dilithium44_vectors.t.sol` (15 vecteurs ACVP
   sigVer, 10 comptes du .rsp, 3 vecteurs du signer js, vecteur hash32).
 - `js/onthefly.js` et `test/onthefly.t.sol` : clés et signatures fraîches de
   noble vérifiées par les trois vérifieurs (`make test_onthefly`).
@@ -57,12 +63,28 @@ contrat de test autour de l'appel.
   le calldata).
 
 ### Changed
-- `test/dilithium_key.t.sol`, `test/dilithium_core_packed.t.sol`,
-  `test/dilithium_core_dot.t.sol`, `test/benchmarks.t.sol` : le compte 0 du
+- Le 44 prend le suffixe du 65 et du 87 : `ZKNOX_dilithium` devient
+  `ZKNOX_dilithium44`, `src/ZKNOX_dilithium{,_core,_core_dot,_core_packed}.sol`
+  deviennent `ZKNOX_dilithium44_*.sol`, `test/dilithium{,KATS,_core,
+  _core_dot,_core_packed,_internal,_key,_vectors}.*.sol` deviennent
+  `test/dilithium44*`, `tools/gen/core_dot_{head,tail}.sol.in` deviennent
+  `core44_dot_*`.
+- Un répertoire par jeu de paramètres : les `ZKNOX_dilithium44*.sol`,
+  `ZKNOX_dilithium65*.sol`, `ZKNOX_dilithium87*.sol` (vérifieur, `_core`,
+  `_core_dot`, `_core_packed`, `_utils` du 65 et du 87) passent de `src/` à
+  `src/dilithium44/`, `src/dilithium65/`, `src/dilithium87/` ; seuls les
+  chemins d'import changent. Noms et emplacements de fichiers et de contrats
+  seulement : les fonctions internes du 44 gardent leurs noms sans suffixe,
+  `ZKNOX_dilithium_utils.sol` et les fichiers NTT, hint, SHAKE, partagés par
+  les trois, restent à la racine de `src/` sous leurs noms. Le bytecode
+  d'exécution est inchangé (hash de métadonnées exclu). Les entrées
+  antérieures de ce fichier gardent les anciens noms et chemins.
+- `test/dilithium44_key.t.sol`, `test/dilithium44_core_packed.t.sol`,
+  `test/dilithium44_core_dot.t.sol`, `test/benchmarks.t.sol` : le compte 0 du
   KAT à la place de la clé d'exemple et de la signature Python ;
   `test_readPubKeyPacked` devient `test_readPubKeyCalldata` (la forme du 65),
   `test_flatKeyMatchesBlob` devient `test_flatKeyRoundTrip`.
-- `test/dilithiumKATS.t.sol` est écrit par `js/gen_test_vectors44.js` (mêmes
+- `test/dilithium44KATS.t.sol` est écrit par `js/gen_test_vectors44.js` (mêmes
   640 mots de clé, même signature que la version Python ; `testRejects` en
   plus).
 - `pythonref/ntt_mont/` devient `tools/gen/` ; les trois fichiers

@@ -5,26 +5,26 @@ pragma solidity ^0.8.13;
 // key expanded to the calldata form by js/mldsa{44,65,87}.js) and the kernels.
 // "Gas used" is the execution gas of the external verify call measured from
 // the caller; the calldata a transaction pays on top of it is reported by
-// test/dilithium{,65,87}_key.t.sol (test_gasPerVerification).
+// test/dilithium{44,65,87}_key.t.sol (test_gasPerVerification).
 
 import {Test, console} from "forge-std/Test.sol";
 import {TAU, q} from "../src/ZKNOX_dilithium_utils.sol";
 import {sampleInBallNist} from "../src/ZKNOX_SampleInBall.sol";
 import {nttFw, nttInv} from "../src/ZKNOX_NTT_dilithium.sol";
 import {nttFwMont, nttInvMont} from "../src/ZKNOX_NTT_dilithium_mont.sol";
-import {ZKNOX_dilithium} from "../src/ZKNOX_dilithium.sol";
+import {ZKNOX_dilithium44} from "../src/dilithium44/ZKNOX_dilithium44.sol";
 import {F1600Helper} from "./F1600Helper.sol";
-import {ZKNOX_dilithium65} from "../src/ZKNOX_dilithium65.sol";
-import {ZKNOX_dilithium87} from "../src/ZKNOX_dilithium87.sol";
+import {ZKNOX_dilithium65} from "../src/dilithium65/ZKNOX_dilithium65.sol";
+import {ZKNOX_dilithium87} from "../src/dilithium87/ZKNOX_dilithium87.sol";
 
 contract BenchmarksTest is Test {
-    ZKNOX_dilithium dilithium;
+    ZKNOX_dilithium44 dilithium;
     ZKNOX_dilithium65 dilithium65;
     ZKNOX_dilithium87 dilithium87;
 
     function setUp() public {
         address helper = F1600Helper.deploy(vm);
-        dilithium = new ZKNOX_dilithium(helper);
+        dilithium = new ZKNOX_dilithium44(helper);
         dilithium65 = new ZKNOX_dilithium65(helper);
         dilithium87 = new ZKNOX_dilithium87(helper);
     }

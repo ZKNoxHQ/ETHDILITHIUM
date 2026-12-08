@@ -906,12 +906,15 @@ vérifieurs NIST n'a pas à lire le reste.
    second étage en produits scalaires sur clé en mémoire
    (`dilithiumCore2DotPacked`, `_matvecRowDotMem`), le script
    `Deploy_MLDSA_PK.s.sol`, la dépendance `sstore2`, les identifiants de XOF de
-   `ZKNOX_dilithium_utils.sol`.
+   `ZKNOX_dilithium_utils.sol`. Retirés enfin les scripts de déploiement des
+   vérifieurs NIST et du helper Keccak-f[1600] (`script/*.s.sol`,
+   `script/*.sh`), qui ne font pas partie de ce travail : `script/` ne garde
+   que les deux filtres awk de `make bench`.
 3. Le 44 prend la forme de test du 65 et du 87 : `js/mldsa44.js`,
    `js/gen_test_vectors44.js`, `PQCsignKAT_Dilithium2.rsp` et les groupes ACVP
-   ML-DSA-44 dans `test/KAT/`, `test/dilithium_vectors.t.sol`. Les tests de
+   ML-DSA-44 dans `test/KAT/`, `test/dilithium44_vectors.t.sol`. Les tests de
    noyaux lisent le compte 0 du KAT (`mldsa44_kat0.json`) à la place de la
-   signature Python. Le vecteur Python figé de `test/dilithium.t.sol` reste,
+   signature Python. Le vecteur Python figé de `test/dilithium44.t.sol` reste,
    comme sortie d'une troisième implémentation.
 4. Signatures fraîches : `js/onthefly.js` (noble, clé et aléa nouveaux à
    chaque appel) et `test/onthefly.t.sol` à travers `vm.ffi`, pour les trois
@@ -925,6 +928,17 @@ vérifieurs NIST n'a pas à lire le reste.
    `tools/gen/`. Ce sont des outils de développement, aucun test ne les
    lance ; `make check_generated` vérifie que quatre des cinq fichiers
    générés sont reproduits à l'octet.
+7. Le 44 porte le même suffixe que le 65 et le 87 : le contrat
+   `ZKNOX_dilithium` devient `ZKNOX_dilithium44`, ses quatre fichiers
+   `ZKNOX_dilithium44*.sol`, ses tests `test/dilithium44*`, les parts du
+   générateur `core44_dot_*.sol.in`. Chaque jeu de paramètres a son
+   répertoire, `src/dilithium44/`, `src/dilithium65/`, `src/dilithium87/`
+   (vérifieur, `_core`, `_core_dot`, `_core_packed`, et `_utils` pour le 65 et
+   le 87) ; ce qui est partagé par les trois reste à la racine de `src/` :
+   `ZKNOX_dilithium_utils.sol`, les fichiers NTT, hint, SampleInBall et SHAKE.
+   Les fonctions internes du 44 gardent leurs noms sans suffixe. Les ADR
+   antérieurs et les entrées antérieures de VERSION.md citent les anciens
+   noms et chemins.
 
 **Conséquences**
 
@@ -936,8 +950,8 @@ vérifieurs NIST n'a pas à lire le reste.
   919 136. Les 933 224 des entrées précédentes étaient mesurés sur une
   signature du signer Python ; le bytecode étant le même, l'écart vient du
   vecteur et de l'empreinte mémoire du test appelant (le même appel sur le
-  même vecteur coûte 951 728 dans `test/dilithiumKATS.t.sol`, qui construit la
-  clé par concaténations). `test/dilithium_key.t.sol` donne l'exécution hors
+  même vecteur coûte 951 728 dans `test/dilithium44KATS.t.sol`, qui construit la
+  clé par concaténations). `test/dilithium44_key.t.sol` donne l'exécution hors
   coût côté appelant : 919 743.
 - `gen_ntt_mont.py` ne reproduit plus `ZKNOX_NTT_dilithium_mont.sol` (le
   fichier a été modifié après sa dernière génération, dans le commit

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 - ZKNOX
 // License: This software is licensed under MIT License
 // This Code may be reused including this header, license and copyright notice.
-// FILE: ZKNOX_dilithium.sol
+// FILE: ZKNOX_dilithium44.sol
 // Description: ML-DSA-44 verifier following the NIST specification, the
 // expanded public key passed in the calldata of every verification
 // SPDX-License-Identifier: MIT
@@ -15,14 +15,14 @@ import {
     KEY_BYTES,
     KEY_POLYS,
     POLY_BYTES
-} from "./ZKNOX_dilithium_core_packed.sol";
-import {dilithiumCore1DotCalldata, dilithiumCore2DotCalldata} from "./ZKNOX_dilithium_core_dot.sol";
-import {shake256AnyCompact, sampleInBallCompact} from "./ZKNOX_shake_compact.sol";
-import {PubKey, Signature} from "./ZKNOX_dilithium_utils.sol";
+} from "./ZKNOX_dilithium44_core_packed.sol";
+import {dilithiumCore1DotCalldata, dilithiumCore2DotCalldata} from "./ZKNOX_dilithium44_core_dot.sol";
+import {shake256AnyCompact, sampleInBallCompact} from "../ZKNOX_shake_compact.sol";
+import {PubKey, Signature} from "../ZKNOX_dilithium_utils.sol";
 import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
 
 /**
- * @title ZKNOX_dilithium
+ * @title ZKNOX_dilithium44
  * @notice ML-DSA-44 (FIPS 204, category 2) with the expanded public key passed
  *         in the calldata of every verification, the form of ZKNOX_dilithium65
  *         (DECISIONS.md ADR-007, ADR-010).
@@ -39,7 +39,7 @@ import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
  *         js/mldsa44.js (`publicKeyToBlob44`) builds it from a 1312-byte
  *         FIPS 204 public key, encodePubKeyFlat from the three arrays.
  */
-contract ZKNOX_dilithium is ISigVerifier {
+contract ZKNOX_dilithium44 is ISigVerifier {
     /// @notice keccak256 of the expected Keccak-f[1600] helper RUNTIME
     ///         (test/f1600_170.hex, 21,622 bytes, fireblocks-labs/evm-ml-dsa-verifier
     ///         at commit cca262b, as in ZKNoxHQ/ETHFALCON). The binding is by code hash,
@@ -145,7 +145,7 @@ contract ZKNOX_dilithium is ISigVerifier {
         returns (bool)
     {
         // FIRST CORE STEP: hint encoding validated (weight <= omega), z decoded
-        // packed with its norm checked (ZKNOX_dilithium_core_dot.sol)
+        // packed with its norm checked (ZKNOX_dilithium44_core_dot.sol)
         (bool ok, uint256[][] memory z, uint256[4] memory hintMasks) = dilithiumCore1DotCalldata(signature);
         if (!ok) {
             return false;

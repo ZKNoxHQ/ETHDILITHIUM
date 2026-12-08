@@ -6,13 +6,13 @@ pragma solidity ^0.8.13;
 // form (A_hat = ExpandA(rho), t1 = NTT(t1 * 2^13), tr = SHAKE256(pk, 64)) by js/mldsa44.js.
 
 import {Test, console} from "forge-std/Test.sol";
-import {ZKNOX_dilithium} from "../src/ZKNOX_dilithium.sol";
+import {ZKNOX_dilithium44} from "../src/dilithium44/ZKNOX_dilithium44.sol";
 import {F1600Helper} from "./F1600Helper.sol";
-contract KATDilithiumTest is Test {
-    ZKNOX_dilithium dilithium;
+contract KATDilithium44Test is Test {
+    ZKNOX_dilithium44 dilithium;
 
     function setUp() public {
-        dilithium = new ZKNOX_dilithium(F1600Helper.deploy(vm));
+        dilithium = new ZKNOX_dilithium44(F1600Helper.deploy(vm));
     }
 
     function _pubKey() internal returns (bytes memory pk) {

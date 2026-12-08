@@ -21,16 +21,16 @@ import {
     POLY_BYTES87,
     KEY_POLYS87,
     KEY_BYTES87
-} from "../src/ZKNOX_dilithium87_core_packed.sol";
-import {BadPubKeyBlob, packPoly} from "../src/ZKNOX_dilithium_core_packed.sol";
+} from "../src/dilithium87/ZKNOX_dilithium87_core_packed.sol";
+import {BadPubKeyBlob, packPoly} from "../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
 import {
     unpackH87,
     unpackZ87,
     zNormOk87,
     useHintDilithium87,
     dilithiumCore2_87
-} from "../src/ZKNOX_dilithium87_core.sol";
-import {OMEGA87, GAMMA2_87, TAU87} from "../src/ZKNOX_dilithium87_utils.sol";
+} from "../src/dilithium87/ZKNOX_dilithium87_core.sol";
+import {OMEGA87, GAMMA2_87, TAU87} from "../src/dilithium87/ZKNOX_dilithium87_utils.sol";
 import {nttFw, nttInv} from "../src/ZKNOX_NTT_dilithium.sol";
 import {
     nttFwMontPacked,

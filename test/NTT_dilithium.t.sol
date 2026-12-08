@@ -40,14 +40,14 @@ pragma solidity ^0.8.25;
 
 import {Test} from "forge-std/Test.sol";
 import {nttFw, nttInv} from "../src/ZKNOX_NTT_dilithium.sol";
-import {ZKNOX_dilithium} from "../src/ZKNOX_dilithium.sol";
+import {ZKNOX_dilithium44} from "../src/dilithium44/ZKNOX_dilithium44.sol";
 import {F1600Helper} from "./F1600Helper.sol";
 
 contract NTT_DilithiumTest is Test {
-    ZKNOX_dilithium dilithium;
+    ZKNOX_dilithium44 dilithium;
 
     function setUp() public {
-        dilithium = new ZKNOX_dilithium(F1600Helper.deploy(vm));
+        dilithium = new ZKNOX_dilithium44(F1600Helper.deploy(vm));
     }
 
     function test_from_python() public pure {

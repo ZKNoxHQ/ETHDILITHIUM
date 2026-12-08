@@ -27,7 +27,7 @@
 // layers on lanes < 2q), negated lanes < 2^27 + q, constants < q, so a lane
 // sum is under 14q + 3 (2^27 + q) q < 2^52 and never carries.
 //
-// Inverse. The matvec kernels of ZKNOX_dilithium_core_dot.sol hold the four
+// Inverse. The matvec kernels of ZKNOX_dilithium44_core_dot.sol hold the four
 // raw lanes x0 .. x3 of a word as sums s = [x0 + x1, x2 + x3] and differences
 // dd = [x0 - x1, x2 - x3] on two 128-bit lanes; each output of the two inverse
 // layers is a two-term combination of one of them,

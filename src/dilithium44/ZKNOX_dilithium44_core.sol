@@ -1,13 +1,13 @@
 // Copyright (C) 2026 - ZKNOX
 // License: This software is licensed under MIT License
 // This Code may be reused including this header, license and copyright notice.
-// FILE: ZKNOX_dilithium_core.sol
+// FILE: ZKNOX_dilithium44_core.sol
 // Description: Core algorithm of Dilithium
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.25;
 
-import {nttFwMont as nttFw, nttInvMont as nttInv} from "./ZKNOX_NTT_dilithium_mont.sol";
-import {PubKey, Signature} from "./ZKNOX_dilithium_utils.sol";
+import {nttFwMont as nttFw, nttInvMont as nttInv} from "../ZKNOX_NTT_dilithium_mont.sol";
+import {PubKey, Signature} from "../ZKNOX_dilithium_utils.sol";
 import {
     q,
     expandMat,
@@ -19,8 +19,8 @@ import {
     l,
     n,
     GAMMA_1
-} from "./ZKNOX_dilithium_utils.sol";
-import {useHintDilithium} from "./ZKNOX_hint.sol";
+} from "../ZKNOX_dilithium_utils.sol";
+import {useHintDilithium} from "../ZKNOX_hint.sol";
 
 /**
  * @notice Unpacks the hint vector h from its compressed byte representation

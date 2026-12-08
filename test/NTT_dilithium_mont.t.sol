@@ -11,7 +11,7 @@ import {
     nttFwMontPackedFusedTbSplit,
     _tablesMont
 } from "../src/ZKNOX_NTT_dilithium_mont.sol";
-import {_splitLanes} from "../src/ZKNOX_dilithium_core_packed.sol";
+import {_splitLanes} from "../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
 import {q} from "../src/ZKNOX_dilithium_utils.sol";
 
 /// Differential tests of the packed Montgomery transforms against the scalar

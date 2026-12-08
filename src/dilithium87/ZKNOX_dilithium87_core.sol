@@ -12,10 +12,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.25;
 
-import {nttFwMont as nttFw, nttInvMont as nttInv} from "./ZKNOX_NTT_dilithium_mont.sol";
-import {q, PubKey, expand, bitUnpackAtOffset, vecSubMulMod} from "./ZKNOX_dilithium_utils.sol";
+import {nttFwMont as nttFw, nttInvMont as nttInv} from "../ZKNOX_NTT_dilithium_mont.sol";
+import {q, PubKey, expand, bitUnpackAtOffset, vecSubMulMod} from "../ZKNOX_dilithium_utils.sol";
 import {K87, L87, OMEGA87, GAMMA1_87, GAMMA1_87_MINUS_BETA} from "./ZKNOX_dilithium87_utils.sol";
-import {useHint65} from "./ZKNOX_dilithium65_core.sol";
+import {useHint65} from "../dilithium65/ZKNOX_dilithium65_core.sol";
 
 /// @notice HintBitUnpack (FIPS 204 Alg. 21), k = 8, omega = 75: 83 bytes.
 function unpackH87(bytes memory hBytes) pure returns (bool success, uint256[][] memory h) {

@@ -10,7 +10,7 @@
 //       -> the public key of a secret key
 //   node js/sign44.js setkey <publicKeyHex>
 //       -> {"setKeyData"} : the expanded key, 21,216 bytes, the `pk` argument
-//          of ZKNOX_dilithium.verify (setKey returns it unchanged)
+//          of ZKNOX_dilithium44.verify (setKey returns it unchanged)
 //   node js/sign44.js sign <secretKeyHex> <messageHex> [ctxHex] [--hedged]
 //       -> {"signature"} : 2420 bytes, deterministic unless --hedged
 //   node js/sign44.js sign-hash <secretKeyHex> <hash32Hex>

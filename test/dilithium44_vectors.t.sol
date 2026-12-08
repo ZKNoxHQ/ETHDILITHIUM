@@ -2,11 +2,11 @@
 pragma solidity ^0.8.25;
 
 import {Test, console} from "forge-std/Test.sol";
-import {ZKNOX_dilithium} from "../src/ZKNOX_dilithium.sol";
+import {ZKNOX_dilithium44} from "../src/dilithium44/ZKNOX_dilithium44.sol";
 import {F1600Helper} from "./F1600Helper.sol";
 import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
 
-/// NIST vectors through ZKNOX_dilithium, from test/KAT/mldsa44_vectors.json
+/// NIST vectors through ZKNOX_dilithium44, from test/KAT/mldsa44_vectors.json
 /// (written by js/gen_test_vectors44.js):
 ///   - the ACVP ML-DSA-44 sigVer vectors, external interface, pure mode:
 ///     contexts of 0..255 bytes, messages up to 8 KB, valid signatures and
@@ -15,11 +15,11 @@ import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
 ///   - the first counts of PQCsignKAT_Dilithium2.rsp (NIST reference
 ///     implementation, deterministic signing, empty context).
 /// Every public key is expanded to its on-chain blob by js/mldsa44.js.
-contract DilithiumVectorsTest is Test {
-    ZKNOX_dilithium dilithium;
+contract Dilithium44VectorsTest is Test {
+    ZKNOX_dilithium44 dilithium;
 
     function setUp() public {
-        dilithium = new ZKNOX_dilithium(F1600Helper.deploy(vm));
+        dilithium = new ZKNOX_dilithium44(F1600Helper.deploy(vm));
     }
 
     /// the file is a few MB: kept in memory, never in storage

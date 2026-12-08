@@ -2,7 +2,7 @@
 pragma solidity ^0.8.25;
 
 import {Test, console} from "forge-std/Test.sol";
-import {ZKNOX_dilithium87} from "../src/ZKNOX_dilithium87.sol";
+import {ZKNOX_dilithium87} from "../src/dilithium87/ZKNOX_dilithium87.sol";
 import {F1600Helper} from "./F1600Helper.sol";
 import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
 

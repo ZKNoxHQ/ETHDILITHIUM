@@ -646,7 +646,7 @@ function nttFwMontPackedInPlace(uint256[] memory A) pure returns (uint256[] memo
 ///         untouched) returned PACKED and LAZY: 64 words of four 64-bit lanes,
 ///         coefficient 4w + j in lane j of word w, each < 17q < 2^28 and
 ///         congruent to nttFw's. The layout the packed matrix-vector product
-///         reads (ZKNOX_dilithium_core_packed.sol).
+///         reads (ZKNOX_dilithium44_core_packed.sol).
 function nttFwMontPacked(uint256[] memory a) pure returns (uint256[] memory A) {{
     A = _fwPassA(a);
     uint256 tb = _fwTableMont();
@@ -757,7 +757,7 @@ function _invPassAPacked(uint256[] memory A) pure {{
 
 /// @notice Inverse NTT (with the n^-1 scaling) in place on a PACKED array whose
 ///         lanes are raw matrix-vector accumulator values (each < q*2^30, see
-///         ZKNOX_dilithium_core_packed.sol); output lanes canonical (< q).
+///         ZKNOX_dilithium44_core_packed.sol); output lanes canonical (< q).
 ///         Returns `A`.
 function nttInvMontPackedRaw(uint256[] memory A) pure returns (uint256[] memory) {{
     uint256 tb = _invTableMont();

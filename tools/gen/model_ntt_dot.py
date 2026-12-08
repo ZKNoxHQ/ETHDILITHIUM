@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # model_ntt_dot.py -- Python model of the dot kernels of DECISIONS.md ADR-013
-# (src/ZKNOX_NTT_dilithium_dot.sol, src/ZKNOX_dilithium_core_dot.sol,
-# src/ZKNOX_dilithium65_core_dot.sol, src/ZKNOX_dilithium87_core_dot.sol),
+# (src/ZKNOX_NTT_dilithium_dot.sol, src/dilithium44/ZKNOX_dilithium44_core_dot.sol,
+# src/dilithium65/ZKNOX_dilithium65_core_dot.sol, src/dilithium87/ZKNOX_dilithium87_core_dot.sol),
 # ML-DSA-44, -65 and -87, q = 8380417.
 # Every constant is read from the Solidity sources and every
 # check is on the word arithmetic the EVM performs (256-bit words, wrap on
@@ -48,10 +48,10 @@ def src(name):
 NTT = src("ZKNOX_NTT_dilithium.sol")
 MONT = src("ZKNOX_NTT_dilithium_mont.sol")
 DOT = src("ZKNOX_NTT_dilithium_dot.sol")
-CORE = src("ZKNOX_dilithium_core_dot.sol")
-CORE65 = src("ZKNOX_dilithium65_core_dot.sol")
-PACKED = src("ZKNOX_dilithium_core_packed.sol")
-PACKED65 = src("ZKNOX_dilithium65_core_packed.sol")
+CORE = src("dilithium44/ZKNOX_dilithium44_core_dot.sol")
+CORE65 = src("dilithium65/ZKNOX_dilithium65_core_dot.sol")
+PACKED = src("dilithium44/ZKNOX_dilithium44_core_packed.sol")
+PACKED65 = src("dilithium65/ZKNOX_dilithium65_core_packed.sol")
 
 
 def const(text, name):
@@ -333,7 +333,7 @@ for _ in range(20000):
 
 # ML-DSA-65 and -87: 20-bit fields, the word read one byte before its 20 bytes
 Z65 = {k: const(CORE65, "_Z65" + k) for k in ("R1A", "K1A", "R1B", "K1B", "R2A", "K2A", "R2B", "K2B", "TE", "TO")}
-CORE87 = src("ZKNOX_dilithium87_core_dot.sol")
+CORE87 = src("dilithium87/ZKNOX_dilithium87_core_dot.sol")
 assert not re.search(r"uint256 constant", CORE87) and all("_Z65" + k in CORE87 for k in Z65)
 M20X4 = const(PACKED65, "_M20X4")
 assert Z65["TE"] & Z65["TO"] == 0 and Z65["TE"] | Z65["TO"] == M20X4

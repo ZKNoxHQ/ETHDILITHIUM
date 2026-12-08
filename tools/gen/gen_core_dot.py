@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 # gen_core_dot.py -- emits the kernel files of DECISIONS.md ADR-013:
 #
-#   python3 tools/gen/gen_core_dot.py > src/ZKNOX_dilithium_core_dot.sol \
-#       && forge fmt src/ZKNOX_dilithium_core_dot.sol
-#   python3 tools/gen/gen_core_dot.py 65 > src/ZKNOX_dilithium65_core_dot.sol \
-#       && forge fmt src/ZKNOX_dilithium65_core_dot.sol
-#   python3 tools/gen/gen_core_dot.py 87 > src/ZKNOX_dilithium87_core_dot.sol \
-#       && forge fmt src/ZKNOX_dilithium87_core_dot.sol
+#   python3 tools/gen/gen_core_dot.py > src/dilithium44/ZKNOX_dilithium44_core_dot.sol \
+#       && forge fmt src/dilithium44/ZKNOX_dilithium44_core_dot.sol
+#   python3 tools/gen/gen_core_dot.py 65 > src/dilithium65/ZKNOX_dilithium65_core_dot.sol \
+#       && forge fmt src/dilithium65/ZKNOX_dilithium65_core_dot.sol
+#   python3 tools/gen/gen_core_dot.py 87 > src/dilithium87/ZKNOX_dilithium87_core_dot.sol \
+#       && forge fmt src/dilithium87/ZKNOX_dilithium87_core_dot.sol
 #
 # Each file is the generated matvec kernels (one unrolled body: the columns of
 # A and the c.t1 term per key word, then the in-word pass of the inverse
 # transform) between two hand-written parts kept beside this script:
-#   ML-DSA-44  core_dot_head.sol.in, core_dot_tail.sol.in     (4 columns,
+#   ML-DSA-44  core44_dot_head.sol.in, core44_dot_tail.sol.in     (4 columns,
 #              calldata key)
 #   ML-DSA-65  core65_dot_head.sol.in, core65_dot_tail.sol.in (5 columns,
 #              calldata key)
@@ -177,7 +177,7 @@ function _matvecRowDotCalldata(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint256
 """
 
 K65 = f"""
-/// @dev _matvecRowDotCalldata (ZKNOX_dilithium_core_dot.sol) for the five
+/// @dev _matvecRowDotCalldata (ZKNOX_dilithium44_core_dot.sol) for the five
 ///      columns of ML-DSA-65: row i of A.z - c.t1 followed by the in-word pass
 ///      of the inverse transform, on the key left in the calldata; acc = the
 ///      packed words nttInvMontPackedTailTb starts from, canonical lanes, the
@@ -205,7 +205,7 @@ function _matvecRowDotCalldata65(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint2
 """
 
 K87 = f"""
-/// @dev _matvecRowDotCalldata (ZKNOX_dilithium_core_dot.sol) for the seven
+/// @dev _matvecRowDotCalldata (ZKNOX_dilithium44_core_dot.sol) for the seven
 ///      columns of ML-DSA-87: row i of A.z - c.t1 followed by the in-word pass
 ///      of the inverse transform, on the key left in the calldata; acc = the
 ///      packed words nttInvMontPackedTailTb starts from, canonical lanes, the
@@ -241,7 +241,7 @@ if __name__ == "__main__":
         return open(os.path.join(HERE, name)).read()
 
     if mode == "44":
-        sys.stdout.write(part("core_dot_head.sol.in") + CONSTS + KCD + part("core_dot_tail.sol.in"))
+        sys.stdout.write(part("core44_dot_head.sol.in") + CONSTS + KCD + part("core44_dot_tail.sol.in"))
     elif mode == "65":
         sys.stdout.write(part("core65_dot_head.sol.in") + K65 + part("core65_dot_tail.sol.in"))
     elif mode == "87":

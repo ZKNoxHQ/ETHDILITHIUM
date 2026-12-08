@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// The ML-DSA-65 kernels of DECISIONS.md ADR-013 (src/ZKNOX_dilithium65_core_dot.sol)
+// The ML-DSA-65 kernels of DECISIONS.md ADR-013 (src/dilithium65/ZKNOX_dilithium65_core_dot.sol)
 // against the reference forms they replace in the verifier
-// (src/ZKNOX_dilithium65_core_packed.sol):
+// (src/dilithium65/ZKNOX_dilithium65_core_packed.sol):
 //   - the z decoder without byte reversal, on random bytes, at the norm
 //     boundaries, and with any bytes around the 3,200 it decodes (its reads
 //     start one byte early);
@@ -20,12 +20,12 @@ import {
     KEY_BYTES65,
     KEY_POLYS65,
     POLY_BYTES65
-} from "../src/ZKNOX_dilithium65_core_packed.sol";
+} from "../src/dilithium65/ZKNOX_dilithium65_core_packed.sol";
 import {
     _unpackZRotCalldata65,
     dilithiumCore1DotCalldata65,
     dilithiumCore2DotCalldata65
-} from "../src/ZKNOX_dilithium65_core_dot.sol";
+} from "../src/dilithium65/ZKNOX_dilithium65_core_dot.sol";
 
 /// external entry points, so that the kernels see calldata
 contract DotHarness65 {

@@ -3,7 +3,7 @@ pragma solidity ^0.8.25;
 
 import {Test, console} from "forge-std/Test.sol";
 import "../src/ZKNOX_dilithium_utils.sol";
-import {dilithiumCore1, dilithiumCore2} from "../src/ZKNOX_dilithium_core.sol";
+import {dilithiumCore1, dilithiumCore2} from "../src/dilithium44/ZKNOX_dilithium44_core.sol";
 import {
     dilithiumCore1Packed,
     dilithiumCore2Packed,
@@ -19,8 +19,8 @@ import {
     KEY_BYTES,
     KEY_POLYS,
     POLY_BYTES
-} from "../src/ZKNOX_dilithium_core_packed.sol";
-import {unpackH, unpackZ} from "../src/ZKNOX_dilithium_core.sol";
+} from "../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
+import {unpackH, unpackZ} from "../src/dilithium44/ZKNOX_dilithium44_core.sol";
 import {GAMMA_1_MINUS_BETA, OMEGA} from "../src/ZKNOX_dilithium_utils.sol";
 import {useHintDilithium} from "../src/ZKNOX_hint.sol";
 import {nttFw, nttInv} from "../src/ZKNOX_NTT_dilithium.sol";
@@ -37,7 +37,7 @@ contract PkReader {
 /// Differential tests of the packed stages against the scalar ones, on the NIST
 /// KAT (count 0 of PQCsignKAT_Dilithium2.rsp, test/KAT/mldsa44_kat0.json,
 /// written by js/gen_test_vectors44.js) and on fuzzed inputs.
-contract DilithiumCorePackedTest is Test {
+contract Dilithium44CorePackedTest is Test {
     function _kat0() internal view returns (string memory) {
         return vm.readFile("test/KAT/mldsa44_kat0.json");
     }

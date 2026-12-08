@@ -16,8 +16,8 @@ import {
     POLY_BYTES65,
     KEY_POLYS65,
     KEY_BYTES65
-} from "../src/ZKNOX_dilithium65_core_packed.sol";
-import {BadPubKeyBlob, packPoly} from "../src/ZKNOX_dilithium_core_packed.sol";
+} from "../src/dilithium65/ZKNOX_dilithium65_core_packed.sol";
+import {BadPubKeyBlob, packPoly} from "../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
 import {
     unpackH65,
     unpackZ65,
@@ -25,8 +25,8 @@ import {
     useHintDilithium65,
     useHint65,
     dilithiumCore2_65
-} from "../src/ZKNOX_dilithium65_core.sol";
-import {OMEGA65, GAMMA2_65, TAU65} from "../src/ZKNOX_dilithium65_utils.sol";
+} from "../src/dilithium65/ZKNOX_dilithium65_core.sol";
+import {OMEGA65, GAMMA2_65, TAU65} from "../src/dilithium65/ZKNOX_dilithium65_utils.sol";
 import {nttFw, nttInv} from "../src/ZKNOX_NTT_dilithium.sol";
 import {nttFwMontPacked, nttInvMontPackedRaw} from "../src/ZKNOX_NTT_dilithium_mont.sol";
 import {sampleInBallNist} from "../src/ZKNOX_SampleInBall.sol";

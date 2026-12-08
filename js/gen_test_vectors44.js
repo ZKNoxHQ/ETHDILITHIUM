@@ -4,13 +4,13 @@
 // Description: writes the ML-DSA-44 test vectors of the Solidity test suite
 // from the NIST files in test/KAT/ (run from the repository root:
 // `node js/gen_test_vectors44.js [rspCounts]`, default 10):
-//   - test/dilithiumKATS.t.sol: count 0 of PQCsignKAT_Dilithium2.rsp as a
+//   - test/dilithium44KATS.t.sol: count 0 of PQCsignKAT_Dilithium2.rsp as a
 //     literal test, the same form as test/dilithium65KATS.t.sol (ML-DSA-65);
 //   - test/KAT/mldsa44_vectors.json: the NIST ACVP ML-DSA-44 sigVer vectors
 //     (external interface, pure, contexts of 0..255 bytes, valid and
 //     corrupted signatures) and the first `rspCounts` vectors of the .rsp,
 //     each with the on-chain public key blob, read by
-//     test/dilithium_vectors.t.sol.
+//     test/dilithium44_vectors.t.sol.
 import fs from 'fs';
 import { expandPublicKey44, encodePublicKey44, hexToBytes, bytesToHex, keygen, sign, verify, PARAMS } from './mldsa44.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
@@ -35,12 +35,12 @@ function literalTest(v) {
   s += `// test/KAT/PQCsignKAT_Dilithium2.rsp, count = ${v.count}: pk expanded to the on-chain\n`;
   s += `// form (A_hat = ExpandA(rho), t1 = NTT(t1 * 2^13), tr = SHAKE256(pk, 64)) by js/mldsa44.js.\n\n`;
   s += 'import {Test, console} from "forge-std/Test.sol";\n';
-  s += 'import {ZKNOX_dilithium} from "../src/ZKNOX_dilithium.sol";\n';
+  s += 'import {ZKNOX_dilithium44} from "../src/dilithium44/ZKNOX_dilithium44.sol";\n';
   s += 'import {F1600Helper} from "./F1600Helper.sol";\n';
-  s += 'contract KATDilithiumTest is Test {\n';
-  s += '    ZKNOX_dilithium dilithium;\n\n';
+  s += 'contract KATDilithium44Test is Test {\n';
+  s += '    ZKNOX_dilithium44 dilithium;\n\n';
   s += '    function setUp() public {\n';
-  s += '        dilithium = new ZKNOX_dilithium(F1600Helper.deploy(vm));\n';
+  s += '        dilithium = new ZKNOX_dilithium44(F1600Helper.deploy(vm));\n';
   s += '    }\n\n';
   s += '    function _pubKey() internal returns (bytes memory pk) {\n';
   s += '        // Public key\n';
@@ -116,8 +116,8 @@ function literalTest(v) {
   return s;
 }
 
-fs.writeFileSync('test/dilithiumKATS.t.sol', literalTest(rsp[0]));
-console.log('wrote test/dilithiumKATS.t.sol (rsp count 0)');
+fs.writeFileSync('test/dilithium44KATS.t.sol', literalTest(rsp[0]));
+console.log('wrote test/dilithium44KATS.t.sol (rsp count 0)');
 
 // ---------------------------------------------------------------- JSON vectors
 const vectors = [];

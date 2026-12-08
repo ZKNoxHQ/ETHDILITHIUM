@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// The ML-DSA-87 kernels of DECISIONS.md ADR-013 (src/ZKNOX_dilithium87_core_dot.sol)
+// The ML-DSA-87 kernels of DECISIONS.md ADR-013 (src/dilithium87/ZKNOX_dilithium87_core_dot.sol)
 // against the reference forms they replace in the verifier
-// (src/ZKNOX_dilithium87_core_packed.sol):
+// (src/dilithium87/ZKNOX_dilithium87_core_packed.sol):
 //   - the z decoder without byte reversal, on random bytes, at the norm
 //     boundaries, and with any bytes around the 4,480 it decodes (its reads
 //     start one byte early);
@@ -20,12 +20,12 @@ import {
     KEY_BYTES87,
     KEY_POLYS87,
     POLY_BYTES87
-} from "../src/ZKNOX_dilithium87_core_packed.sol";
+} from "../src/dilithium87/ZKNOX_dilithium87_core_packed.sol";
 import {
     _unpackZRotCalldata87,
     dilithiumCore1DotCalldata87,
     dilithiumCore2DotCalldata87
-} from "../src/ZKNOX_dilithium87_core_dot.sol";
+} from "../src/dilithium87/ZKNOX_dilithium87_core_dot.sol";
 
 /// external entry points, so that the kernels see calldata
 contract DotHarness87 {

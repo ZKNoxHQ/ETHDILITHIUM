@@ -15,9 +15,9 @@ import {
     POLY_BYTES65
 } from "./ZKNOX_dilithium65_core_packed.sol";
 import {dilithiumCore1DotCalldata65, dilithiumCore2DotCalldata65} from "./ZKNOX_dilithium65_core_dot.sol";
-import {BadPubKeyBlob} from "./ZKNOX_dilithium_core_packed.sol";
-import {shake256AnyCompact, sampleInBallCompactTau} from "./ZKNOX_shake_compact.sol";
-import {PubKey, Signature} from "./ZKNOX_dilithium_utils.sol";
+import {BadPubKeyBlob} from "../dilithium44/ZKNOX_dilithium44_core_packed.sol";
+import {shake256AnyCompact, sampleInBallCompactTau} from "../ZKNOX_shake_compact.sol";
+import {PubKey, Signature} from "../ZKNOX_dilithium_utils.sol";
 import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
 
 /**
@@ -45,7 +45,7 @@ import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
  */
 contract ZKNOX_dilithium65 is ISigVerifier {
     /// @notice keccak256 of the expected Keccak-f[1600] helper RUNTIME, as in
-    ///         ZKNOX_dilithium (test/f1600_170.hex, fireblocks-labs at cca262b).
+    ///         ZKNOX_dilithium44 (test/f1600_170.hex, fireblocks-labs at cca262b).
     bytes32 internal constant F1600_CODEHASH = 0x4afb4435879cdf8e50474c7aab2bc3a679caed432550ad6dba64f509309a817b;
 
     /// @notice the bound Keccak-f[1600] helper

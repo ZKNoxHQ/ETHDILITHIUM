@@ -4,7 +4,7 @@
 // This Code may be reused including this header, license and copyright notice.
 // FILE: ZKNOX_shake_compact.sol
 //
-// SHAKE256 for the ML-DSA-44 verifier (ZKNOX_dilithium.sol): the batched entry
+// SHAKE256 for the ML-DSA-44 verifier (ZKNOX_dilithium44.sol): the batched entry
 // point of the Keccak-f[1600] helper on the path every verification takes
 // (shake256Batch, ZKNOX_shake_fast.sol), and a block-by-block sponge written
 // for size on the two paths that almost never run:

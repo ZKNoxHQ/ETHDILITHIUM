@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// The ML-DSA-44 kernels of DECISIONS.md ADR-013 (src/ZKNOX_dilithium_core_dot.sol)
+// The ML-DSA-44 kernels of DECISIONS.md ADR-013 (src/dilithium44/ZKNOX_dilithium44_core_dot.sol)
 // against the reference forms they replace in the verifiers
-// (src/ZKNOX_dilithium_core_packed.sol) and against the scalar code:
+// (src/dilithium44/ZKNOX_dilithium44_core_packed.sol) and against the scalar code:
 //   - the z decoder without byte reversal, on random bytes and at the norm
 //     boundaries;
 //   - UseHint read off a fixed-point fraction, on random lanes and at the
@@ -22,13 +22,13 @@ import {
     KEY_BYTES,
     KEY_POLYS,
     POLY_BYTES
-} from "../src/ZKNOX_dilithium_core_packed.sol";
+} from "../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
 import {
     _unpackZRotCalldata,
     dilithiumCore1DotCalldata,
     dilithiumCore2DotCalldata,
     useHintFrac
-} from "../src/ZKNOX_dilithium_core_dot.sol";
+} from "../src/dilithium44/ZKNOX_dilithium44_core_dot.sol";
 import {useHintDilithium} from "../src/ZKNOX_hint.sol";
 
 /// external entry points, so that the kernels see calldata
@@ -74,7 +74,7 @@ contract DotHarness {
     }
 }
 
-contract DilithiumCoreDotTest is Test {
+contract Dilithium44CoreDotTest is Test {
     DotHarness h = new DotHarness();
 
     uint256 constant Q4 = q | (q << 64) | (q << 128) | (q << 192);

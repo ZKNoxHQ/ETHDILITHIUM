@@ -64,7 +64,7 @@ test_verifier_slow:
 	forge test -j$(CORES) -vv
 
 test_verifier44:
-	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv --match-path "test/dilithium{.t,KATS.t,_*}.sol"
+	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv --match-path "test/dilithium44*"
 
 test_verifier65:
 	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv --match-path "test/dilithium65*"
@@ -83,7 +83,7 @@ test_onthefly:
 # 10.7 MB (65) and 17 MB (87).
 test_kat100_44:
 	node js/gen_test_vectors44.js 100
-	FOUNDRY_PROFILE=kat100 forge test -vv --match-path "test/dilithium_vectors.t.sol" \
+	FOUNDRY_PROFILE=kat100 forge test -vv --match-path "test/dilithium44_vectors.t.sol" \
 		|| ( node js/gen_test_vectors44.js 10 ; exit 1 )
 	node js/gen_test_vectors44.js 10
 
@@ -117,9 +117,9 @@ test_cref_kat:
 # The generated kernels are what tools/gen emits (see tools/gen/README.md)
 check_generated:
 	@python3 tools/gen/gen_ntt_dot.py | forge fmt --raw - | cmp - src/ZKNOX_NTT_dilithium_dot.sol
-	@python3 tools/gen/gen_core_dot.py | forge fmt --raw - | cmp - src/ZKNOX_dilithium_core_dot.sol
-	@python3 tools/gen/gen_core_dot.py 65 | forge fmt --raw - | cmp - src/ZKNOX_dilithium65_core_dot.sol
-	@python3 tools/gen/gen_core_dot.py 87 | forge fmt --raw - | cmp - src/ZKNOX_dilithium87_core_dot.sol
+	@python3 tools/gen/gen_core_dot.py | forge fmt --raw - | cmp - src/dilithium44/ZKNOX_dilithium44_core_dot.sol
+	@python3 tools/gen/gen_core_dot.py 65 | forge fmt --raw - | cmp - src/dilithium65/ZKNOX_dilithium65_core_dot.sol
+	@python3 tools/gen/gen_core_dot.py 87 | forge fmt --raw - | cmp - src/dilithium87/ZKNOX_dilithium87_core_dot.sol
 	@echo "generated kernels: up to date"
 
 # BENCHMARKS

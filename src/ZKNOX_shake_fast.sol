@@ -12,7 +12,7 @@
 // 21,622-byte fully-unrolled raw-runtime helper contract
 // (test/f1600_170.hex, helpers/f1600_170.hex in that repository) reached by
 // STATICCALL, with the 25-lane state passed in and out in place; the verifier
-// binds it by EXTCODEHASH (see ZKNOX_dilithium.sol).
+// binds it by EXTCODEHASH (see ZKNOX_dilithium44.sol).
 //
 // sampleInBallFast is SampleInBall (FIPS 204 Alg. 29) on that sponge: same
 // byte stream as sampleInBallNist (ZKNOX_SampleInBall.sol), read out of the

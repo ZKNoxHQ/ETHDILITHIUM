@@ -5,7 +5,7 @@
 pragma solidity ^0.8.25;
 
 import {Test, console} from "forge-std/Test.sol";
-import {ZKNOX_dilithium} from "../src/ZKNOX_dilithium.sol";
+import {ZKNOX_dilithium44} from "../src/dilithium44/ZKNOX_dilithium44.sol";
 import {
     readPubKeyCalldata,
     checkPubKeyCalldata,
@@ -14,7 +14,7 @@ import {
     POLY_BYTES,
     KEY_POLYS,
     KEY_BYTES
-} from "../src/ZKNOX_dilithium_core_packed.sol";
+} from "../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
 import {PubKey} from "../src/ZKNOX_dilithium_utils.sol";
 import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
 import {F1600Helper} from "./F1600Helper.sol";
@@ -39,15 +39,15 @@ contract PkReader {
     }
 }
 
-contract DilithiumKeyTest is Test {
+contract Dilithium44KeyTest is Test {
     uint256 constant TX_BASE = 21000;
     uint256 constant CALLDATA_NONZERO = 16;
     uint256 constant CALLDATA_ZERO = 4;
 
-    ZKNOX_dilithium verifier;
+    ZKNOX_dilithium44 verifier;
 
     function setUp() public {
-        verifier = new ZKNOX_dilithium(F1600Helper.deploy(vm));
+        verifier = new ZKNOX_dilithium44(F1600Helper.deploy(vm));
     }
 
     /// count 0 of PQCsignKAT_Dilithium2.rsp (33-byte message, empty context),
@@ -96,9 +96,9 @@ contract DilithiumKeyTest is Test {
         assertEq(keccak256(pk), keccak256(key));
         assertTrue(verifier.verify(pk, m, sig, ""));
 
-        vm.expectRevert(ZKNOX_dilithium.BadKeyLength.selector);
+        vm.expectRevert(ZKNOX_dilithium44.BadKeyLength.selector);
         verifier.setKey(new bytes(KEY_BYTES - 1));
-        vm.expectRevert(ZKNOX_dilithium.BadKeyLength.selector);
+        vm.expectRevert(ZKNOX_dilithium44.BadKeyLength.selector);
         verifier.setKey(new bytes(KEY_BYTES + 1));
     }
 
@@ -116,7 +116,7 @@ contract DilithiumKeyTest is Test {
         // a signature of the wrong length is refused by the interface entry, reverted by the other
         bytes memory short = new bytes(2419);
         assertEq(verifier.verify(key, h, short), bytes4(0xFFFFFFFF));
-        vm.expectRevert(ZKNOX_dilithium.InvalidSignatureLength.selector);
+        vm.expectRevert(ZKNOX_dilithium44.InvalidSignatureLength.selector);
         verifier.verify(key, m, short, "");
     }
 
@@ -134,7 +134,7 @@ contract DilithiumKeyTest is Test {
         assertFalse(verifier.verify(key, badMsg, sig, ""));
         // the signature was made with an empty context
         assertFalse(verifier.verify(key, m, sig, hex"00"));
-        vm.expectRevert(ZKNOX_dilithium.ContextTooLong.selector);
+        vm.expectRevert(ZKNOX_dilithium44.ContextTooLong.selector);
         verifier.verify(key, m, sig, new bytes(256));
     }
 

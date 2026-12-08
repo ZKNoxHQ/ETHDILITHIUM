@@ -20,14 +20,14 @@
 //
 // The transforms and their table are those of ML-DSA-44
 // (ZKNOX_NTT_dilithium_dot.sol), the constants of the matvec kernel too
-// (ZKNOX_dilithium_core_dot.sol); the kernel below is generated
+// (ZKNOX_dilithium44_core_dot.sol); the kernel below is generated
 // (tools/gen/gen_core_dot.py 65).
 pragma solidity ^0.8.25;
 
-import {nttInvMontPackedTailTb} from "./ZKNOX_NTT_dilithium_mont.sol";
-import {nttFwMontPackedDotTb, _tablesDot} from "./ZKNOX_NTT_dilithium_dot.sol";
-import {BadLength} from "./ZKNOX_dilithium_core_packed.sol";
-import {_DME, _DMO, _DLN02, _DOFFE, _DOFFO, _DBIAS, _DT0, _DMP} from "./ZKNOX_dilithium_core_dot.sol";
+import {nttInvMontPackedTailTb} from "../ZKNOX_NTT_dilithium_mont.sol";
+import {nttFwMontPackedDotTb, _tablesDot} from "../ZKNOX_NTT_dilithium_dot.sol";
+import {BadLength} from "../dilithium44/ZKNOX_dilithium44_core_packed.sol";
+import {_DME, _DMO, _DLN02, _DOFFE, _DOFFO, _DBIAS, _DT0, _DMP} from "../dilithium44/ZKNOX_dilithium44_core_dot.sol";
 import {
     _parseHintBytes65,
     useHintPacked65,
@@ -38,7 +38,7 @@ import {
     _ZQG1_65
 } from "./ZKNOX_dilithium65_core_packed.sol";
 
-/// @dev _matvecRowDotCalldata (ZKNOX_dilithium_core_dot.sol) for the five
+/// @dev _matvecRowDotCalldata (ZKNOX_dilithium44_core_dot.sol) for the five
 ///      columns of ML-DSA-65: row i of A.z - c.t1 followed by the in-word pass
 ///      of the inverse transform, on the key left in the calldata; acc = the
 ///      packed words nttInvMontPackedTailTb starts from, canonical lanes, the

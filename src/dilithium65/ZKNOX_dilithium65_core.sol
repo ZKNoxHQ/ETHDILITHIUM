@@ -11,8 +11,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.25;
 
-import {nttFwMont as nttFw, nttInvMont as nttInv} from "./ZKNOX_NTT_dilithium_mont.sol";
-import {q, PubKey, expand, bitUnpackAtOffset, vecSubMulMod} from "./ZKNOX_dilithium_utils.sol";
+import {nttFwMont as nttFw, nttInvMont as nttInv} from "../ZKNOX_NTT_dilithium_mont.sol";
+import {q, PubKey, expand, bitUnpackAtOffset, vecSubMulMod} from "../ZKNOX_dilithium_utils.sol";
 import {K65, L65, OMEGA65, GAMMA1_65, GAMMA1_65_MINUS_BETA, GAMMA2_65} from "./ZKNOX_dilithium65_utils.sol";
 
 int256 constant _2_GAMMA_2_65 = 523776; // 2 * gamma2

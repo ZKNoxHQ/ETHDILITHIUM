@@ -2,9 +2,9 @@
 // Copyright (C) 2026 - ZKNOX
 // License: This software is licensed under MIT License
 // This Code may be reused including this header, license and copyright notice.
-// FILE: ZKNOX_dilithium_core_dot.sol
+// FILE: ZKNOX_dilithium44_core_dot.sol
 // Description: the ML-DSA-44 verification kernels of DECISIONS.md ADR-013, same
-// results as the reference forms of ZKNOX_dilithium_core_packed.sol, which stay:
+// results as the reference forms of ZKNOX_dilithium44_core_packed.sol, which stay:
 //
 //   stage 1  dilithiumCore1DotCalldata   hints parsed (_parseHintBytes), z decoded
 //            from the calldata without a byte reversal (_unpackZRotCalldata)
@@ -20,8 +20,8 @@
 // (tools/gen/gen_core_dot.py).
 pragma solidity ^0.8.25;
 
-import {nttInvMontPackedTailTb} from "./ZKNOX_NTT_dilithium_mont.sol";
-import {nttFwMontPackedDotTb, _tablesDot} from "./ZKNOX_NTT_dilithium_dot.sol";
+import {nttInvMontPackedTailTb} from "../ZKNOX_NTT_dilithium_mont.sol";
+import {nttFwMontPackedDotTb, _tablesDot} from "../ZKNOX_NTT_dilithium_dot.sol";
 import {
     _parseHintBytes,
     BadLength,
@@ -39,7 +39,7 @@ import {
     _TOP48,
     _SPREADH,
     _R1
-} from "./ZKNOX_dilithium_core_packed.sol";
+} from "./ZKNOX_dilithium44_core_packed.sol";
 
 // dot matvec kernels: even / odd key fields, the wanted lanes of the even
 // accumulator, the offsets (q * 2^23 on the wanted lanes, 2^48 on the cross
@@ -269,7 +269,7 @@ uint256 constant _FRM = 0x2008021;
 uint256 constant _F48X4 = 0x0000ffffffffffff0000ffffffffffff0000ffffffffffff0000ffffffffffff;
 uint256 constant _R86G2 = 0x00000000007cf80000000000007cf80000000000007cf80000000000007cf800;
 
-/// @dev _unpackZPackedLazyCalldata (ZKNOX_dilithium_core_packed.sol) without
+/// @dev _unpackZPackedLazyCalldata (ZKNOX_dilithium44_core_packed.sol) without
 ///      the byte reversal of the 32-byte word: same four packed polynomials,
 ///      lazy lanes q + gamma1 - f in (0, 2q), same strict norm check
 ///      (f in [79, 262065] on every coefficient). One swap of the bytes in
@@ -348,7 +348,7 @@ function dilithiumCore1DotCalldata(bytes calldata signature)
 }
 
 /// @notice w1Encode(UseHint(h, w)), FIPS 204, ML-DSA-44: the 768 bytes of
-///         useHintPacked (ZKNOX_dilithium_core_packed.sol), with HighBits read
+///         useHintPacked (ZKNOX_dilithium44_core_packed.sol), with HighBits read
 ///         off a fixed-point fraction. For y = r + gamma2 - 1,
 ///             F = (y * ceil(2^48 / (q - 1))) mod 2^48
 ///         is the fractional part of y / (q - 1) on 48 bits, q - 1 being

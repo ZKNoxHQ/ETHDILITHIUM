@@ -10,9 +10,9 @@
 pragma solidity ^0.8.25;
 
 import {Test, console} from "forge-std/Test.sol";
-import {ZKNOX_dilithium} from "../src/ZKNOX_dilithium.sol";
-import {ZKNOX_dilithium65} from "../src/ZKNOX_dilithium65.sol";
-import {ZKNOX_dilithium87} from "../src/ZKNOX_dilithium87.sol";
+import {ZKNOX_dilithium44} from "../src/dilithium44/ZKNOX_dilithium44.sol";
+import {ZKNOX_dilithium65} from "../src/dilithium65/ZKNOX_dilithium65.sol";
+import {ZKNOX_dilithium87} from "../src/dilithium87/ZKNOX_dilithium87.sol";
 import {F1600Helper} from "./F1600Helper.sol";
 
 interface IVerifyCtx {
@@ -32,7 +32,7 @@ contract OnTheFlyTest is Test {
 
     function setUp() public {
         address helper = F1600Helper.deploy(vm);
-        v44 = IVerifyCtx(address(new ZKNOX_dilithium(helper)));
+        v44 = IVerifyCtx(address(new ZKNOX_dilithium44(helper)));
         v65 = IVerifyCtx(address(new ZKNOX_dilithium65(helper)));
         v87 = IVerifyCtx(address(new ZKNOX_dilithium87(helper)));
     }
