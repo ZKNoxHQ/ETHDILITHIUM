@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # gen_ntt_dot.py -- emits src/ZKNOX_NTT_dilithium_dot.sol: the forward ML-DSA
-# transform whose in-word layers (t = 2, 1) are four dot products per word
-# against constants read from a static table, and that table (with the
+# transform whose in-word layers (t = 2, 1) are four positional mulmods per
+# word against constants read from a static table, and that table (with the
 # constants the matvec kernels use for the in-word layers of the inverse
 # transform).
 #
@@ -48,30 +48,95 @@ def inv_abc(n):
     return fld(INVW[8 + (n >> 3)], (n & 7) ^ 4), fld(INVW[16 + (n >> 2)], 2 * (n & 3)), fld(INVW[16 + (n >> 2)], 2 * (n & 3) + 1)
 
 
+# Positional mulmod. For a 256-bit x, a constant T and a cut P, with
+# x * T = L + 2^P * H and L < 2^P,
+#     mulmod(x, T, q << P) = L + 2^P * (H mod q):
+# the part of the 512-bit product above the cut comes out reduced modulo q,
+# at bit P, in one MULMOD (8 gas) instead of MUL, SHR, MOD, and what lies
+# above the wanted lane of the product is no longer lost but folded in with
+# the weight 2^(its distance to the cut) modulo q. The constants below are
+# solved for that folding; G64 and G128 are those weights for one 64-bit and
+# one 128-bit lane. U128 = 2^-128 is the scaling of the high lanes of the lane
+# split (coefficients c2, c3 of a packed word): with it the plain MOD of a
+# word of two 128-bit lanes is the sum of its two lanes (inverse pass, y0).
+G64 = pow(2, 64, q)
+G128 = pow(2, 128, q)
+U128 = pow(G128, -1, q)
+assert (G128 * U128) % q == 1
+
+
+def fw_const(r, sigma):
+    """the four lanes k0 .. k3 of the forward constant of the root r, scaled by
+    sigma. With W = l0 + l1 B + l2 B^2 + l3 B^3 (B = 2^64), K = k0 + .. + k3 B^3
+    and c_m = sum of l_i k_(m - i) the lanes of the product,
+        floor(W * K / B^3) = c3 + c4 B + c5 B^2 + c6 B^3
+    (c0 + c1 B + c2 B^2 < B^3: lanes < 2^28, constants < 2^23), which is,
+    modulo q with g = B mod q,
+        l0 k3 + l1 (k2 + g k3) + l2 (k1 + g k2 + g^2 k3) + l3 (k0 + g k1 + g^2 k2 + g^3 k3);
+    it equals sigma (l0 + r l1 + r^2 l2 + r^3 l3) for
+        k3 = sigma, k2 = sigma (r - g), k1 = sigma r (r - g), k0 = sigma r^2 (r - g)"""
+    d = (r - G64) % q
+    K = [(sigma * r * r * d) % q, (sigma * r * d) % q, (sigma * d) % q, sigma % q]
+    g = G64
+    assert (K[3] - sigma) % q == 0 and (K[2] + g * K[3] - sigma * r) % q == 0
+    assert (K[1] + g * K[2] + g * g * K[3] - sigma * r * r) % q == 0
+    assert (K[0] + g * K[1] + g * g * K[2] + g**3 * K[3] - sigma * r**3) % q == 0
+    return K
+
+
 def fw_word(n):
-    """the two constants of packed word n, interleaved: K = [ab, a, b, 1] in the low
-    32 bits of the four lanes, K2 = [q - ac, q - a, c, 1] in their high 32 bits"""
+    """the two constants of packed word n, interleaved: K (root b) in the low 32
+    bits of the four lanes, K2 (root c, scaled by 2^-128) in their high 32 bits"""
     a, b, c = fw_abc(n)
     assert (b * b) % q == a and (c * c + a) % q == 0
-    K = [(a * b) % q, a, b, 1]
-    K2 = [(q - a * c) % q, q - a, c, 1]
+    K = fw_const(b, 1)
+    K2 = fw_const(c, U128)
     return sum((K[i] | (K2[i] << 32)) << (64 * i) for i in range(4))
 
 
-def inv_words(k):
-    """the three words of body k (packed words 4k .. 4k + 3): field j (low half)
-    and field 4 + j (high half) of each are t0 and t1 of packed word 4k + j"""
-    P1 = P2 = P3 = 0
-    for j in range(4):
-        a, b, c = inv_abc(4 * k + j)
-        P1 |= (c << (32 * j)) | (b << (128 + 32 * j))
-        P2 |= ((q - a) << (32 * j)) | (a << (128 + 32 * j))
-        P3 |= ((q - a * c) % q << (32 * j)) | ((a * b) % q << (128 + 32 * j))
-    return [P1, P2, P3]
+# fields of an inverse table word: (low field, high field) bit positions of its
+# three constants: A is the whole word, B and C their two 23-bit fields alone
+INV_FIELDS = ((0, 128), (23, 160), (46, 192))
+F23 = (1 << 23) - 1
+DMB = (F23 << INV_FIELDS[1][0]) | (F23 << INV_FIELDS[1][1])
+DMC = (F23 << INV_FIELDS[2][0]) | (F23 << INV_FIELDS[2][1])
 
 
-TABLE = FWW[:8] + [fw_word(n) for n in range(64)] + INVW[:8] + sum((inv_words(k) for k in range(16)), [])
-assert len(TABLE) == 128
+def inv_word(n):
+    """the word of packed word n: the constants of y1, y2, y3 of the inverse
+    in-word pass. For x = lo + hi' 2^128, hi' = 2^-128 hi (mod q) the scaled
+    high lane, and T = Tlo + Thi 2^128 with lo * Tlo < 2^128,
+        floor(x * T / 2^128) = lo Thi + hi' Tlo + hi' Thi 2^128
+                             = Thi lo + (Tlo / G + Thi) hi    (mod q, G = 2^128 mod q)
+    so y = lam lo + mu hi takes Thi = lam and Tlo = G (mu - lam) modulo q.
+    (lam, mu) = (b', c') for y1, (a', -a') for y2, (a'b', -a'c') for y3.
+    B (y2) and C (y3) are two fields each, taken with a mask; A (y1) is the
+    whole word, B and C included, so its own two fields are what is left of
+    its targets once theirs are subtracted. Low fields at bits 0, 23, 46
+    (Tlo < 2^69), high fields at 128, 160, 192."""
+    a, b, c = inv_abc(n)
+    lam = [b, a, (a * b) % q]
+    mu = [c, q - a, (q - a * c) % q]
+    tlo = [(G128 * (mu[i] - lam[i])) % q for i in range(3)]
+    thi = lam
+    f = [[0, 0], [0, 0], [0, 0]]
+    for i in (1, 2):
+        f[i][0] = (tlo[i] * pow(2, -INV_FIELDS[i][0], q)) % q
+        f[i][1] = (thi[i] * pow(2, -(INV_FIELDS[i][1] - 128), q)) % q
+    f[0][0] = (tlo[0] - tlo[1] - tlo[2]) % q
+    f[0][1] = (thi[0] - thi[1] - thi[2]) % q
+    P = 0
+    for i in range(3):
+        P |= (f[i][0] << INV_FIELDS[i][0]) | (f[i][1] << INV_FIELDS[i][1])
+    # the three constants as the kernel takes them
+    for i, T in enumerate((P, P & DMB, P & DMC)):
+        Tlo, Thi = T & ((1 << 128) - 1), T >> 128
+        assert Tlo < 1 << 69 and Thi % q == lam[i] and (Tlo + G128 * Thi) % q == (G128 * mu[i]) % q
+    return P
+
+
+TABLE = FWW[:8] + [fw_word(n) for n in range(64)] + INVW[:8] + [inv_word(n) for n in range(64)]
+assert len(TABLE) == 144
 TABLE_HEX = "".join(format(x, "064x") for x in TABLE)
 
 
@@ -180,20 +245,23 @@ DX13 = ((2**27 - 1) << 64) | ((2**27 - 1) << 192)
 DD13 = (NEG << 64) | (NEG << 192)
 DM32 = sum(0xFFFFFFFF << (64 * i) for i in range(4))
 assert 14 * q < 2**27
-# top lane of W * K: l0 + (three lanes < 2^27 + q) * (constants < q)
-assert 14 * q + 3 * (2**27 + q) * (q - 1) < 2**64
+# positional mulmod of W * K at bit 192 (K) or of W * (K2 << 32) at bit 224: the
+# three low lanes of the product (each at most three terms of a lane < 2^27 + q
+# times a constant < q) stay under the cut, so the quotient is exactly the
+# lanes above it
+assert 3 * (2**27 + q) * (q - 1) < 2**53 and (2**53) * (1 + 2**64 + 2**128) < 2**192
 
 
-def dotp(w, k):
-    return f"mod(shr(192, mul({w}, {k})), {q})"
+def dotp(w, k, cut):
+    return f"shr({cut}, mulmod({w}, {k}, _DOT_Q{cut}))"
 
 
 def fused_b():
     """the second packed pass (t = 16, 8, 4) with each of its eight stores replaced
-    by the in-word transform of the word it would store: four dot products
-    against the two constants of the word (K, K2 interleaved in the table word
-    read at the running pointer tu), written in the lane split of the dot
-    matvec kernels (even word c0 | c2 << 64, odd word c1 | c3 << 64)"""
+    by the in-word transform of the word it would store: four positional
+    mulmods against the two constants of the word (K, K2 interleaved in the
+    table word read at the running pointer tu), written in the lane split of
+    the dot matvec kernels (even word c0 | c2' << 64, odd word c1 | c3' << 64)"""
     import re as _re
     body = FWB
     stores = _re.findall(r"mstore\((p|add\(p, 0x[0-9a-f]+\)), ((?:add|sub)\(.*?\))\)\n", body)
@@ -208,10 +276,10 @@ def fused_b():
             f"    let W := {expr}",
             f"    let U := {ldu}",
             "    let K := and(U, _DOT_M32)",
-            "    U := and(shr(32, U), _DOT_M32)",
-            f"    mstore({de}, or({dotp('W', 'K')}, shl(64, {dotp('W', 'U')})))",
+            "    U := and(U, _DOT_M32H)",
+            f"    mstore({de}, or({dotp('W', 'K', 192)}, shl(64, {dotp('W', 'U', 224)})))",
             "    W := add(xor(W, _DOT_X13), _DOT_D13)",
-            f"    mstore({do}, or({dotp('W', 'K')}, shl(64, {dotp('W', 'U')})))",
+            f"    mstore({do}, or({dotp('W', 'K', 192)}, shl(64, {dotp('W', 'U', 224)})))",
             "}",
         ]) + "\n"
         old = f"mstore({addr}, {expr})\n"
@@ -240,49 +308,66 @@ OUT = f"""// SPDX-License-Identifier: MIT
 // r in {{b, -b, c, -c}} (a = b^2 = -c^2 the t = 2 twiddle of the word, b and c
 // its two t = 1 twiddles):
 //     out = l0 + r l1 + r^2 l2 + r^3 l3.
-// With the powers of r in the lanes of a constant K = [r^3, r^2, r, 1], the top
-// lane of the 256-bit product W * K is that sum (lane 3 of a product of two
-// words of four 64-bit lanes is l0 K3 + l1 K2 + l2 K1 + l3 K0), so one
-// coefficient is mul, shr, mod instead of a share of four mulmod, eight
-// add / sub and the extraction of four lanes and three twiddles. The roots
-// -b and -c take the same constants against the word with its lanes 1 and 3
-// negated (one xor and one add, the lanes being under 2^27), so a word needs
-// two constants, K = [ab, a, b, 1] and K2 = [q - ac, q - a, c, 1]: they are
-// stored interleaved, K in the low 32 bits of the four lanes of a table word
-// and K2 in the high 32 bits. Bounds: lanes < 14q on entry (six lazy packed
-// layers on lanes < 2q), negated lanes < 2^27 + q, constants < q, so a lane
-// sum is under 14q + 3 (2^27 + q) q < 2^52 and never carries.
+// One coefficient is one MULMOD with a shifted modulus and one SHR
+// ("positional mulmod"): for W * K = L + 2^192 H with L < 2^192,
+//     mulmod(W, K, q << 192) = L + 2^192 (H mod q),
+// and H is the top lane of the product plus the three lanes above it, which
+// count 2^64, 2^128, 2^192 times more. The four lanes of K are solved so that
+// H = out modulo q (g = 2^64 mod q):
+//     K = [r^2 (r - g), r (r - g), r - g, 1].
+// The roots -b and -c take the same constants against the word with its lanes
+// 1 and 3 negated (one xor and one add, the lanes being under 2^27), so a word
+// needs two constants, K for b and K2 for c: they are stored interleaved, K in
+// the low 32 bits of the four lanes of a table word and K2 in the high 32
+// bits, where it is used in place (W * (K2 << 32), cut at bit 224). K2 is
+// scaled by 2^-128 modulo q: the transform writes c0, c1 and 2^-128 c2,
+// 2^-128 c3, the form the inverse pass below wants. Bounds: lanes < 14q on
+// entry (six lazy packed layers on lanes < 2q), negated lanes < 2^27 + q,
+// constants < q, so a lane of the product is under 3 (2^27 + q) q < 2^53 and
+// the three lanes under the cut never reach it.
 //
 // Inverse. The matvec kernels of ZKNOX_dilithium44_core_dot.sol hold the four
-// raw lanes x0 .. x3 of a word as sums s = [x0 + x1, x2 + x3] and differences
-// dd = [x0 - x1, x2 - x3] on two 128-bit lanes; each output of the two inverse
-// layers is a two-term combination of one of them,
+// raw lanes x0 .. x3 of a word as sums s = [x0 + x1, x2' + x3'] and differences
+// dd = [x0 - x1, x2' - x3'] on two 128-bit lanes, x2' = 2^-128 x2 and
+// x3' = 2^-128 x3 modulo q by the scaling above. The two inverse layers are
 //     y0 = s0 + s1                 y2 = a' (s0 - s1)
-//     y1 = b' dd0 + c' dd1         y3 = a' b' dd0 - a' c' dd1,
-// the top 128 bits of s * T or dd * T for a constant T = t0 | t1 << 128. The
-// three T that depend on the word are stored four words at a time: field j of
-// the low half and of the high half of a table word are t0 and t1 of packed
-// word 4k + j.
+//     y1 = b' dd0 + c' dd1         y3 = a' b' dd0 - a' c' dd1
+// on the unscaled lanes. y0 is mod(s, q), the high lane of s weighing
+// 2^128 * 2^-128 = 1. The three others are positional mulmods cut at bit 128,
+// mulmod(x, T, q << 128) = lo Tlo + 2^128 ((lo Thi + hi' (Tlo + 2^128 Thi)) mod q)
+// for T = Tlo + 2^128 Thi with lo Tlo < 2^128: one table word per packed word
+// holds the three T, y1's being the whole word and the two others two masked
+// fields of it (inv_word in the generator).
 pragma solidity ^0.8.25;
 
 import {{_M32, _QINV, _Q4_1, _Q4_2, _Q4_4, _Q4_8, _Q4_16, _Q4_32}} from "./ZKNOX_NTT_dilithium_mont.sol";
 
-// the low 32 bits of the four lanes; 2^27 - 1 and -(2^27 - 1) mod q on lanes 1 and 3
+// the low and the high 32 bits of the four lanes; q at the two cuts of the
+// forward pass; 2^27 - 1 and -(2^27 - 1) mod q on lanes 1 and 3
 uint256 constant _DOT_M32 = {hex(DM32)};
+uint256 constant _DOT_M32H = {hex(DM32 << 32)};
+uint256 constant _DOT_Q192 = {hex(q << 192)};
+uint256 constant _DOT_Q224 = {hex(q << 224)};
 uint256 constant _DOT_X13 = {hex(DX13)};
 uint256 constant _DOT_D13 = {hex(DD13)};
 
-/// @dev the table of the dot kernels, 128 words:
+/// @dev the table of the dot kernels, 144 words:
 ///        0 ..   7  forward, second packed pass: the composed twiddles of
 ///                  _TW_MONT (t = 16 at bit 0, t = 8 at 32 and 64, t = 4 at 96 .. 192)
 ///        8 ..  71  forward in-word pass, one word per packed word n:
-///                  [ab, a, b, 1] | [q - ac, q - a, c, 1] << 32 on the four lanes,
-///                  a = psirev[64 + n], b = psirev[128 + 2n], c = psirev[129 + 2n]
+///                  K | K2 << 32 on the four lanes, for g = 2^64 mod q and
+///                  u = 2^-128 mod q
+///                  K  = [b^2 (b - g), b (b - g), b - g, 1]
+///                  K2 = u [c^2 (c - g), c (c - g), c - g, 1]
+///                  b = psirev[128 + 2n], c = psirev[129 + 2n]
 ///       72 ..  79  inverse, second pass: the composed twiddles of _TW_MONT
-///       80 .. 127  inverse in-word pass, three words per four packed words
-///                  4k .. 4k + 3, fields j and 4 + j of each = (t0, t1) of word
-///                  4k + j: (c', b'), (q - a', a'), (q - a'c', a'b') on the
-///                  inverse twiddles
+///       80 .. 143  inverse in-word pass, one word per packed word n: three
+///                  constants Tlo + 2^128 Thi with Thi = lam and
+///                  Tlo = 2^128 (mu - lam) modulo q, for (lam, mu) =
+///                  (b', c'), (a', -a'), (a'b', -a'c') on the inverse twiddles;
+///                  the second and the third are the 23-bit fields at bits
+///                  (23, 160) and (46, 192), the first is the whole word (its
+///                  own fields at bits 0 and 128 are the differences)
 bytes constant _TW_DOT = hex"{TABLE_HEX}";
 
 /// @notice One copy of the table: (forward pointer, inverse pointer). The
@@ -299,10 +384,11 @@ function _tablesDot() pure returns (uint256 tb, uint256 ti) {{
 
 /// @notice The forward transform of a packed polynomial, written in the lane
 ///         split of the dot matvec kernels: the 128 words at `d`, for the
-///         packed word of coefficients c0 .. c3 an even word c0 | c2 << 64 and
-///         an odd word c1 | c3 << 64, CANONICAL lanes. Same values as
-///         nttFwMontPackedFusedTbSplit reduced modulo q (which writes the odd
-///         word as c1 << 32 | c3 << 96, lazy). Two loops: the first packed
+///         packed word of coefficients c0 .. c3 an even word c0 | c2' << 64
+///         and an odd word c1 | c3' << 64, CANONICAL lanes, the high lane
+///         SCALED: c2' = 2^-128 c2 and c3' = 2^-128 c3 modulo q. c0 .. c3 are
+///         the values of nttFwMontPackedFusedTbSplit reduced modulo q (which
+///         writes the odd word as c1 << 32 | c3 << 96, lazy). Two loops: the first packed
 ///         pass (t = 128, 64, 32) in place on `A`, then the second one
 ///         (t = 16, 8, 4) whose eight words per block are not stored but taken
 ///         straight into the dot products of the in-word pass. `A` is left in

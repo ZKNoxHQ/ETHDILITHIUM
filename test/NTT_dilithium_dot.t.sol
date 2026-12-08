@@ -49,10 +49,15 @@ contract NTTDotTest is Test {
         }
     }
 
+    // 2^128 mod q: the dot kernel writes the high lane of each word of the split
+    // scaled by 2^-128 modulo q
+    uint256 constant G128 = 2 ** 128 % q;
+
     /// the dot kernel on the input lifted by `lift` (0 or q on every lane) against the
     /// split kernel on the canonical input: same coefficients modulo q, canonical,
-    /// even word c0 | c2 << 64 and odd word c1 | c3 << 64 (the split kernel writes
-    /// the odd word as c1 << 32 | c3 << 96)
+    /// even word c0 | c2' << 64 and odd word c1 | c3' << 64 with c2' = 2^-128 c2 and
+    /// c3' = 2^-128 c3 modulo q (the split kernel writes the odd word as
+    /// c1 << 32 | c3 << 96, unscaled)
     function _check(uint256[] memory p, uint256 lift) internal pure {
         (uint256 tb,) = _tablesMont();
         (uint256 tbd,) = _tablesDot();
@@ -66,7 +71,10 @@ contract NTTDotTest is Test {
             uint256 sh = (w & 1) == 0 ? 0 : 32;
             for (uint256 k = 0; k < 2; k++) {
                 uint256 xv = ((x >> (sh + 64 * k)) & 0xffffffff) % q;
-                require(((y >> (64 * k)) & 0xffffffffffffffff) == xv, "dot kernel differs");
+                uint256 yv = (y >> (64 * k)) & 0xffffffffffffffff;
+                require(yv < q, "lane not canonical");
+                // the high lane is scaled: 2^128 * c' = c (mod q)
+                require((k == 0 ? yv : mulmod(yv, G128, q)) == xv, "dot kernel differs");
             }
             require(y >> 128 == 0, "stray bits");
         }

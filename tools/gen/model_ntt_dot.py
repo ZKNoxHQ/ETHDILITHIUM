@@ -14,14 +14,17 @@
 #
 #   1. table        _TW_DOT recomputed from the psirev tables of
 #                   src/ZKNOX_NTT_dilithium.sol and from _TW_MONT
-#   2. forward      the in-word pass as four dot products per word, against
-#                   the two scalar layers t = 2, 1 (random, lazy, saturated)
-#   3. inverse      the lane-split matvec and the in-word pass as two-term
-#                   products on 128-bit lanes, against the scalar row and the
-#                   two scalar layers t = 1, 2 (random, saturated, largest
-#                   gaps between neighbouring lanes), with the no-borrow /
-#                   no-carry bounds asserted, for four columns (ML-DSA-44),
-#                   five (ML-DSA-65) and seven (ML-DSA-87)
+#   2. forward      the in-word pass as four positional mulmods per word
+#                   (mulmod with the modulus q << 192 or q << 224), against
+#                   the two scalar layers t = 2, 1 (random, lazy, saturated),
+#                   with the bound that makes the quotient exact asserted
+#   3. inverse      the lane-split matvec (high lanes scaled by 2^-128) and
+#                   the in-word pass as one mod and three positional mulmods
+#                   (modulus q << 128) on 128-bit lanes, against the scalar
+#                   row and the two scalar layers t = 1, 2 (random, saturated,
+#                   largest gaps between neighbouring lanes), with the
+#                   no-borrow / no-carry bounds asserted, for four columns
+#                   (ML-DSA-44), five (ML-DSA-65) and seven (ML-DSA-87)
 #   4. z decoder    the swap stage and the rotations of _unpackZRotCalldata
 #                   (18-bit fields) and _unpackZRotCalldata65 / 87 (20-bit
 #                   fields, read one byte early): no carry can reach a kept bit, for
@@ -103,37 +106,55 @@ def mul(a, b):
     return (a * b) & M256
 
 
+def mulmod(a, b, n):
+    return (a * b) % n
+
+
 # ---------------------------------------------------------------------------
 # 1. the table
 # ---------------------------------------------------------------------------
-TW = table(DOT, "_TW_DOT", 128)
+TW = table(DOT, "_TW_DOT", 144)
 TWM = table(MONT, "_TW_MONT", 64)
+G64, G128 = pow(2, 64, q), pow(2, 128, q)
+U128 = pow(G128, -1, q)  # the scaling of the high lanes of the lane split
 assert TW[0:8] == TWM[0:8], "forward composed twiddles"
 assert TW[72:80] == TWM[32:40], "inverse composed twiddles"
+
+
+def fw_const(r, sigma):
+    return [(sigma * r * r * (r - G64)) % q, (sigma * r * (r - G64)) % q, (sigma * (r - G64)) % q, sigma % q]
+
+
 for n in range(64):
     a, b, c = FW[64 + n], FW[128 + 2 * n], FW[129 + 2 * n]
     assert (b * b - a) % q == 0 and (c * c + a) % q == 0
-    K = [(a * b) % q, a, b, 1]
-    K2 = [(q - a * c) % q, q - a, c, 1]
+    K, K2 = fw_const(b, 1), fw_const(c, U128)
     assert TW[8 + n] == word([K[i] | (K2[i] << 32) for i in range(4)]), n
-for k in range(16):
-    P1 = P2 = P3 = 0
-    for j in range(4):
-        n = 4 * k + j
-        a, b, c = INV[64 + n], INV[128 + 2 * n], INV[129 + 2 * n]
-        P1 |= (c << (32 * j)) | (b << (128 + 32 * j))
-        P2 |= ((q - a) << (32 * j)) | (a << (128 + 32 * j))
-        P3 |= ((q - a * c) % q << (32 * j)) | ((a * b) % q << (128 + 32 * j))
-    assert TW[80 + 3 * k : 83 + 3 * k] == [P1, P2, P3], k
-print("1. table: 128 words recomputed from psirev and _TW_MONT")
+DMB, DMC = const(CORE, "_DMB"), const(CORE, "_DMC")
+F23 = (1 << 23) - 1
+assert DMB == (F23 << 23) | (F23 << 160) and DMC == (F23 << 46) | (F23 << 192)
+for n in range(64):
+    a, b, c = INV[64 + n], INV[128 + 2 * n], INV[129 + 2 * n]
+    P = TW[80 + n]
+    # six 23-bit fields and nothing else
+    assert P & ~(F23 | DMB | DMC | (F23 << 128)) == 0
+    # the three constants as the kernel takes them, T = Tlo + 2^128 Thi:
+    # Thi = lam and Tlo = 2^128 (mu - lam) modulo q for y = lam lo + mu hi
+    for T, lam, mu in ((P, b, c), (P & DMB, a, q - a), (P & DMC, (a * b) % q, (q - a * c) % q)):
+        Tlo, Thi = T & ((1 << 128) - 1), T >> 128
+        assert Tlo < 1 << 69 and Thi % q == lam and (Tlo - G128 * (mu - lam)) % q == 0, n
+print("1. table: 144 words recomputed from psirev and _TW_MONT")
 
 # ---------------------------------------------------------------------------
 # 2. forward in-word pass
 # ---------------------------------------------------------------------------
 DM32 = const(DOT, "_DOT_M32")
+DM32H = const(DOT, "_DOT_M32H")
+DQ192, DQ224 = const(DOT, "_DOT_Q192"), const(DOT, "_DOT_Q224")
 DX13 = const(DOT, "_DOT_X13")
 DD13 = const(DOT, "_DOT_D13")
-assert DM32 == word([0xFFFFFFFF] * 4)
+assert DM32 == word([0xFFFFFFFF] * 4) and DM32H == DM32 << 32
+assert DQ192 == q << 192 and DQ224 == q << 224
 assert DX13 == word([0, 2**27 - 1, 0, 2**27 - 1])
 assert DD13 == word([0, (-(2**27 - 1)) % q, 0, (-(2**27 - 1)) % q])
 LAZY = 14 * q  # lanes entering the in-word pass: six lazy packed layers
@@ -149,30 +170,37 @@ def fw_ref(l, n):
 
 
 def fw_dot(W, n):
-    """the four dot products of nttFwMontPackedDotTb on the word W, returning
-    the even word c0 | c2 << 64 and the odd word c1 | c3 << 64"""
+    """the four positional mulmods of nttFwMontPackedDotTb on the word W,
+    returning the even word c0 | c2' << 64 and the odd word c1 | c3' << 64"""
     U = TW[8 + n]
     K = U & DM32
-    U = (U >> 32) & DM32
+    U = U & DM32H
 
-    def top(w, k):
-        ls, ks = lanes(w), lanes(k)
-        # lanes of the product: no partial sum reaches 2^64, the top lane is the sum
-        for i in range(4):
-            assert sum(ls[j] * ks[i - j] for j in range(i + 1)) < 1 << 64
-        return (mul(w, k) >> 192) % q
+    def top(w, k, cut):
+        # w * k = L + 2^cut H with L < 2^cut: the lanes of the product under the
+        # cut (three of them, at most three terms each) do not reach it, so H is
+        # exactly the lanes above and the mulmod leaves H mod q at the cut
+        ls, ks = lanes(w), lanes(k >> (cut - 192))
+        c = [sum(ls[i] * ks[m - i] for i in range(4) if 0 <= m - i < 4) for m in range(7)]
+        assert all(x < 1 << 53 for x in c)
+        assert (c[0] + (c[1] << 64) + (c[2] << 128)) << (cut - 192) < 1 << cut
+        r = mulmod(w, k, q << cut)
+        assert r >> cut == (c[3] + (c[4] << 64) + (c[5] << 128) + (c[6] << 192)) % q
+        return r >> cut
 
-    ev = top(W, K) | (top(W, U) << 64)
+    ev = top(W, K, 192) | (top(W, U, 224) << 64)
     assert all(x < 2**27 for x in lanes(W))
     W = (W ^ DX13) + DD13
     assert W < 1 << 256 and all(x < 2**27 + q for x in lanes(W))
-    od = top(W, K) | (top(W, U) << 64)
+    od = top(W, K, 192) | (top(W, U, 224) << 64)
     return ev, od
 
 
 def fw_case(l, n):
     ev, od = fw_dot(word(l), n)
-    assert [ev & (2**64 - 1), od & (2**64 - 1), ev >> 64, od >> 64] == fw_ref(l, n), (l, n)
+    r = fw_ref(l, n)
+    # canonical lanes, the high one scaled by 2^-128
+    assert [ev & (2**64 - 1), od & (2**64 - 1), ev >> 64, od >> 64] == [r[0], r[1], (U128 * r[2]) % q, (U128 * r[3]) % q], (l, n)
 
 
 for n in range(64):
@@ -181,20 +209,20 @@ for n in range(64):
     fw_case([q - 1] * 4, n)
     for _ in range(200):
         fw_case([rng.randrange(LAZY) for _ in range(4)], n)
-print("2. forward in-word pass: 64 words x 203 cases, lanes < 14q, no carry")
+print("2. forward in-word pass: 64 words x 203 cases, lanes < 14q, quotients exact")
 
 # ---------------------------------------------------------------------------
 # 3. matvec on the lane split, inverse in-word pass
 # ---------------------------------------------------------------------------
 DME, DMO, DLN02 = const(CORE, "_DME"), const(CORE, "_DMO"), const(CORE, "_DLN02")
 DOFFE, DOFFO, DBIAS = const(CORE, "_DOFFE"), const(CORE, "_DOFFO"), const(CORE, "_DBIAS")
-DT0, DMP = const(CORE, "_DT0"), const(CORE, "_DMP")
+DQ128, DHI = const(CORE, "_DQ128"), const(CORE, "_DHI")
 OFFW, OFFX = q << 23, 1 << 48
 assert DME == 0xFFFFFFFF | (0xFFFFFFFF << 64) and DMO == DME << 32
 assert DLN02 == (2**64 - 1) | ((2**64 - 1) << 128)
 assert DOFFE == OFFW | (OFFX << 64) | (OFFW << 128) and DOFFO == DOFFE << 32
-assert DBIAS == (q << 26) | (q << 154) and DT0 == 1 | (1 << 128)
-assert DMP == 0xFFFFFFFF | (0xFFFFFFFF << 128)
+assert DBIAS == (q << 26) | (q << 154)
+assert DQ128 == q << 128 and DHI == (2**128 - 1) << 128
 # one product fits under its offset, a raw lane under the bias
 assert (q - 1) ** 2 < OFFW and 2 * (q - 1) ** 2 < OFFX
 assert 4 * (q - 1) ** 2 + OFFW < (q << 26) < 2**49 and 8 * (q - 1) ** 2 + OFFX < 2**50
@@ -208,14 +236,17 @@ def inv_ref(x, n):
     return [(u0 + u2) % q, (u1 + u3) % q, ((u0 - u2) * a) % q, ((u1 - u3) * a) % q]
 
 
-def matvec_word(z, f, n):
-    """one output word of _matvecRowDot*: z[j] the four coefficients of column
-    j (the last one: cHat), f[j] the four key fields (the last one: t1), n the
-    packed word"""
-    L = len(z) - 1
+def matvec_word(zs, f, n):
+    """one output word of _matvecRowDot*: zs[j] the four lanes of column j as
+    the kernel reads them in the lane split (the last column: cHat), f[j] the
+    four key fields (the last one: t1), n the packed word. Lanes 2 and 3 are
+    scaled: the coefficients are z = [zs0, zs1, 2^128 zs2, 2^128 zs3] mod q.
+    The patterns below are on zs, which is what bounds the accumulators."""
+    L = len(zs) - 1
+    z = [[v[0], v[1], (G128 * v[2]) % q, (G128 * v[3]) % q] for v in zs]
     el = ol = 0
     for j in range(L + 1):
-        zE, zO = z[j][0] | (z[j][2] << 64), z[j][1] | (z[j][3] << 64)
+        zE, zO = zs[j][0] | (zs[j][2] << 64), zs[j][1] | (zs[j][3] << 64)
         a = word(f[j], 32)
         if j < L:
             el, ol = el + zE * (a & DME), ol + zO * (a & DMO)
@@ -223,7 +254,7 @@ def matvec_word(z, f, n):
             el, ol = el + DOFFE - zE * (a & DME), ol + DOFFO - zO * (a & DMO)
     # no lane borrowed or carried: the word arithmetic is the lane arithmetic
     assert 0 <= el < 1 << 256 and 0 <= ol < 1 << 256
-    x = [sum(z[j][i] * f[j][i] for j in range(L)) + OFFW - z[L][i] * f[L][i] for i in range(4)]
+    x = [sum(zs[j][i] * f[j][i] for j in range(L)) + OFFW - zs[L][i] * f[L][i] for i in range(4)]
     assert all(0 <= v < 2**49 for v in x)
     e = el & DLN02
     o = (ol >> 32) & DLN02
@@ -231,23 +262,32 @@ def matvec_word(z, f, n):
     s = e + o
     d = e + DBIAS - o
     assert lanes(d, 128, 2) == [x[0] + (q << 26) - x[1], x[2] + (q << 26) - x[3]]
-    k, j = n >> 2, n & 3
-    P1, P2, P3 = TW[80 + 3 * k : 83 + 3 * k]
+    P = TW[80 + n]
 
-    def top(v, T):
+    def pos(v, T):
+        # v * T = lo Tlo + 2^128 H, lo Tlo < 2^128: the mulmod leaves H mod q at bit 128
         lo, hi = lanes(v, 128, 2)
-        t0, t1 = lanes(T, 128, 2)
-        assert lo * t0 < 1 << 128 and lo * t1 + hi * t0 < 1 << 128
-        return (mul(v, T) >> 128) % q
+        assert lo < 1 << 50 and hi < 1 << 50
+        Tlo, Thi = T & ((1 << 128) - 1), T >> 128
+        assert lo * Tlo < 1 << 128
+        r = mulmod(v, T, DQ128)
+        assert r == lo * Tlo + (((lo * Thi + hi * Tlo + ((hi * Thi) << 128)) % q) << 128)
+        return r
 
-    y = [top(s, DT0), top(d, (P1 >> (32 * j)) & DMP), top(s, (P2 >> (32 * j)) & DMP), top(d, (P3 >> (32 * j)) & DMP)]
+    y0 = s % q
+    y1 = pos(d, P) >> 128
+    y2 = pos(s, P & DMB) & DHI
+    y3 = pos(d, P & DMC) & DHI
+    out = (y0 | y2) | ((y1 | y3) << 64)
+    assert out < 1 << 256
     want = [(sum(z[jj][i] * f[jj][i] for jj in range(L)) - z[L][i] * f[L][i]) % q for i in range(4)]
-    assert y == inv_ref(want, n), n
+    assert lanes(out) == inv_ref(want, n), n
 
 
 for L in (4, 5, 7):
-    # the bias covers a raw lane of L columns
+    # the bias covers a raw lane of L columns; a lane of s or of dd stays under 2^50
     assert L * (q - 1) ** 2 + OFFW < (q << 26)
+    assert 2 * (L * (q - 1) ** 2 + OFFW) < 1 << 50 and L * (q - 1) ** 2 + OFFW + (q << 26) < 1 << 50
     sat = [[q - 1] * 4 for _ in range(L + 1)]
     zero = [[0] * 4 for _ in range(L + 1)]
     lo_hi = [[0, q - 1, 0, q - 1]] * L + [[q - 1, 0, q - 1, 0]]  # lanes 0, 2 smallest, 1, 3 largest

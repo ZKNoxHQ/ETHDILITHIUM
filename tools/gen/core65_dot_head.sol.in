@@ -26,7 +26,7 @@ pragma solidity ^0.8.25;
 import {phaseHintBuffer, writePhaseHint16} from "../ZKNOX_dilithium_phase_hint.sol";
 import {nttFwMontPackedDotTb, nttInvPhaseTailTb, _tablesDot} from "../ZKNOX_NTT_dilithium_dot.sol";
 import {BadLength} from "../dilithium44/ZKNOX_dilithium44_core_packed.sol";
-import {_DME, _DMO, _DLN02, _DOFFE, _DOFFO, _DBIAS, _DT0, _DMP} from "../dilithium44/ZKNOX_dilithium44_core_dot.sol";
+import {_DME, _DMO, _DLN02, _DOFFE, _DOFFO, _DBIAS, _DMB, _DMC, _DQ128, _DHI} from "../dilithium44/ZKNOX_dilithium44_core_dot.sol";
 import {
     _parseHintBytes65,
     POLY_BYTES65,
