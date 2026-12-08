@@ -139,11 +139,12 @@ contract Dilithium87KeyTest is Test {
         }
         uint256 nonZero = cd.length - zeros;
         uint256 calldataGas = 4 * CALLDATA_NONZERO + nonZero * CALLDATA_NONZERO + zeros * CALLDATA_ZERO;
-        uint256 total = TX_BASE + calldataGas + execution;
+        uint256 standardTotal = TX_BASE + calldataGas + execution;
 
         // EIP-7623: a token is a zero byte or a quarter of a non-zero one, floor 10 gas each
         uint256 tokens = zeros + 4 * nonZero;
         uint256 floorTotal = TX_BASE + 10 * tokens;
+        uint256 total = standardTotal > floorTotal ? standardTotal : floorTotal;
 
         // the key alone in the calldata
         uint256 keyZeros;
@@ -155,14 +156,18 @@ contract Dilithium87KeyTest is Test {
         console.log("calldata bytes", cd.length, "of which zero", zeros);
         console.log("calldata gas", calldataGas, "execution", execution);
         console.log("calldata gas of the key", keyGas);
-        console.log("transaction total", total);
+        console.log("standard total", standardTotal);
         console.log("EIP-7623 floor", floorTotal);
+        console.log("transaction total", total);
         console.log("SSTORE2 code deposit of the key, today", KEY_BYTES87 * DEPOSIT_NOW);
         console.log("SSTORE2 code deposit of the key, EIP-8037", KEY_BYTES87 * DEPOSIT_8037);
         console.log("break-even (verifications per key), today", KEY_BYTES87 * DEPOSIT_NOW / keyGas);
         console.log("break-even (verifications per key), EIP-8037", KEY_BYTES87 * DEPOSIT_8037 / keyGas);
 
-        assertGt(total, floorTotal, "the EIP-7623 floor must stay below the standard cost");
+        // With the 29.1k-gas Keccak-f[1600] helper, ML-DSA-87 standard cost
+        // (2,283,577) drops below the EIP-7623 calldata floor (2,356,840), so
+        // a standalone verification transaction pays floorTotal.
+        assertGe(total, floorTotal);
         // the key is the bulk of the calldata
         assertGt(keyGas, 2 * (calldataGas - keyGas));
         // one transaction, far under the EIP-7825 cap and the 128 KB transaction size of geth
