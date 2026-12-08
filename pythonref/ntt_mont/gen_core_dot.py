@@ -5,6 +5,8 @@
 #       && forge fmt src/ZKNOX_dilithium_core_dot.sol
 #   python3 pythonref/ntt_mont/gen_core_dot.py 65 > src/ZKNOX_dilithium65_core_dot.sol \
 #       && forge fmt src/ZKNOX_dilithium65_core_dot.sol
+#   python3 pythonref/ntt_mont/gen_core_dot.py 87 > src/ZKNOX_dilithium87_core_dot.sol \
+#       && forge fmt src/ZKNOX_dilithium87_core_dot.sol
 #
 # Each file is the generated matvec kernels (one unrolled body: the columns of
 # A and the c.t1 term per key word, then the in-word pass of the inverse
@@ -12,6 +14,8 @@
 #   ML-DSA-44  core_dot_head.sol.in, core_dot_tail.sol.in     (4 columns,
 #              calldata key and memory key)
 #   ML-DSA-65  core65_dot_head.sol.in, core65_dot_tail.sol.in (5 columns,
+#              calldata key)
+#   ML-DSA-87  core87_dot_head.sol.in, core87_dot_tail.sol.in (7 columns,
 #              calldata key)
 # The head holds the header and the imports, the tail the z decoder and the
 # two stages. pythonref/ntt_mont/model_ntt_dot.py checks the constants and the
@@ -231,6 +235,36 @@ function _matvecRowDotCalldata65(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint2
 }}
 """
 
+K87 = f"""
+/// @dev _matvecRowDotCalldata (ZKNOX_dilithium_core_dot.sol) for the seven
+///      columns of ML-DSA-87: row i of A.z - c.t1 followed by the in-word pass
+///      of the inverse transform, on the key left in the calldata; acc = the
+///      packed words nttInvMontPackedTailTb starts from, canonical lanes, the
+///      same values as _matvecRowInvCCalldata87. Same lane split, same
+///      constants. Bounds with seven columns: a wanted lane holds seven
+///      products plus q * 2^23 minus one, at most 7 (q - 1)^2 + q * 2^23 =
+///      561,919,639,420,928, below the bias q * 2^26 = 562,400,264,716,288 of
+///      the difference branch (0.09 % of room: an eighth column would need
+///      q * 2^27); a cross lane fourteen products plus 2^48 minus two, below
+///      2^51 in its 64 bits; sums and biased differences of two raw lanes stay
+///      below 2^51 and their two-term products with fields < q below 2^75.
+/// @param aRowCd calldata offset of the first word of A[i][0]
+/// @param zs the lane split, 8 x 128 words, cHat last
+/// @param t1Cd calldata offset of the first word of t1[i]
+/// @param acc the 64-word destination
+/// @param td the inverse in-word constants (_tablesDot: its inverse pointer plus 256)
+function _matvecRowDotCalldata87(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint256[] memory acc, uint256 td) pure {{
+    assembly ("memory-safe") {{
+        let pa := aRowCd
+        let dt := sub(t1Cd, aRowCd)
+        let pz := zs
+        let pd := add(acc, 32)
+        let tq := td
+{body(True, 7)}
+    }}
+}}
+"""
+
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "44"
 
@@ -241,5 +275,7 @@ if __name__ == "__main__":
         sys.stdout.write(part("core_dot_head.sol.in") + CONSTS + KCD + KMEM + part("core_dot_tail.sol.in"))
     elif mode == "65":
         sys.stdout.write(part("core65_dot_head.sol.in") + K65 + part("core65_dot_tail.sol.in"))
+    elif mode == "87":
+        sys.stdout.write(part("core87_dot_head.sol.in") + K87 + part("core87_dot_tail.sol.in"))
     else:
-        sys.exit("usage: gen_core_dot.py [44|65]")
+        sys.exit("usage: gen_core_dot.py [44|65|87]")

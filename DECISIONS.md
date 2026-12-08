@@ -838,4 +838,36 @@ bytecode ne vaut plus que pour le 87.
 - `make bench` : 1 198 467 → 1 113 813 (−7,1 %). Validation : KAT, ACVP,
   vecteurs ecml-signer, `make test_kat100` (118 vecteurs dont les 100 du
   .rsp), fuzz et motifs saturants contre les noyaux de référence.
-- Le 87 garde les noyaux d'ADR-008 / ADR-011 / ADR-012 ; bytecode identique.
+- À cette étape le 87 garde les noyaux d'ADR-008 / ADR-011 / ADR-012.
+
+**Extension au ML-DSA-87 (2026-11-25, 3)**
+
+À la demande de Renaud, le 87 suit ; les quatre vérifieurs partagent le noyau
+direct, la table et les constantes du matvec.
+
+- Matvec à sept colonnes (`_matvecRowDotCalldata87`), constantes inchangées.
+  Le pire cas de la branche des différences est une lane à
+  q·2^23 − (q − 1)² contre sa voisine à 7 (q − 1)² + q·2^23 : l'écart vaut
+  8 (q − 1)² = 5,6185·10^14 et le biais q·2^26 = 5,6240·10^14, soit 0,1 % de
+  marge. La borne est exacte, pas statistique : `model_ntt_dot.py` l'affirme
+  pour 4, 5 et 7 colonnes, et les motifs 5 et 6 de
+  `test_core2Dot87_saturated` l'atteignent. Relever le biais à q·2^27 serait
+  gratuit en gas mais changerait la constante partagée, donc le bytecode du
+  44, de l'ETH et du 65 déjà validés ; non fait. Toute huitième colonne
+  l'exigerait.
+- Les décalages q·2^31 / q·2^32 d'ADR-012 ne concernent que le noyau de
+  référence `_matvecRowInvCCalldata87`, qui reste dans
+  `ZKNOX_dilithium87_core_packed.sol` pour les tests : la passe intra-mot en
+  produits à deux termes n'a pas de second niveau de différences.
+- Décodeur : celui du 65, constantes importées de
+  `ZKNOX_dilithium65_core_dot.sol`, bornes de β = 120.
+- Taille 24 137 octets, marge EIP-170 439 (elle était de 773). C'est la plus
+  faible des quatre contrats ; toute addition au 87 doit d'abord retirer du
+  code.
+- `make bench` : 1 633 524 → 1 520 873 (−6,9 %). Validation : KAT, ACVP,
+  `make test_kat100_87` (118 vecteurs dont les 100 du .rsp), fuzz et motifs
+  saturants contre les noyaux de référence.
+- Il n'y a plus de vérifieur sur les anciens noyaux : `dilithiumCore2Calldata*`,
+  `_matvecRowInvC*`, `_unpackZPackedLazyCalldata*` et `useHintPacked` (44)
+  ne servent plus qu'aux chemins de référence en mémoire et aux tests
+  différentiels.

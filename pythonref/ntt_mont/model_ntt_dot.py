@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # model_ntt_dot.py -- Python model of the dot kernels of DECISIONS.md ADR-013
 # (src/ZKNOX_NTT_dilithium_dot.sol, src/ZKNOX_dilithium_core_dot.sol,
-# src/ZKNOX_dilithium65_core_dot.sol), ML-DSA-44 and ML-DSA-65, q = 8380417.
+# src/ZKNOX_dilithium65_core_dot.sol, src/ZKNOX_dilithium87_core_dot.sol),
+# ML-DSA-44, -65 and -87, q = 8380417.
 # Every constant is read from the Solidity sources and every
 # check is on the word arithmetic the EVM performs (256-bit words, wrap on
 # mul / add / sub), against scalar references.
@@ -16,16 +17,16 @@
 #                   products on 128-bit lanes, against the scalar row and the
 #                   two scalar layers t = 1, 2 (random, saturated, largest
 #                   gaps between neighbouring lanes), with the no-borrow /
-#                   no-carry bounds asserted, for four columns (ML-DSA-44) and
-#                   five (ML-DSA-65)
+#                   no-carry bounds asserted, for four columns (ML-DSA-44),
+#                   five (ML-DSA-65) and seven (ML-DSA-87)
 #   4. z decoder    the swap stage and the rotations of _unpackZRotCalldata
-#                   (18-bit fields) and _unpackZRotCalldata65 (20-bit fields,
-#                   read one byte early): no carry can reach a kept bit, for
+#                   (18-bit fields) and _unpackZRotCalldata65 / 87 (20-bit
+#                   fields, read one byte early): no carry can reach a kept bit, for
 #                   any input, and every input bit lands where BitUnpack
 #                   puts it
 #   5. UseHint      the fixed-point form of useHintFrac (ML-DSA-44) against
 #                   FIPS 204 UseHint, for EVERY r in [0, q) and both hint
-#                   values (ML-DSA-65 keeps useHintPacked65)
+#                   values (ML-DSA-65 and -87 keep useHintPacked65 / 87)
 #
 # Uses numpy for step 5 when it is installed (2 s), plain Python otherwise
 # (about a minute).
@@ -233,7 +234,7 @@ def matvec_word(z, f, n):
     assert y == inv_ref(want, n), n
 
 
-for L in (4, 5):
+for L in (4, 5, 7):
     # the bias covers a raw lane of L columns
     assert L * (q - 1) ** 2 + OFFW < (q << 26)
     sat = [[q - 1] * 4 for _ in range(L + 1)]
@@ -252,7 +253,7 @@ for L in (4, 5):
                 [[rng.randrange(q) for _ in range(4)] for _ in range(L + 1)],
                 n,
             )
-print("3. matvec + inverse in-word pass: 4 and 5 columns, 64 words x 105 cases, no borrow, no carry")
+print("3. matvec + inverse in-word pass: 4, 5 and 7 columns, 64 words x 105 cases, no borrow, no carry")
 
 # ---------------------------------------------------------------------------
 # 4. z decoder
@@ -330,8 +331,10 @@ for _ in range(20000):
     w = rng.getrandbits(256)
     assert decode(w) == decode_ref(w)
 
-# ML-DSA-65: 20-bit fields, the word read one byte before its 20 bytes
+# ML-DSA-65 and -87: 20-bit fields, the word read one byte before its 20 bytes
 Z65 = {k: const(CORE65, "_Z65" + k) for k in ("R1A", "K1A", "R1B", "K1B", "R2A", "K2A", "R2B", "K2B", "TE", "TO")}
+CORE87 = src("ZKNOX_dilithium87_core_dot.sol")
+assert not re.search(r"uint256 constant", CORE87) and all("_Z65" + k in CORE87 for k in Z65)
 M20X4 = const(PACKED65, "_M20X4")
 assert Z65["TE"] & Z65["TO"] == 0 and Z65["TE"] | Z65["TO"] == M20X4
 

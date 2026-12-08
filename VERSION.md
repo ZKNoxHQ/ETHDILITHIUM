@@ -1,5 +1,73 @@
 # VERSION.md — changelog
 
+## [unreleased] — 2026-11-25 (3) — ML-DSA-87 sur les noyaux en produits scalaires : les quatre vérifieurs sont portés
+
+### Measured (`make bench`, profil par défaut ; 181/181 tests sur les deux profils, `make test_kat100_87` 2/2)
+| | d46aa70 | **après** | delta |
+|---|---:|---:|---:|
+| `ZKNOX_dilithium87.verify` (ML-DSA-87, exécution) | 1 633 524 | **1 520 873** | −6,9 % |
+| transaction complète du 87 sur le KAT (`test/dilithium87_key.t.sol`) | 2 584 979 | **2 472 328** | −4,4 % |
+| second étage du 87 seul (`test_dot87_gas`) | 1 111 279 | **1 023 123** | −7,9 % |
+| décodage de z du 87 (`test_dot87_gas`) | 97 510 | **76 526** | −21,5 % |
+| runtime size 87 (marge EIP-170) | 23 803 (773) | **24 137 (439)** | |
+
+Synthèse de la série (exécution, `make bench`) :
+
+| | d46aa70 | **après** | delta | calldata | transaction sur le KAT | plancher EIP-7623 | taille (marge) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ML-DSA-44 (`ZKNOX_dilithium`) | 1 006 093 | **933 224** | −7,2 % | 309 468 | 1 259 513 | 794 510 | 22 926 (1 650) |
+| ETH (`ZKNOX_ethdilithium`) | 679 733 | **568 851** | −16,3 % | clé en SSTORE2 | | | 22 467 (2 109) |
+| ML-DSA-65 (`ZKNOX_dilithium65`) | 1 198 467 | **1 113 813** | −7,1 % | 538 132 | 1 671 883 | 1 366 170 | 23 976 (600) |
+| ML-DSA-87 (`ZKNOX_dilithium87`) | 1 633 524 | **1 520 873** | −6,9 % | 934 400 | 2 472 328 | 2 356 840 | 24 137 (439) |
+
+Répartition du gain par poste, mesurée dans les tests de gas des noyaux :
+
+| | 44 | 65 | 87 |
+|---|---:|---:|---:|
+| second étage (NTT directes, matvec, queues d'inverse, hints) | −65 660 | −65 818 | −88 156 |
+| décodage de z | (non isolé) | −14 813 | −20 984 |
+| reste (SampleInBall packé, éponge compacte ; pour le 44 décodage compris) | −7 209 | −4 023 | −3 511 |
+| total | −72 869 | −84 654 | −112 651 |
+
+44, ETH et 65 : chiffres des deux entrées précédentes, bytecode inchangé
+depuis. API, formats de clé et vecteurs de test inchangés pour les quatre.
+
+### Changed
+- **`ZKNOX_dilithium87`** passe sur les noyaux d'ADR-013 :
+  `dilithiumCore1DotCalldata87` et `dilithiumCore2DotCalldata87` (nouveau
+  fichier `src/ZKNOX_dilithium87_core_dot.sol`), `sampleInBallCompactTau`
+  (τ = 60, c~ de 64 octets) et `shake256AnyCompact`.
+  `ZKNOX_dilithium87_core_packed.sol` n'est pas modifié et reste la référence
+  des tests.
+- **Matvec à sept colonnes** (`_matvecRowDotCalldata87`, engendré par
+  `gen_core_dot.py 87`), mêmes constantes que le 44 et le 65. Une lane brute
+  atteint 7 (q − 1)² + q·2^23 = 561 919 639 420 928, sous le biais
+  q·2^26 = 562 400 264 716 288 de la branche des différences (0,09 % de
+  marge) ; une huitième colonne demanderait q·2^27.
+- **Décodage de z** : le décodeur 20 bits du 65 (mêmes constantes, importées)
+  sur sept polynômes, avec les bornes de β = 120 (`_ZLO87`, `_ZHI87`).
+- NTT directe, table, UseHint (`useHintPacked87`) : comme pour le 65.
+
+### Added
+- `src/ZKNOX_dilithium87_core_dot.sol`, gabarits `core87_dot_head.sol.in` et
+  `core87_dot_tail.sol.in`, mode `87` de `gen_core_dot.py`.
+- `model_ntt_dot.py` : matvec à sept colonnes, extrêmes compris ; contrôle
+  que le fichier du 87 ne définit aucune constante propre.
+- `test/dilithium87_core_dot.t.sol` (8), forme du test du 65 : décodeur en
+  fuzz, aux bornes 120 / 121 et 1 048 455 / 1 048 456 et avec des octets
+  quelconques autour de z ; premier étage sur la signature du KAT et 40
+  inversions de bit ; second étage en fuzz contre
+  `dilithiumCore2Calldata87` et sur les six motifs saturants, dont les deux à
+  écart maximal qui atteignent la borne du biais.
+
+### Reste possible (estimé, non fait)
+- Déroulement du décodeur et de UseHint du 44 : environ −4 k pour 550 octets.
+- Queue de l'inverse fondue avec UseHint : −4 à −6 k par vérification du 44,
+  noyau nettement plus complexe.
+- Clé en NTT tronquée : change le format de clé.
+- Les marges EIP-170 du 65 (600) et du 87 (439) ne laissent plus de place à
+  un déroulement supplémentaire sans retirer du code.
+
 ## [unreleased] — 2026-11-25 (2) — ML-DSA-65 sur les noyaux en produits scalaires, décodage de z 20 bits par rotations
 
 ### Measured (`make bench`, profil par défaut ; 173/173 tests sur les deux profils, `make test_kat100` 2/2)

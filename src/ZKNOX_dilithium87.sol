@@ -8,16 +8,15 @@ pragma solidity ^0.8.25;
 
 import {
     dilithiumCore1Packed87,
-    dilithiumCore1PackedCalldata87,
     dilithiumCore2Packed87,
-    dilithiumCore2Calldata87,
     checkPubKeyCalldata87,
     KEY_BYTES87,
     KEY_POLYS87,
     POLY_BYTES87
 } from "./ZKNOX_dilithium87_core_packed.sol";
+import {dilithiumCore1DotCalldata87, dilithiumCore2DotCalldata87} from "./ZKNOX_dilithium87_core_dot.sol";
 import {BadPubKeyBlob} from "./ZKNOX_dilithium_core_packed.sol";
-import {shake256Any, sampleInBallFastTau} from "./ZKNOX_shake_fast.sol";
+import {shake256AnyCompact, sampleInBallCompactTau} from "./ZKNOX_shake_compact.sol";
 import {PubKey, Signature} from "./ZKNOX_dilithium_utils.sol";
 import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
 
@@ -138,25 +137,27 @@ contract ZKNOX_dilithium87 is ISigVerifier {
      *         checkPubKeyCalldata87, signature length by the caller): the
      *         67,680 bytes of the key are never copied, the matvec reads A and
      *         t1 in place and tr is sliced for mu; z is decoded in place too
-     *         (dilithiumCore1PackedCalldata87), only c~ and h are copied.
+     *         (dilithiumCore1DotCalldata87), only c~ and h are copied. Dot
+     *         kernels of DECISIONS.md ADR-013 (ZKNOX_dilithium87_core_dot.sol).
      */
     function verifyInternal(bytes calldata pk, bytes memory mPrime, bytes calldata signature)
         internal
         view
         returns (bool)
     {
-        (bool ok, uint256[][] memory z, uint256[8] memory hintMasks) = dilithiumCore1PackedCalldata87(signature);
+        (bool ok, uint256[][] memory z, uint256[8] memory hintMasks) = dilithiumCore1DotCalldata87(signature);
         if (!ok) {
             return false;
         }
 
-        uint256[] memory cNtt = sampleInBallFastTau(signature[0:64], 60, f1600Helper);
+        uint256[] memory cNtt = sampleInBallCompactTau(signature[0:64], 60, f1600Helper);
 
-        bytes memory wPrimeBytes = dilithiumCore2Calldata87(pk, z, cNtt, hintMasks);
+        bytes memory wPrimeBytes = dilithiumCore2DotCalldata87(pk, z, cNtt, hintMasks);
 
-        bytes memory mu =
-            shake256Any(abi.encodePacked(pk[KEY_POLYS87 * POLY_BYTES87 + 32:KEY_BYTES87], mPrime), 64, f1600Helper);
-        bytes memory finalHash = shake256Any(abi.encodePacked(mu, wPrimeBytes), 64, f1600Helper);
+        bytes memory mu = shake256AnyCompact(
+            abi.encodePacked(pk[KEY_POLYS87 * POLY_BYTES87 + 32:KEY_BYTES87], mPrime), 64, f1600Helper
+        );
+        bytes memory finalHash = shake256AnyCompact(abi.encodePacked(mu, wPrimeBytes), 64, f1600Helper);
 
         return keccak256(finalHash) == keccak256(signature[0:64]);
     }
@@ -176,12 +177,12 @@ contract ZKNOX_dilithium87 is ISigVerifier {
             return false;
         }
 
-        uint256[] memory cNtt = sampleInBallFastTau(signature.cTilde, 60, f1600Helper);
+        uint256[] memory cNtt = sampleInBallCompactTau(signature.cTilde, 60, f1600Helper);
 
         bytes memory wPrimeBytes = dilithiumCore2Packed87(pk, z, cNtt, hintMasks);
 
-        bytes memory mu = shake256Any(abi.encodePacked(pk.tr, mPrime), 64, f1600Helper);
-        bytes memory finalHash = shake256Any(abi.encodePacked(mu, wPrimeBytes), 64, f1600Helper);
+        bytes memory mu = shake256AnyCompact(abi.encodePacked(pk.tr, mPrime), 64, f1600Helper);
+        bytes memory finalHash = shake256AnyCompact(abi.encodePacked(mu, wPrimeBytes), 64, f1600Helper);
 
         return keccak256(finalHash) == keccak256(signature.cTilde);
     }
