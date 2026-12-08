@@ -446,7 +446,17 @@ function dilithiumCore2DotCalldata(
         nttFwMontPackedDotTb(zp[j], tb, zs + (j << 12));
     }
     nttFwMontPackedDotTb(c, tb, zs + 0x4000);
-    // the four rows land in the packed z arrays, dead since the split
+    // the rows land in arrays that are dead since the split: the first three
+    // in zp[0..2], the last one in c. The last row is written out after the
+    // loop on purpose: with two call sites the three row kernels stay
+    // functions of their own instead of being inlined into the verifier
+    // (solc inlines a function called once). Inlined, they share the frame
+    // of the entry point and the IR pipeline moves loop pointers of the
+    // kernels to memory to stay within 16 stack slots, a different set at
+    // every change of the surrounding code (measured: 4 k to 16 k gas per
+    // verification on such accesses); out of line each kernel keeps its
+    // pointers on the stack. `i` is not a literal at the second site so that
+    // the kernels are not specialized, hence duplicated, for it.
     wPrimeBytes = phaseHintBuffer(768);
     uint256 aRow;
     uint256 t1;
@@ -454,7 +464,8 @@ function dilithiumCore2DotCalldata(
         aRow := add(key.offset, 32)
         t1 := add(key.offset, add(mul(16, POLY_BYTES), 32))
     }
-    for (uint256 i = 0; i < 4; i++) {
+    uint256 i = 0;
+    for (; i < 3; i++) {
         uint256[] memory row = zp[i];
         _matvecRowDotCalldata(aRow, zs, t1, row, ti + 256);
         nttInvPhaseTailTb(row, ti);
@@ -464,4 +475,7 @@ function dilithiumCore2DotCalldata(
             t1 += POLY_BYTES;
         }
     }
+    _matvecRowDotCalldata(aRow, zs, t1, c, ti + 256);
+    nttInvPhaseTailTb(c, ti);
+    writePhaseHint44(hintMasks[i], c, wPrimeBytes, i);
 }
