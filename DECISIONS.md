@@ -683,3 +683,128 @@ emprunter. Aucun KAT ni fuzz aléatoire n'atteint ces écarts.
   par keccak256, comme pour le 65 : le vérifieur ne contrôle que la forme.
 - Tout futur noyau à plus de cinq colonnes sur ce layout doit reprendre ces
   décalages ou refaire le calcul de borne.
+
+## ADR-013 — ML-DSA-44 et ETH : couches intra-mot des deux NTT en produits scalaires, table statique, nouveaux fichiers à côté des noyaux partagés
+
+**Contexte**
+
+Après ADR-011 le profil du 44 (1 006 093) se répartit entre neuf permutations
+Keccak (385 k, fixées par le helper), cinq NTT directes, quatre lignes de
+matvec avec la passe intra-mot inverse repliée, quatre queues d'inverse, le
+décodage de z, UseHint et SampleInBall. Dans les NTT, les deux couches
+intra-mot (t = 2 et t = 1, celles dont les papillons apparient des
+coefficients du même mot) sont les seules à travailler lane par lane : chaque
+mot y est relu, ses quatre lanes et ses trois twiddles extraits, puis quatre
+`mulmod`, huit `add` / `sub` et le réassemblage. La passe repliée d'ADR-011
+avait retiré la relecture côté inverse, pas les `mulmod` par lane.
+
+Demande : réduire le gas du 44 et de l'ETH. Contraintes reprises des séries
+précédentes : API, format de clé et vecteurs inchangés ; EIP-170 ; ne pas
+modifier le bytecode du 65 ni du 87, dont les marges sont de 934 et 773
+octets.
+
+**Décision**
+
+1. *Sens direct.* Les deux couches intra-mot évaluent le résidu
+   l0 + l1 X + l2 X² + l3 X³ d'un mot en quatre racines ±b, ±c (a = b² = −c²
+   le twiddle t = 2 du mot, b et c ses twiddles t = 1). La lane 3 du produit
+   de deux mots de quatre lanes de 64 bits est l0·K3 + l1·K2 + l2·K1 + l3·K0 :
+   avec K = [r³, r², r, 1], `mod(shr(192, mul(W, K)), q)` est la valeur en r.
+   Deux constantes par mot, K = [ab, a, b, 1] et K2 = [q − ac, q − a, c, 1] ;
+   les racines opposées prennent les mêmes constantes sur le mot dont les
+   lanes 1 et 3 sont opposées modulo q, `add(xor(W, X13), D13)` avec
+   D = −(2^27 − 1) mod q. Bornes : lanes d'entrée < 14 q < 2^27 (six couches
+   lazy sur des lanes < 2q), lanes opposées < 2^27 + q, constantes < q, donc
+   une somme de lane reste sous 14 q + 3 (2^27 + q) q < 2^52 et aucune lane
+   du produit ne déborde sur la suivante.
+2. *Fusion avec la seconde passe.* La seconde passe packée (t = 16, 8, 4) ne
+   stocke plus ses huit mots par bloc : chacun va directement dans les quatre
+   produits, et les sorties, canoniques, sont écrites dans le découpage que
+   lit le matvec (mot pair c0 | c2 << 64, mot impair c1 | c3 << 64).
+3. *Matvec et sens inverse.* Contre le mot de clé masqué à ses champs pairs
+   (f0 au bit 0, f2 au bit 64) le mot pair donne c0·f0 au bit 0 et c2·f2 au
+   bit 128 ; contre les champs impairs (f1 en 32, f3 en 96) le mot impair
+   donne c1·f1 en 32 et c3·f3 en 160. Décalages q·2^23 sur les lanes voulues
+   et 2^48 sur les lanes croisées pour la soustraction de c·t1 ; quatre
+   produits plus le décalage restent sous 2^49, les lanes croisées sous 2^50.
+   L'accumulateur pair et l'impair décalé de 32 portent alors les quatre
+   lanes brutes x0..x3 d'un mot de sortie sur deux lanes de 128 bits ; leur
+   somme s et leur différence dd (biais q·2^26) donnent chaque sortie des deux
+   couches inverses comme moitié haute d'un produit à deux termes,
+   `mod(shr(128, mul(x, T)), q)` avec T = t0 | t1 << 128 :
+   y0 = s·[1, 1], y1 = dd·[c′, b′], y2 = s·[q − a′, a′],
+   y3 = dd·[q − a′c′, a′b′]. Sorties canoniques, la queue de l'inverse
+   (`nttInvMontPackedTailTb`) part des mots écrits sans changement.
+4. *Table statique.* `_TW_DOT`, 128 mots dans le code, copiée une fois par
+   vérification : mots composés des deux secondes passes repris de
+   `_TW_MONT` (0..7 et 72..79), un mot K | K2 << 32 par mot packé (8..71),
+   trois mots de paires (t0, t1) par groupe de quatre mots packés (80..127),
+   le champ j de chaque moitié servant le mot 4k + j par un `shr` et un
+   masque.
+5. *Fichiers neufs.* `ZKNOX_NTT_dilithium_dot.sol`,
+   `ZKNOX_dilithium_core_dot.sol` et `ZKNOX_shake_compact.sol` s'ajoutent ;
+   `ZKNOX_NTT_dilithium_mont.sol`, `ZKNOX_dilithium_core_packed.sol` et
+   `ZKNOX_shake_fast.sol`, partagés avec le 65 et le 87, ne sont pas modifiés.
+   Les noyaux d'ADR-008 et ADR-011 restent la forme de référence des tests
+   (`dilithiumCore2Calldata`, `dilithiumCore2Packed`, `useHintPacked`,
+   `_unpackZPackedLazyCalldata`).
+6. *Éponge compacte pour le 44.* La table porte `ZKNOX_dilithium` à 24 793
+   octets, 217 au-dessus d'EIP-170. Les deux fonctions de bloc de l'éponge
+   déroulée (absorption et extraction hors entrée groupée du helper) pèsent
+   3,1 Ko pour des chemins que le helper groupé évite presque toujours ;
+   réécrites en boucles elles tiennent en 0,6 Ko.
+7. *Décodage de z, UseHint, SampleInBall.* Indépendants des produits
+   scalaires, livrés dans la même série :
+   - z : les 18 octets de deux groupes de quatre champs de 18 bits sont lus
+     en un mot, ses octets échangés par paires, puis cinq
+     `mulmod(·, K, 2^256 − 1)` (des sommes de rotations) posent les morceaux
+     de champs à leur place. Là où deux copies se recouvrent, la retenue
+     n'atteint aucun bit gardé par le masque du produit (borne calculée sur
+     le masque plein, donc pour toute entrée).
+   - UseHint : q − 1 = 88 γ2 ; la partie fractionnaire sur 48 bits de
+     (r + γ2 − 1) / (q − 1), multipliée par 44, a HighBits(r) dans ses bits
+     hauts et le signe de r0 dans son bit 47 ; un hint déplace y de ±2 γ2
+     modulo 88 γ2.
+   - SampleInBall (44 et ETH) : les échanges et les signes se font
+     directement sur les lanes du polynôme packé.
+
+**Alternatives écartées**
+
+- *Tables construites à l'exécution* à partir de `_TW_MONT` (pas de table
+  supplémentaire dans le code) : 19 k + 14 k par vérification.
+- *Passe intra-mot directe séparée* : +9,2 k (relecture et stockage de 320
+  mots).
+- *Modifier les noyaux partagés en place* : change le bytecode du 65 et du
+  87, à valider de nouveau contre leurs KAT et sous leurs marges EIP-170.
+- *Trois produits par `mul`*, *z sur un seul mot par mot packé* : pas de
+  disposition de lanes sans recouvrement des produits voulus.
+- *Décodage de z sans étage d'échange* (deux ou trois multiplications) : pas
+  de regroupement de morceaux valide.
+- *Clé en NTT tronquée* : environ −60 k estimés, change le format de clé.
+
+**Conséquences**
+
+- `make bench` : 44 1 006 093 → 933 224 (−7,2 %), ETH 679 733 → 568 851
+  (−16,3 %) ; 65 et 87 inchangés au bit près. Tailles 22 926 (marge 1 650)
+  et 22 467 (marge 2 109).
+- Précondition du matvec : champs de clé < q et lanes de z, c transformées
+  canoniques. Les secondes sont produites par le noyau direct. Les premières
+  ne sont pas contrôlées, comme dans ADR-008 et ADR-012 : une clé à champs
+  ≥ q peut faire emprunter une lane et rend un résultat faux mais
+  déterministe, sans écriture hors des tableaux, ce qui ne lèse que le
+  compte qui s'est engagé sur cette clé.
+- Les constantes et les bornes sont tenues par
+  `pythonref/ntt_mont/model_ntt_dot.py`, qui lit les sources Solidity : table
+  recalculée depuis les psirev scalaires, passes directe et inverse contre
+  les couches scalaires avec assertion de non-retenue, décodeur, UseHint sur
+  tout r < q. `test/dilithium_core_dot.t.sol` tient les noyaux aux formes de
+  référence, cas saturés compris.
+- Les fichiers `…_dot.sol` sont engendrés (`gen_ntt_dot.py`,
+  `gen_core_dot.py` et ses deux gabarits `core_dot_*.sol.in`) : toute
+  modification passe par les scripts. `gen_ntt_dot.py` reprend le texte des
+  deux passes packées dans `ZKNOX_NTT_dilithium_mont.sol` ; si ce fichier
+  change, régénérer.
+- Deux formes de la vérification du 44 coexistent (noyaux de référence et
+  noyaux en produits scalaires). Le portage sur le 65 et le 87 (de l'ordre
+  de −70 k et −95 k) les unifierait ; il demande l'éponge compacte pour
+  tenir sous EIP-170 et une nouvelle validation KAT de ces deux contrats.

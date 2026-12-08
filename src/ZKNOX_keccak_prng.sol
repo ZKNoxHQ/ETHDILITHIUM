@@ -81,3 +81,19 @@ function nextByte(KeccakPrng memory prng) pure returns (uint8 b) {
         mstore(prng, mload(prng))
     }
 }
+
+/// @notice The PRNG's two hashes without the struct: the state of an input,
+///         and block `counter` of a state (keccak256(state || uint64(counter)),
+///         the pool initPrng / refill produce). The verifier's final hash only
+///         ever needs blocks 0 and 1.
+function prngState(bytes memory input) pure returns (bytes32 state) {
+    state = keccak256(input);
+}
+
+function prngBlock(bytes32 state, uint64 counter) pure returns (bytes32 blk) {
+    assembly ("memory-safe") {
+        mstore(0x00, state)
+        mstore(0x20, shl(192, counter))
+        blk := keccak256(0x00, 40)
+    }
+}

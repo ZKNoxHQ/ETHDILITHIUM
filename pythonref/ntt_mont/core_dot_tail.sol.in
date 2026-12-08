@@ -1,0 +1,261 @@
+
+// _unpackZRotCalldata constants. The 18 bytes of two groups of four 18-bit
+// fields are read as one word and their bytes swapped in pairs (one stage of a
+// byte reversal), which makes the stream a sequence of little-endian 16-bit
+// chunks; a field is then two pieces of chunks, and a piece goes to its place
+// in its lane by a rotation, i.e. a multiplication by a power of two modulo
+// 2^256 - 1. Pieces whose copies do not collide share a multiplication: three
+// for the first group (masks _ZR1x, multipliers _ZK1x, one mask _M18X4 on the
+// sum), two for the second (each product masked to its own pieces, _ZT2x).
+// Checked by pythonref/ntt_mont/model_ntt_dot.py (no carry reaches a kept bit,
+// every input bit lands where BitUnpack puts it).
+uint256 constant _ZR1A = 0xffff00000000ffc0000000000000000000000000000000000000000000000000;
+uint256 constant _ZK1A = 0x0400000000000000000000000000000000000000000000000000000000010000;
+uint256 constant _ZR1B = 0x0000ffff0000003f000000000000000000000000000000000000000000000000;
+uint256 constant _ZK1B = 0x0000000000001000000000000000000000000000400000000001000000000000;
+uint256 constant _ZR1C = 0x00000000ffff000000ff00000000000000000000000000000000000000000000;
+uint256 constant _ZK1C = 0x0000000000000000000010000000000040000000000000000000000004000000;
+uint256 constant _ZR2A = 0x0000000000000000ff00fc00f000c00000000000000000000000000000000000;
+uint256 constant _ZK2A = 0x0000001000000000000000000040000000000000000001000004000000000000;
+uint256 constant _ZT2A = 0x0000000000000003000000000000000f000000000000003f00000000000000ff;
+uint256 constant _ZR2B = 0x0000000000000000000003ff0fff3fffffff0000000000000000000000000000;
+uint256 constant _ZK2B = 0x0000000000000000004000000000000000000100000400000000000000000010;
+uint256 constant _ZT2B = 0x000000000003fffc000000000003fff0000000000003ffc0000000000003ff00;
+// useHintFrac constants: ceil(2^48 / (q - 1)), 48 bits per lane, 86 gamma2 per lane
+uint256 constant _FRM = 0x2008021;
+uint256 constant _F48X4 = 0x0000ffffffffffff0000ffffffffffff0000ffffffffffff0000ffffffffffff;
+uint256 constant _R86G2 = 0x00000000007cf80000000000007cf80000000000007cf80000000000007cf800;
+
+/// @dev _unpackZPackedLazyCalldata (ZKNOX_dilithium_core_packed.sol) without
+///      the byte reversal of the 32-byte word: same four packed polynomials,
+///      lazy lanes q + gamma1 - f in (0, 2q), same strict norm check
+///      (f in [79, 262065] on every coefficient). One swap of the bytes in
+///      pairs, then five rotations by multiplication modulo 2^256 - 1 for the
+///      eight fields (see the constants above).
+function _unpackZRotCalldata(bytes calldata zBytes) pure returns (uint256[][] memory zp, bool normOk) {
+    if (zBytes.length != 2304) revert BadLength();
+    zp = new uint256[][](4);
+    for (uint256 i = 0; i < 4; i++) {
+        zp[i] = new uint256[](64);
+    }
+    uint256 good;
+    assembly ("memory-safe") {
+        good := not(0)
+        let src := zBytes.offset
+        for { let i := 0 } lt(i, 4) { i := add(i, 1) } {
+            let dst := add(mload(add(zp, add(32, shl(5, i)))), 32)
+            // 32 pairs of groups per polynomial: 18 bytes read as one word (the
+            // last read runs 14 bytes past the region, only the top 18 are used)
+            for { let e := add(dst, 0x800) } lt(dst, e) { dst := add(dst, 64) } {
+                let w := calldataload(src)
+                src := add(src, 18)
+                // bytes swapped in pairs; an add, not an or (the halves are disjoint):
+                // the optimizer would distribute the five masks below over an or
+                // and compute three operations per mask instead of one
+                w := add(
+                    shr(8, and(w, 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00)),
+                    shl(8, and(w, 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff))
+                )
+                {
+                    let V :=
+                        and(
+                            or(
+                                or(mulmod(and(w, _ZR1A), _ZK1A, not(0)), mulmod(and(w, _ZR1B), _ZK1B, not(0))),
+                                mulmod(and(w, _ZR1C), _ZK1C, not(0))
+                            ),
+                            _M18X4
+                        )
+                    // f >= 79 and f <= 262065: bit 24 of each lane of both (f + 2^24 - lo) and
+                    // (2^24 + hi - f) stays set; the lanes' bits 24 are checked once at the end
+                    good := and(good, and(add(V, _ZLO), sub(_ZHI, V)))
+                    // z = q + gamma1 - f, lazy (in (0, 2q))
+                    mstore(dst, sub(_ZQG1, V))
+                }
+                {
+                    let V :=
+                        or(
+                            and(mulmod(and(w, _ZR2A), _ZK2A, not(0)), _ZT2A),
+                            and(mulmod(and(w, _ZR2B), _ZK2B, not(0)), _ZT2B)
+                        )
+                    good := and(good, and(add(V, _ZLO), sub(_ZHI, V)))
+                    mstore(add(dst, 32), sub(_ZQG1, V))
+                }
+            }
+        }
+    }
+    normOk = (good & _B24) == _B24;
+}
+
+/// @notice First stage of the verification on the signature left in the
+///         calldata, the form of dilithiumCore1PackedCalldata with the z
+///         decoder above: hint encoding validated (weight <= omega) and
+///         turned into four masks, z decoded packed (lazy lanes) with its norm
+///         checked; false means reject.
+/// @param signature the 2420-byte signature, c~ (32) || z (2304) || h (84)
+function dilithiumCore1DotCalldata(bytes calldata signature)
+    pure
+    returns (bool ok, uint256[][] memory zp, uint256[4] memory hintMasks)
+{
+    (bool hOk, uint256 normH, uint256[4] memory masks) = _parseHintBytes(signature[2336:2420]);
+    if (!hOk || normH > 80) return (false, zp, masks);
+    bool normOk;
+    (zp, normOk) = _unpackZRotCalldata(signature[32:2336]);
+    ok = normOk;
+    hintMasks = masks;
+}
+
+/// @notice w1Encode(UseHint(h, w)), FIPS 204, ML-DSA-44: the 768 bytes of
+///         useHintPacked (ZKNOX_dilithium_core_packed.sol), with HighBits read
+///         off a fixed-point fraction. For y = r + gamma2 - 1,
+///             F = (y * ceil(2^48 / (q - 1))) mod 2^48
+///         is the fractional part of y / (q - 1) on 48 bits, q - 1 being
+///         88 gamma2; then G = 44 F has
+///             G >> 48 = floor(y / 2 gamma2) mod 44 = HighBits(r)
+///         (the wrap of the last half-interval to 0 included), and bit 47 of
+///         G set iff the centered remainder r0 is > 0. On a hinted lane,
+///         UseHint is HighBits of the same y moved by +2 gamma2 (r0 > 0) or
+///         -2 gamma2 = +86 gamma2 modulo 88 gamma2. Exact for every r < q and
+///         both hint values (checked exhaustively,
+///         pythonref/ntt_mont/model_ntt_dot.py); products < 2^54 per lane.
+///         Six operations per word against nine, no separate 44 -> 0 step.
+///         The 6-bit packing is that of useHintPacked.
+/// @param masks hint masks, bit j of masks[i] = h[i][j]
+/// @param w 4 packed polynomials, canonical lanes
+function useHintFrac(uint256[4] memory masks, uint256[][] memory w) pure returns (bytes memory hint) {
+    // 768 bytes of output; each pair of words' six bytes are written by one
+    // 32-byte store whose 26 trailing zero bytes are overwritten by the next
+    // pairs, so the buffer carries 32 spare bytes and is trimmed
+    hint = new bytes(800);
+    assembly ("memory-safe") {
+        mstore(hint, 768)
+    }
+    for (uint256 i = 0; i < 4; i++) {
+        uint256[] memory wi = w[i];
+        if (wi.length != 64) revert BadLength();
+        uint256 hm = masks[i];
+        assembly ("memory-safe") {
+            // UseHint on the hinted lanes of one word (at most 80 of the 1,024
+            // coefficients carry a hint, so it runs only for the words that need it)
+            function adj(r, hb) -> U {
+                let Y := add(r, _RG2M1)
+                // 1 on the hinted lanes
+                hb := and(mul(hb, _SPREADH), _R1)
+                // + 86 gamma2, + 4 gamma2 more where r0 > 0 (bit 47 of G)
+                Y :=
+                    add(
+                        Y,
+                        add(
+                            mul(hb, 8189952),
+                            mul(and(hb, shr(47, mul(and(mul(Y, _FRM), _F48X4), 44))), 380928)
+                        )
+                    )
+                U := shr(48, mul(and(mul(Y, _FRM), _F48X4), 44))
+            }
+            let p := add(wi, 32)
+            let o := add(add(hint, 32), mul(i, 192))
+            for { let pe := add(p, 0x800) } lt(p, pe) { p := add(p, 64) } {
+                let r0 := mload(p)
+                let r1 := mload(add(p, 32))
+                // HighBits (44 -> 0 included) in bits 0..5 of each lane; bits 16..63
+                // hold the low bits of the next lane's G, which the packing masks drop
+                let T0 := shr(48, mul(and(mul(add(r0, _RG2M1), _FRM), _F48X4), 44))
+                let T1 := shr(48, mul(and(mul(add(r1, _RG2M1), _FRM), _F48X4), 44))
+                // hint bits of the eight coefficients (the mask is consumed 8 bits per
+                // pair); only the words that carry one are adjusted
+                if and(hm, 255) {
+                    if and(hm, 15) { T0 := adj(r0, and(hm, 15)) }
+                    if and(hm, 240) { T1 := adj(r1, and(shr(4, hm), 15)) }
+                }
+                hm := shr(8, hm)
+                // the eight 6-bit values to six bytes at the top of the word
+                mstore(
+                    o,
+                    and(
+                        or(
+                            or(mul(and(T0, _W1MA), _W1KA), mul(and(T0, _W1MB), _W1KB)),
+                            or(mul(and(T1, _W1MA), shr(24, _W1KA)), mul(and(T1, _W1MB), shr(24, _W1KB)))
+                        ),
+                        _TOP48
+                    )
+                )
+                o := add(o, 6)
+            }
+        }
+    }
+}
+
+/// @notice dilithiumCore2Calldata with the dot kernels: w1 bytes of
+///         UseHint(h, A.z - c.t1) from the expanded public key left in the
+///         calldata (checkPubKeyCalldata first).
+/// @param key the expanded public key (KEY_BYTES bytes, shape checked by the caller)
+/// @param zp response vector, PACKED with lanes < 2q; used as scratch
+/// @param c challenge polynomial, PACKED canonical; used as scratch likewise
+/// @param hintMasks the four hint masks (_parseHintBytes)
+function dilithiumCore2DotCalldata(
+    bytes calldata key,
+    uint256[][] memory zp,
+    uint256[] memory c,
+    uint256[4] memory hintMasks
+) pure returns (bytes memory wPrimeBytes) {
+    (uint256 tb, uint256 ti) = _tablesDot();
+    if (c.length != 64 || zp.length != 4) revert BadLength();
+    // the five forward transforms write the lane split (5 x 128 words, cHat last)
+    uint256 zs;
+    assembly ("memory-safe") {
+        zs := mload(0x40)
+        mstore(0x40, add(zs, 0x5000))
+    }
+    for (uint256 j = 0; j < 4; j++) {
+        if (zp[j].length != 64) revert BadLength();
+        nttFwMontPackedDotTb(zp[j], tb, zs + (j << 12));
+    }
+    nttFwMontPackedDotTb(c, tb, zs + 0x4000);
+    // the four rows land in the packed z arrays, dead since the split
+    uint256[][] memory w = zp;
+    uint256 aRow;
+    uint256 t1;
+    assembly ("memory-safe") {
+        aRow := add(key.offset, 32)
+        t1 := add(key.offset, add(mul(16, POLY_BYTES), 32))
+    }
+    for (uint256 i = 0; i < 4; i++) {
+        _matvecRowDotCalldata(aRow, zs, t1, w[i], ti + 256);
+        nttInvMontPackedTailTb(w[i], ti);
+        unchecked {
+            aRow += 4 * POLY_BYTES;
+            t1 += POLY_BYTES;
+        }
+    }
+    wPrimeBytes = useHintFrac(hintMasks, w);
+}
+
+/// @notice dilithiumCore2Packed with the dot kernels, on a decoded key
+///         (readPubKeyPacked, ZKNOX_ethdilithium).
+function dilithiumCore2DotPacked(PubKey memory pk, uint256[][] memory zp, uint256[] memory c, uint256[4] memory hintMasks)
+    pure
+    returns (bytes memory wPrimeBytes)
+{
+    (uint256 tb, uint256 ti) = _tablesDot();
+    if (c.length != 64 || zp.length != 4) revert BadLength();
+    uint256 zs;
+    assembly ("memory-safe") {
+        zs := mload(0x40)
+        mstore(0x40, add(zs, 0x5000))
+    }
+    for (uint256 j = 0; j < 4; j++) {
+        if (zp[j].length != 64) revert BadLength();
+        nttFwMontPackedDotTb(zp[j], tb, zs + (j << 12));
+    }
+    nttFwMontPackedDotTb(c, tb, zs + 0x4000);
+    uint256[][] memory w = zp;
+    for (uint256 i = 0; i < 4; i++) {
+        uint256[][] memory aRow = pk.aHat[i];
+        if (aRow[0].length != 32 || aRow[1].length != 32 || aRow[2].length != 32 || aRow[3].length != 32) {
+            revert BadLength();
+        }
+        if (pk.t1[i].length != 32) revert BadLength();
+        _matvecRowDotMem(aRow, zs, pk.t1[i], w[i], ti + 256);
+        nttInvMontPackedTailTb(w[i], ti);
+    }
+    wPrimeBytes = useHintFrac(hintMasks, w);
+}

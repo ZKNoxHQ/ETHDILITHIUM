@@ -1,5 +1,128 @@
 # VERSION.md — changelog
 
+## [unreleased] — 2026-11-25 — gas 44 et ETH : couches intra-mot en produits scalaires, décodage de z par rotations, UseHint par partie fractionnaire, SampleInBall ETH packé (branche de travail sur `mldsa87` d46aa70)
+
+### Measured (`make bench`, profil par défaut ; 165/165 tests sur les deux profils)
+| | d46aa70 | **après** | delta |
+|---|---:|---:|---:|
+| `ZKNOX_dilithium.verify` (NIST, ML-DSA-44, exécution) | 1 006 093 | **933 224** | −7,2 % |
+| `ZKNOX_ethdilithium.verify` (ETH) | 679 733 | **568 851** | −16,3 % |
+| transaction complète du 44 sur le KAT (`test/dilithium_key.t.sol`) | 1 332 382 | **1 259 513** | −5,5 % |
+| second étage du 44 seul (`test_core2Dot_gas`) | 561 497 | **495 837** | −11,7 % |
+| NTT directe d'un polynôme, lane split comprise (`test_dot_gas`) | 39 085 | **31 082** | −20,5 % |
+| runtime size 44 / ETH (marge EIP-170) | 22 787 (1 789) / 20 444 (4 132) | **22 926 (1 650) / 22 467 (2 109)** | |
+
+ML-DSA-65 et ML-DSA-87 : 1 198 467 et 1 633 524, bytecode déployé identique à
+l'octet près à celui de d46aa70, métadonnées comprises (aucun fichier de leur
+fermeture d'imports n'est modifié). API, format de clé et vecteurs de test
+inchangés pour le 44 et l'ETH.
+
+Progression mesurée, 44 / ETH : noyaux en produits scalaires 962 171 / 632 903 ;
+seconde passe packée fondue avec la passe intra-mot 952 985 ; SampleInBall ETH,
+arguments en calldata et hash final sans struct 597 700 (ETH) ; décodage de z
+et UseHint 943 069 / 588 570 ; `add` dans l'étage d'échange du décodeur et
+masque commun 935 833 / 578 494 ; tirages SampleInBall sur les lanes packées
+933 224 / 568 851.
+
+### Changed
+- **Couches intra-mot de la NTT directe en produits scalaires** (DECISIONS.md
+  ADR-013). Un mot packé porte un résidu modulo X^4 − b^4 ; les couches t = 2
+  et t = 1 l'évaluent en ±b et ±c. La lane haute de `mul(W, K)` est
+  l0·K3 + l1·K2 + l2·K1 + l3·K0 : avec K = [ab, a, b, 1] puis
+  K2 = [q − ac, q − a, c, 1], un coefficient coûte `mul`, `shr`, `mod` au lieu
+  de sa part de quatre `mulmod`, huit `add` / `sub` et de l'extraction de
+  quatre lanes et trois twiddles. Les racines −b et −c prennent les mêmes
+  constantes sur le mot dont les lanes 1 et 3 sont opposées (un `xor`, un
+  `add`, les lanes étant sous 2^27). Sorties canoniques, écrites directement
+  en lanes scindées. La seconde passe packée (t = 16, 8, 4) ne stocke plus ses
+  huit mots par bloc : elle les passe à la passe intra-mot
+  (`nttFwMontPackedDotTb`, nouveau fichier `src/ZKNOX_NTT_dilithium_dot.sol`).
+- **Matvec et passe intra-mot inverse sur ce découpage** : mot pair
+  c0 | c2 << 64, mot impair c1 | c3 << 64, champs pairs et impairs de la clé
+  masqués séparément. Les quatre lanes brutes d'un mot de sortie arrivent en
+  sommes s = [x0 + x1, x2 + x3] et différences dd sur deux lanes de 128 bits,
+  et chaque coefficient de la passe inverse est la moitié haute d'un produit à
+  deux termes avec une constante t0 | t1 << 128 (`_matvecRowDotCalldata`,
+  `_matvecRowDotMem`, engendrés, dans `src/ZKNOX_dilithium_core_dot.sol`).
+  La queue de l'inverse (`nttInvMontPackedTailTb`) sert telle quelle.
+- **Table statique `_TW_DOT`** (128 mots, une copie par vérification, 2 535
+  gas) : twiddles composés des deux secondes passes repris de `_TW_MONT`, un
+  mot K | K2 << 32 par mot packé pour le sens direct, trois mots de paires
+  (t0, t1) par groupe de quatre mots packés pour le sens inverse.
+- **Décodage de z sans inversion d'octets** (`_unpackZRotCalldata`) : un seul
+  étage d'échange (octets par paires), puis cinq rotations par
+  `mulmod(·, K, 2^256 − 1)` qui posent chacune plusieurs morceaux de champs à
+  leur place. Même contrôle de norme strict, mêmes lanes lazy.
+- **UseHint par partie fractionnaire** (`useHintFrac`) : pour y = r + γ2 − 1,
+  F = (y · ⌈2^48 / (q − 1)⌉) mod 2^48, G = 44·F ; G >> 48 est HighBits(r), le
+  repli 44 → 0 compris, et le bit 47 de G dit si r0 > 0. Lanes à hint :
+  y + 86γ2, plus 4γ2 si r0 > 0. Six opérations par mot au lieu de neuf, plus
+  d'étape 44 → 0. Exact pour tout r < q et les deux valeurs du hint
+  (vérification exhaustive, `pythonref/ntt_mont/model_ntt_dot.py`).
+- **ETH** : `verify` garde son ABI mais lit ses quatre arguments dans le
+  calldata, z décodé en place ; SampleInBall écrit directement dans le
+  polynôme packé (`sampleInBallKeccakPacked`, tirages sur les lanes, plus de
+  tableau de 256 coefficients ni de `packPoly`) ; hash final par
+  `prngBlock(state, compteur)` sans struct de PRNG ni `refill`. L'entrée de
+  référence `verifyInternal(PubKey, bytes, Signature)` reste pour
+  `test/ethdilithium_internal.sol`.
+- **44** : SampleInBall avec les mêmes tirages sur lanes packées
+  (`sampleInBallCompact`). L'éponge des chemins hors helper groupé passe en
+  boucles (`src/ZKNOX_shake_compact.sol`, 0,6 Ko au lieu de 3,1 Ko ; +1,8 % sur
+  un hash de 800 octets hors entrée groupée, `test/shake_compact.t.sol`) pour
+  payer les 4 Ko de table sous EIP-170.
+  `src/ZKNOX_shake_fast.sol` n'est pas modifié, le 65 et le 87 gardent
+  l'éponge déroulée.
+
+### Added
+- `src/ZKNOX_NTT_dilithium_dot.sol` (engendré par
+  `pythonref/ntt_mont/gen_ntt_dot.py`), `src/ZKNOX_dilithium_core_dot.sol`
+  (engendré par `pythonref/ntt_mont/gen_core_dot.py` à partir de
+  `core_dot_head.sol.in` et `core_dot_tail.sol.in`),
+  `src/ZKNOX_shake_compact.sol`.
+- `sampleInBallKeccakPacked` (`src/ZKNOX_SampleInBall.sol`), `prngState` et
+  `prngBlock` (`src/ZKNOX_keccak_prng.sol`).
+- `pythonref/ntt_mont/model_ntt_dot.py` : table recalculée depuis les psirev
+  scalaires, passes intra-mot directe et inverse contre les couches scalaires
+  avec les bornes de non-retenue, décodeur de z (aucune retenue n'atteint un
+  bit gardé, chaque bit d'entrée à sa place), UseHint sur les 8 380 417
+  valeurs de r. Les constantes sont lues dans les sources Solidity.
+- Tests (23) : `test/NTT_dilithium_dot.t.sol` (4 : noyau contre le noyau
+  split, lanes lazy, lanes saturées, gas), `test/dilithium_core_dot.t.sol`
+  (9 : décodeur en fuzz et aux bornes de norme, premier étage sur une
+  signature réelle et ses inversions de bits, `useHintFrac` en fuzz et aux
+  frontières de Decompose contre les formes packée et scalaire, second étage
+  en fuzz, saturé, clé mémoire contiguë et dispersée, gas),
+  `test/shake_compact.t.sol` (8, dont un helper qui refuse l'entrée groupée
+  pour forcer le second bloc de SampleInBall), `test/SampleInBall.t.sol` (+2).
+
+### Essayé et écarté (mesuré)
+- Tables des produits scalaires construites à l'exécution depuis `_TW_MONT` :
+  19 k (direct) + 14 k (inverse) par vérification, l'essentiel du gain.
+- Passe intra-mot directe séparée, relisant les mots stockés : 962 171 contre
+  952 985 fondue.
+- Décodage de z en deux ou trois multiplications sans aucun étage d'échange :
+  la recherche ne trouve pas de regroupement de morceaux sans collision.
+- `or` dans l'étage d'échange du décodeur : l'optimiseur distribue les cinq
+  masques sur le `or` (trois opérations par masque) ; `add` sur les moitiés
+  disjointes, avec un masque commun aux trois premiers produits : −7 k.
+- Trois produits par `mul` dans le matvec, z sur un seul mot par mot packé :
+  la recherche sur les dispositions de lanes n'en trouve aucune sans
+  recouvrement des produits voulus.
+
+### Non fait, estimé
+- Portage des noyaux sur le 65 et le 87 : de l'ordre de −70 k et −95 k. Il
+  change leur bytecode et demande l'éponge compacte pour tenir sous EIP-170
+  (marges 934 et 773).
+- Déroulement du décodeur et de UseHint : environ −4 k pour 550 octets.
+- Queue de l'inverse fondue avec UseHint : −4 à −6 k, noyau nettement plus
+  complexe.
+- Clé ETH lue par lignes dans le blob : −2 à −3 k.
+- Clé en NTT tronquée (deux dernières couches laissées au vérifieur) : environ
+  −60 k, mais change le format de clé.
+- Keccak : neuf permutations par vérification NIST (385 k), fixées par le
+  helper.
+
 ## [unreleased] — 2026-10-30 — ML-DSA-87 (branche `mldsa87`, sur `mldsa65-calldata` ccdc874)
 
 ### Measured (`make bench` et `test/dilithium*_key.t.sol`, profil par défaut ; 142/142 tests sur les deux profils, `make test_kat100_87` 2/2)
