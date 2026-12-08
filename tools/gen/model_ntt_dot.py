@@ -796,6 +796,16 @@ print(
 # (two-sided, larger than the one-sided bound above), the bias and the cell
 # arithmetic give 2 HighBits + [LowBits > 0] for every residue.
 PHASE_HINT = src("ZKNOX_dilithium_phase_hint.sol")
+# the w1 packing constants of the phase encoders: the masks of the reference
+# encoders one bit up, their multipliers one bit down, every shifted copy the
+# encoders use being even ((2 v) (K / 2) = v K)
+W1 = {k: const(PACKED, "_W1" + k) for k in ("MA", "MB", "KA", "KB")}
+M4X4, W1K65 = const(PACKED65, "_M4X4"), const(PACKED65, "_W1K65")
+assert const(PHASE_HINT, "_PH_MA") == W1["MA"] << 1 and const(PHASE_HINT, "_PH_MB") == W1["MB"] << 1
+assert const(PHASE_HINT, "_PH_KA") << 1 == W1["KA"] and const(PHASE_HINT, "_PH_KB") << 1 == W1["KB"]
+assert const(PHASE_HINT, "_PH_M4") == M4X4 << 1 and const(PHASE_HINT, "_PH_K16") << 1 == W1K65
+assert all((W1[k] >> 24) % 2 == 0 for k in ("KA", "KB")) and all((W1K65 >> s) % 2 == 0 for s in (16, 32, 48))
+assert W1["MA"] >> 255 == 0 and W1["MB"] >> 255 == 0 and M4X4 >> 255 == 0
 B = 1 << 64
 error = 2 * 64 * q + 1
 assert ERROR_BOUND < error < 1 << 30

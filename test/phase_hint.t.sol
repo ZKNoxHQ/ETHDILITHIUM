@@ -5,6 +5,8 @@ import {Test} from "forge-std/Test.sol";
 import {nttInvMontPackedTailTb, _tablesMont} from "../src/ZKNOX_NTT_dilithium_mont.sol";
 import {nttInvPhaseTailTb, _tablesDot} from "../src/ZKNOX_NTT_dilithium_dot.sol";
 import {phaseHintBuffer, writePhaseHint44, writePhaseHint16} from "../src/ZKNOX_dilithium_phase_hint.sol";
+import {useHintFrac} from "../src/dilithium44/ZKNOX_dilithium44_core_dot.sol";
+import {useHintPacked65} from "../src/dilithium65/ZKNOX_dilithium65_core_packed.sol";
 
 contract PhaseHintTest is Test {
     uint256 constant Q = 8380417;
@@ -72,5 +74,60 @@ contract PhaseHintTest is Test {
                 }
             }
         }
+    }
+
+    /// rows of canonical coefficients and their phases, each off by a random
+    /// error in [0, ERROR] (the side the fixed-point inverse errs on)
+    function _rows(uint256 seed, uint256 n) private pure returns (uint256[][] memory exact, uint256[][] memory phase) {
+        exact = new uint256[][](n);
+        phase = new uint256[][](n);
+        for (uint256 i; i < n; ++i) {
+            exact[i] = new uint256[](64);
+            phase[i] = new uint256[](64);
+            for (uint256 w; w < 64; ++w) {
+                uint256 h = uint256(keccak256(abi.encode(seed, i, w)));
+                uint256 e = uint256(keccak256(abi.encode(seed, i, w, "e")));
+                for (uint256 k; k < 4; ++k) {
+                    uint256 r = uint256(uint64(h >> (64 * k))) % Q;
+                    exact[i][w] |= r << (64 * k);
+                    phase[i][w] |= ((B * r / Q + uint256(uint64(e >> (64 * k))) % (ERROR + 1)) % B) << (64 * k);
+                }
+            }
+        }
+    }
+
+    /// hint masks of a random density: the AND of `density % 4` random words
+    /// (none: every bit set), so that groups with no hint, a few and many all occur
+    function _mask(uint256 seed, uint256 i, uint256 density) private pure returns (uint256 m) {
+        m = type(uint256).max;
+        for (uint256 k; k < density % 4; ++k) {
+            m &= uint256(keccak256(abi.encode(seed, "h", i, k)));
+        }
+    }
+
+    /// the six-bit encoder on phases against useHintFrac on the coefficients
+    function testFuzz_phaseHint44_matches_useHintFrac(uint256 seed, uint256 density) public pure {
+        (uint256[][] memory exact, uint256[][] memory phase) = _rows(seed, 4);
+        uint256[4] memory masks;
+        bytes memory out = phaseHintBuffer(768);
+        for (uint256 i; i < 4; ++i) {
+            masks[i] = _mask(seed, i, density);
+            writePhaseHint44(masks[i], phase[i], out, i);
+        }
+        assertEq(out.length, 768);
+        assertEq(keccak256(out), keccak256(useHintFrac(masks, exact)));
+    }
+
+    /// the four-bit encoder on phases against useHintPacked65 on the coefficients
+    function testFuzz_phaseHint16_matches_useHintPacked65(uint256 seed, uint256 density) public pure {
+        (uint256[][] memory exact, uint256[][] memory phase) = _rows(seed, 6);
+        uint256[6] memory masks;
+        bytes memory out = phaseHintBuffer(768);
+        for (uint256 i; i < 6; ++i) {
+            masks[i] = _mask(seed, i, density);
+            writePhaseHint16(masks[i], phase[i], out, i);
+        }
+        assertEq(out.length, 768);
+        assertEq(keccak256(out), keccak256(useHintPacked65(masks, exact)));
     }
 }
