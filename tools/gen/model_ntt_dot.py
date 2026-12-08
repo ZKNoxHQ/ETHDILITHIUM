@@ -26,7 +26,9 @@
 #                   puts it
 #   5. UseHint      the fixed-point form of useHintFrac (ML-DSA-44) against
 #                   FIPS 204 UseHint, for EVERY r in [0, q) and both hint
-#                   values (ML-DSA-65 and -87 keep useHintPacked65 / 87)
+#                   values
+#   6. inverse tail the packed fixed-point error bound and UseHint cell edges
+#                   for both gamma2 values, including the circular boundary
 #
 # Uses numpy for step 5 when it is installed (2 s), plain Python otherwise
 # (about a minute).
@@ -424,4 +426,61 @@ except ImportError:
     for v in range(q):
         assert usehint_ref(0, v) == usehint_frac(0, v) and usehint_ref(1, v) == usehint_frac(1, v), v
 print("5. UseHint (ML-DSA-44): all %d values of r, h = 0 and h = 1" % q)
+
+# 6. The final inverse octet computes sum(a_i * ceil(B*w_i/q)), B = 2^64.
+# For one output the positive operands sum to <64q: one sum/difference
+# of sums <64q, two differences <32q each, or four differences <16q.
+# Each rounding error is <1 before multiplying by its operand. By induction
+# on the lanes the incoming carry is at most 64q as well (all C_i < B).
+# Thus even with packing the phase lies between floor(B*r/q) and that value
+# plus 2^30+1, on the circle. Test a slightly larger two-sided interval.
+PHASE_HINT = src("ZKNOX_dilithium_phase_hint.sol")
+B = 1 << 64
+error = 2 * 64 * q + 1
+assert error < 1 << 30
+for m, label in [(44, "44"), (16, "16")]:
+    cells = 2 * m
+    bias = B // cells - 2**33
+    assert const(PHASE_HINT, "_PHASE_BIAS" + label) == word([bias] * 4)
+    # One extra unit for rounding B/cells, one for the packed addition.
+    # For r != 0 the distance to the nearest cell boundary in phase units is
+    # at least B/(cells*q). At r == 0 the negative bias selects cell zero.
+    assert (2**33 + 2**32 + error + 2) * cells * q < B
+    assert error + 1 < 2**33
+    # Between consecutive gamma boundaries both the reference cell and our
+    # decoder are monotonic (lifted out of their common circular wrap).
+    # All endpoints and neighbours include the zero and q-1 cases.
+    gamma = (q - 1) // cells
+    rs = {(j * gamma + d) % q for j in range(cells + 1) for d in (-1, 0, 1)}
+    for r in rs:
+        high = ((r + gamma - 1) // (2 * gamma)) % m
+        low = r - high * 2 * gamma
+        if low > (q - 1) // 2:
+            low -= q
+        for delta in (-error, error + 1):
+            frac = (B * r // q + delta + bias) % B
+            cell = ((frac >> 32) * cells) >> 32 if m == 44 else frac >> 59
+            assert cell == 2 * high + (low > 0), (m, r, delta)
+            for h in (0, 1):
+                if m == 44:
+                    v = cell + 88 + 4*(cell & h) - 2*h
+                    adjusted = (v - 88*((v*187) >> 14)) >> 1
+                else:
+                    adjusted = ((cell + 30*h + 4*(cell & h)) >> 1) & 15
+                assert adjusted == (high + h * (1 if low > 0 else -1)) % m
+    # When numpy is available, check every field element at both extrema.
+    # Split B/q into quotient and remainder so the calculation fits uint64.
+    if "np" in globals():
+        for start in range(0, q, 1 << 17):
+            vals = np.arange(start, min(start + (1 << 17), q), dtype=np.uint64)
+            ideal = vals * (B // q) + (vals * (B % q)) // q
+            hi = ((vals + gamma - 1) // (2 * gamma)) % m
+            lo = vals.astype(np.int64) - (hi * (2 * gamma)).astype(np.int64)
+            lo = np.where(lo > (q - 1) // 2, lo - q, lo)
+            wanted = 2 * hi + (lo > 0).astype(np.uint64)
+            for delta in (-error, error + 1):
+                rotated = ideal + np.uint64(bias + delta)
+                actual = (((rotated >> 32) * cells) >> 32) if m == 44 else rotated >> 59
+                assert np.array_equal(actual, wanted)
+print("6. inverse phase error and hint thresholds: both parameter sets, both hints")
 print("OK")

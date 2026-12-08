@@ -211,7 +211,7 @@ function dilithiumCore2DotCalldata(
     }
     nttFwMontPackedDotTb(c, tb, zs + 0x4000);
     // the four rows land in the packed z arrays, dead since the split
-    uint256[][] memory w = zp;
+    wPrimeBytes = phaseHintBuffer(768);
     uint256 aRow;
     uint256 t1;
     assembly ("memory-safe") {
@@ -219,12 +219,13 @@ function dilithiumCore2DotCalldata(
         t1 := add(key.offset, add(mul(16, POLY_BYTES), 32))
     }
     for (uint256 i = 0; i < 4; i++) {
-        _matvecRowDotCalldata(aRow, zs, t1, w[i], ti + 256);
-        nttInvMontPackedTailTb(w[i], ti);
+        uint256[] memory row = zp[i];
+        _matvecRowDotCalldata(aRow, zs, t1, row, ti + 256);
+        nttInvPhaseTailTb(row, ti);
+        writePhaseHint44(hintMasks[i], row, wPrimeBytes, i);
         unchecked {
             aRow += 4 * POLY_BYTES;
             t1 += POLY_BYTES;
         }
     }
-    wPrimeBytes = useHintFrac(hintMasks, w);
 }

@@ -6,11 +6,11 @@ verifiers do not depend on Python.
 
 | Script | Emits / checks | Status |
 |-|-|-|
-| `gen_ntt_dot.py` | `src/ZKNOX_NTT_dilithium_dot.sol` | reproduces the file byte for byte |
+| `gen_ntt_dot.py` | `src/ZKNOX_NTT_dilithium_dot.sol` (forward dot kernel, `nttInvPhaseTailTb`) | reproduces the file byte for byte |
 | `gen_core_dot.py [44\|65\|87]` | `src/dilithium{44,65,87}/ZKNOX_dilithium{44,65,87}_core_dot.sol`, from the `core*_dot_{head,tail}.sol.in` parts beside it | reproduces the three files byte for byte |
 | `gen_ntt_mont.py` | first version of `src/ZKNOX_NTT_dilithium_mont.sol` | **stale**: see below |
 | `model_ntt_mont.py` | schedule and lane bounds of the Montgomery NTT | passes |
-| `model_ntt_dot.py` | constants and bounds of the dot kernels, z decoders, UseHint | passes |
+| `model_ntt_dot.py` | constants and bounds of the dot kernels, z decoders, UseHint, the fixed-point inverse tail and its hint thresholds (every r in [0, q) with NumPy) | passes |
 
 Regenerating a file (from the repository root):
 

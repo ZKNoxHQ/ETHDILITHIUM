@@ -12,16 +12,16 @@
 //     table  : _tablesDot                             one copy per verification
 //     zHat_j : nttFwMontPackedDotTb(z_j)              canonical lanes, lane split
 //     cHat   : nttFwMontPackedDotTb(c)
-//     w_i    : _matvecRowDotCalldata(row i), then nttInvMontPackedTailTb
-//     w1     : useHintFrac(h, w)
+//     w_i    : _matvecRowDotCalldata(row i), then nttInvPhaseTailTb
+//     w1     : writePhaseHint44 on the fractional inverse output
 //
 // The in-word layers of both transforms are dot products
 // (ZKNOX_NTT_dilithium_dot.sol); the matvec kernels below are generated
 // (tools/gen/gen_core_dot.py).
 pragma solidity ^0.8.25;
 
-import {nttInvMontPackedTailTb} from "../ZKNOX_NTT_dilithium_mont.sol";
-import {nttFwMontPackedDotTb, _tablesDot} from "../ZKNOX_NTT_dilithium_dot.sol";
+import {phaseHintBuffer, writePhaseHint44} from "../ZKNOX_dilithium_phase_hint.sol";
+import {nttFwMontPackedDotTb, nttInvPhaseTailTb, _tablesDot} from "../ZKNOX_NTT_dilithium_dot.sol";
 import {
     _parseHintBytes,
     BadLength,
@@ -447,7 +447,7 @@ function dilithiumCore2DotCalldata(
     }
     nttFwMontPackedDotTb(c, tb, zs + 0x4000);
     // the four rows land in the packed z arrays, dead since the split
-    uint256[][] memory w = zp;
+    wPrimeBytes = phaseHintBuffer(768);
     uint256 aRow;
     uint256 t1;
     assembly ("memory-safe") {
@@ -455,12 +455,13 @@ function dilithiumCore2DotCalldata(
         t1 := add(key.offset, add(mul(16, POLY_BYTES), 32))
     }
     for (uint256 i = 0; i < 4; i++) {
-        _matvecRowDotCalldata(aRow, zs, t1, w[i], ti + 256);
-        nttInvMontPackedTailTb(w[i], ti);
+        uint256[] memory row = zp[i];
+        _matvecRowDotCalldata(aRow, zs, t1, row, ti + 256);
+        nttInvPhaseTailTb(row, ti);
+        writePhaseHint44(hintMasks[i], row, wPrimeBytes, i);
         unchecked {
             aRow += 4 * POLY_BYTES;
             t1 += POLY_BYTES;
         }
     }
-    wPrimeBytes = useHintFrac(hintMasks, w);
 }

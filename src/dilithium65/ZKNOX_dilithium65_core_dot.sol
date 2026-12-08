@@ -14,9 +14,8 @@
 //     table  : _tablesDot                             one copy per verification
 //     zHat_j : nttFwMontPackedDotTb(z_j)              canonical lanes, lane split
 //     cHat   : nttFwMontPackedDotTb(c)
-//     w_i    : _matvecRowDotCalldata65(row i), then nttInvMontPackedTailTb
-//     w1     : useHintPacked65(h, w)                  (unchanged: with
-//              gamma2 = (q - 1) / 32 HighBits is already one multiply and a shift)
+//     w_i    : _matvecRowDotCalldata65(row i), then nttInvPhaseTailTb
+//     w1     : writePhaseHint16 on the fractional inverse output
 //
 // The transforms and their table are those of ML-DSA-44
 // (ZKNOX_NTT_dilithium_dot.sol), the constants of the matvec kernel too
@@ -24,19 +23,11 @@
 // (tools/gen/gen_core_dot.py 65).
 pragma solidity ^0.8.25;
 
-import {nttInvMontPackedTailTb} from "../ZKNOX_NTT_dilithium_mont.sol";
-import {nttFwMontPackedDotTb, _tablesDot} from "../ZKNOX_NTT_dilithium_dot.sol";
+import {phaseHintBuffer, writePhaseHint16} from "../ZKNOX_dilithium_phase_hint.sol";
+import {nttFwMontPackedDotTb, nttInvPhaseTailTb, _tablesDot} from "../ZKNOX_NTT_dilithium_dot.sol";
 import {BadLength} from "../dilithium44/ZKNOX_dilithium44_core_packed.sol";
 import {_DME, _DMO, _DLN02, _DOFFE, _DOFFO, _DBIAS, _DT0, _DMP} from "../dilithium44/ZKNOX_dilithium44_core_dot.sol";
-import {
-    _parseHintBytes65,
-    useHintPacked65,
-    POLY_BYTES65,
-    _B24,
-    _ZLO65,
-    _ZHI65,
-    _ZQG1_65
-} from "./ZKNOX_dilithium65_core_packed.sol";
+import {_parseHintBytes65, POLY_BYTES65, _B24, _ZLO65, _ZHI65, _ZQG1_65} from "./ZKNOX_dilithium65_core_packed.sol";
 
 /// @dev _matvecRowDotCalldata (ZKNOX_dilithium44_core_dot.sol) for the five
 ///      columns of ML-DSA-65: row i of A.z - c.t1 followed by the in-word pass
@@ -347,11 +338,7 @@ function dilithiumCore2DotCalldata65(
     }
     nttFwMontPackedDotTb(c, tb, zs + 0x5000);
     // the six rows land in the packed z and c arrays, dead since the split
-    uint256[][] memory w = new uint256[][](6);
-    for (uint256 i = 0; i < 5; i++) {
-        w[i] = zp[i];
-    }
-    w[5] = c;
+    wPrimeBytes = phaseHintBuffer(768);
     uint256 aRow;
     uint256 t1;
     assembly ("memory-safe") {
@@ -359,12 +346,13 @@ function dilithiumCore2DotCalldata65(
         t1 := add(key.offset, add(mul(30, POLY_BYTES65), 32))
     }
     for (uint256 i = 0; i < 6; i++) {
-        _matvecRowDotCalldata65(aRow, zs, t1, w[i], ti + 256);
-        nttInvMontPackedTailTb(w[i], ti);
+        uint256[] memory row = i < 5 ? zp[i] : c;
+        _matvecRowDotCalldata65(aRow, zs, t1, row, ti + 256);
+        nttInvPhaseTailTb(row, ti);
+        writePhaseHint16(hintMasks[i], row, wPrimeBytes, i);
         unchecked {
             aRow += 5 * POLY_BYTES65;
             t1 += POLY_BYTES65;
         }
     }
-    wPrimeBytes = useHintPacked65(hintMasks, w);
 }

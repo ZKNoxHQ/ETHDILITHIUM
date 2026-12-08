@@ -15,7 +15,7 @@ This branch holds the verifiers, a JavaScript signer on
 [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum)
 (`js/`), the C reference implementation (`c-ref/`) and the NIST test vectors
 (`test/KAT/`), and nothing else: it is the branch `perf/dot-kernels` (commit
-`8430a13`) without what the NIST verifiers do not use, see
+`ec2f7e6`) without what the NIST verifiers do not use, see
 [SCOPE OF THIS BRANCH](#scope-of-this-branch).
 
 ## INSTALLATION
@@ -60,9 +60,9 @@ make bench
 
 ```
 Verification, execution gas (test/benchmarks.t.sol)
-  MLDSA44                 919,136
-  MLDSA65               1,113,813
-  MLDSA87               1,520,872
+  MLDSA44                 897,221
+  MLDSA65               1,062,312
+  MLDSA87               1,451,772
   NTTFwMont                48,319
   NTTFwScalar             181,666
   NTTInvMont               50,811
@@ -71,16 +71,16 @@ Verification, execution gas (test/benchmarks.t.sol)
 
 Whole transaction, key and signature in the calldata (test/dilithium*/dilithium*_key.t.sol)
              calldata B    execution     calldata        total
-  ML-DSA-44      23,968      919,743      309,584    1,250,327
-  ML-DSA-65      41,760    1,112,751      538,132    1,671,883
-  ML-DSA-87      72,640    1,516,928      934,400    2,472,328
+  ML-DSA-44      23,968      897,828      309,584    1,228,412
+  ML-DSA-65      41,760    1,061,250      538,132    1,620,382
+  ML-DSA-87      72,640    1,447,828      934,400    2,403,228
 ```
 
 |Signature verification | Execution gas | Calldata gas | Status|
 |-|-|-|-|
-|ML-DSA-44 (`ZKNOX_dilithium44`)|0.92M|0.31M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
-|ML-DSA-65 (`ZKNOX_dilithium65`)|1.11M|0.54M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
-|ML-DSA-87 (`ZKNOX_dilithium87`)|1.52M|0.93M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
+|ML-DSA-44 (`ZKNOX_dilithium44`)|0.90M|0.31M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
+|ML-DSA-65 (`ZKNOX_dilithium65`)|1.06M|0.54M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
+|ML-DSA-87 (`ZKNOX_dilithium87`)|1.45M|0.93M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
 
 Measured with solc 0.8.30 via-IR, `optimizer_runs = 1000000` (DECISIONS.md
 ADR-004), on count 0 of each `PQCsignKAT_Dilithium{2,3,5}.rsp` (33-byte
@@ -99,7 +99,7 @@ message, empty context).
 |-|-|
 |nttFw / nttInv, one coefficient per word, mulmod|181,666 / 215,127|
 |nttFwMont / nttInvMont, packed 4x64-bit lanes, radix-8 fused passes, Montgomery|48,319 / 50,811|
-|forward transform as the verifiers run it (lane-split output): mulmod in-word layers / dot-product in-word layers|39,085 / 31,082|
+|forward transform as the verifiers run it (lane-split output): mulmod in-word layers / dot-product in-word layers|39,085 / 30,890|
 
 ## DESIGN
 
@@ -108,8 +108,10 @@ to end: z decoded packed from the calldata with its norm check and without a
 byte reversal, the key used in place from the calldata, A.z - c.t1 with two
 products per multiply on lane-split operands and the first pass of the inverse
 NTT folded into it, both NTT directions with their two in-word layers as dot
-products read off the top lane of one 256-bit multiplication, hints and w1
-encoding (DECISIONS.md ADR-001, ADR-002, ADR-008, ADR-011, ADR-013).
+products read off the top lane of one 256-bit multiplication, and the last
+three layers of the inverse composed with 1/256 into fixed-point fractions of
+r/q from which UseHint and the w1 encoding read HighBits directly
+(DECISIONS.md ADR-001, ADR-002, ADR-008, ADR-011, ADR-013, ADR-015).
 
 | File | Content |
 |-|-|
@@ -119,7 +121,8 @@ encoding (DECISIONS.md ADR-001, ADR-002, ADR-008, ADR-011, ADR-013).
 | `src/dilithium*/ZKNOX_dilithium*_core_packed.sol` | key and signature decoding, hints, w1, and the reference forms of the kernels, which the tests hold the dot kernels to |
 | `src/dilithium*/ZKNOX_dilithium*_core.sol`, `src/ZKNOX_hint.sol`, `ZKNOX_SampleInBall.sol`, `ZKNOX_NTT_dilithium.sol`, `ZKNOX_shake.sol` | scalar references of the tests |
 | `src/dilithium{65,87}/ZKNOX_dilithium{65,87}_utils.sol`, `src/ZKNOX_dilithium_utils.sol` | parameters of the 65 and 87; q, the key and signature structs, the scalar helpers shared by the three |
-| `src/ZKNOX_NTT_dilithium_mont.sol`, `ZKNOX_NTT_dilithium_dot.sol` | the packed NTT kernels, shared |
+| `src/ZKNOX_NTT_dilithium_mont.sol`, `ZKNOX_NTT_dilithium_dot.sol` | the packed NTT kernels, shared (`nttInvPhaseTailTb`: the inverse tail ending in fixed point, generated, `tools/gen/gen_ntt_dot.py`) |
+| `src/ZKNOX_dilithium_phase_hint.sol` | UseHint and w1 encoding on the fixed-point inverse output, shared (ADR-015) |
 | `src/ZKNOX_shake_fast.sol`, `ZKNOX_shake_compact.sol` | SHAKE256 and SampleInBall on the Keccak-f[1600] helper, shared |
 
 SHAKE256 runs on an external Keccak-f[1600] helper contract bound by code hash
@@ -148,7 +151,7 @@ keccak256; nothing is stored on chain and there is nothing to install per key.
 | Polynomials (A + t1) | 16 + 4 | 30 + 6 | 56 + 8 |
 | Expanded key | 21,216 bytes | 38,112 bytes | 67,680 bytes |
 | From a FIPS 204 public key | `js/mldsa44.js` `publicKeyToBlob44` | `js/mldsa65.js` `publicKeyToBlob65` | `js/mldsa87.js` `publicKeyToBlob87` |
-| Runtime size (EIP-170 margin) | 22,926 (1,650) | 23,976 (600) | 24,137 (439) |
+| Runtime size (EIP-170 margin) | 21,302 (3,274) | 21,638 (2,938) | 21,830 (2,746) |
 
 `verify(pk, m, signature, ctx)` is FIPS 204 Alg. 3 (pure mode, context of 0 to
 255 bytes); `verify(pk, bytes32 hash, signature)` is the `ISigVerifier` entry,
@@ -190,8 +193,9 @@ the same with the 32-byte hash as message and an empty context.
 
 ## SCOPE OF THIS BRANCH
 
-`for-audit` is one commit on `perf/dot-kernels` (`8430a13`) that removes what
-the NIST verifiers do not use (DECISIONS.md ADR-014):
+`for-audit` follows `perf/dot-kernels` (`ec2f7e6`, whose last commit is the
+fixed-point inverse tail of ADR-015) and removes what the NIST verifiers do not
+use (DECISIONS.md ADR-014):
 
 * ETHDilithium (`ZKNOX_ethdilithium`, the variant with a Keccak-based XOF), its
   KeccakPRNG, samplers, SSTORE2 key blob, tests and scripts;
@@ -216,8 +220,9 @@ and contract names only; what the three share stays at the root: in `src/`,
 `test/`, their tests, `benchmarks.t.sol`, `onthefly.t.sol`,
 `ecml_signer_compat.t.sol`, `F1600Helper.sol` and `KAT/`.
 
-The runtime bytecode of the three verifiers is the one of that commit, byte
-for byte (metadata hash aside).
+The runtime bytecode of the three verifiers is the one of `perf/dot-kernels`
+at `ec2f7e6`, byte for byte (metadata hash aside); the renames and moves of
+this branch change import paths, comments and contract names only.
 
 ----
 

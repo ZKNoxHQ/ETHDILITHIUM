@@ -4,6 +4,51 @@
 > `perf/dot-kernels` (`8430a13`), sans modification : leurs chemins et leurs
 > chiffres « ETH » décrivent cette branche-là.
 
+## [unreleased] — 2026-12-08 (2) — fin de la NTT inverse fusionnée avec UseHint en virgule fixe (ADR-015)
+
+Reprise sur `for-audit` du commit `ec2f7e6` de `perf/dot-kernels` (branche
+`optimise`, `ffc4912`), aux chemins de cette branche : les mêmes noyaux
+générés, le même bytecode.
+
+### Measured (`make bench`, via-IR, `optimizer_runs = 1000000` ; 164/164 tests sur les deux profils)
+| | avant | **après** |
+|---|---:|---:|
+| `ZKNOX_dilithium44.verify` (ML-DSA-44, exécution, KAT compte 0) | 919 136 | **897 221** (−2,4 %) |
+| `ZKNOX_dilithium65.verify` (ML-DSA-65, exécution) | 1 113 813 | **1 062 312** (−4,6 %) |
+| `ZKNOX_dilithium87.verify` (ML-DSA-87, exécution) | 1 520 872 | **1 451 772** (−4,5 %) |
+| transaction complète sur le KAT, 44 / 65 / 87 | 1 250 327 / 1 671 883 / 2 472 328 | **1 228 412 / 1 620 382 / 2 403 228** |
+| runtime size 44 / 65 / 87 | 22 926 / 23 976 / 24 137 | **21 302 / 21 638 / 21 830** |
+| NTT directe, couches intra-mot en produits scalaires | 31 082 | **30 890** |
+
+Le bytecode d'exécution des trois vérifieurs est identique à celui de
+`perf/dot-kernels` `ec2f7e6`, hash de métadonnées exclu. Les ABI et le
+calldata ne changent pas.
+
+### Added
+- `src/ZKNOX_dilithium_phase_hint.sol` : `writePhaseHint44` et
+  `writePhaseHint16` lisent HighBits et appliquent le hint sur la fraction
+  Q0.64 de r/q que la fin de l'inverse produit, puis écrivent w1 ;
+  `phaseHintBuffer` réserve le mot que les écritures pleines débordent.
+- `nttInvPhaseTailTb` (`ZKNOX_NTT_dilithium_dot.sol`, généré) : les trois
+  derniers étages de l'inverse et la normalisation par 1/256 composés en
+  constantes `ceil(2^64 w/q)`, sortie en virgule fixe. Erreur < 2^30 + 1
+  unités de phase, bornée dans `tools/gen/model_ntt_dot.py` (étape 6, les
+  8 380 417 résidus aux deux extrémités de l'intervalle d'erreur, avec NumPy).
+- `test/phase_hint.t.sol` : la sortie de l'inverse en phase contre le noyau
+  canonique (fuzz), et les deux signes d'erreur à chaque frontière de cellule
+  pour m = 44 et m = 16, hint à 0 et à 1.
+
+### Changed
+- `dilithiumCore2DotCalldata{,65,87}` : `nttInvPhaseTailTb` puis
+  `writePhaseHint*` par ligne, à la place de `nttInvMontPackedTailTb` puis
+  `useHintFrac` / `useHintPacked65` / `useHintPacked87` sur les k lignes. Ces
+  trois fonctions restent pour les tests différentiels.
+- Premier octet de la passe directe (`nttFwMontPackedDotTb`) : le générateur
+  précalcule `wMont × (−q⁻¹) mod 2^32` par twiddle littéral ; un masque de
+  moins par papillon.
+- `tools/gen/gen_ntt_dot.py` émet `nttInvPhaseTailTb` ; les trois parts
+  `core*_dot_{head,tail}.sol.in` appellent les nouveaux noyaux.
+
 ## [unreleased] — 2026-12-08 — branche `for-audit` : les trois vérifieurs NIST seuls, sans ETHDilithium ni Python
 
 ### Measured (`make bench`, via-IR, `optimizer_runs = 1000000` ; 162/162 tests sur les deux profils)

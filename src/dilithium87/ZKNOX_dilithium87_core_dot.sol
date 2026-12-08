@@ -15,8 +15,8 @@
 //     table  : _tablesDot                             one copy per verification
 //     zHat_j : nttFwMontPackedDotTb(z_j)              canonical lanes, lane split
 //     cHat   : nttFwMontPackedDotTb(c)
-//     w_i    : _matvecRowDotCalldata87(row i), then nttInvMontPackedTailTb
-//     w1     : useHintPacked87(h, w)                  (unchanged)
+//     w_i    : _matvecRowDotCalldata87(row i), then nttInvPhaseTailTb
+//     w1     : writePhaseHint16 on the fractional inverse output
 //
 // The transforms and their table are those of ML-DSA-44
 // (ZKNOX_NTT_dilithium_dot.sol), the constants of the matvec kernel too
@@ -25,8 +25,8 @@
 // (tools/gen/gen_core_dot.py 87).
 pragma solidity ^0.8.25;
 
-import {nttInvMontPackedTailTb} from "../ZKNOX_NTT_dilithium_mont.sol";
-import {nttFwMontPackedDotTb, _tablesDot} from "../ZKNOX_NTT_dilithium_dot.sol";
+import {phaseHintBuffer, writePhaseHint16} from "../ZKNOX_dilithium_phase_hint.sol";
+import {nttFwMontPackedDotTb, nttInvPhaseTailTb, _tablesDot} from "../ZKNOX_NTT_dilithium_dot.sol";
 import {BadLength} from "../dilithium44/ZKNOX_dilithium44_core_packed.sol";
 import {_DME, _DMO, _DLN02, _DOFFE, _DOFFO, _DBIAS, _DT0, _DMP} from "../dilithium44/ZKNOX_dilithium44_core_dot.sol";
 import {_B24, _ZQG1_65} from "../dilithium65/ZKNOX_dilithium65_core_packed.sol";
@@ -42,7 +42,7 @@ import {
     _Z65TE,
     _Z65TO
 } from "../dilithium65/ZKNOX_dilithium65_core_dot.sol";
-import {_parseHintBytes87, useHintPacked87, POLY_BYTES87, _ZLO87, _ZHI87} from "./ZKNOX_dilithium87_core_packed.sol";
+import {_parseHintBytes87, POLY_BYTES87, _ZLO87, _ZHI87} from "./ZKNOX_dilithium87_core_packed.sol";
 
 /// @dev _matvecRowDotCalldata (ZKNOX_dilithium44_core_dot.sol) for the seven
 ///      columns of ML-DSA-87: row i of A.z - c.t1 followed by the in-word pass
@@ -360,11 +360,7 @@ function dilithiumCore2DotCalldata87(
     nttFwMontPackedDotTb(c, tb, zs + 0x7000);
     // the eight rows land in the seven packed z arrays and the c array, dead
     // since the split (l + 1 = k = 8)
-    uint256[][] memory w = new uint256[][](8);
-    for (uint256 i = 0; i < 7; i++) {
-        w[i] = zp[i];
-    }
-    w[7] = c;
+    wPrimeBytes = phaseHintBuffer(1024);
     uint256 aRow;
     uint256 t1;
     assembly ("memory-safe") {
@@ -372,12 +368,13 @@ function dilithiumCore2DotCalldata87(
         t1 := add(key.offset, add(mul(56, POLY_BYTES87), 32))
     }
     for (uint256 i = 0; i < 8; i++) {
-        _matvecRowDotCalldata87(aRow, zs, t1, w[i], ti + 256);
-        nttInvMontPackedTailTb(w[i], ti);
+        uint256[] memory row = i < 7 ? zp[i] : c;
+        _matvecRowDotCalldata87(aRow, zs, t1, row, ti + 256);
+        nttInvPhaseTailTb(row, ti);
+        writePhaseHint16(hintMasks[i], row, wPrimeBytes, i);
         unchecked {
             aRow += 7 * POLY_BYTES87;
             t1 += POLY_BYTES87;
         }
     }
-    wPrimeBytes = useHintPacked87(hintMasks, w);
 }

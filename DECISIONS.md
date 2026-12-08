@@ -952,11 +952,13 @@ vérifieurs NIST n'a pas à lire le reste.
 
 **Conséquences**
 
-- Le bytecode d'exécution des trois vérifieurs est celui de `8430a13`, octet
-  pour octet hors hash de métadonnées (22 926, 23 976 et 24 137 octets) :
-  seuls des commentaires ont changé dans les fichiers qu'ils compilent.
-- 162 tests sur 29 suites, sur les deux profils, sans Python (176 sur 30
-  avant le retrait de `shake4x.t.sol`).
+- Le bytecode d'exécution des trois vérifieurs est celui de `perf/dot-kernels`,
+  octet pour octet hors hash de métadonnées : `8430a13` (22 926, 23 976 et
+  24 137 octets) jusqu'à la reprise de l'ADR-015, `ec2f7e6` (21 302, 21 638,
+  21 830) depuis. Seuls des commentaires, des noms et des chemins d'import
+  diffèrent dans les fichiers qu'ils compilent.
+- 164 tests sur 30 suites, sur les deux profils, sans Python (176 sur 30
+  avant le retrait de `shake4x.t.sol`, 162 sur 29 avant `phase_hint.t.sol`).
 - `make bench` mesure le 44 sur le compte 0 du KAT, comme le 65 et le 87 :
   919 136. Les 933 224 des entrées précédentes étaient mesurés sur une
   signature du signer Python ; le bytecode étant le même, l'écart vient du
@@ -974,3 +976,75 @@ vérifieurs NIST n'a pas à lire le reste.
   PKContract et d'un compte ERC-4337) datent de la clé en contrat et ne
   correspondent pas au vérifieur à clé en calldata ; gardés, signalés dans
   `js/README.md`.
+
+## ADR-015 — Fin de la NTT inverse fusionnée avec UseHint, en virgule fixe
+
+> Reprise du commit `ec2f7e6` de `perf/dot-kernels` (branche `optimise`,
+> `ffc4912`, où il est l'ADR-014), aux chemins de `for-audit` :
+> `src/ZKNOX_dilithium_phase_hint.sol`, `src/dilithium*/..._core_dot.sol`,
+> `tools/gen/`. Mêmes noyaux générés, même bytecode.
+
+**Contexte**
+
+Les vérifieurs ne consomment les coefficients de l'inverse que pour calculer
+w1 : chaque coefficient r de w passe par Decompose, le hint, et l'encodage de
+HighBits sur 6 bits (ML-DSA-44, m = 44 valeurs) ou 4 bits (65 et 87, m = 16).
+Jusqu'ici l'inverse rendait des coefficients canoniques dans [0, q), puis
+`useHintFrac` (44) ou `useHintPacked65/87` les lisaient.
+
+**Décision**
+
+1. Les trois derniers étages de l'inverse et la normalisation par 1/256 sont
+   composés à la génération à partir des racines inverses de référence
+   (`tools/gen/gen_ntt_dot.py`, `inverse_phase_octet`). Chaque ligne sort de
+   `nttInvPhaseTailTb` en virgule fixe et est encodée aussitôt
+   (`writePhaseHint44` / `writePhaseHint16`). Les noyaux à sortie canonique
+   (`nttInvMontPackedTailTb`, `useHintFrac`, `useHintPacked65/87`) restent
+   pour les tests différentiels.
+2. Pour une lane de 64 bits, soit B = 2^64. Chaque poids w dans [0, q) devient
+   C = ceil(B w/q). La partie basse de la somme des produits x C approxime
+   B r/q sur le cercle modulo B, pour r = somme(x w) mod q. Les opérandes
+   positifs d'une sortie ont une somme < 64q. Les arrondis par excès coûtent
+   moins de 64q unités de phase. Par récurrence sur les quatre lanes, la
+   retenue entrante est aussi au plus 64q, car chaque C < B. L'erreur totale
+   est donc inférieure à 128q + 1 < 2^30 unités, y compris au retour à zéro.
+3. Pour m = 44 ou 16 valeurs de HighBits, on ajoute à la phase
+   floor(B/(2m)) − 2^33, puis on lit son indice parmi 2m intervalles. Cet
+   indice vaut exactement 2 HighBits + [LowBits > 0]. En effet q − 1 est
+   multiple de 2m. Chaque frontière non nulle j q/(2m) tombe entre les entiers
+   j (q−1)/(2m) et j (q−1)/(2m) + 1, ce qui donne les conventions de FIPS 204
+   aux centres et aux demi-intervalles. Pour r ≠ 0, la distance à une
+   frontière vaut au moins B/(2m q). Cette marge couvre le décalage de 2^33,
+   l'erreur de phase et la troncature de moins de 2^32 unités du décodeur à
+   44 valeurs. Le décalage négatif attribue r = 0 à la cellule zéro. Le bit
+   bas donne le sens du hint, y compris pour le dernier intervalle qui revient
+   à HighBits = 0.
+4. Sur la passe directe à twiddles littéraux, le générateur précalcule
+   wMont × (−q⁻¹) mod 2^32. Le produit par la lane tient dans 64 bits. La
+   réduction de Montgomery donne la même valeur et économise un masque.
+
+**Vérification**
+
+- `test/phase_hint.t.sol` confronte la sortie de l'inverse au noyau canonique
+  (fuzz, 256 tirages) et force les deux signes d'une erreur agrandie à chaque
+  centre, demi-intervalle et retour à zéro, pour m = 44 et m = 16, hint à 0
+  et à 1.
+- `tools/gen/model_ntt_dot.py`, étape 6 : les constantes `_PHASE_BIAS44` et
+  `_PHASE_BIAS16`, la marge, et avec NumPy les 8 380 417 résidus pour chacun
+  des deux γ2 aux deux extrémités de l'intervalle d'erreur.
+- Les KAT et les vecteurs ACVP sigVer des trois jeux (dont les vecteurs à
+  hints corrompus) passent inchangés ; `make check_generated` reproduit les
+  quatre fichiers générés à l'octet. Les ABI et le calldata sont identiques.
+
+**Conséquences** (`make bench`, solc 0.8.30, via-IR, Osaka, un million de runs)
+
+| Vérifieur | Gas avant | Gas après | Octets runtime avant | Octets runtime après |
+|---|---:|---:|---:|---:|
+| ML-DSA-44 (KAT compte 0) | 919 136 | 897 221 | 22 926 | 21 302 |
+| ML-DSA-65 | 1 113 813 | 1 062 312 | 23 976 | 21 638 |
+| ML-DSA-87 | 1 520 872 | 1 451 772 | 24 137 | 21 830 |
+
+Transaction complète estimée par `test_gasPerVerification` : 1 228 412,
+1 620 382 et 2 403 228 gas. Sur `perf/dot-kernels`, le 44 mesuré sur la
+signature Python passe de 933 224 à 910 852 et ETHDilithium de 568 851 à
+542 657. La marge EIP-170 remonte à 3 274 / 2 938 / 2 746 octets.
