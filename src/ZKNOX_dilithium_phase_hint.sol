@@ -2,17 +2,8 @@
 // Copyright (C) 2026 - ZKNOX
 pragma solidity ^0.8.25;
 
-import {
-    BadLength,
-    _W1MA,
-    _W1MB,
-    _W1KA,
-    _W1KB,
-    _TOP48,
-    _SPREADH,
-    _R1
-} from "./dilithium44/ZKNOX_dilithium44_core_packed.sol";
-import {_W1K65, _M4X4, _TOP64} from "./dilithium65/ZKNOX_dilithium65_core_packed.sol";
+import {BadLength, _TOP48, _SPREADH, _R1} from "./dilithium44/ZKNOX_dilithium44_core_packed.sol";
+import {_TOP64} from "./dilithium65/ZKNOX_dilithium65_core_packed.sol";
 import {_M32} from "./ZKNOX_NTT_dilithium_mont.sol";
 
 // For m possible HighBits, rotate the fraction by half a HighBits interval,
@@ -27,6 +18,18 @@ uint256 constant _LANE88 = 0x000000000000005800000000000000580000000000000058000
 uint256 constant _LANE3 = 0x0000000000000003000000000000000300000000000000030000000000000003;
 uint256 constant _LANE127 = 0x000000000000007f000000000000007f000000000000007f000000000000007f;
 uint256 constant _LANE31 = 0x000000000000001f000000000000001f000000000000001f000000000000001f;
+// The encoders hold cell indices, 2 * HighBits + (LowBits > 0), and w1 packs
+// HighBits. The packing constants of the *_core_packed.sol files take HighBits
+// at bit 0 of each lane; these are the same masks one bit up (_W1MA << 1,
+// _W1MB << 1, _M4X4 << 1) and the same multipliers one bit down (_W1KA >> 1,
+// _W1KB >> 1, _W1K65 >> 1): (2 v) (K / 2) = v K, K and its shifted copies
+// being even, so the index is packed without first dropping its low bit.
+uint256 constant _PH_MA = 0x000000000000007e000000000000001e0000000000000006000000000000007e;
+uint256 constant _PH_MB = 0x0000000000000000000000000000006000000000000000780000000000000000;
+uint256 constant _PH_KA = 0x0080000000000000200000000000000000080000000000000000020000000000;
+uint256 constant _PH_KB = 0x0000000000000000000020000000000000000008000000000000000000000000;
+uint256 constant _PH_M4 = 0x000000000000001e000000000000001e000000000000001e000000000000001e;
+uint256 constant _PH_K16 = 0x0080000000000000080000000000000000008000000000000008000000000000;
 
 /// @dev The row writers use overlapping full-word stores. Reserve room for
 ///      the last store and expose only the encoded bytes to the caller.
@@ -60,14 +63,13 @@ function writePhaseHint44(uint256 hm, uint256[] memory row, bytes memory out, ui
                 if and(hm, 240) { b := adjust(b, and(shr(4, hm), 15)) }
             }
             hm := shr(8, hm)
-            a := shr(1, a)
-            b := shr(1, b)
+            // bits 1..6 of each lane (HighBits) to six bytes at the top of the word
             mstore(
                 o,
                 and(
                     or(
-                        or(mul(and(a, _W1MA), _W1KA), mul(and(a, _W1MB), _W1KB)),
-                        or(mul(and(b, _W1MA), shr(24, _W1KA)), mul(and(b, _W1MB), shr(24, _W1KB)))
+                        or(mul(and(a, _PH_MA), _PH_KA), mul(and(a, _PH_MB), _PH_KB)),
+                        or(mul(and(b, _PH_MA), shr(24, _PH_KA)), mul(and(b, _PH_MB), shr(24, _PH_KB)))
                     ),
                     _TOP48
                 )
@@ -102,12 +104,13 @@ function writePhaseHint16(uint256 hm, uint256[] memory row, bytes memory out, ui
                 if and(hm, 0xf000) { d := adjust(d, and(shr(12, hm), 15)) }
             }
             hm := shr(16, hm)
+            // bits 1..4 of each lane (HighBits) to eight bytes at the top of the word
             mstore(
                 o,
                 and(
                     or(
-                        or(mul(and(shr(1, a), _M4X4), _W1K65), mul(and(shr(1, b), _M4X4), shr(16, _W1K65))),
-                        or(mul(and(shr(1, c), _M4X4), shr(32, _W1K65)), mul(and(shr(1, d), _M4X4), shr(48, _W1K65)))
+                        or(mul(and(a, _PH_M4), _PH_K16), mul(and(b, _PH_M4), shr(16, _PH_K16))),
+                        or(mul(and(c, _PH_M4), shr(32, _PH_K16)), mul(and(d, _PH_M4), shr(48, _PH_K16)))
                     ),
                     _TOP64
                 )

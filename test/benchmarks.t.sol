@@ -31,9 +31,9 @@ contract BenchmarksTest is Test {
 
     /// Gas budgets of the three verifiers, checked in the shipped profile only
     /// (the lite profile of `make test` compiles without the optimizer).
-    uint256 constant BUDGET_MLDSA44 = 1_000_000;
-    uint256 constant BUDGET_MLDSA65 = 1_200_000;
-    uint256 constant BUDGET_MLDSA87 = 1_600_000;
+    uint256 constant BUDGET_MLDSA44 = 890_000;
+    uint256 constant BUDGET_MLDSA65 = 1_055_000;
+    uint256 constant BUDGET_MLDSA87 = 1_440_000;
 
     function _checkBudget(uint256 gasUsed, uint256 budget, string memory what) internal view {
         if (keccak256(bytes(vm.envOr("FOUNDRY_PROFILE", string("default")))) != keccak256("default")) return;

@@ -28,7 +28,18 @@ pragma solidity ^0.8.25;
 import {phaseHintBuffer, writePhaseHint16} from "../ZKNOX_dilithium_phase_hint.sol";
 import {nttFwMontPackedDotTb, nttInvPhaseTailTb, _tablesDot} from "../ZKNOX_NTT_dilithium_dot.sol";
 import {BadLength} from "../dilithium44/ZKNOX_dilithium44_core_packed.sol";
-import {_DME, _DMO, _DLN02, _DOFFE, _DOFFO, _DBIAS, _DT0, _DMP} from "../dilithium44/ZKNOX_dilithium44_core_dot.sol";
+import {
+    _DME,
+    _DMO,
+    _DLN02,
+    _DOFFE,
+    _DOFFO,
+    _DBIAS,
+    _DMB,
+    _DMC,
+    _DQ128,
+    _DHI
+} from "../dilithium44/ZKNOX_dilithium44_core_dot.sol";
 import {_B24, _ZQG1_65} from "../dilithium65/ZKNOX_dilithium65_core_packed.sol";
 import {
     _Z65R1A,
@@ -55,7 +66,8 @@ import {_parseHintBytes87, POLY_BYTES87, _ZLO87, _ZHI87} from "./ZKNOX_dilithium
 ///      the difference branch (0.09 % of room: an eighth column would need
 ///      q * 2^27); a cross lane fourteen products plus 2^48 minus two, below
 ///      2^51 in its 64 bits; sums and biased differences of two raw lanes stay
-///      below 2^51 and their two-term products with fields < q below 2^75.
+///      below 2^50 (2 (7 (q - 1)^2 + q * 2^23) and 7 (q - 1)^2 + q * 2^23 +
+///      q * 2^26), the bound the positional mulmods of the in-word pass need.
 /// @param aRowCd calldata offset of the first word of A[i][0]
 /// @param zs the lane split, 8 x 128 words, cHat last
 /// @param t1Cd calldata offset of the first word of t1[i]
@@ -69,9 +81,6 @@ function _matvecRowDotCalldata87(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint2
         let pd := add(acc, 32)
         let tq := td
         for { let end := add(pd, 0x800) } lt(pd, end) {} {
-            let P1 := mload(tq)
-            let P2 := mload(add(tq, 0x20))
-            let P3 := mload(add(tq, 0x40))
             {
                 let a := calldataload(pa)
                 let el := mul(mload(pz), and(a, _DME))
@@ -126,17 +135,12 @@ function _matvecRowDotCalldata87(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint2
                     let o := and(shr(32, ol), _DLN02)
                     let s := add(e, o)
                     e := sub(add(e, _DBIAS), o)
+                    let P := mload(tq)
                     mstore(
                         pd,
                         or(
-                            or(
-                                mod(shr(128, mul(s, _DT0)), 8380417),
-                                shl(64, mod(shr(128, mul(e, and(P1, _DMP))), 8380417))
-                            ),
-                            or(
-                                shl(128, mod(shr(128, mul(s, and(P2, _DMP))), 8380417)),
-                                shl(192, mod(shr(128, mul(e, and(P3, _DMP))), 8380417))
-                            )
+                            or(mod(s, 8380417), and(mulmod(s, and(P, _DMB), _DQ128), _DHI)),
+                            shl(64, or(shr(128, mulmod(e, P, _DQ128)), and(mulmod(e, and(P, _DMC), _DQ128), _DHI)))
                         )
                     )
                 }
@@ -145,17 +149,12 @@ function _matvecRowDotCalldata87(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint2
                     let o := and(shr(32, oh), _DLN02)
                     let s := add(e, o)
                     e := sub(add(e, _DBIAS), o)
+                    let P := mload(add(tq, 0x20))
                     mstore(
                         add(pd, 0x20),
                         or(
-                            or(
-                                mod(shr(128, mul(s, _DT0)), 8380417),
-                                shl(64, mod(shr(128, mul(e, and(shr(32, P1), _DMP))), 8380417))
-                            ),
-                            or(
-                                shl(128, mod(shr(128, mul(s, and(shr(32, P2), _DMP))), 8380417)),
-                                shl(192, mod(shr(128, mul(e, and(shr(32, P3), _DMP))), 8380417))
-                            )
+                            or(mod(s, 8380417), and(mulmod(s, and(P, _DMB), _DQ128), _DHI)),
+                            shl(64, or(shr(128, mulmod(e, P, _DQ128)), and(mulmod(e, and(P, _DMC), _DQ128), _DHI)))
                         )
                     )
                 }
@@ -214,17 +213,12 @@ function _matvecRowDotCalldata87(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint2
                     let o := and(shr(32, ol), _DLN02)
                     let s := add(e, o)
                     e := sub(add(e, _DBIAS), o)
+                    let P := mload(add(tq, 0x40))
                     mstore(
                         add(pd, 0x40),
                         or(
-                            or(
-                                mod(shr(128, mul(s, _DT0)), 8380417),
-                                shl(64, mod(shr(128, mul(e, and(shr(64, P1), _DMP))), 8380417))
-                            ),
-                            or(
-                                shl(128, mod(shr(128, mul(s, and(shr(64, P2), _DMP))), 8380417)),
-                                shl(192, mod(shr(128, mul(e, and(shr(64, P3), _DMP))), 8380417))
-                            )
+                            or(mod(s, 8380417), and(mulmod(s, and(P, _DMB), _DQ128), _DHI)),
+                            shl(64, or(shr(128, mulmod(e, P, _DQ128)), and(mulmod(e, and(P, _DMC), _DQ128), _DHI)))
                         )
                     )
                 }
@@ -233,17 +227,12 @@ function _matvecRowDotCalldata87(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint2
                     let o := and(shr(32, oh), _DLN02)
                     let s := add(e, o)
                     e := sub(add(e, _DBIAS), o)
+                    let P := mload(add(tq, 0x60))
                     mstore(
                         add(pd, 0x60),
                         or(
-                            or(
-                                mod(shr(128, mul(s, _DT0)), 8380417),
-                                shl(64, mod(shr(128, mul(e, and(shr(96, P1), _DMP))), 8380417))
-                            ),
-                            or(
-                                shl(128, mod(shr(128, mul(s, and(shr(96, P2), _DMP))), 8380417)),
-                                shl(192, mod(shr(128, mul(e, and(shr(96, P3), _DMP))), 8380417))
-                            )
+                            or(mod(s, 8380417), and(mulmod(s, and(P, _DMB), _DQ128), _DHI)),
+                            shl(64, or(shr(128, mulmod(e, P, _DQ128)), and(mulmod(e, and(P, _DMC), _DQ128), _DHI)))
                         )
                     )
                 }
@@ -251,7 +240,7 @@ function _matvecRowDotCalldata87(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint2
             pa := add(pa, 64)
             pz := add(pz, 256)
             pd := add(pd, 128)
-            tq := add(tq, 0x60)
+            tq := add(tq, 0x80)
         }
     }
 }
@@ -288,31 +277,31 @@ function _unpackZRotCalldata87(bytes calldata zBytes) pure returns (uint256[][] 
                     shr(8, and(w, 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00)),
                     shl(8, and(w, 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff))
                 )
-                {
-                    let V :=
-                        or(
-                            and(mulmod(and(w, _Z65R1A), _Z65K1A, not(0)), _Z65TE),
-                            and(mulmod(and(w, _Z65R1B), _Z65K1B, not(0)), _Z65TO)
-                        )
-                    // f >= 121 and f <= 1048455: bit 24 of each lane of both (f + 2^24 - lo) and
-                    // (2^24 + hi - f) stays set; the lanes' bits 24 are checked once at the end
-                    good := and(good, and(add(V, _ZLO87), sub(_ZHI87, V)))
-                    // z = q + gamma1 - f, lazy (in (0, 2q))
-                    mstore(dst, sub(_ZQG1_65, V))
-                }
-                {
-                    let V :=
-                        or(
-                            and(mulmod(and(w, _Z65R2A), _Z65K2A, not(0)), _Z65TE),
-                            and(mulmod(and(w, _Z65R2B), _Z65K2B, not(0)), _Z65TO)
-                        )
-                    good := and(good, and(add(V, _ZLO87), sub(_ZHI87, V)))
-                    mstore(add(dst, 32), sub(_ZQG1_65, V))
-                }
+                let V :=
+                    or(
+                        and(mulmod(and(w, _Z65R1A), _Z65K1A, not(0)), _Z65TE),
+                        and(mulmod(and(w, _Z65R1B), _Z65K1B, not(0)), _Z65TO)
+                    )
+                // z = q + gamma1 - f, lazy (in (0, 2q))
+                mstore(dst, sub(_ZQG1_65, V))
+                let V2 :=
+                    or(
+                        and(mulmod(and(w, _Z65R2A), _Z65K2A, not(0)), _Z65TE),
+                        and(mulmod(and(w, _Z65R2B), _Z65K2B, not(0)), _Z65TO)
+                    )
+                mstore(add(dst, 32), sub(_ZQG1_65, V2))
+                // f >= 121 and f <= 1048455 on the eight fields at once: the 20-bit fields
+                // of the second word go to the upper halves of the lanes of the first
+                // (eight 32-bit lanes, a field plus 2^24 - lo or 2^24 + hi minus a field
+                // staying inside 25 bits), and bit 24 of each lane of both
+                // (f + 2^24 - lo) and (2^24 + hi - f) stays set; the lanes' bits 24 are
+                // checked once at the end
+                V := or(V, shl(32, V2))
+                good := and(good, and(add(V, or(_ZLO87, shl(32, _ZLO87))), sub(or(_ZHI87, shl(32, _ZHI87)), V)))
             }
         }
     }
-    normOk = (good & _B24) == _B24;
+    normOk = (good & (_B24 | (_B24 << 32))) == (_B24 | (_B24 << 32));
 }
 
 /// @notice First stage of the ML-DSA-87 verification on the signature left in
@@ -358,8 +347,13 @@ function dilithiumCore2DotCalldata87(
         nttFwMontPackedDotTb(zp[j], tb, zs + (j << 12));
     }
     nttFwMontPackedDotTb(c, tb, zs + 0x7000);
-    // the eight rows land in the seven packed z arrays and the c array, dead
-    // since the split (l + 1 = k = 8)
+    // the eight rows land in the packed z and c arrays, dead since the split.
+    // The last row is written out after the loop on purpose: with two call
+    // sites the three row kernels stay functions of their own instead of
+    // being inlined into the verifier, where the IR pipeline moves some of
+    // their loop pointers to memory (see dilithiumCore2DotCalldata,
+    // ZKNOX_dilithium44_core_dot.sol). `i` is not a literal at the second
+    // site so that the kernels are not specialized, hence duplicated, for it.
     wPrimeBytes = phaseHintBuffer(1024);
     uint256 aRow;
     uint256 t1;
@@ -367,8 +361,9 @@ function dilithiumCore2DotCalldata87(
         aRow := add(key.offset, 32)
         t1 := add(key.offset, add(mul(56, POLY_BYTES87), 32))
     }
-    for (uint256 i = 0; i < 8; i++) {
-        uint256[] memory row = i < 7 ? zp[i] : c;
+    uint256 i = 0;
+    for (; i < 7; i++) {
+        uint256[] memory row = zp[i];
         _matvecRowDotCalldata87(aRow, zs, t1, row, ti + 256);
         nttInvPhaseTailTb(row, ti);
         writePhaseHint16(hintMasks[i], row, wPrimeBytes, i);
@@ -377,4 +372,7 @@ function dilithiumCore2DotCalldata87(
             t1 += POLY_BYTES87;
         }
     }
+    _matvecRowDotCalldata87(aRow, zs, t1, c, ti + 256);
+    nttInvPhaseTailTb(c, ti);
+    writePhaseHint16(hintMasks[i], c, wPrimeBytes, i);
 }

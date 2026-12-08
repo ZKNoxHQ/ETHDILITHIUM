@@ -4,6 +4,57 @@
 > `perf/dot-kernels` (`8430a13`), sans modification : leurs chemins et leurs
 > chiffres « ETH » décrivent cette branche-là.
 
+## [unreleased] — 2026-12-08 (4) — couches intra-mot en `mulmod` à module décalé, noyaux de ligne hors ligne (ADR-017)
+
+### Measured (`make bench`, via-IR, `optimizer_runs = 1000000`, `evm_version = cancun` ; 176 tests sur les deux profils, plus les trois de `test/onthefly.t.sol` sous `make test_onthefly` ; `make check_sol_2026_7` et `make test_exhaustive` passent)
+| | avant | **après** |
+|---|---:|---:|
+| `ZKNOX_dilithium44.verify` (ML-DSA-44, exécution, KAT compte 0) | 897 221 | **868 321** (−3,2 %) |
+| `ZKNOX_dilithium65.verify` (ML-DSA-65, exécution) | 1 062 312 | **1 030 956** (−3,0 %) |
+| `ZKNOX_dilithium87.verify` (ML-DSA-87, exécution) | 1 451 772 | **1 409 969** (−2,9 %) |
+| transaction complète sur le KAT, 44 / 65 / 87 | 1 228 412 / 1 620 382 / 2 403 228 | **1 199 512 / 1 589 026 / 2 361 425** |
+| runtime size 44 / 65 / 87 (marge EIP-170) | 21 608 / 21 944 / 22 137 | **22 860 / 23 320 / 23 513** (1 716 / 1 256 / 1 063) |
+
+Par étape, 44 / 65 / 87 : noyaux de ligne hors ligne −5 141 / −4 117 / −5 287 ;
+`mulmod` positionnels −16 653 / −23 480 / −31 407 ; encodeurs de hints
+−5 942 / −2 304 / −3 072 ; contrôle de norme de z −1 164 / −1 455 / −2 037.
+Les ABI, le calldata et le comportement accepte / rejette ne changent pas.
+
+### Changed
+- `nttFwMontPackedDotTb` : quatre `shr(cut, mulmod(W, K, q << cut))` par mot
+  à la place de `mod(shr(192, mul(W, K)), q)` ; lanes hautes de la scission à
+  l'échelle 2^-128 mod q.
+- `_matvecRowDotCalldata{,65,87}` : y0 = `mod(s, q)`, y1 à y3 un
+  `mulmod(x, T, q << 128)` chacun ; `_TW_DOT` passe de 128 à 144 mots (un mot
+  par mot packé pour la passe inverse).
+- `dilithiumCore2DotCalldata{,65,87}` : la dernière ligne est écrite après la
+  boucle (deux sites d'appel par noyau de ligne) ; le 44 pose sa quatrième
+  ligne dans le tableau de c.
+- `writePhaseHint44` / `writePhaseHint16` : constantes `_PH_*`, plus de
+  `shr(1, ·)` avant l'empaquetage.
+- `_unpackZRotCalldata{,65,87}` : un contrôle de norme par itération sur les
+  huit champs.
+- Budgets de `test/benchmarks.t.sol` : 890 k, 1,055 M, 1,44 M.
+
+### Added
+- `test/matvec_row_dot.t.sol` (4) : noyaux de ligne contre les noyaux de
+  ligne de référence, lanes choisies au niveau du noyau, fuzz et sept motifs
+  saturants pour 4, 5 et 7 colonnes.
+- `test/phase_hint.t.sol` (+2) : encodeurs sur des phases à erreur aléatoire
+  et des masques de hints de densité aléatoire, contre `useHintFrac` et
+  `useHintPacked65`.
+- `tools/gen/model_ntt_dot.py` : étapes 1 à 3 sur les `mulmod` positionnels
+  (quotients exacts, bornes des lanes sous la coupe), constantes `_PH_*`.
+
+### Essayé et écarté (mesuré)
+- Chemin sans hint séparé dans les encodeurs (`switch` par groupe) : 44
+  −4,4 k, 65 +3,8 k, 87 +4,9 k, +326 octets (le chemin avec hints recalcule
+  tout).
+- Fonction d'enveloppe unique pour les trois noyaux de ligne, appelée deux
+  fois avec un littéral : spécialisée puis inlinée deux fois, 29 235 octets.
+- `optimizer_runs` 2^32 − 1 : bytecode identique ; 10 000 : +8,8 k / +10,3 k /
+  +13,7 k pour −1,2 Ko ; 200 : +222 k (44).
+
 ## [unreleased] — 2026-12-08 (3) — suite de l'audit : `setKey` validant, verdict et signalisation documentés, outillage (ADR-016)
 
 Réponse au rapport d'audit du 2026-12-08 sur `3adf932` (aucune faille
