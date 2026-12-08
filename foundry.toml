@@ -10,11 +10,18 @@ optimizer_runs = 1000000
 # the packed kernels are ~20% cheaper under the IR pipeline (stack layout)
 via_ir = true
 solc_version = "0.8.30"
-evm_version = "osaka"
-# ffi: `cat test/f1600_170.hex` (Keccak-f[1600] helper runtime) and node js/onthefly.js
-ffi = true
-# test/KAT: NIST vectors read by the tests (vm.readFile)
-fs_permissions = [{ access = "read", path = "./test/KAT" }]
+# what the runtimes need: Cancun (MCOPY) and Shanghai (PUSH0); the bytecode is
+# identical for cancun, prague and osaka (audit F-09), so the target is stated
+# as the real requirement and both profiles test it
+evm_version = "cancun"
+# no ffi in the default profile: the Keccak-f[1600] helper runtime is read as a
+# file (test/F1600Helper.sol); only the on-the-fly tests run node, under the
+# `onthefly` profile below
+# test/KAT: NIST vectors read by the tests (vm.readFile); test/f1600_170.hex: the helper runtime
+fs_permissions = [
+    { access = "read", path = "./test/KAT" },
+    { access = "read", path = "./test/f1600_170.hex" },
+]
 
 [profile.lite]
 optimizer = false
@@ -22,6 +29,39 @@ solc_version = "0.8.30"
 evm_version = "cancun"
 via_ir = true
 # See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
+
+# SOL-2026-7 (Yul optimizer "knowledge base stale bookkeeping", solc 0.8.19 to
+# 0.8.37, steps LoadResolver `L` and EqualStoreEliminator `E`): the pinned
+# 0.8.30 is affected and the fixed compilers (0.8.38, 0.8.39) do not build the
+# reference kernels (stack too deep in _matvecRowSplit87), so the shipped
+# bytecode stays on 0.8.30 and `make check_sol_2026_7` is the gate (audit
+# F-04): the default step sequence spelled out must reproduce the shipped
+# runtimes, and the whole suite must pass on the same sequence without L and E.
+[profile.steps_default.optimizer_details]
+yul = true
+
+[profile.steps_default.optimizer_details.yulDetails]
+stackAllocation = true
+# DefaultYulOptimiserSteps and DefaultYulOptimiserCleanupSteps of solc 0.8.30
+# (libsolidity/interface/OptimiserSettings.h at v0.8.30)
+optimizerSteps = "dhfoDgvulfnTUtnIfxa[r]EscLMVcul [j]Trpeulxa[r]cLgvifMCTUca[r]LSsTFOtfDnca[r]IulcscCTUtgvifMx[scCTUt] TOntnfDIulgvifMjmul[jul] VcTOcul jmul:fDnTOcmuO"
+
+[profile.nolse.optimizer_details]
+yul = true
+
+[profile.nolse.optimizer_details.yulDetails]
+stackAllocation = true
+# the same without E (EqualStoreEliminator) and the three L (LoadResolver)
+optimizerSteps = "dhfoDgvulfnTUtnIfxa[r]scMVcul [j]Trpeulxa[r]cgvifMCTUca[r]SsTFOtfDnca[r]IulcscCTUtgvifMx[scCTUt] TOntnfDIulgvifMjmul[jul] VcTOcul jmul:fDnTOcmuO"
+
+# The lite profile plus ffi, for test/onthefly.t.sol alone (node js/onthefly.js
+# through vm.ffi): `make test_onthefly`.
+[profile.onthefly]
+optimizer = false
+solc_version = "0.8.30"
+evm_version = "cancun"
+via_ir = true
+ffi = true
 
 # All 100 vectors of a PQCsignKAT_Dilithium*.rsp at once (make test_kat100_*). Each
 # vector carries its expanded key (38,112 bytes for ML-DSA-65), so the vectors file reaches about

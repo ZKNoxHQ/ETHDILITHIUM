@@ -5,8 +5,8 @@ SHELL := /bin/bash
 	gen_test_vectors gen_test_vectors44 gen_test_vectors65 gen_test_vectors87 \
 	test test_slow test_signer test_signer44 test_signer65 test_signer87 \
 	test_verifier test_verifier_slow test_verifier44 test_verifier65 test_verifier87 \
-	test_onthefly test_kat100 test_kat100_44 test_kat100_65 test_kat100_87 \
-	test_cref test_cref_kat check_generated bench
+	test_fast test_onthefly test_exhaustive test_kat100 test_kat100_44 test_kat100_65 test_kat100_87 \
+	test_cref test_cref_kat check_generated check_sol_2026_7 bench
 
 # INSTALL
 
@@ -39,9 +39,13 @@ gen_test_vectors87:
 
 # TESTS
 
-test: test_signer test_verifier test_onthefly
+# Both profiles are gates: the lite one is the fast feedback, the shipped one is
+# what gets deployed (audit F-04: the optimizer is part of what is tested).
+test: test_signer test_verifier test_verifier_slow test_onthefly
 
-test_slow: test_signer test_verifier_slow test_onthefly
+test_fast: test_signer test_verifier test_onthefly
+
+test_slow: test
 
 # js signer against the NIST vectors (ACVP keyGen / sigGen / sigVer, the 100 signatures of each .rsp)
 test_signer: test_signer44 test_signer65 test_signer87
@@ -73,9 +77,16 @@ test_verifier87:
 	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv --match-path "test/dilithium87/*"
 
 # Fresh keys and signatures made by @noble/post-quantum at test time (js/onthefly.js
-# through vm.ffi), verified on-chain: needs `make install_signer`.
+# through vm.ffi), verified on-chain: needs `make install_signer`. The only
+# tests that need ffi, hence their own profile (foundry.toml).
 test_onthefly:
-	ONTHEFLY=1 FOUNDRY_PROFILE=lite forge test -vv --match-path test/onthefly.t.sol
+	ONTHEFLY=1 FOUNDRY_PROFILE=onthefly forge test -vv --match-path test/onthefly.t.sol
+
+# Every bit of the NIST KAT signatures flipped, one at a time, through the
+# three verifiers (19,360 / 26,472 / 37,016 verifications, test/signature_bits.t.sol;
+# `make test` runs one bit per eight bytes). The kat100 profile for its gas limit.
+test_exhaustive:
+	EXHAUSTIVE=1 FOUNDRY_PROFILE=kat100 forge test -vv --match-path test/signature_bits.t.sol
 
 # All 100 vectors of a .rsp file through the verifier (the committed vectors
 # files hold 10: this regenerates one at 100, runs, and restores the committed
@@ -113,6 +124,24 @@ test_cref_kat:
 	@cd c-ref && for m in 2 3 5; do ./nistkat/PQCgenKAT_sign$$m > /dev/null \
 		&& cmp PQCsignKAT_Dilithium$$m.rsp ../test/KAT/PQCsignKAT_Dilithium$$m.rsp \
 		&& echo "PQCsignKAT_Dilithium$$m.rsp: identical to test/KAT" || exit 1; done
+
+# SOL-2026-7 gate (audit F-04, foundry.toml): (1) the Yul optimizer sequence
+# spelled out in profile steps_default reproduces the shipped runtimes byte for
+# byte, so (2) profile nolse is exactly the shipped build without the two steps
+# the bug lives in (LoadResolver, EqualStoreEliminator); the whole suite must
+# pass on it too. A behavioural difference between the two builds would be the
+# bug. Run on every change to src/.
+check_sol_2026_7:
+	@forge build -q
+	@FOUNDRY_PROFILE=steps_default forge build -q -o out-steps-default
+	@for c in 44 65 87; do \
+		a=$$(jq -r .deployedBytecode.object out/ZKNOX_dilithium$$c.sol/ZKNOX_dilithium$$c.json); \
+		b=$$(jq -r .deployedBytecode.object out-steps-default/ZKNOX_dilithium$$c.sol/ZKNOX_dilithium$$c.json); \
+		[ "$$a" = "$$b" ] && echo "ZKNOX_dilithium$$c: spelled-out optimizer sequence reproduces the shipped runtime" \
+			|| { echo "ZKNOX_dilithium$$c: the spelled-out sequence is NOT the default one"; exit 1; }; done
+	@rm -rf out-steps-default
+	FOUNDRY_PROFILE=nolse forge test -j$(CORES) -o out-nolse
+	@rm -rf out-nolse
 
 # The generated kernels are what tools/gen emits (see tools/gen/README.md)
 check_generated:

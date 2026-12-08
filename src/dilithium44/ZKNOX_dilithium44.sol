@@ -11,7 +11,9 @@ import {
     dilithiumCore1Packed,
     dilithiumCore2Packed,
     checkPubKeyCalldata,
+    checkKeyFieldsCalldata,
     BadPubKeyBlob,
+    BadKeyField,
     KEY_BYTES,
     KEY_POLYS,
     POLY_BYTES
@@ -27,11 +29,26 @@ import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
  *         in the calldata of every verification, the form of ZKNOX_dilithium65
  *         (DECISIONS.md ADR-007, ADR-010).
  *
- *         This contract holds no state at all. `setKey` checks the length of
- *         the 21,216-byte expanded key and returns it; the caller keeps those
- *         bytes as `pk` and commits to them with keccak256, so the binding of a
- *         key to an account stays in the account. The verifier never trusts the
- *         bytes beyond their shape (checkPubKeyCalldata).
+ *         This contract holds no state at all. `setKey` validates the
+ *         21,216-byte expanded key (shape, every field < q) and returns it; the
+ *         caller keeps those bytes as `pk` and commits to them with keccak256,
+ *         so the binding of a key to an account stays in the account.
+ *
+ *         WHAT A VERDICT MEANS. The key is untrusted input to this verifier and
+ *         trusted input to its caller. `verify` checks the shape of `pk` and
+ *         nothing else about it: not that aHat is ExpandA(rho), not that t1
+ *         came from a FIPS 204 public key, not that tr is its hash. There are
+ *         blobs (A = 0, t1 = 0, any tr) for which anyone produces a valid
+ *         signature of any message with two hashes and no secret. A `true`
+ *         verdict means "this signature matches these bytes of key"; it is a
+ *         statement about a key holder only if the caller has compared
+ *         keccak256(pk), of exactly these bytes, with a commitment that key
+ *         holder made (DECISIONS.md ADR-016). Never accept the key from the
+ *         party being verified or let it be chosen in the same call as the
+ *         signature; and to tell two keys apart use the keccak256 of what
+ *         `setKey` returned: `verify` does not reduce the fields modulo q, so
+ *         a blob with q added to some fields is another byte string for the
+ *         same key (`setKey` refuses it).
  *
  *         The key layout is the flat one of the ML-DSA-65 verifier: 20
  *         polynomials [32][32 words] (A[i][j] at (4i + j) * 1056, t1[i] at
@@ -61,27 +78,44 @@ contract ZKNOX_dilithium44 is ISigVerifier {
     }
 
     /**
-     * @notice Normalizes a public key: here the expanded key is already its own
-     *         handle, so this only checks its length and gives it back.
-     * @dev Nothing is written: no storage, no deposit. The caller keeps the
-     *      returned bytes and passes them as `pk` to verify; binding them to an
-     *      account is the caller's keccak256.
+     * @notice Validates a public key and returns it: here the expanded key is
+     *         already its own handle, so nothing is written (no storage, no
+     *         deposit). The checks are the ones `verify` runs on `pk` (length,
+     *         the 20 length words of 32 and tr's of 64) plus one `verify` does
+     *         not run: every 32-bit field of the 20 polynomials is < q, so that
+     *         the key has a single encoding and keccak256(pk) identifies it.
+     * @dev Reverts BadKeyLength, BadPubKeyBlob (shape), BadKeyField (a field
+     *      >= q). The caller stores keccak256 of the returned bytes and passes
+     *      them unchanged as `pk` to verify. A key that did not go through this
+     *      function may be refused by verify (shape) or be a non-canonical
+     *      encoding of a key (fields), see the contract notice.
      * @param pubkey The expanded public key, 21,216 bytes.
      * @return pk The same bytes.
      */
     function setKey(bytes calldata pubkey) external pure returns (bytes memory pk) {
         if (pubkey.length != KEY_BYTES) revert BadKeyLength();
+        if (!checkPubKeyCalldata(pubkey)) revert BadPubKeyBlob();
+        if (!checkKeyFieldsCalldata(pubkey, KEY_POLYS)) revert BadKeyField();
         pk = pubkey;
     }
 
     /**
      * @notice Verifies an ML-DSA-44 signature with context (FIPS 204 Alg. 3,
      *         M' = 0x00 || len(ctx) || ctx || M).
+     * @dev Malformed inputs revert rather than return false:
+     *      InvalidSignatureLength, BadPubKeyBlob (key of the wrong shape),
+     *      ContextTooLong, and BadHelper / HelperCallFailed when the
+     *      Keccak-f[1600] helper is not the expected code or its call fails
+     *      (including out of gas: too little gas gives a revert, never a wrong
+     *      verdict). A caller that must not revert on a bad signature (ERC-4337
+     *      validateUserOp) wraps the call in try/catch or uses the bytes32
+     *      entry below, which returns 0xFFFFFFFF in those cases.
      * @param pk The expanded public key, 21,216 bytes.
      * @param m The message to verify.
      * @param signature The 2420-byte ML-DSA-44 signature.
      * @param ctx Optional context bytes (max length 255).
-     * @return True if the signature is valid, false otherwise.
+     * @return True if the signature is valid, false if it is not (hint encoding,
+     *         norm of z, commitment mismatch).
      */
     function verify(bytes calldata pk, bytes calldata m, bytes calldata signature, bytes calldata ctx)
         external
@@ -101,7 +135,11 @@ contract ZKNOX_dilithium44 is ISigVerifier {
 
     /**
      * @notice Verifies an ML-DSA-44 signature (EIP-style interface).
-     * @dev Implements ISigVerifier. Does not support custom context.
+     * @dev Implements ISigVerifier. Does not support custom context. Every
+     *      malformed or invalid input returns 0xFFFFFFFF (wrong signature
+     *      length, key of the wrong shape, invalid signature); only a problem
+     *      with the Keccak-f[1600] helper reverts (BadHelper, HelperCallFailed,
+     *      out of gas).
      * @param pk The expanded public key, 21,216 bytes.
      * @param m Message hash.
      * @param signature ML-DSA-44 signature.
@@ -113,7 +151,9 @@ contract ZKNOX_dilithium44 is ISigVerifier {
         }
         if (f1600Helper.codehash != F1600_CODEHASH) revert BadHelper();
 
-        if (!checkPubKeyCalldata(pk)) revert BadPubKeyBlob();
+        if (!checkPubKeyCalldata(pk)) {
+            return 0xFFFFFFFF;
+        }
 
         bytes memory mPrime = abi.encodePacked(bytes1(0), bytes1(0), m);
 

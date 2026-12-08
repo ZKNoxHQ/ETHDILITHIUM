@@ -41,6 +41,7 @@ import {q, PubKey, Signature} from "../ZKNOX_dilithium_utils.sol";
 import {nttFwMontPackedFusedTbSplit, nttInvMontPackedTailTb, _tablesMont} from "../ZKNOX_NTT_dilithium_mont.sol";
 
 error BadPubKeyBlob();
+error BadKeyField();
 error BadLength();
 
 uint256 constant _LN0 = 0x000000000000000000000000000000000000000000000000ffffffffffffffff;
@@ -175,7 +176,10 @@ function readPubKeyCalldata(bytes calldata key) pure returns (PubKey memory pk) 
 ///         readPubKeyCalldata without the copy: exactly KEY_BYTES bytes, a
 ///         length word of 32 before every polynomial and 64 before tr. The
 ///         verifier reads the key in place after this check
-///         (dilithiumCore2Calldata).
+///         (dilithiumCore2Calldata). The shape is all `verify` checks: the
+///         32-bit fields are not compared with q (checkKeyFieldsCalldata, run
+///         by setKey, does that), and nothing ties aHat, t1 and tr to a FIPS
+///         204 public key (ZKNOX_dilithium44, "What a verdict means").
 function checkPubKeyCalldata(bytes calldata key) pure returns (bool ok) {
     ok = key.length == KEY_BYTES;
     if (ok) {
@@ -197,6 +201,46 @@ function checkPubKeyCalldata(bytes calldata key) pure returns (bool ok) {
             }
             ok := iszero(or(bad, xor(calldataload(p), 64)))
         }
+    }
+}
+
+// checkKeyFieldsCalldata constants (per 64-bit lane): the low 32 bits, 2^32 - q
+// in them, and bit 32, where f + (2^32 - q) carries iff f >= q
+uint256 constant _KF_LO = 0x00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff;
+uint256 constant _KF_ADD = 0x00000000ff801fff00000000ff801fff00000000ff801fff00000000ff801fff;
+uint256 constant _KF_CARRY = 0x0000000100000000000000010000000000000001000000000000000100000000;
+
+/// @notice Range check of the fields of an expanded key whose shape passed
+///         checkPubKeyCalldata*: every 32-bit field of the `polys` polynomials
+///         is < q. The matvec kernels assume it (ADR-013) and `verify` does not
+///         check it: a blob with q added to a field computes the same key under
+///         another byte string, or past the lane bounds something else
+///         (audit F-02). `setKey` runs this check so that a key it returned has
+///         one encoding, the one its keccak256 commits to. One packed
+///         comparison per word: the even fields in place and the odd fields
+///         shifted down, each with its 32 zero bits above, plus 2^32 - q; the
+///         carry into bit 32 of a lane is set iff that field is >= q and cannot
+///         reach the next lane (the sum is < 2^33). The length words (32) pass.
+///         Two words per iteration: polys * 33 is even for 20, 36 and 64.
+/// @param key the expanded key, KEY_BYTES* bytes (checked by the caller)
+/// @param polys the number of polynomials before tr (KEY_POLYS*)
+function checkKeyFieldsCalldata(bytes calldata key, uint256 polys) pure returns (bool ok) {
+    assembly ("memory-safe") {
+        let bad := 0
+        let p := key.offset
+        for { let e := add(p, mul(polys, POLY_BYTES)) } lt(p, e) { p := add(p, 64) } {
+            let w := calldataload(p)
+            bad := or(
+                bad,
+                or(and(add(and(w, _KF_LO), _KF_ADD), _KF_CARRY), and(add(and(shr(32, w), _KF_LO), _KF_ADD), _KF_CARRY))
+            )
+            w := calldataload(add(p, 32))
+            bad := or(
+                bad,
+                or(and(add(and(w, _KF_LO), _KF_ADD), _KF_CARRY), and(add(and(shr(32, w), _KF_LO), _KF_ADD), _KF_CARRY))
+            )
+        }
+        ok := iszero(bad)
     }
 }
 

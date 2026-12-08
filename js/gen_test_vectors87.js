@@ -38,7 +38,7 @@ function literalTest(v) {
   s += '// form (A_hat = ExpandA(rho), t1 = NTT(t1 * 2^13), tr = SHAKE256(pk, 64)) by js/mldsa87.js.\n\n';
   s += 'import {Test, console} from "forge-std/Test.sol";\n';
   s += 'import {ZKNOX_dilithium87} from "../../src/dilithium87/ZKNOX_dilithium87.sol";\n';
-  s += 'import {F1600Helper} from "./F1600Helper.sol";\n\n';
+  s += 'import {F1600Helper} from "../F1600Helper.sol";\n\n';
   s += 'contract KATDilithium87Test is Test {\n';
   s += '    ZKNOX_dilithium87 dilithium;\n\n';
   s += '    function setUp() public {\n';
@@ -134,7 +134,7 @@ for (const v of rsp.slice(0, rspCounts)) {
   const msg = new TextEncoder().encode('ETHDILITHIUM ML-DSA-87 js signer test message');
   const ctx = hexToBytes('0x5a4b4e4f58'); // "ZKNOX"
   const blob = encodePublicKey87(expandPublicKey87(publicKey));
-  const det = sign(msg, secretKey, { context: ctx });
+  const det = sign(msg, secretKey, { context: ctx, deterministic: true });
   const hedged = sign(msg, secretKey, { context: ctx, rnd: hexToBytes('0x' + '01'.repeat(32)) });
   if (!verify(det, msg, publicKey, ctx) || !verify(hedged, msg, publicKey, ctx)) throw new Error('js signer self-check failed');
   for (const [label, sig] of [['deterministic', det], ['hedged (rnd = 0x01..01)', hedged]]) {

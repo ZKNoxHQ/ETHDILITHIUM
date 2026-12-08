@@ -38,16 +38,19 @@ make test
 
 | Target | What runs |
 |-|-|
-| `make test_verifier` | the Solidity suite (`forge test`, lite profile): NIST KATs, NIST ACVP sigVer vectors with NIST's expected verdicts, differential and fuzz tests of every kernel against the scalar code |
+| `make test_verifier` | the Solidity suite (`forge test`, lite profile): NIST KATs, NIST ACVP sigVer vectors with NIST's expected verdicts, differential and fuzz tests of every kernel against the scalar code, key validation, one bit flipped per eight bytes of each KAT signature |
+| `make test_verifier_slow` | the same suite in the shipped profile (via-IR, optimizer), a few minutes to compile: the bytecode that gets deployed is a gate too |
 | `make test_signer` | the JS signers against the NIST vectors: ACVP keyGen, sigGen, sigVer and the 100 signatures of each `PQCsignKAT_Dilithium{2,3,5}.rsp` |
-| `make test_onthefly` | fresh keys and hedged signatures made by noble at test time (`js/onthefly.js` through `vm.ffi`), verified by the three verifiers |
-| `make test_verifier_slow` | the Solidity suite in the shipped profile (via-IR, optimizer), a few minutes to compile |
+| `make test_onthefly` | fresh keys and hedged signatures made by noble at test time (`js/onthefly.js` through `vm.ffi`, the only tests that need `ffi`, under their own Foundry profile), verified by the three verifiers |
 | `make test_verifier44` / `65` / `87` | one parameter set |
+| `make test_exhaustive` | every bit of the three KAT signatures flipped, one at a time, through the verifiers (19,360 / 26,472 / 37,016 verifications) |
 | `make test_kat100_44` / `_65` / `_87` | all 100 vectors of a `.rsp` file through the verifier |
 | `make test_cref`, `make test_cref_kat` | the C reference implementation: its self-tests, and that it regenerates the three `.rsp` files of `test/KAT/` byte for byte |
 | `make check_generated` | the generated kernels are what `tools/gen` emits |
+| `make check_sol_2026_7` | the gate for the Yul optimizer bug of the pinned compiler, see [COMPILER](#compiler) |
 
-`make test` is the first three. The vectors of the Solidity suite are committed
+`make test` is the first four (`make test_fast` leaves the shipped profile
+out). The vectors of the Solidity suite are committed
 (`test/KAT/mldsa{44,65,87}_*.json`, `test/dilithium*/dilithium*KATS.t.sol`);
 `make gen_test_vectors` rebuilds them from the NIST files with the JS signer
 and reproduces them byte for byte.
@@ -141,9 +144,54 @@ calldata of every verification:
     aHat[i][j] = ExpandA(rho)[i][j]     t1[i] = NTT(t1_i * 2^13)     tr = SHAKE256(pk, 64)
 
 as one flat run of polynomials, each `[32][32 words]` of eight 32-bit fields
-(A row by row, then t1), then tr as `[64][64 bytes]`. `setKey` checks the
-length and returns the key, which the caller binds to an account with
-keccak256; nothing is stored on chain and there is nothing to install per key.
+(A row by row, then t1), then tr as `[64][64 bytes]`. `setKey` validates the
+key (its shape, and every 32-bit field below q) and returns it; the caller
+binds it to an account with keccak256. Nothing is stored on chain and there is
+nothing to install per key.
+
+**What a verdict means.** The key is untrusted input to the verifier and
+trusted input to its caller (audit F-01, F-02; DECISIONS.md ADR-016):
+
+* `verify` checks the *shape* of `pk` and nothing else about it. It does not
+  check that `aHat` is `ExpandA(rho)`, that `t1` came from a FIPS 204 public
+  key or that `tr` is its hash. There are blobs (`A = 0`, `t1 = 0`, any `tr`)
+  for which anyone can produce a valid signature of any message with two hashes
+  and no secret, and they pass the shape check.
+* A `true` verdict (or the selector) therefore means "this signature matches
+  these 21–68 kB of key", nothing more. It is a statement about a key holder
+  only if the caller has compared `keccak256(pk)`, of exactly these bytes, with
+  a commitment that key holder made: an account stores the keccak256 of what
+  `setKey` returned at registration and passes the same bytes to `verify`.
+* Never accept the key from the party being verified, never let it be chosen
+  in the same call as the signature, and do not treat `verify(...) == true` on
+  a caller-supplied key as authentication. Registries that map an identity to
+  "the first blob submitted for it", m-of-n schemes counting distinct valid
+  (key, signature) pairs, and "verify by the key whose FIPS hash is X" with the
+  blob supplied in the call are all wrong here. If key substitution matters at
+  the application level, include `keccak256(pk)` in what is signed.
+* `verify` does not reduce the fields modulo q: a blob with q added to some
+  fields is another byte string that verifies the same signatures (within the
+  lane bounds of the kernels; beyond them it computes something else,
+  deterministically). `setKey` refuses such blobs, so a key that went through
+  `setKey` has one encoding, and `keccak256` of what it returned identifies the
+  key. A key that did not go through `setKey` may be refused by `verify` (shape)
+  or be such a twin.
+
+**How failures are signalled** (audit F-05). The two entries differ, and both
+are allowed by `ISigVerifier`:
+
+| Condition | `verify(pk, m, sig, ctx)` | `verify(pk, hash, sig)` |
+|-|-|-|
+| wrong signature length | reverts `InvalidSignatureLength` | `0xFFFFFFFF` |
+| key of the wrong length or shape | reverts `BadPubKeyBlob` | `0xFFFFFFFF` |
+| `ctx.length > 255` | reverts `ContextTooLong` | n/a |
+| malformed hints, z out of norm, commitment mismatch | `false` | `0xFFFFFFFF` |
+| helper code changed, helper call failed or out of gas | reverts | reverts |
+
+A caller that must not revert on a bad signature (ERC-4337 `validateUserOp`)
+uses the bytes32 entry or wraps the other in `try/catch`. Too little gas gives
+a revert, never a wrong verdict. `setKey` reverts `BadKeyLength`,
+`BadPubKeyBlob` or `BadKeyField`.
 
 | | ML-DSA-44 | ML-DSA-65 | ML-DSA-87 |
 |-|-|-|-|
@@ -151,11 +199,32 @@ keccak256; nothing is stored on chain and there is nothing to install per key.
 | Polynomials (A + t1) | 16 + 4 | 30 + 6 | 56 + 8 |
 | Expanded key | 21,216 bytes | 38,112 bytes | 67,680 bytes |
 | From a FIPS 204 public key | `js/mldsa44.js` `publicKeyToBlob44` | `js/mldsa65.js` `publicKeyToBlob65` | `js/mldsa87.js` `publicKeyToBlob87` |
-| Runtime size (EIP-170 margin) | 21,302 (3,274) | 21,638 (2,938) | 21,830 (2,746) |
+| Runtime size (EIP-170 margin) | 21,608 (2,968) | 21,944 (2,632) | 22,137 (2,439) |
+| `setKey` gas (shape and fields, incl. the caller's copy of the key) | ~87k | ~156k | ~287k |
 
 `verify(pk, m, signature, ctx)` is FIPS 204 Alg. 3 (pure mode, context of 0 to
 255 bytes); `verify(pk, bytes32 hash, signature)` is the `ISigVerifier` entry,
 the same with the 32-byte hash as message and an empty context.
+
+## COMPILER
+
+The shipped bytecode is solc 0.8.30, via-IR, `optimizer_runs = 1000000`
+(DECISIONS.md ADR-004), `evm_version = cancun`: the runtimes need Cancun
+(`MCOPY`) and Shanghai (`PUSH0`) and are byte-identical when built for
+`prague` or `osaka` (audit F-09).
+
+0.8.30 is in the affected range of
+[SOL-2026-7](https://www.soliditylang.org/blog/2026/10/22/yul-optimizer-knowledge-base-stale-bookkeeping-bug/)
+(Yul optimizer steps LoadResolver and EqualStoreEliminator, 0.8.19 to 0.8.37,
+fixed in 0.8.38). The audit showed the shipped IR unaffected; any change to
+`src/` can re-expose the bug, and the fixed compilers (0.8.38, 0.8.39) do not
+build the reference kernels of this repository (stack too deep in
+`_matvecRowSplit87`), so the pin stays and `make check_sol_2026_7` is the gate
+to run on every change to `src/`: it checks that the optimizer step sequence
+spelled out in `foundry.toml` (profile `steps_default`) reproduces the shipped
+runtimes byte for byte, then runs the whole suite on the same sequence without
+the two steps (profile `nolse`). A behavioural difference between the two
+builds would be the bug (audit F-04).
 
 ## SIGNERS
 

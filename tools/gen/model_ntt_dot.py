@@ -3,9 +3,12 @@
 # (src/ZKNOX_NTT_dilithium_dot.sol, src/dilithium44/ZKNOX_dilithium44_core_dot.sol,
 # src/dilithium65/ZKNOX_dilithium65_core_dot.sol, src/dilithium87/ZKNOX_dilithium87_core_dot.sol),
 # ML-DSA-44, -65 and -87, q = 8380417.
-# Every constant is read from the Solidity sources and every
-# check is on the word arithmetic the EVM performs (256-bit words, wrap on
-# mul / add / sub), against scalar references.
+# Every constant is read from the Solidity sources. Steps 1 to 5 check Python
+# transcriptions of the kernels on the word arithmetic the EVM performs
+# (256-bit words, wrap on mul / add / sub) against scalar references; the
+# differential tests of test/ tie those transcriptions to the Yul. Step 6
+# works on the Yul of nttInvPhaseTailTb itself, parsed statement by statement
+# (tools/gen/README.md, audit F-08).
 #
 #   python3 tools/gen/model_ntt_dot.py
 #
@@ -27,8 +30,14 @@
 #   5. UseHint      the fixed-point form of useHintFrac (ML-DSA-44) against
 #                   FIPS 204 UseHint, for EVERY r in [0, q) and both hint
 #                   values
-#   6. inverse tail the packed fixed-point error bound and UseHint cell edges
-#                   for both gamma2 values, including the circular boundary
+#   6. inverse tail on the parsed Yul of nttInvPhaseTailTb: the 22 multipliers
+#                   are ceil(2^64 w/q) of the weights of the last three layers
+#                   of FIPS 204 Alg. 42 composed with 1/256 (recomputed from
+#                   zeta = 1753), the lane intervals of both blocks (stores of
+#                   the first block < 8q, no borrow, operands of every output
+#                   < 64q), hence the phase error bound; then the UseHint cell
+#                   edges for both gamma2 values, including the circular
+#                   boundary, every r in [0, q) with NumPy
 #
 # Uses numpy for step 5 when it is installed (2 s), plain Python otherwise
 # (about a minute).
@@ -427,17 +436,329 @@ except ImportError:
         assert usehint_ref(0, v) == usehint_frac(0, v) and usehint_ref(1, v) == usehint_frac(1, v), v
 print("5. UseHint (ML-DSA-44): all %d values of r, h = 0 and h = 1" % q)
 
-# 6. The final inverse octet computes sum(a_i * ceil(B*w_i/q)), B = 2^64.
-# For one output the positive operands sum to <64q: one sum/difference
-# of sums <64q, two differences <32q each, or four differences <16q.
-# Each rounding error is <1 before multiplying by its operand. By induction
-# on the lanes the incoming carry is at most 64q as well (all C_i < B).
-# Thus even with packing the phase lies between floor(B*r/q) and that value
-# plus 2^30+1, on the circle. Test a slightly larger two-sided interval.
+# ---------------------------------------------------------------------------
+# 6. the fixed-point inverse tail (ADR-015), on the Yul of nttInvPhaseTailTb
+# ---------------------------------------------------------------------------
+# The kernel's first block is the radix-8 Montgomery pass (t = 16, 8, 4) of the
+# inverse; its second block takes, for each p, the eight words p + 0x100 j
+# (j = 0..7: four lanes per word and eight words per 0x100, so these hold the
+# coefficients whose index bits 5, 6, 7 are j) through the last three layers of
+# FIPS 204 Alg. 42 (len = 32, 64, 128) composed with f = 1/256, every weight w
+# replaced by C = ceil(2^64 w / q): the low 64 bits of a lane then approximate
+# 2^64 r / q, r the coefficient (the phase). Checked on the text of the
+# committed function, statement by statement:
+#   (a) the 8 x 8 map is recomputed from Alg. 42 (zeta = 1753, bit-reversed
+#       exponents, the final f), not from the generator nor the psirev tables:
+#       every multiplier of the second block is ceil(2^64 w / q) for the weight
+#       w that map requires, 22 uses of 10 distinct constants;
+#   (b) interval arithmetic lane by lane from canonical inputs (< q): the
+#       stores of the first block are < 8q, no subtraction borrows (the _Q4_n
+#       offsets cover every difference), no twiddle product leaves its lane
+#       before the Montgomery reduction, and the positive operands of every
+#       output of the second block sum to < 64q;
+#   (c) hence the phase error: each product x * C rounds 2^64 x w / q up by
+#       less than x, and the carry from the lane below is less than the same
+#       sum of operands (every C < 2^64), so the error is < 2 * 64q = 128q: the
+#       bound the decoder checks below use (two-sided, slightly larger).
+ZETA = 1753
+
+
+def _brv8(m):
+    return int(format(m, "08b")[::-1], 2)
+
+
+ZETAS = [pow(ZETA, _brv8(m), q) for m in range(256)]
+
+
+def ntt_fw_fips(w):
+    """FIPS 204 Alg. 41"""
+    w = list(w)
+    m, ln = 0, 128
+    while ln >= 1:
+        for start in range(0, 256, 2 * ln):
+            m += 1
+            z = ZETAS[m]
+            for j in range(start, start + ln):
+                t = z * w[j + ln] % q
+                w[j + ln] = (w[j] - t) % q
+                w[j] = (w[j] + t) % q
+        ln //= 2
+    return w
+
+
+def ntt_inv_fips(w, from_len=1):
+    """FIPS 204 Alg. 42 from the layer `from_len` on (m as the algorithm has it
+    there: 256 / from_len), including the final multiplication by 256^-1"""
+    w = list(w)
+    m, ln = 256 // from_len, from_len
+    while ln < 256:
+        for start in range(0, 256, 2 * ln):
+            m -= 1
+            z = (-ZETAS[m]) % q
+            for j in range(start, start + ln):
+                t = w[j]
+                w[j] = (t + w[j + ln]) % q
+                w[j + ln] = z * (t - w[j + ln]) % q
+        ln *= 2
+    f = pow(256, -1, q)
+    return [x * f % q for x in w]
+
+
+# the transcription of Alg. 41 / 42 round-trips (and the forward one agrees with
+# the scalar reference's psirev-based result on the same input)
+for _ in range(4):
+    v = [rng.randrange(q) for _ in range(256)]
+    assert ntt_inv_fips(ntt_fw_fips(v)) == v
+# the last three layers and f as an 8 x 8 map on coefficient index bits 5, 6, 7
+# (independent of the low five bits: the zetas of these layers depend on
+# `start`, i.e. on the high bits only)
+M = [[0] * 8 for _ in range(8)]
+for k in range(8):
+    e = [0] * 256
+    e[32 * k] = 1
+    out = ntt_inv_fips(e, 32)
+    assert all(out[c] == 0 for c in range(256) if c % 32), "the last three layers mix bits 5..7 only"
+    for i in range(8):
+        M[i][k] = out[32 * i]
+for low in (1, 17, 31):
+    e = [0] * 256
+    e[32 * 5 + low] = 1
+    out = ntt_inv_fips(e, 32)
+    assert [out[32 * i + low] for i in range(8)] == [M[i][5] for i in range(8)], "the map depends on the low bits"
+
+
+class _Lane:
+    """a per-lane value: integer interval [lo, hi] (every lane has the same
+    one by symmetry), its linear form over the eight inputs modulo q (second
+    block), and for a phase value the sum of the operands' upper bounds"""
+
+    def __init__(self, lo, hi, lin=None, tw=False, phase=False, ops=0):
+        self.lo, self.hi, self.lin, self.tw, self.phase, self.ops = lo, hi, lin, tw, phase, ops
+
+
+def _lin(op, a, b):
+    if a is None or b is None:
+        return None
+    keys = set(a) | set(b)
+    return {j: (a.get(j, 0) + op * b.get(j, 0)) % q for j in keys}
+
+
+def _fn_text(text, name):
+    i = text.index(f"function {name}(")
+    return text[i : text.index("\n}\n", i)]
+
+
+def _top_blocks(fn):
+    k = fn.index('assembly ("memory-safe") {') + len('assembly ("memory-safe") {')
+    blocks = []
+    while True:
+        while fn[k] in " \n":
+            k += 1
+        if fn[k] == "}":
+            return blocks
+        assert fn[k] == "{", fn[k : k + 40]
+        d, s = 0, k
+        while True:
+            if fn[k] == "{":
+                d += 1
+            elif fn[k] == "}":
+                d -= 1
+                if d == 0:
+                    break
+            k += 1
+        k += 1
+        blocks.append(fn[s:k])
+
+
+def _statements(block):
+    """the statements of a block: comments removed, calls spread over several
+    lines joined; braces, `for` headers and declarations without a value dropped"""
+    text = re.sub(r"//[^\n]*", "", block)
+    out, cur, depth = [], "", 0
+    for ch in text:
+        if ch == "\n" and depth == 0:
+            if cur.strip():
+                out.append(cur.strip())
+            cur = ""
+            continue
+        depth += (ch == "(") - (ch == ")")
+        cur += ch
+    if cur.strip():
+        out.append(cur.strip())
+    res = []
+    for s in out:
+        s = re.sub(r"\s+", " ", s)
+        if s.startswith("for ") or s in ("{", "}") or (s.startswith("let ") and ":=" not in s):
+            continue
+        res.append(s)
+    return res
+
+
+def _parse(s):
+    """a Yul expression: ('call', name, args) | ('id', name) | ('num', value)"""
+    s = s.strip()
+    m = re.match(r"^(\w+)\((.*)\)$", s, re.S)
+    if m:
+        args, depth, cur = [], 0, ""
+        for ch in m.group(2):
+            if ch == "," and depth == 0:
+                args.append(_parse(cur))
+                cur = ""
+                continue
+            depth += (ch == "(") - (ch == ")")
+            cur += ch
+        if cur.strip():
+            args.append(_parse(cur))
+        return ("call", m.group(1), args)
+    if re.match(r"^(0x[0-9a-fA-F]+|\d+)$", s):
+        return ("num", int(s, 0))
+    assert re.match(r"^\w+$", s), s
+    return ("id", s)
+
+
+def _offset(addr):
+    """p -> 0, add(p, 0xNN) -> NN"""
+    if addr == ("id", "p"):
+        return 0
+    assert addr[0] == "call" and addr[1] == "add" and addr[2][0] == ("id", "p") and addr[2][1][0] == "num", addr
+    return addr[2][1][1]
+
+
+LANE = 1 << 64
+
+
+def _ev(e, env, load, mults, stmt):
+    kind = e[0]
+    if kind == "num":
+        return _Lane(e[1], e[1], lin={})
+    if kind == "id":
+        n = e[1]
+        if n in env:
+            return env[n]
+        mq = re.match(r"^_Q4_(\d+)$", n)
+        assert mq, n
+        k = int(mq.group(1))
+        assert const(MONT, n) == word([k * q] * 4), n
+        return _Lane(k * q, k * q, lin={})
+    name, args = e[1], e[2]
+    if name == "mload":
+        if args[0] == ("num", 0):
+            return _Lane(0, q - 1, tw=True)  # the block's twiddle word: Montgomery forms < q
+        return load(_offset(args[0]))
+    x = _ev(args[0], env, load, mults, stmt)
+    y = _ev(args[1], env, load, mults, stmt)
+    if name == "shr":
+        if y.tw:
+            return y
+        assert x.lo == x.hi
+        return _Lane(y.lo >> x.lo, y.hi >> x.lo)
+    if name == "and":
+        if x.tw or y.tw:
+            return _Lane(0, q - 1, tw=True)
+        assert y.lo == y.hi
+        return _Lane(0, min(x.hi, y.hi))
+    if name == "add":
+        if x.phase or y.phase:
+            assert x.phase and y.phase, stmt
+            return _Lane(0, 0, lin=_lin(1, x.lin, y.lin), phase=True, ops=x.ops + y.ops)
+        r = _Lane(x.lo + y.lo, x.hi + y.hi, lin=_lin(1, x.lin, y.lin))
+        assert r.hi < LANE, ("lane overflow", stmt)
+        return r
+    if name == "sub":
+        r = _Lane(x.lo - y.hi, x.hi - y.lo, lin=_lin(-1, x.lin, y.lin))
+        assert r.lo >= 0, ("borrow", stmt)
+        return r
+    if name == "mul":
+        if y.tw:
+            # twiddle product, the first step of a Montgomery reduction: lane-local
+            assert x.hi * (q - 1) < LANE, ("twiddle product leaves its lane", stmt)
+            return _Lane(0, x.hi * (q - 1))
+        assert args[1][0] == "num" and args[1][1] >= 1 << 32, ("unexpected multiplication", stmt)
+        C = args[1][1]
+        w = (C * q) >> 64
+        assert 0 < w < q and C == (w * (1 << 64) + q - 1) // q, ("not ceil(2^64 w/q)", hex(C))
+        mults.append(C)
+        assert x.lin is not None and not x.phase, stmt
+        return _Lane(0, 0, lin={j: c * w % q for j, c in x.lin.items()}, phase=True, ops=x.hi)
+    raise AssertionError((name, stmt))
+
+
+_MONT_DONE = re.compile(r"^add\((\w+), mul\(and\(mul\(and\(\1, m32\), _QINV\), m32\), 8380417\)\)$")
+
+
+def _run(block, load, store, mults):
+    env = {}
+    for st in _statements(block):
+        m = re.match(r"^(?:let )?(\w+) := (.*)$", st)
+        if m:
+            name, expr = m.groups()
+            if name in ("p", "tw", "end", "m32"):
+                continue  # pointers and the lane mask
+            mm = _MONT_DONE.match(expr)
+            if mm:
+                # x + t q with t < 2^32, then shr(32) on the next statement
+                assert mm.group(1) == name
+                x = env[name]
+                hi = x.hi + ((1 << 32) - 1) * q
+                assert hi < LANE, ("Montgomery step leaves its lane", st)
+                env[name] = _Lane(x.lo, hi)
+                continue
+            env[name] = _ev(_parse(expr), env, load, mults, st)
+            continue
+        assert st.startswith("mstore("), st
+        addr, val = _parse(st)[2]
+        if addr == ("num", 0):
+            continue  # the twiddle word
+        store(_offset(addr), _ev(val, env, load, mults, st))
+
+
+assert const(MONT, "_QINV") == (-pow(q, -1, 1 << 32)) % (1 << 32)
+TAIL = _fn_text(DOT, "nttInvPhaseTailTb")
+BLOCK1, BLOCK2 = _top_blocks(TAIL)
+# first block: canonical input lanes, the stores bound the second block's input
+stores1 = []
+_run(BLOCK1, lambda off: _Lane(0, q - 1), lambda off, v: stores1.append(v.hi), [])
+assert len(stores1) == 8, len(stores1)
+IN2 = max(stores1)
+assert IN2 < 8 * q, IN2
+# second block: the eight inputs p + 0x100 j, the eight phase outputs
+mults, outs = [], {}
+
+
+def _load2(off):
+    assert off % 0x100 == 0 and off < 0x800, hex(off)
+    return _Lane(0, IN2, lin={off // 0x100: 1})
+
+
+def _store2(off, v):
+    assert off % 0x100 == 0 and off < 0x800 and v.phase, hex(off)
+    outs[off // 0x100] = v
+
+
+_run(BLOCK2, _load2, _store2, mults)
+assert sorted(outs) == list(range(8))
+assert len(mults) == 22 and len(set(mults)) == 10, (len(mults), len(set(mults)))
+MAX_OPS = 0
+for i, v in outs.items():
+    got = [v.lin.get(j, 0) for j in range(8)]
+    assert got == M[i], ("weights of output %d differ from FIPS 204 Alg. 42" % i, got, M[i])
+    assert v.ops < 64 * q, ("operands of output %d sum to %d >= 64q" % (i, v.ops))
+    MAX_OPS = max(MAX_OPS, v.ops)
+# (c): roundings < sum of operands, carry from the lane below < the same
+ERROR_BOUND = 2 * MAX_OPS
+assert ERROR_BOUND <= 2 * 64 * q
+print(
+    "6a. nttInvPhaseTailTb: 22 multipliers = ceil(2^64 w/q) of the FIPS 204 Alg. 42 weights; "
+    "first block stores < %.3fq, operands of an output < %.3fq, phase error < %.3fq" % (IN2 / q, MAX_OPS / q, ERROR_BOUND / q)
+)
+
+# The decoder side: with the phase within [floor(B r/q) - error, floor(B r/q) + error]
+# (two-sided, larger than the one-sided bound above), the bias and the cell
+# arithmetic give 2 HighBits + [LowBits > 0] for every residue.
 PHASE_HINT = src("ZKNOX_dilithium_phase_hint.sol")
 B = 1 << 64
 error = 2 * 64 * q + 1
-assert error < 1 << 30
+assert ERROR_BOUND < error < 1 << 30
 for m, label in [(44, "44"), (16, "16")]:
     cells = 2 * m
     bias = B // cells - 2**33
@@ -482,5 +803,5 @@ for m, label in [(44, "44"), (16, "16")]:
                 rotated = ideal + np.uint64(bias + delta)
                 actual = (((rotated >> 32) * cells) >> 32) if m == 44 else rotated >> 59
                 assert np.array_equal(actual, wanted)
-print("6. inverse phase error and hint thresholds: both parameter sets, both hints")
+print("6b. inverse phase decoders: cell edges and every residue, both parameter sets, both hints")
 print("OK")

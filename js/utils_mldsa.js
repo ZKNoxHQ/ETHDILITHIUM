@@ -1,4 +1,9 @@
-import { shake128, shake256 } from '@noble/hashes/sha3.js';
+// Copyright (C) 2026 - ZKNOX
+// License: This software is licensed under MIT License
+// FILE: js/utils_mldsa.js
+// Description: ExpandA (FIPS 204 Alg. 32, RejNTTPoly) and the packing of
+// polynomials into 32-bit fields, shared by js/mldsa{44,65,87}.js.
+import { shake128 } from '@noble/hashes/sha3.js';
 
 function RejectionSamplePoly(rho, i, j, N = 256, q = 8380417) {
   const seed = new Uint8Array(rho.length + 2);
@@ -23,9 +28,10 @@ function RejectionSamplePoly(rho, i, j, N = 256, q = 8380417) {
     }
   }
 
-  return r; // optionally wrap in NTT later
+  return r;
 }
 
+/** A_hat[i][j] = RejNTTPoly(rho || j || i), K x L polynomials in the NTT domain. */
 export function recoverAhat(rho, K, L) {
   const A_hat = [];
   for (let i = 0; i < K; i++) {
@@ -36,60 +42,6 @@ export function recoverAhat(rho, K, L) {
     A_hat.push(row);
   }
   return A_hat;
-}
-
-/**
- * Minimal NTT and polynomial helpers
- * (we only need identity for decoding t1)
- */
-const N = 256;
-const newPoly = () => new Int32Array(N);
-
-/**
- * Poly decoder for t1: Dilithium DSA44 uses 10-bit coefficients
- */
-function polyDecode10Bits(bytes) {
-  const n = 256; // number of coefficients
-  const poly = newPoly();
-  let r = 0n;
-  // convert bytes to BigInt little-endian
-  for (let i = 0; i < bytes.length; i++) r |= BigInt(bytes[i]) << BigInt(8 * i);
-
-  const mask = (1 << 10) - 1; // 10 bits
-  for (let i = 0; i < n; i++) {
-    poly[i] = Number((r >> BigInt(i * 10)) & BigInt(mask));
-  }
-  return poly;
-}
-
-/**
- * Decode ML-DSA-44 public key
- * @param {Uint8Array} publicKey
- * @returns {rho, t1, tr}
- */
-export function decodePublicKey(publicKey) {
-  const RHO_BYTES = 32;
-  const K = 4; // ML-DSA-44 parameter
-  const T1_POLY_BYTES = 320; // 256*10 bits = 2560 bits = 320 bytes per polynomial
-
-  if (publicKey.length !== RHO_BYTES + K * T1_POLY_BYTES)
-    throw new Error('Invalid publicKey length');
-
-  // Slice rho
-  const rho = publicKey.slice(0, RHO_BYTES);
-
-  // Decode t1 polynomials
-  const t1 = [];
-  for (let i = 0; i < K; i++) {
-    const offset = RHO_BYTES + i * T1_POLY_BYTES;
-    const polyBytes = publicKey.slice(offset, offset + T1_POLY_BYTES);
-    t1.push(polyDecode10Bits(polyBytes));
-  }
-
-  // Generate TR (64 bytes) from publicKey
-  const tr = shake256(new Uint8Array(publicKey), { dkLen: 64 }); // returns Uint8Array directly
-
-  return { rho, t1, tr };
 }
 
 export function compact_module_256(data, m) {
@@ -104,6 +56,7 @@ export function compact_module_256(data, m) {
   return res;
 }
 
+/** 256 coefficients of m bits each into 256-bit words (coefficient i in bits [m*(i mod 256/m), +m) of word i*m/256). */
 export function compact_poly_256(coeffs, m) {
   if (m >= 256) throw new Error('m must be less than 256');
   if ((coeffs.length * m) % 256 !== 0)

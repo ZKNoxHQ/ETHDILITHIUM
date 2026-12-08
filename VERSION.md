@@ -4,6 +4,92 @@
 > `perf/dot-kernels` (`8430a13`), sans modification : leurs chemins et leurs
 > chiffres « ETH » décrivent cette branche-là.
 
+## [unreleased] — 2026-12-08 (3) — suite de l'audit : `setKey` validant, verdict et signalisation documentés, outillage (ADR-016)
+
+Réponse au rapport d'audit du 2026-12-08 sur `3adf932` (aucune faille
+Critical, High ou Medium ; quatre Low, six Informational). Le chemin de
+vérification (`verify` → noyaux) est inchangé ; `setKey` et l'entrée
+`verify(pk, bytes32, sig)` changent, le reste est documentation, tests,
+outillage et configuration.
+
+### Measured (`make bench`, via-IR, `optimizer_runs = 1000000`, `evm_version = cancun`)
+| | avant | **après** |
+|---|---:|---:|
+| `ZKNOX_dilithium44.verify` (ML-DSA-44, exécution, KAT compte 0) | 897 221 | **897 221** (inchangé) |
+| `ZKNOX_dilithium65.verify` (ML-DSA-65, exécution) | 1 062 312 | **1 062 312** (inchangé) |
+| `ZKNOX_dilithium87.verify` (ML-DSA-87, exécution) | 1 451 772 | **1 451 772** (inchangé) |
+| transaction complète sur le KAT, 44 / 65 / 87 | 1 228 412 / 1 620 382 / 2 403 228 | **inchangé** |
+| runtime size 44 / 65 / 87 (marge EIP-170) | 21 302 / 21 638 / 21 830 | **21 608 / 21 944 / 22 137** (2 968 / 2 632 / 2 439) |
+| `setKey` 44 / 65 / 87, forme + champs < q, copie de la clé par l'appelant comprise (`test_setKeyIsIdentity`) | longueur seule | **≈ 86 800 / 155 700 / 286 800** |
+
+170 tests passent sur les deux profils (3 à la volée, sous `ONTHEFLY=1`).
+
+### Added
+- `checkKeyFieldsCalldata` (`ZKNOX_dilithium44_core_packed.sol`, partagé) :
+  tous les champs de 32 bits d'une clé < q, une comparaison SWAR par mot ;
+  erreur `BadKeyField`. `setKey` des trois vérifieurs l'appelle après
+  `checkPubKeyCalldata*` (audit F-02, F-03).
+- README « What a verdict means » et « How failures are signalled », notice
+  des trois contrats : la clé est une entrée non fiable pour le vérifieur et
+  fiable pour l'appelant ; un verdict n'engage un détenteur de clé que si
+  l'appelant a comparé `keccak256(pk)` à son engagement ; `verify` ne vérifie
+  ni ExpandA, ni t1, ni tr, ni les champs < q (F-01, F-05).
+- `make check_sol_2026_7`, profils `steps_default` et `nolse` : garde du bug
+  d'optimiseur Yul SOL-2026-7 du solc épinglé (F-04). Section COMPILER du
+  README.
+- `test/signature_bits.t.sol` : chaque bit des signatures KAT (un sur huit
+  octets dans `make test`, tous sous `make test_exhaustive`, profil `kat100`)
+  (F-10).
+- Tests `test_setKeyValidates` et `test_twinBlob` dans les trois
+  `dilithium*_key.t.sol` : `setKey` et les deux entrées `verify` d'accord sur
+  chaque mot de longueur, champs à q − 1 / q / 2^32 − 1, blob jumeau (+q sur la
+  première colonne de A : mêmes verdicts pour le 44 et le 65, autre hash,
+  refusé par `setKey`) (F-02, F-10).
+- `tools/gen/model_ntt_dot.py`, étape 6a : le Yul de `nttInvPhaseTailTb` lu
+  et analysé par intervalles ; les 22 multiplicateurs comparés à
+  `ceil(2^64 w/q)` des poids de FIPS 204 Alg. 42 (trois derniers étages et
+  1/256, ζ = 1753) ; stores du premier bloc < 8q, aucun emprunt, opérandes
+  d'une sortie < 64q, erreur de phase < 128q (F-08).
+- Profil Foundry `onthefly` (le lite plus `ffi`) pour `test/onthefly.t.sol`
+  seul ; `make test_fast`.
+- `js/sign*.js` : clé secrète par `@fichier` ou `env:NOM`, `--deterministic`
+  sur `sign` et `sign-hash` (F-07).
+
+### Changed
+- `verify(pk, bytes32, sig)` rend `0xFFFFFFFF` sur une clé de forme invalide
+  (revert `BadPubKeyBlob` avant) : cette entrée ne revert plus que sur un
+  problème du helper Keccak-f[1600]. L'entrée à contexte est inchangée (F-05).
+- `foundry.toml` : `evm_version = cancun` (bytecode identique à osaka, besoin
+  réel : `MCOPY`, `PUSH0`), plus de `ffi` dans le profil par défaut, lecture
+  du runtime du helper par `vm.readFile` (`test/F1600Helper.sol`,
+  `fs_permissions`) (F-09).
+- `make test` enchaîne lite et profil livré (F-10) ; `make test_onthefly` sous
+  le profil `onthefly`.
+- `js/mldsa{44,65,87}.js` : `hexToBytes` n'accepte que des paires
+  hexadécimales (F-06) ; `sign()` hedged par défaut, `{ deterministic: true }`
+  pour rnd = 0^32 ; les générateurs de vecteurs le passent explicitement, les
+  vecteurs engagés sont reproduits à l'octet (F-07). Les générateurs émettent
+  l'import `../F1600Helper.sol` des fichiers KATS tels qu'ils sont engagés
+  (ils émettaient `./`, et `make gen_test_vectors` ne reproduisait plus ces
+  trois fichiers).
+- `tools/gen/README.md` : quelles étapes des modèles vérifient des
+  transcriptions et laquelle lit le Yul (F-08).
+
+### Removed
+- `js/execute.js`, `js/pkDeploy.js`, `js/accountDeploy.js` (déploiement
+  d'account de l'ancienne conception, clés privées sur la ligne de commande,
+  F-07) et `decodePublicKey` de `js/utils_mldsa.js` qu'eux seuls utilisaient.
+- `tools/gen/gen_ntt_mont.py`, périmé depuis `ccdc874` (F-08) ;
+  `model_ntt_mont.py` reste.
+
+### Non retenu
+- `verifyBound(bytes32 keyHash, …)` (F-01, suggestion 2) et le retour de
+  `keccak256(pk)` par `setKey` (F-03) : voir ADR-016.
+- Passage à solc ≥ 0.8.38 (F-04) : 0.8.38 et 0.8.39 ne compilent pas
+  `_matvecRowSplit87` (stack too deep) ; la garde remplace la migration.
+- Plancher EIP-7623 du 87 (F-09) : noté, 46 k au-dessus ; aucune économie
+  d'exécution n'abaisse ce qu'une transaction de vérification seule paie.
+
 ## [unreleased] — 2026-12-08 (2) — fin de la NTT inverse fusionnée avec UseHint en virgule fixe (ADR-015)
 
 Reprise sur `for-audit` du commit `ec2f7e6` de `perf/dot-kernels` (branche

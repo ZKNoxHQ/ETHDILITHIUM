@@ -45,9 +45,14 @@ export const PARAMS = {
 const RHO_BYTES = 32;
 const T1_POLY_BYTES = 320; // 256 coefficients of 10 bits
 
+/** Strict hex decoder: an optional 0x, then hex digit pairs only. Anything else
+ *  throws (a pair that is not hexadecimal would otherwise become a zero byte, and
+ *  a mistyped message, key or seed would be silently replaced, audit F-06). */
 export function hexToBytes(hex) {
+  if (typeof hex !== 'string' || !/^(0x)?([0-9a-fA-F]{2})*$/.test(hex)) {
+    throw new Error(`not a hex string: ${JSON.stringify(String(hex).slice(0, 40))}`);
+  }
   if (hex.startsWith('0x')) hex = hex.slice(2);
-  if (hex.length % 2) throw new Error('odd hex length');
   return Uint8Array.from(hex.match(/.{2}/g) ?? [], (b) => parseInt(b, 16));
 }
 
@@ -67,19 +72,25 @@ export function keygen(seed) {
  * @param msg Uint8Array message
  * @param secretKey 2560-byte secret key
  * @param opts { context?: Uint8Array (<= 255 bytes), deterministic?: boolean, rnd?: Uint8Array(32) }
- *   deterministic (rnd = 0^32) by default: the same input always gives the
- *   same signature, which is what the test vectors need; pass
- *   { deterministic: false } for the hedged variant (fresh 32 random bytes)
- *   or a 32-byte rnd of your own.
+ *   hedged by default (rnd = 32 fresh random bytes), the variant FIPS 204
+ *   prescribes for platforms that have a randomness source, against fault and
+ *   side-channel attacks on the signer; { deterministic: true } sets rnd = 0^32
+ *   (the same input always gives the same signature: the test vectors), and a
+ *   32-byte rnd of your own is taken as is (ACVP sigGen vectors).
  * @return the 2420-byte signature
  */
 export function sign(msg, secretKey, opts = {}) {
   const context = opts.context ?? new Uint8Array(0);
   if (context.length > 255) throw new Error('context must be at most 255 bytes');
   let extraEntropy;
-  if (opts.rnd !== undefined) extraEntropy = opts.rnd;
-  else if (opts.deterministic === false) extraEntropy = undefined;
-  else extraEntropy = false;
+  if (opts.rnd !== undefined) {
+    if (opts.rnd.length !== 32) throw new Error('rnd must be 32 bytes');
+    extraEntropy = opts.rnd;
+  } else if (opts.deterministic === true) {
+    extraEntropy = false;
+  } else {
+    extraEntropy = undefined; // noble draws 32 random bytes
+  }
   return ml_dsa44.sign(msg, secretKey, { context, extraEntropy });
 }
 

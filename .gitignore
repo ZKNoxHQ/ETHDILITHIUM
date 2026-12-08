@@ -22,3 +22,6 @@ __pycache__
 
 .idea
 .vscode
+
+# temporary build directories of make check_sol_2026_7
+out-*/

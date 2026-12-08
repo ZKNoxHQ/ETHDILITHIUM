@@ -977,6 +977,113 @@ vérifieurs NIST n'a pas à lire le reste.
   correspondent pas au vérifieur à clé en calldata ; gardés, signalés dans
   `js/README.md`.
 
+## ADR-016 — Suite de l'audit : `setKey` valide la clé, le verdict est documenté, l'entrée `bytes32` ne revert plus sur une clé malformée, compilateur épinglé sous garde
+
+**Contexte**
+
+L'audit de `for-audit` au commit `3adf932` (rapport du 2026-12-08) n'a trouvé
+ni faille Critical, High ou Medium : aucune entrée pour laquelle un vérifieur
+accepte une signature que FIPS 204 refuse sous une clé honnêtement étendue,
+aucune malléabilité, aucun rejet d'une signature valide ; la borne d'erreur
+d'ADR-015 a été re-dérivée indépendamment et tient avec marge. Il relève
+quatre Low et six Informational, qui portent sur ce que le vérifieur ne
+vérifie *pas* de la clé étendue et sur ce que la documentation n'en dit pas
+(F-01, F-02, F-03), sur le compilateur épinglé (F-04), sur la signalisation
+des échecs (F-05), sur l'outillage JavaScript (F-06, F-07), sur le modèle
+Python de l'étape 6 (F-08), sur la configuration de build (F-09) et sur les
+trous de la suite de tests (F-10).
+
+**Décision**
+
+1. *La clé est une entrée non fiable pour le vérifieur et fiable pour son
+   appelant* : c'est la conception (ADR-007, 010, 012), elle est désormais
+   écrite là où un intégrateur la lira : README (« What a verdict means »),
+   notice NatSpec des trois contrats, `setKey`. Un verdict `true` signifie
+   « cette signature correspond à ces octets de clé », et n'est une
+   affirmation sur un détenteur de clé que si l'appelant a comparé
+   `keccak256(pk)` à un engagement de ce détenteur ; jamais de clé fournie par
+   la partie vérifiée. Le wrapper `verifyBound(bytes32 keyHash, …)` suggéré
+   par l'audit n'est pas livré : il coûte le hachage de 21 à 68 Ko par
+   vérification et une surface d'API de plus pour une liaison que l'account
+   fait déjà en stockant le hash ; la marge EIP-170 du 87 (2,7 Ko) ne justifie
+   pas non plus d'y loger du code qui ne sert pas tous les appelants.
+2. *`setKey` valide* : forme (`checkPubKeyCalldata*`, ce que `verify` exige)
+   puis tous les champs de 32 bits < q (`checkKeyFieldsCalldata`, une
+   comparaison SWAR par mot : champs pairs en place et champs impairs décalés,
+   chacun avec ses 32 bits nuls au-dessus, plus 2^32 − q ; la retenue en bit 32
+   de la lane est levée si et seulement si le champ est ≥ q, et ne peut
+   atteindre la lane suivante). Erreurs `BadPubKeyBlob`, `BadKeyField`. Une
+   clé rendue par `setKey` a donc un seul encodage, et `keccak256` de ce qu'il
+   rend identifie la clé (F-02) ; un blob que `verify` refusera toujours ne
+   passe plus l'enregistrement (F-03). `verify` ne vérifie pas les champs : le
+   coût serait le même à chaque appel pour une propriété que l'appelant obtient
+   une fois à l'enregistrement ; c'est documenté.
+3. *Signalisation* : l'entrée `verify(pk, bytes32, sig)` rend `0xFFFFFFFF` sur
+   une clé de forme invalide au lieu de revert, comme elle le fait déjà sur une
+   signature de longueur invalide : cette entrée ne revert que sur un problème
+   du helper Keccak. L'entrée à contexte garde ses reverts typés. Les deux
+   comportements sont dans la NatSpec et dans un tableau du README (F-05).
+4. *Compilateur* : solc 0.8.30 est dans la plage de SOL-2026-7 (optimiseur
+   Yul, étapes LoadResolver `L` et EqualStoreEliminator `E`, corrigé en
+   0.8.38). Les compilateurs corrigés (0.8.38, 0.8.39) ne compilent pas les
+   noyaux de référence (stack too deep dans `_matvecRowSplit87`), et changer
+   de compilateur change le bytecode audité. L'épingle reste ; la garde est
+   `make check_sol_2026_7` : la séquence d'étapes par défaut, épelée dans
+   `foundry.toml` (profil `steps_default`), doit reproduire les runtimes
+   livrés à l'octet, puis toute la suite doit passer sur la même séquence sans
+   `L` ni `E` (profil `nolse`). Une différence de comportement entre les deux
+   builds serait le bug. À lancer à chaque modification de `src/` (F-04).
+5. *Build* : `evm_version = cancun` dans le profil livré (les runtimes ont
+   besoin de `MCOPY` et `PUSH0`, rien de Prague ni d'Osaka ; même bytecode) ;
+   plus de `ffi` dans le profil par défaut : le runtime du helper est lu comme
+   fichier (`fs_permissions`), seuls les tests à la volée exécutent node, sous
+   leur profil `onthefly` (F-09). `make test` enchaîne les deux profils, le
+   lite pour le retour rapide et le livré parce que c'est lui qui est déployé
+   (F-10).
+6. *JavaScript* : `hexToBytes` strict (une paire non hexadécimale devenait un
+   octet nul, une faute de frappe signait un autre message, F-06) ; signature
+   hedged par défaut dans `sign()` et sur la ligne de commande
+   (`--deterministic` pour rnd = 0^32, ce dont les vecteurs ont besoin ; FIPS 204
+   réserve le déterministe aux plateformes sans aléa), y compris `sign-hash` ;
+   clé secrète acceptée par `@fichier` ou `env:NOM` ; scripts de déploiement
+   d'account retirés de la branche (F-07). Les vecteurs engagés sont reproduits
+   à l'octet (le générateur passe `deterministic: true`).
+7. *Modèle* : l'étape 6 de `tools/gen/model_ntt_dot.py` travaille sur le Yul
+   de `nttInvPhaseTailTb` lu dans le fichier : les 22 multiplicateurs sont
+   `ceil(2^64 w/q)` des poids des trois derniers étages de FIPS 204 Alg. 42
+   composés avec 1/256, recalculés depuis ζ = 1753 ; intervalles par lane des
+   deux blocs (stores du premier < 8q, aucune soustraction n'emprunte,
+   opérandes d'une sortie < 64q) ; borne d'erreur 128q qui en découle (F-08).
+   `tools/gen/README.md` dit quelles étapes vérifient des transcriptions ;
+   `gen_ntt_mont.py`, périmé, est retiré.
+8. *Tests* : `setKey` et `verify` d'accord sur ce qu'est une clé bien formée
+   (chaque mot de longueur), champs à q − 1 / q / 2^32 − 1, blob jumeau (+q sur
+   une colonne de A : même verdicts, autre hash, refusé par `setKey`) ;
+   `test/signature_bits.t.sol` : un bit sur huit octets de chaque signature
+   KAT dans `make test`, tous les bits sous `make test_exhaustive`.
+
+**Alternatives écartées**
+
+- Vérifier les champs dans `verify` : 20 à 65 k gas par appel, pour une
+  propriété de l'enregistrement.
+- Passer à solc 0.8.39 : ne compile pas (noyaux de référence) ; et un nouveau
+  bytecode devrait être re-mesuré et re-relu. À reprendre quand les noyaux de
+  référence auront été allégés ou sortis de l'unité de compilation des tests.
+- `verifyBound` : voir 1.
+- Rendre `keccak256(pk)` depuis `setKey` : l'interface `ISigVerifier` fixe le
+  type de retour.
+
+**Conséquences**
+
+Le chemin `verify` → noyaux ne change pas : 897 221 / 1 062 312 / 1 451 772
+gas d'exécution sur les KAT, au gas près, transactions complètes identiques.
+`verify(pk, bytes32, sig)` rend `0xFFFFFFFF` là où il revertait
+`BadPubKeyBlob`. Runtimes 21 608 / 21 944 / 22 137 octets (+306, +306, +307 ;
+marges EIP-170 2 968 / 2 632 / 2 439). `setKey` passe d'un test de longueur à
+≈ 87 k / 156 k / 287 k gas, copie de la clé par l'appelant comprise, une fois
+par clé. 170 tests sur les deux profils. Détail dans VERSION.md (entrée du
+2026-12-08 (3)).
+
 ## ADR-015 — Fin de la NTT inverse fusionnée avec UseHint, en virgule fixe
 
 > Reprise du commit `ec2f7e6` de `perf/dot-kernels` (branche `optimise`,

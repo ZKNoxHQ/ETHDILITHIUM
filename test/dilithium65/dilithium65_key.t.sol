@@ -5,8 +5,14 @@ pragma solidity ^0.8.25;
 
 import {Test, console} from "forge-std/Test.sol";
 import {ZKNOX_dilithium65} from "../../src/dilithium65/ZKNOX_dilithium65.sol";
-import {readPubKeyCalldata65, POLY_BYTES65, KEY_POLYS65, KEY_BYTES65} from "../../src/dilithium65/ZKNOX_dilithium65_core_packed.sol";
-import {BadPubKeyBlob} from "../../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
+import {
+    readPubKeyCalldata65,
+    POLY_BYTES65,
+    KEY_POLYS65,
+    KEY_BYTES65
+} from "../../src/dilithium65/ZKNOX_dilithium65_core_packed.sol";
+import {BadPubKeyBlob, BadKeyField} from "../../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
+import {q} from "../../src/ZKNOX_dilithium_utils.sol";
 import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
 import {F1600Helper} from "../F1600Helper.sol";
 
@@ -47,7 +53,9 @@ contract Dilithium65KeyTest is Test {
     /// setKey hands the key back unchanged and writes nothing
     function test_setKeyIsIdentity() public {
         (bytes memory key, bytes memory m, bytes memory sig) = _kat();
+        uint256 g = gasleft();
         bytes memory pk = verifier.setKey(key);
+        console.log("setKey gas (shape and field checks, caller side included)", g - gasleft());
         assertEq(keccak256(pk), keccak256(key));
         assertTrue(verifier.verify(pk, m, sig, ""));
 
@@ -55,6 +63,83 @@ contract Dilithium65KeyTest is Test {
         verifier.setKey(new bytes(KEY_BYTES65 - 1));
         vm.expectRevert(ZKNOX_dilithium65.BadKeyLength.selector);
         verifier.setKey(new bytes(KEY_BYTES65 + 1));
+    }
+
+    /// field f of word w of polynomial p (bits [32f, 32f + 32) of the word)
+    function _setField(bytes memory key, uint256 p, uint256 w, uint256 f, uint256 value) internal pure {
+        uint256 at = p * POLY_BYTES65 + 32 + 32 * w;
+        assembly ("memory-safe") {
+            let ptr := add(add(key, 32), at)
+            let shift := mul(32, f)
+            mstore(ptr, or(and(mload(ptr), not(shl(shift, 0xffffffff))), shl(shift, value)))
+        }
+    }
+
+    /// q added to all 256 coefficients of polynomial p (fields < q: no field carries)
+    function _addQToPoly(bytes memory key, uint256 p) internal pure {
+        uint256 q8 = 0x007fe001007fe001007fe001007fe001007fe001007fe001007fe001007fe001;
+        uint256 at = p * POLY_BYTES65 + 32;
+        assembly ("memory-safe") {
+            let ptr := add(add(key, 32), at)
+            for { let e := add(ptr, 1024) } lt(ptr, e) { ptr := add(ptr, 32) } { mstore(ptr, add(mload(ptr), q8)) }
+        }
+    }
+
+    /// setKey refuses what verify refuses (the shape) and what verify does not
+    /// check (a field >= q), so that what it returns has one encoding (audit
+    /// F-02, F-03); the bytes32 entry answers 0xFFFFFFFF on a key of the wrong
+    /// shape where the context entry reverts (F-05)
+    function test_setKeyValidates() public {
+        (bytes memory key, bytes memory m, bytes memory sig) = _kat();
+        vm.expectRevert(BadPubKeyBlob.selector);
+        verifier.setKey(new bytes(KEY_BYTES65));
+        // each of the 37 length words: setKey and both verify entries agree
+        for (uint256 f = 0; f <= KEY_POLYS65; f++) {
+            bytes memory bad = bytes.concat(key);
+            bad[f * POLY_BYTES65 + 31] ^= 0x01;
+            vm.expectRevert(BadPubKeyBlob.selector);
+            verifier.setKey(bad);
+            vm.expectRevert(BadPubKeyBlob.selector);
+            verifier.verify(bad, m, sig, "");
+            assertEq(verifier.verify(bad, bytes32(0), sig), bytes4(0xFFFFFFFF));
+        }
+        assertEq(verifier.verify(new bytes(KEY_BYTES65 - 32), bytes32(0), sig), bytes4(0xFFFFFFFF));
+        // fields: q - 1 passes, q and 2^32 - 1 do not, in the first and last
+        // polynomials of A and of t1, an even and an odd field
+        uint256[4] memory polys = [uint256(0), 29, 30, KEY_POLYS65 - 1];
+        for (uint256 i = 0; i < 4; i++) {
+            for (uint256 f = 0; f < 8; f += 7) {
+                uint256 w = (7 * i + f) % 32;
+                bytes memory k = bytes.concat(key);
+                _setField(k, polys[i], w, f, q - 1);
+                assertEq(keccak256(verifier.setKey(k)), keccak256(k));
+                _setField(k, polys[i], w, f, q);
+                vm.expectRevert(BadKeyField.selector);
+                verifier.setKey(k);
+                _setField(k, polys[i], w, f, 0xffffffff);
+                vm.expectRevert(BadKeyField.selector);
+                verifier.setKey(k);
+            }
+        }
+    }
+
+    /// the same key under another byte string (audit F-02): q added to every
+    /// coefficient of the first column of A stays inside the lane bounds of the
+    /// matvec, so verify gives the same verdicts as for the honest key while
+    /// keccak256 differs; setKey refuses it
+    function test_twinBlob() public {
+        (bytes memory key, bytes memory m, bytes memory sig) = _kat();
+        bytes memory twin = bytes.concat(key);
+        for (uint256 i = 0; i < 6; i++) {
+            _addQToPoly(twin, 5 * i); // A[i][0]
+        }
+        assertTrue(keccak256(twin) != keccak256(key));
+        assertTrue(verifier.verify(twin, m, sig, ""));
+        bytes memory bad = bytes.concat(sig);
+        bad[1000] ^= 0x01;
+        assertFalse(verifier.verify(twin, m, bad, ""));
+        vm.expectRevert(BadKeyField.selector);
+        verifier.setKey(twin);
     }
 
     /// the NIST KAT and the ISigVerifier entry on the hash32 vector

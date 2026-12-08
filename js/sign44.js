@@ -6,18 +6,25 @@
 //
 //   node js/sign44.js keygen [seedHex32]
 //       -> {"publicKey", "secretKey"} (hex), random seed if none given
-//   node js/sign44.js pubkey <secretKeyHex>
+//   node js/sign44.js pubkey <secretKey>
 //       -> the public key of a secret key
 //   node js/sign44.js setkey <publicKeyHex>
 //       -> {"setKeyData"} : the expanded key, 21,216 bytes, the `pk` argument
-//          of ZKNOX_dilithium44.verify (setKey returns it unchanged)
-//   node js/sign44.js sign <secretKeyHex> <messageHex> [ctxHex] [--hedged]
-//       -> {"signature"} : 2420 bytes, deterministic unless --hedged
-//   node js/sign44.js sign-hash <secretKeyHex> <hash32Hex>
+//          of ZKNOX_dilithium44.verify (setKey validates it and returns it)
+//   node js/sign44.js sign <secretKey> <messageHex> [ctxHex] [--deterministic]
+//       -> {"signature"} : 2420 bytes, hedged (fresh randomness, the FIPS 204
+//          default) unless --deterministic (rnd = 0^32)
+//   node js/sign44.js sign-hash <secretKey> <hash32Hex> [--deterministic]
 //       -> the signature checked by verify(pk, bytes32 hash, signature)
-//          (the 32-byte hash is the message, empty context)
+//          (the 32-byte hash is the message, empty context), hedged by default
 //   node js/sign44.js verify <publicKeyHex> <messageHex> <signatureHex> [ctxHex]
 //       -> {"valid": true|false} (off-chain, FIPS 204 Alg. 3)
+//
+// <secretKey> is the hex key, or @<file> (a file holding the hex), or
+// env:<NAME> (an environment variable holding it), so that the key need not
+// appear on the command line, in the shell history or in the process list.
+// Every hex argument is checked (an invalid digit is an error, not a zero byte).
+import fs from 'fs';
 import { keygen, sign, verify, hexToBytes, bytesToHex, expandPublicKey44, encodePublicKey44 } from './mldsa44.js';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 
@@ -25,17 +32,32 @@ function out(o) {
   console.log(JSON.stringify(o, null, 2));
 }
 
-const [cmd, ...args] = process.argv.slice(2);
+/** hex, @file or env:NAME -> bytes */
+function secretKey(arg) {
+  if (arg === undefined) throw new Error('missing secret key');
+  if (arg.startsWith('@')) return hexToBytes(fs.readFileSync(arg.slice(1), 'utf8').trim());
+  if (arg.startsWith('env:')) {
+    const v = process.env[arg.slice(4)];
+    if (v === undefined) throw new Error(`environment variable ${arg.slice(4)} is not set`);
+    return hexToBytes(v.trim());
+  }
+  return hexToBytes(arg);
+}
+
+const [cmd, ...rawArgs] = process.argv.slice(2);
+const deterministic = rawArgs.includes('--deterministic');
+if (rawArgs.includes('--hedged')) throw new Error('--hedged is the default now; use --deterministic for rnd = 0^32');
+const args = rawArgs.filter((x) => x !== '--deterministic');
 switch (cmd) {
   case 'keygen': {
     const seed = args[0] ? hexToBytes(args[0]) : undefined;
     if (seed && seed.length !== 32) throw new Error('seed must be 32 bytes');
-    const { publicKey, secretKey } = keygen(seed);
-    out({ publicKey: bytesToHex(publicKey), secretKey: bytesToHex(secretKey) });
+    const { publicKey, secretKey: sk } = keygen(seed);
+    out({ publicKey: bytesToHex(publicKey), secretKey: bytesToHex(sk) });
     break;
   }
   case 'pubkey': {
-    out({ publicKey: bytesToHex(ml_dsa44.getPublicKey(hexToBytes(args[0]))) });
+    out({ publicKey: bytesToHex(ml_dsa44.getPublicKey(secretKey(args[0]))) });
     break;
   }
   case 'setkey': {
@@ -43,11 +65,9 @@ switch (cmd) {
     break;
   }
   case 'sign': {
-    const hedged = args.includes('--hedged');
-    const a = args.filter((x) => x !== '--hedged');
-    const sig = sign(hexToBytes(a[1]), hexToBytes(a[0]), {
-      context: a[2] ? hexToBytes(a[2]) : new Uint8Array(0),
-      deterministic: !hedged,
+    const sig = sign(hexToBytes(args[1]), secretKey(args[0]), {
+      context: args[2] ? hexToBytes(args[2]) : new Uint8Array(0),
+      deterministic,
     });
     out({ signature: bytesToHex(sig) });
     break;
@@ -55,7 +75,7 @@ switch (cmd) {
   case 'sign-hash': {
     const hash = hexToBytes(args[1]);
     if (hash.length !== 32) throw new Error('hash must be 32 bytes');
-    out({ signature: bytesToHex(sign(hash, hexToBytes(args[0]), { deterministic: true })) });
+    out({ signature: bytesToHex(sign(hash, secretKey(args[0]), { deterministic })) });
     break;
   }
   case 'verify': {
