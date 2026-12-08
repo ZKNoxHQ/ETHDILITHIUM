@@ -63,9 +63,9 @@ make bench
 
 ```
 Verification, execution gas (test/benchmarks.t.sol)
-  MLDSA44                 897,221
-  MLDSA65               1,062,312
-  MLDSA87               1,451,772
+  MLDSA44                 868,321
+  MLDSA65               1,030,956
+  MLDSA87               1,409,969
   NTTFwMont                48,319
   NTTFwScalar             181,666
   NTTInvMont               50,811
@@ -74,16 +74,16 @@ Verification, execution gas (test/benchmarks.t.sol)
 
 Whole transaction, key and signature in the calldata (test/dilithium*/dilithium*_key.t.sol)
              calldata B    execution     calldata        total
-  ML-DSA-44      23,968      897,828      309,584    1,228,412
-  ML-DSA-65      41,760    1,061,250      538,132    1,620,382
-  ML-DSA-87      72,640    1,447,828      934,400    2,403,228
+  ML-DSA-44      23,968      868,928      309,584    1,199,512
+  ML-DSA-65      41,760    1,029,894      538,132    1,589,026
+  ML-DSA-87      72,640    1,406,025      934,400    2,361,425
 ```
 
 |Signature verification | Execution gas | Calldata gas | Status|
 |-|-|-|-|
-|ML-DSA-44 (`ZKNOX_dilithium44`)|0.90M|0.31M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
-|ML-DSA-65 (`ZKNOX_dilithium65`)|1.06M|0.54M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
-|ML-DSA-87 (`ZKNOX_dilithium87`)|1.45M|0.93M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
+|ML-DSA-44 (`ZKNOX_dilithium44`)|0.87M|0.31M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
+|ML-DSA-65 (`ZKNOX_dilithium65`)|1.03M|0.54M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
+|ML-DSA-87 (`ZKNOX_dilithium87`)|1.41M|0.93M| :white_check_mark: NIST KAT and ACVP sigVer vectors pass|
 
 Measured with solc 0.8.30 via-IR, `optimizer_runs = 1000000` (DECISIONS.md
 ADR-004), on count 0 of each `PQCsignKAT_Dilithium{2,3,5}.rsp` (33-byte
@@ -91,7 +91,7 @@ message, empty context).
 
 * **Execution gas** is the gas of the external `verify` call as its caller
   measures it. `test/benchmarks.t.sol` holds a budget for each parameter set
-  (1.0M, 1.2M, 1.6M) and fails above it.
+  (890k, 1.055M, 1.44M) and fails above it.
 * **Calldata gas**: the expanded key travels in the calldata of every
   verification with the signature and is read in place from there, 21,216
   bytes for ML-DSA-44, 38,112 for ML-DSA-65 and 67,680 for ML-DSA-87
@@ -199,7 +199,7 @@ a revert, never a wrong verdict. `setKey` reverts `BadKeyLength`,
 | Polynomials (A + t1) | 16 + 4 | 30 + 6 | 56 + 8 |
 | Expanded key | 21,216 bytes | 38,112 bytes | 67,680 bytes |
 | From a FIPS 204 public key | `js/mldsa44.js` `publicKeyToBlob44` | `js/mldsa65.js` `publicKeyToBlob65` | `js/mldsa87.js` `publicKeyToBlob87` |
-| Runtime size (EIP-170 margin) | 21,608 (2,968) | 21,944 (2,632) | 22,137 (2,439) |
+| Runtime size (EIP-170 margin) | 22,860 (1,716) | 23,320 (1,256) | 23,513 (1,063) |
 | `setKey` gas (shape and fields, incl. the caller's copy of the key) | ~87k | ~156k | ~287k |
 
 `verify(pk, m, signature, ctx)` is FIPS 204 Alg. 3 (pure mode, context of 0 to

@@ -1155,3 +1155,82 @@ Transaction complète estimée par `test_gasPerVerification` : 1 228 412,
 1 620 382 et 2 403 228 gas. Sur `perf/dot-kernels`, le 44 mesuré sur la
 signature Python passe de 933 224 à 910 852 et ETHDilithium de 568 851 à
 542 657. La marge EIP-170 remonte à 3 274 / 2 938 / 2 746 octets.
+
+## ADR-017 — Couches intra-mot en `mulmod` à module décalé, noyaux de ligne hors ligne
+
+**Contexte**
+
+Profil du 44 à `3adf932` (897 221, trace opcode par opcode du KAT,
+`debug_traceCall`) : neuf permutations Keccak 375,8 k (42 %, fixées par
+FIPS 204 et le helper) ; cinq NTT directes 158 k ; quatre lignes de matvec
+avec la passe intra-mot inverse 150 k ; queues d'inverse 55 k ; hints 52 k ;
+décodage de z 42 k. Dans les deux passes intra-mot, chaque coefficient coûte
+`mul`, `shr`, `mod`. Par ailleurs les trois noyaux de ligne, appelés une fois,
+sont inlinés dans le point d'entrée, où le pipeline IR déplace des pointeurs
+de boucle en mémoire pour tenir dans 16 emplacements de pile : 11,4 k / 4,2 k
+/ 5,4 k de gas d'accès `PUSH` + `MLOAD` par vérification, et un jeu de
+variables différent à chaque modification du code autour (±8 k mesurés).
+
+**Décision**
+
+1. *`mulmod` positionnel.* Pour x·T = L + 2^P·H avec L < 2^P,
+   `mulmod(x, T, q << P)` vaut L + 2^P·(H mod q) : la partie du produit de
+   512 bits au-dessus de la coupe sort réduite, en un `MULMOD`, et les lanes
+   au-dessus de la lane voulue comptent avec un poids connu (2^64 ou 2^128
+   modulo q) pour lequel les constantes sont résolues. Sens direct :
+   K = [r²(r − g), r(r − g), r − g, 1], g = 2^64 mod q, coupe à 192 ; la
+   seconde constante du mot de table est prise en place (coupe à 224). Passe
+   inverse : T = Tlo + 2^128·Thi, Thi = λ et Tlo = 2^128(μ − λ) pour
+   y = λ·lo + μ·hi, coupe à 128.
+2. *Lanes hautes de la scission à l'échelle 2^-128.* Le noyau direct écrit
+   c2 et c3 de chaque mot multipliés par 2^-128 mod q (gratuit : c'est dans
+   la table). Le `mod` d'un mot à deux lanes de 128 bits est alors la somme
+   de ses deux lanes : y0 = `mod(s, q)`.
+3. *Un mot de table par mot packé pour la passe inverse* (64 mots au lieu de
+   48) : les trois constantes y sont des champs de 23 bits, la première est
+   le mot entier (sans masque), les deux autres un masque sans décalage.
+4. *Dernière ligne écrite après la boucle des autres* : deux sites d'appel,
+   donc les trois noyaux de ligne restent des fonctions avec leur propre
+   cadre de pile. Plus aucun accès à une variable déplacée en mémoire dans
+   les boucles chaudes des trois vérifieurs.
+5. Encodeurs de hints : masques d'empaquetage un bit plus haut,
+   multiplicateurs un bit plus bas, le décalage de l'indice de cellule
+   disparaît. Décodeurs de z : la norme des deux mots d'une itération est
+   contrôlée en une fois sur huit lanes de 32 bits.
+
+**Bornes**
+
+- Direct : lanes < 2^27 + q, constantes < q, donc chaque lane du produit
+  < 2^53 et les trois lanes sous la coupe n'atteignent pas 2^192.
+- Inverse : lanes de s et de dd < 2^50 pour 4, 5 et 7 colonnes
+  (2·(7(q − 1)² + q·2^23) et 7(q − 1)² + q·2^23 + q·2^26, 0,2 % de marge à
+  sept colonnes), Tlo < 2^69, donc lo·Tlo < 2^128. Sorties canoniques.
+- Affirmées dans les générateurs et dans `tools/gen/model_ntt_dot.py`
+  (étapes 1 à 3, sur les lanes que lit le noyau).
+
+**Conséquences** (`make bench`)
+
+| Vérifieur | Gas avant | Gas après | Transaction avant | après | Runtime avant | après |
+|---|---:|---:|---:|---:|---:|---:|
+| ML-DSA-44 | 897 221 | 868 321 | 1 228 412 | 1 199 512 | 21 608 | 22 860 |
+| ML-DSA-65 | 1 062 312 | 1 030 956 | 1 620 382 | 1 589 026 | 21 944 | 23 320 |
+| ML-DSA-87 | 1 451 772 | 1 409 969 | 2 403 228 | 2 361 425 | 22 137 | 23 513 |
+
+- La sortie de `nttFwMontPackedDotTb` n'est plus celle du noyau split réduite
+  modulo q : ses lanes hautes sont à l'échelle 2^-128. Tout lecteur de la
+  scission doit en tenir compte (`test/NTT_dilithium_dot.t.sol`).
+- Les motifs saturants de `test_core2Dot*_saturated`, construits dans le
+  domaine des coefficients, ne saturent plus les lanes hautes à l'échelle :
+  `test/matvec_row_dot.t.sol` alimente les noyaux de ligne au niveau des
+  lanes qu'ils lisent et tient les extrêmes pour 4, 5 et 7 colonnes.
+- La mise hors ligne dépend de l'inliner de solc 0.8.30 (une fonction
+  appelée une fois est inlinée, une fonction appelée avec un littéral est
+  spécialisée) : à remesurer à chaque changement de compilateur.
+- Marge EIP-170 : 1 716 / 1 256 / 1 063 octets (runtimes mesurés sur la base
+  d'ADR-016, `2510ec1` ; le chemin de vérification y est celui de `3adf932`,
+  où le profil ci-dessus a été relevé).
+- Plancher EIP-7623 du 87 : la transaction de vérification seule est à
+  4 585 gas du plancher du calldata (2 361 425 contre 2 356 840 ; 46 388
+  avant). Au-delà, une économie d'exécution n'abaisse plus ce qu'elle paie.
+- `make check_sol_2026_7` (ADR-016) passe sur ces noyaux : la séquence Yul
+  explicite reproduit les trois runtimes et la suite passe sans L ni E.
