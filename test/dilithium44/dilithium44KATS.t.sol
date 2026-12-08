@@ -6,8 +6,8 @@ pragma solidity ^0.8.13;
 // form (A_hat = ExpandA(rho), t1 = NTT(t1 * 2^13), tr = SHAKE256(pk, 64)) by js/mldsa44.js.
 
 import {Test, console} from "forge-std/Test.sol";
-import {ZKNOX_dilithium44} from "../src/dilithium44/ZKNOX_dilithium44.sol";
-import {F1600Helper} from "./F1600Helper.sol";
+import {ZKNOX_dilithium44} from "../../src/dilithium44/ZKNOX_dilithium44.sol";
+import {F1600Helper} from "../F1600Helper.sol";
 contract KATDilithium44Test is Test {
     ZKNOX_dilithium44 dilithium;
 

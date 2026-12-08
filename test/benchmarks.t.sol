@@ -5,7 +5,7 @@ pragma solidity ^0.8.13;
 // key expanded to the calldata form by js/mldsa{44,65,87}.js) and the kernels.
 // "Gas used" is the execution gas of the external verify call measured from
 // the caller; the calldata a transaction pays on top of it is reported by
-// test/dilithium{44,65,87}_key.t.sol (test_gasPerVerification).
+// test/dilithium*/dilithium*_key.t.sol (test_gasPerVerification).
 
 import {Test, console} from "forge-std/Test.sol";
 import {TAU, q} from "../src/ZKNOX_dilithium_utils.sol";

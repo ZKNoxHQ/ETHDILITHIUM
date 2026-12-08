@@ -2,29 +2,29 @@
 pragma solidity ^0.8.25;
 
 import {Test, console} from "forge-std/Test.sol";
-import {ZKNOX_dilithium87} from "../src/dilithium87/ZKNOX_dilithium87.sol";
-import {F1600Helper} from "./F1600Helper.sol";
+import {ZKNOX_dilithium65} from "../../src/dilithium65/ZKNOX_dilithium65.sol";
+import {F1600Helper} from "../F1600Helper.sol";
 import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
 
-/// NIST vectors through ZKNOX_dilithium87, from test/KAT/mldsa87_vectors.json
-/// (written by js/gen_test_vectors87.js):
-///   - the ACVP ML-DSA-87 sigVer vectors, external interface, pure mode:
+/// NIST vectors through ZKNOX_dilithium65, from test/KAT/mldsa65_vectors.json
+/// (written by js/gen_test_vectors65.js):
+///   - the ACVP ML-DSA-65 sigVer vectors, external interface, pure mode:
 ///     contexts of 0..255 bytes, messages up to 8 KB, valid signatures and
 ///     signatures corrupted in z, in the hints, in the commitment c~, and
 ///     modified messages, each with NIST's expected verdict;
-///   - the first counts of PQCsignKAT_Dilithium5.rsp (NIST reference
+///   - the first counts of PQCsignKAT_Dilithium3.rsp (NIST reference
 ///     implementation, deterministic signing, empty context).
-/// Every public key is expanded to its on-chain blob by js/mldsa87.js.
-contract Dilithium87VectorsTest is Test {
-    ZKNOX_dilithium87 dilithium;
+/// Every public key is expanded to its on-chain blob by js/mldsa65.js.
+contract Dilithium65VectorsTest is Test {
+    ZKNOX_dilithium65 dilithium;
 
     function setUp() public {
-        dilithium = new ZKNOX_dilithium87(F1600Helper.deploy(vm));
+        dilithium = new ZKNOX_dilithium65(F1600Helper.deploy(vm));
     }
 
     /// the file is a few MB: kept in memory, never in storage
     function _json() internal view returns (string memory) {
-        return vm.readFile("test/KAT/mldsa87_vectors.json");
+        return vm.readFile("test/KAT/mldsa65_vectors.json");
     }
 
     function _field(uint256 i, string memory f) internal pure returns (string memory) {
@@ -61,7 +61,7 @@ contract Dilithium87VectorsTest is Test {
 
     /// the 32-byte-message interface (ISigVerifier.verify(pk, hash, sig)): a
     /// deterministic signature of a 32-byte hash with an empty context, made
-    /// by js/gen_test_vectors87.js with the secret key of .rsp count 0
+    /// by js/gen_test_vectors65.js with the secret key of .rsp count 0
     /// (`.hash32` of the JSON), checked against that count's public key.
     function testInterfaceSelector() public {
         string memory json = _json();
@@ -83,7 +83,7 @@ contract Dilithium87VectorsTest is Test {
         // wrong hash
         assertEq(dilithium.verify(pk, ~h, sig), bytes4(0xFFFFFFFF));
         // wrong length
-        bytes memory short = new bytes(4626);
+        bytes memory short = new bytes(3308);
         assertEq(dilithium.verify(pk, h, short), bytes4(0xFFFFFFFF));
     }
 }

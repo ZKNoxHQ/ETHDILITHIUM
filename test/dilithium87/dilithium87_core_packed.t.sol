@@ -2,7 +2,7 @@
 pragma solidity ^0.8.25;
 
 import {Test, console} from "forge-std/Test.sol";
-import "../src/ZKNOX_dilithium_utils.sol";
+import "../../src/ZKNOX_dilithium_utils.sol";
 import {
     dilithiumCore1Packed87,
     dilithiumCore1PackedCalldata87,
@@ -21,26 +21,26 @@ import {
     POLY_BYTES87,
     KEY_POLYS87,
     KEY_BYTES87
-} from "../src/dilithium87/ZKNOX_dilithium87_core_packed.sol";
-import {BadPubKeyBlob, packPoly} from "../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
+} from "../../src/dilithium87/ZKNOX_dilithium87_core_packed.sol";
+import {BadPubKeyBlob, packPoly} from "../../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
 import {
     unpackH87,
     unpackZ87,
     zNormOk87,
     useHintDilithium87,
     dilithiumCore2_87
-} from "../src/dilithium87/ZKNOX_dilithium87_core.sol";
-import {OMEGA87, GAMMA2_87, TAU87} from "../src/dilithium87/ZKNOX_dilithium87_utils.sol";
-import {nttFw, nttInv} from "../src/ZKNOX_NTT_dilithium.sol";
+} from "../../src/dilithium87/ZKNOX_dilithium87_core.sol";
+import {OMEGA87, GAMMA2_87, TAU87} from "../../src/dilithium87/ZKNOX_dilithium87_utils.sol";
+import {nttFw, nttInv} from "../../src/ZKNOX_NTT_dilithium.sol";
 import {
     nttFwMontPacked,
     nttInvMontPackedRaw,
     nttInvMontPackedTailTb,
     _tablesMont
-} from "../src/ZKNOX_NTT_dilithium_mont.sol";
-import {sampleInBallNist} from "../src/ZKNOX_SampleInBall.sol";
-import {sampleInBallFastTau} from "../src/ZKNOX_shake_fast.sol";
-import {F1600Helper} from "./F1600Helper.sol";
+} from "../../src/ZKNOX_NTT_dilithium_mont.sol";
+import {sampleInBallNist} from "../../src/ZKNOX_SampleInBall.sol";
+import {sampleInBallFastTau} from "../../src/ZKNOX_shake_fast.sol";
+import {F1600Helper} from "../F1600Helper.sol";
 
 /// external wrappers for the calldata forms: vm.expectRevert on
 /// readPubKeyCalldata87, and the verifier's own kernels on a key and a

@@ -1,92 +1,92 @@
 // SPDX-License-Identifier: MIT
-// The ML-DSA-65 kernels of DECISIONS.md ADR-013 (src/dilithium65/ZKNOX_dilithium65_core_dot.sol)
+// The ML-DSA-87 kernels of DECISIONS.md ADR-013 (src/dilithium87/ZKNOX_dilithium87_core_dot.sol)
 // against the reference forms they replace in the verifier
-// (src/dilithium65/ZKNOX_dilithium65_core_packed.sol):
+// (src/dilithium87/ZKNOX_dilithium87_core_packed.sol):
 //   - the z decoder without byte reversal, on random bytes, at the norm
-//     boundaries, and with any bytes around the 3,200 it decodes (its reads
+//     boundaries, and with any bytes around the 4,480 it decodes (its reads
 //     start one byte early);
 //   - the first stage on the NIST KAT signature and on bit flips of it;
-//   - the whole second stage (dot transforms, five-column dot matvec, inverse
+//   - the whole second stage (dot transforms, seven-column dot matvec, inverse
 //     tail, hints) on random keys, vectors and hints, and on the inputs that
 //     saturate its bounds, in the coefficient domain and in the NTT domain.
 pragma solidity ^0.8.25;
 
 import {Test, console} from "forge-std/Test.sol";
-import {q} from "../src/ZKNOX_dilithium_utils.sol";
+import {q} from "../../src/ZKNOX_dilithium_utils.sol";
 import {
-    _unpackZPackedLazyCalldata65,
-    dilithiumCore1PackedCalldata65,
-    dilithiumCore2Calldata65,
-    KEY_BYTES65,
-    KEY_POLYS65,
-    POLY_BYTES65
-} from "../src/dilithium65/ZKNOX_dilithium65_core_packed.sol";
+    _unpackZPackedLazyCalldata87,
+    dilithiumCore1PackedCalldata87,
+    dilithiumCore2Calldata87,
+    KEY_BYTES87,
+    KEY_POLYS87,
+    POLY_BYTES87
+} from "../../src/dilithium87/ZKNOX_dilithium87_core_packed.sol";
 import {
-    _unpackZRotCalldata65,
-    dilithiumCore1DotCalldata65,
-    dilithiumCore2DotCalldata65
-} from "../src/dilithium65/ZKNOX_dilithium65_core_dot.sol";
+    _unpackZRotCalldata87,
+    dilithiumCore1DotCalldata87,
+    dilithiumCore2DotCalldata87
+} from "../../src/dilithium87/ZKNOX_dilithium87_core_dot.sol";
 
 /// external entry points, so that the kernels see calldata
-contract DotHarness65 {
+contract DotHarness87 {
     function unpackRot(bytes calldata zb) external pure returns (uint256[][] memory, bool) {
-        return _unpackZRotCalldata65(zb);
+        return _unpackZRotCalldata87(zb);
     }
 
     function unpackRef(bytes calldata zb) external pure returns (uint256[][] memory, bool) {
-        return _unpackZPackedLazyCalldata65(zb);
+        return _unpackZPackedLazyCalldata87(zb);
     }
 
-    /// gas of the two decoders on the same bytes (allocation of the five polynomials included)
+    /// gas of the two decoders on the same bytes (allocation of the seven polynomials included)
     function unpackGas(bytes calldata zb) external view returns (uint256 gasRot, uint256 gasRef) {
         uint256 g = gasleft();
-        _unpackZRotCalldata65(zb);
+        _unpackZRotCalldata87(zb);
         gasRot = g - gasleft();
         g = gasleft();
-        _unpackZPackedLazyCalldata65(zb);
+        _unpackZPackedLazyCalldata87(zb);
         gasRef = g - gasleft();
     }
 
-    /// z as bytes 1 .. 3200 of a larger blob: one foreign byte before, the rest after
+    /// z as bytes 1 .. 4480 of a larger blob: one foreign byte before, the rest after
     function unpackRotWithin(bytes calldata blob) external pure returns (uint256[][] memory, bool) {
-        return _unpackZRotCalldata65(blob[1:3201]);
+        return _unpackZRotCalldata87(blob[1:4481]);
     }
 
-    function core1Dot(bytes calldata sig) external pure returns (bool ok, bytes32 zh, uint256[6] memory masks) {
+    function core1Dot(bytes calldata sig) external pure returns (bool ok, bytes32 zh, uint256[8] memory masks) {
         uint256[][] memory zp;
-        (ok, zp, masks) = dilithiumCore1DotCalldata65(sig);
+        (ok, zp, masks) = dilithiumCore1DotCalldata87(sig);
         zh = ok ? keccak256(abi.encode(zp)) : bytes32(0);
     }
 
-    function core1Ref(bytes calldata sig) external pure returns (bool ok, bytes32 zh, uint256[6] memory masks) {
+    function core1Ref(bytes calldata sig) external pure returns (bool ok, bytes32 zh, uint256[8] memory masks) {
         uint256[][] memory zp;
-        (ok, zp, masks) = dilithiumCore1PackedCalldata65(sig);
+        (ok, zp, masks) = dilithiumCore1PackedCalldata87(sig);
         zh = ok ? keccak256(abi.encode(zp)) : bytes32(0);
     }
 
-    function core2Dot(bytes calldata key, uint256[][] memory z, uint256[] memory c, uint256[6] memory masks)
+    function core2Dot(bytes calldata key, uint256[][] memory z, uint256[] memory c, uint256[8] memory masks)
         external
         view
         returns (bytes memory w1, uint256 gasUsed)
     {
         uint256 g = gasleft();
-        w1 = dilithiumCore2DotCalldata65(key, z, c, masks);
+        w1 = dilithiumCore2DotCalldata87(key, z, c, masks);
         gasUsed = g - gasleft();
     }
 
-    function core2Ref(bytes calldata key, uint256[][] memory z, uint256[] memory c, uint256[6] memory masks)
+    function core2Ref(bytes calldata key, uint256[][] memory z, uint256[] memory c, uint256[8] memory masks)
         external
         view
         returns (bytes memory w1, uint256 gasUsed)
     {
         uint256 g = gasleft();
-        w1 = dilithiumCore2Calldata65(key, z, c, masks);
+        w1 = dilithiumCore2Calldata87(key, z, c, masks);
         gasUsed = g - gasleft();
     }
 }
 
-contract Dilithium65CoreDotTest is Test {
-    DotHarness65 h = new DotHarness65();
+contract Dilithium87CoreDotTest is Test {
+    DotHarness87 h = new DotHarness87();
 
     uint256 constant Q4 = q | (q << 64) | (q << 128) | (q << 192);
 
@@ -94,8 +94,8 @@ contract Dilithium65CoreDotTest is Test {
 
     function _assertSame(uint256[][] memory a, bool oka, uint256[][] memory b, bool okb) internal pure {
         assertEq(oka, okb);
-        assertEq(a.length, 5);
-        for (uint256 i = 0; i < 5; i++) {
+        assertEq(a.length, 7);
+        for (uint256 i = 0; i < 7; i++) {
             assertEq(a[i].length, 64);
             for (uint256 w = 0; w < 64; w++) {
                 assertEq(a[i][w], b[i][w]);
@@ -121,15 +121,15 @@ contract Dilithium65CoreDotTest is Test {
     }
 
     /// random bytes: mostly out of norm, every field value and every byte pattern exercised
-    function testFuzz_unpackZRot65(bytes32 seed) public view {
-        _assertZ(_random(seed, 3200));
+    function testFuzz_unpackZRot87(bytes32 seed) public view {
+        _assertZ(_random(seed, 4480));
     }
 
-    /// 1,280 fields equal to `fill` except the fields at position `pos` (0 .. 7)
+    /// 1,792 fields equal to `fill` except the fields at position `pos` (0 .. 7)
     /// of every pair of groups, equal to `val`
     function _fields(uint256 fill, uint256 pos, uint256 val) internal pure returns (bytes memory zb) {
-        zb = new bytes(3200);
-        for (uint256 g = 0; g < 320; g++) {
+        zb = new bytes(4480);
+        for (uint256 g = 0; g < 448; g++) {
             uint256 V;
             for (uint256 f = 0; f < 4; f++) {
                 V |= (4 * (g & 1) + f == pos ? val : fill) << (20 * f);
@@ -141,10 +141,10 @@ contract Dilithium65CoreDotTest is Test {
         }
     }
 
-    /// fields at the norm boundary: 196 / 197 and 1048379 / 1048380, in every
+    /// fields at the norm boundary: 120 / 121 and 1048455 / 1048456, in every
     /// field position of both groups of a pair
-    function test_unpackZRot65_boundaries() public view {
-        uint256[4] memory vals = [uint256(196), 197, 1048379, 1048380];
+    function test_unpackZRot87_boundaries() public view {
+        uint256[4] memory vals = [uint256(120), 121, 1048455, 1048456];
         for (uint256 v = 0; v < 4; v++) {
             for (uint256 pos = 0; pos < 8; pos++) {
                 // every other field = 2^19 (z = 0)
@@ -156,27 +156,27 @@ contract Dilithium65CoreDotTest is Test {
             assertFalse(_assertZ(_fields(524288, pos, 0xfffff)));
             assertFalse(_assertZ(_fields(524288, pos, 0)));
         }
-        bytes memory ff = new bytes(3200);
-        for (uint256 i = 0; i < 3200; i++) {
+        bytes memory ff = new bytes(4480);
+        for (uint256 i = 0; i < 4480; i++) {
             ff[i] = 0xff;
         }
         assertFalse(_assertZ(ff));
-        assertFalse(_assertZ(new bytes(3200)));
+        assertFalse(_assertZ(new bytes(4480)));
     }
 
     /// the reads start one byte before the 20 bytes they decode and the last
     /// one runs past them: neither the byte before z nor the bytes after it
     /// change anything
-    function testFuzz_unpackZRot65_foreign_bytes(bytes32 seed, bytes1 before, bytes32 after_) public view {
-        bytes memory zb = seed == bytes32(0) ? _fields(524288, 0, 524288) : _random(seed, 3200);
+    function testFuzz_unpackZRot87_foreign_bytes(bytes32 seed, bytes1 before, bytes32 after_) public view {
+        bytes memory zb = seed == bytes32(0) ? _fields(524288, 0, 524288) : _random(seed, 4480);
         (uint256[][] memory b, bool okb) = h.unpackRef(zb);
         (uint256[][] memory a, bool oka) = h.unpackRotWithin(abi.encodePacked(before, zb, after_));
         _assertSame(a, oka, b, okb);
     }
 
     /// in-norm z with the foreign byte at both extremes
-    function test_unpackZRot65_foreign_bytes_in_norm() public view {
-        bytes memory zb = _fields(524288, 3, 197);
+    function test_unpackZRot87_foreign_bytes_in_norm() public view {
+        bytes memory zb = _fields(524288, 3, 121);
         (uint256[][] memory b, bool okb) = h.unpackRef(zb);
         assertTrue(okb);
         (uint256[][] memory a, bool oka) =
@@ -187,20 +187,20 @@ contract Dilithium65CoreDotTest is Test {
     }
 
     /// first stage on the NIST KAT signature, then with one bit of z or of h flipped
-    function test_core1Dot65_real_signature() public view {
-        bytes memory sig = vm.parseJsonBytes(vm.readFile("test/KAT/mldsa65_kat0.json"), ".sig");
-        assertEq(sig.length, 3309);
-        (bool ok, bytes32 zh, uint256[6] memory masks) = h.core1Dot(sig);
-        (bool ok2, bytes32 zh2, uint256[6] memory masks2) = h.core1Ref(sig);
+    function test_core1Dot87_real_signature() public view {
+        bytes memory sig = vm.parseJsonBytes(vm.readFile("test/KAT/mldsa87_kat0.json"), ".sig");
+        assertEq(sig.length, 4627);
+        (bool ok, bytes32 zh, uint256[8] memory masks) = h.core1Dot(sig);
+        (bool ok2, bytes32 zh2, uint256[8] memory masks2) = h.core1Ref(sig);
         assertTrue(ok);
         assertTrue(ok2);
         assertEq(zh, zh2);
-        for (uint256 i = 0; i < 6; i++) {
+        for (uint256 i = 0; i < 8; i++) {
             assertEq(masks[i], masks2[i]);
         }
         for (uint256 k = 0; k < 40; k++) {
             bytes memory bad = abi.encodePacked(sig);
-            uint256 at = 48 + (uint256(keccak256(abi.encodePacked(k))) % 3261);
+            uint256 at = 64 + (uint256(keccak256(abi.encodePacked(k))) % 4563);
             bad[at] = bytes1(uint8(bad[at]) ^ (uint8(1) << uint8(k % 8)));
             (ok, zh,) = h.core1Dot(bad);
             (ok2, zh2,) = h.core1Ref(bad);
@@ -215,14 +215,14 @@ contract Dilithium65CoreDotTest is Test {
     /// field q - 1. mode 2: A at q - 1 on the odd fields and 0 on the even ones,
     /// t1 the other way round. mode 3: the mirror of mode 2.
     function _key(uint256 seed, uint256 mode) internal pure returns (bytes memory key) {
-        key = new bytes(KEY_BYTES65);
-        for (uint256 f = 0; f < KEY_POLYS65; f++) {
-            uint256 base = f * POLY_BYTES65;
+        key = new bytes(KEY_BYTES87);
+        for (uint256 f = 0; f < KEY_POLYS87; f++) {
+            uint256 base = f * POLY_BYTES87;
             assembly ("memory-safe") {
                 mstore(add(add(key, 32), base), 32)
             }
             // the parity of the fields set to q - 1 in modes 2 and 3
-            uint256 par = (mode == 2) == (f < KEY_POLYS65 - 6) ? 1 : 0;
+            uint256 par = (mode == 2) == (f < KEY_POLYS87 - 8) ? 1 : 0;
             for (uint256 m = 0; m < 32; m++) {
                 uint256 w;
                 if (mode == 0) {
@@ -240,7 +240,7 @@ contract Dilithium65CoreDotTest is Test {
                 }
             }
         }
-        uint256 t = KEY_POLYS65 * POLY_BYTES65;
+        uint256 t = KEY_POLYS87 * POLY_BYTES87;
         assembly ("memory-safe") {
             mstore(add(add(key, 32), t), 64)
         }
@@ -284,16 +284,16 @@ contract Dilithium65CoreDotTest is Test {
     function _inputs(uint256 seed, uint256 pattern)
         internal
         pure
-        returns (uint256[][] memory z, uint256[] memory c, uint256[6] memory masks)
+        returns (uint256[][] memory z, uint256[] memory c, uint256[8] memory masks)
     {
-        z = new uint256[][](5);
-        for (uint256 j = 0; j < 5; j++) {
+        z = new uint256[][](7);
+        for (uint256 j = 0; j < 7; j++) {
             if (pattern == 0) z[j] = _packed(seed ^ (j + 1), (seed >> j) & 1 == 1 ? Q4 : 0);
             else z[j] = _shape(pattern == 1 ? 1 : (pattern == 4 ? 0 : 3));
         }
         if (pattern == 0) c = _packed(seed ^ 77, 0);
         else c = _shape(pattern == 1 ? 2 : (pattern == 3 ? 0 : 3));
-        for (uint256 i = 0; i < 6; i++) {
+        for (uint256 i = 0; i < 8; i++) {
             masks[i] = pattern != 0
                 ? type(uint256).max
                 : uint256(keccak256(abi.encodePacked(seed, "h", i)))
@@ -306,31 +306,31 @@ contract Dilithium65CoreDotTest is Test {
         bytes memory ref;
         bytes memory got;
         {
-            (uint256[][] memory z, uint256[] memory c, uint256[6] memory masks) = _inputs(seed, pattern);
+            (uint256[][] memory z, uint256[] memory c, uint256[8] memory masks) = _inputs(seed, pattern);
             (ref, gasRef) = h.core2Ref(key, z, c, masks);
         }
         {
-            (uint256[][] memory z, uint256[] memory c, uint256[6] memory masks) = _inputs(seed, pattern);
+            (uint256[][] memory z, uint256[] memory c, uint256[8] memory masks) = _inputs(seed, pattern);
             (got, gasDot) = h.core2Dot(key, z, c, masks);
         }
-        assertEq(got.length, 768);
+        assertEq(got.length, 1024);
         assertEq(keccak256(got), keccak256(ref));
     }
 
     /// random key (fields < q), random lazy z, random c, random hint masks
-    function testFuzz_core2Dot65_matches_reference(uint256 seed) public view {
+    function testFuzz_core2Dot87_matches_reference(uint256 seed) public view {
         _checkCore2(seed, 0);
     }
 
     /// the inputs that reach the bounds of the dot products, of the
     /// accumulators and of the in-word pass
-    function test_core2Dot65_saturated() public view {
+    function test_core2Dot87_saturated() public view {
         for (uint256 pattern = 1; pattern <= 6; pattern++) {
             _checkCore2(0, pattern);
         }
     }
 
-    function test_dot65_gas() public view {
+    function test_dot87_gas() public view {
         (uint256 gasDot, uint256 gasRef) = _checkCore2(1, 0);
         console.log("second stage, reference kernels:", gasRef);
         console.log("second stage, dot kernels      :", gasDot);

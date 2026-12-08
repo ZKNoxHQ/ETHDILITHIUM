@@ -92,7 +92,7 @@ uint256 constant _ZHI87 = 0x00000000010fff8700000000010fff8700000000010fff870000
 // One polynomial of the expanded key as it is laid out: a length word of 32,
 // then its 32 words, used in place as a uint256[32]
 // (ZKNOX_dilithium44_core_packed.sol). Literals, so that inline assembly can use
-// them; test/dilithium87_key.t.sol checks they agree.
+// them; test/dilithium87/dilithium87_key.t.sol checks they agree.
 uint256 constant POLY_BYTES87 = 1056;
 uint256 constant KEY_POLYS87 = 64; // 56 of A plus 8 of t1
 uint256 constant KEY_BYTES87 = 67680; // KEY_POLYS87 * POLY_BYTES87 + 96, tr included
@@ -519,7 +519,7 @@ function _matvecRowSplit87(uint256[][] memory aRow, uint256 zs, uint256[] memory
 ///      differences of the lane sums; the outputs are reduced mod q as in the
 ///      ML-DSA-65 kernel, so the tail is shared. Same values as the row kernel
 ///      followed by the full inverse transform of the reduced row
-///      (test/dilithium87_core_packed.t.sol, saturated and random rows).
+///      (test/dilithium87/dilithium87_core_packed.t.sol, saturated and random rows).
 /// @param aRowCd calldata offset of the first word of A[i][0]
 /// @param t1Cd calldata offset of the first word of t1[i]
 /// @param acc the 64-word destination (dilithiumCore2Calldata87 reuses the

@@ -3,13 +3,13 @@ pragma solidity ^0.8.13;
 // Frozen ML-DSA-44 vector: key, message and signature produced by the Python
 // signer the other branches carry (pythonref/, dilithium-py, NIST mode), kept
 // as the output of a third implementation next to the NIST KATs
-// (test/dilithium44KATS.t.sol, test/dilithium44_vectors.t.sol). It cannot be
+// (test/dilithium44/dilithium44KATS.t.sol, test/dilithium44/dilithium44_vectors.t.sol). It cannot be
 // regenerated from this branch.
 
 import {Test, console} from "forge-std/Test.sol";
-import {ZKNOX_dilithium44} from "../src/dilithium44/ZKNOX_dilithium44.sol";
-import {F1600Helper} from "./F1600Helper.sol";
-import {encodePubKeyFlat} from "../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
+import {ZKNOX_dilithium44} from "../../src/dilithium44/ZKNOX_dilithium44.sol";
+import {F1600Helper} from "../F1600Helper.sol";
+import {encodePubKeyFlat} from "../../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
 
 contract Dilithium44Test is Test {
     ZKNOX_dilithium44 dilithium;

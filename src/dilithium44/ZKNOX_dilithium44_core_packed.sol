@@ -31,7 +31,7 @@
 //   a0 > 0  <=>  2g2 < D <= 2g2 + (q-1)/2
 //   h = 1: a1 <- a1 + (a0 > 0 ? 1 : 43) mod 44
 // verified exhaustively against useHintDilithium's arithmetic for every r in
-// [0, q) and both hint values (test/dilithium44_core_packed.t.sol).
+// [0, q) and both hint values (test/dilithium44/dilithium44_core_packed.t.sol).
 //
 // Packed layout and fused passes after fireblocks-labs/evm-ml-dsa-verifier
 // (MIT, cca262b); the kernels are ZKNOX's. See DECISIONS.md.
@@ -96,7 +96,7 @@ uint256 constant _SPREADH = 0x00000000000000002000000000000000400000000000000080
 
 // One polynomial of the expanded key as it is laid out: a length word of 32,
 // then its 32 words, used in place as a uint256[32]. Literals, so that inline
-// assembly can use them; test/dilithium44_key.t.sol checks they agree.
+// assembly can use them; test/dilithium44/dilithium44_key.t.sol checks they agree.
 uint256 constant POLY_BYTES = 1056;
 uint256 constant KEY_POLYS = 20; // 16 of A plus 4 of t1
 uint256 constant KEY_BYTES = 21216; // KEY_POLYS * POLY_BYTES + 96, tr included

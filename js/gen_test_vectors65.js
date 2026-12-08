@@ -4,13 +4,13 @@
 // Description: writes the ML-DSA-65 test vectors of the Solidity test suite
 // from the NIST files in test/KAT/ (run from the repository root:
 // `node js/gen_test_vectors65.js [rspCounts]`, default 10):
-//   - test/dilithium65KATS.t.sol: count 0 of PQCsignKAT_Dilithium3.rsp as a
-//     literal test, the same form as test/dilithium44KATS.t.sol (ML-DSA-44);
+//   - test/dilithium65/dilithium65KATS.t.sol: count 0 of PQCsignKAT_Dilithium3.rsp as a
+//     literal test, the same form as test/dilithium44/dilithium44KATS.t.sol (ML-DSA-44);
 //   - test/KAT/mldsa65_vectors.json: the NIST ACVP ML-DSA-65 sigVer vectors
 //     (external interface, pure, contexts of 0..255 bytes, valid and
 //     corrupted signatures) and the first `rspCounts` vectors of the .rsp,
 //     each with the on-chain public key blob, read by
-//     test/dilithium65_vectors.t.sol.
+//     test/dilithium65/dilithium65_vectors.t.sol.
 import fs from 'fs';
 import { expandPublicKey65, encodePublicKey65, hexToBytes, bytesToHex, keygen, sign, verify, PARAMS } from './mldsa65.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
@@ -35,7 +35,7 @@ function literalTest(v) {
   s += `// test/KAT/PQCsignKAT_Dilithium3.rsp, count = ${v.count}: pk expanded to the on-chain\n`;
   s += `// form (A_hat = ExpandA(rho), t1 = NTT(t1 * 2^13), tr = SHAKE256(pk, 64)) by js/mldsa65.js.\n\n`;
   s += 'import {Test, console} from "forge-std/Test.sol";\n';
-  s += 'import {ZKNOX_dilithium65} from "../src/dilithium65/ZKNOX_dilithium65.sol";\n';
+  s += 'import {ZKNOX_dilithium65} from "../../src/dilithium65/ZKNOX_dilithium65.sol";\n';
   s += 'import {F1600Helper} from "./F1600Helper.sol";\n';
   s += 'contract KATDilithium65Test is Test {\n';
   s += '    ZKNOX_dilithium65 dilithium;\n\n';
@@ -116,8 +116,8 @@ function literalTest(v) {
   return s;
 }
 
-fs.writeFileSync('test/dilithium65KATS.t.sol', literalTest(rsp[0]));
-console.log('wrote test/dilithium65KATS.t.sol (rsp count 0)');
+fs.writeFileSync('test/dilithium65/dilithium65KATS.t.sol', literalTest(rsp[0]));
+console.log('wrote test/dilithium65/dilithium65KATS.t.sol (rsp count 0)');
 
 // ---------------------------------------------------------------- JSON vectors
 const vectors = [];

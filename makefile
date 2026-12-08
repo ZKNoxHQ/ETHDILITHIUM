@@ -64,13 +64,13 @@ test_verifier_slow:
 	forge test -j$(CORES) -vv
 
 test_verifier44:
-	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv --match-path "test/dilithium44*"
+	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv --match-path "test/dilithium44/*"
 
 test_verifier65:
-	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv --match-path "test/dilithium65*"
+	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv --match-path "test/dilithium65/*"
 
 test_verifier87:
-	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv --match-path "test/dilithium87*"
+	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv --match-path "test/dilithium87/*"
 
 # Fresh keys and signatures made by @noble/post-quantum at test time (js/onthefly.js
 # through vm.ffi), verified on-chain: needs `make install_signer`.
@@ -83,7 +83,7 @@ test_onthefly:
 # 10.7 MB (65) and 17 MB (87).
 test_kat100_44:
 	node js/gen_test_vectors44.js 100
-	FOUNDRY_PROFILE=kat100 forge test -vv --match-path "test/dilithium44_vectors.t.sol" \
+	FOUNDRY_PROFILE=kat100 forge test -vv --match-path "test/dilithium44/dilithium44_vectors.t.sol" \
 		|| ( node js/gen_test_vectors44.js 10 ; exit 1 )
 	node js/gen_test_vectors44.js 10
 
@@ -92,13 +92,13 @@ test_kat100: test_kat100_65
 
 test_kat100_65:
 	node js/gen_test_vectors65.js 100
-	FOUNDRY_PROFILE=kat100 forge test -vv --match-path "test/dilithium65_vectors.t.sol" \
+	FOUNDRY_PROFILE=kat100 forge test -vv --match-path "test/dilithium65/dilithium65_vectors.t.sol" \
 		|| ( node js/gen_test_vectors65.js 10 ; exit 1 )
 	node js/gen_test_vectors65.js 10
 
 test_kat100_87:
 	node js/gen_test_vectors87.js 100
-	FOUNDRY_PROFILE=kat100 forge test -vv --match-path "test/dilithium87_vectors.t.sol" \
+	FOUNDRY_PROFILE=kat100 forge test -vv --match-path "test/dilithium87/dilithium87_vectors.t.sol" \
 		|| ( node js/gen_test_vectors87.js 10 ; exit 1 )
 	node js/gen_test_vectors87.js 10
 
@@ -131,5 +131,5 @@ bench:
 	@echo "Verification, execution gas (test/benchmarks.t.sol)"
 	@forge test --match-path test/benchmarks.t.sol -j$(CORES) -vv | awk -f script/bench.awk
 	@echo
-	@echo "Whole transaction, key and signature in the calldata (test/dilithium*_key.t.sol)"
+	@echo "Whole transaction, key and signature in the calldata (test/dilithium*/dilithium*_key.t.sol)"
 	@forge test --match-test test_gasPerVerification -j$(CORES) -vv | awk -f script/bench_tx.awk

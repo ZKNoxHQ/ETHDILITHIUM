@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // ML-DSA-44 with the expanded public key in the calldata: the key bytes, what
 // the verifier refuses, and what a verification transaction costs (the form
-// of test/dilithium65_key.t.sol, DECISIONS.md ADR-010).
+// of test/dilithium65/dilithium65_key.t.sol, DECISIONS.md ADR-010).
 pragma solidity ^0.8.25;
 
 import {Test, console} from "forge-std/Test.sol";
-import {ZKNOX_dilithium44} from "../src/dilithium44/ZKNOX_dilithium44.sol";
+import {ZKNOX_dilithium44} from "../../src/dilithium44/ZKNOX_dilithium44.sol";
 import {
     readPubKeyCalldata,
     checkPubKeyCalldata,
@@ -14,10 +14,10 @@ import {
     POLY_BYTES,
     KEY_POLYS,
     KEY_BYTES
-} from "../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
-import {PubKey} from "../src/ZKNOX_dilithium_utils.sol";
+} from "../../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
+import {PubKey} from "../../src/ZKNOX_dilithium_utils.sol";
 import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
-import {F1600Helper} from "./F1600Helper.sol";
+import {F1600Helper} from "../F1600Helper.sol";
 
 /// same signature as the verifier, does nothing: subtracting a call to it
 /// removes the caller-side cost of building the 21,216-byte argument, which a

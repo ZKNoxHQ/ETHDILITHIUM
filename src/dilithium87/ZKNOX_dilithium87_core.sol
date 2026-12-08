@@ -85,7 +85,7 @@ function useHintDilithium87(uint256[][] memory h, uint256[][] memory r) pure ret
 
 /// @notice Scalar second stage: w1 bytes of UseHint(h, A.z - c.t1) for the
 ///         challenge hash. Same output as dilithiumCore2Packed87 and
-///         dilithiumCore2Calldata87 (asserted in test/dilithium87_core_packed.t.sol).
+///         dilithiumCore2Calldata87 (asserted in test/dilithium87/dilithium87_core_packed.t.sol).
 /// @param pk A (8 x 7) and t1 (8) in their stored compact form (NTT domain)
 /// @param z 7 polynomials, canonical coefficients (unpackZ87); transformed IN PLACE
 /// @param cNtt NTT(c), 256 canonical coefficients

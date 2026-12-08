@@ -54,7 +54,7 @@ on `@noble/post-quantum` (`ml_dsa44`), same interface as `mldsa65.js`.
   external/pure (30), sigVer external/pure (15) and the 100 signatures of
   `PQCsignKAT_Dilithium2.rsp`.
 * **Test vectors of the Solidity suite**: `node js/gen_test_vectors44.js [rspCounts]`
-  writes `test/dilithium44KATS.t.sol` (KAT count 0, hex literals) and
+  writes `test/dilithium44/dilithium44KATS.t.sol` (KAT count 0, hex literals) and
   `test/KAT/mldsa44_vectors.json` / `mldsa44_kat0.json`.
 
 # ML-DSA-65 signer (`mldsa65.js`)
@@ -94,7 +94,7 @@ on `@noble/post-quantum` (`ml_dsa65`). No Python needed.
   deterministic and hedged), sigVer external/pure (15), and the 100 signatures
   of `PQCsignKAT_Dilithium3.rsp`.
 * **Test vectors of the Solidity suite** — `node js/gen_test_vectors65.js [rspCounts]`
-  writes `test/dilithium65KATS.t.sol` (KAT count 0, literal) and
+  writes `test/dilithium65/dilithium65KATS.t.sol` (KAT count 0, literal) and
   `test/KAT/mldsa65_vectors.json` / `mldsa65_kat0.json` (ACVP sigVer vectors,
   the first `rspCounts` KAT counts, signer vectors, each with its on-chain key).
 
@@ -120,7 +120,7 @@ verifier, on `@noble/post-quantum` (`ml_dsa87`), same interface as
   external/pure (30), sigVer external/pure (15) and the 100 signatures of
   `PQCsignKAT_Dilithium5.rsp`.
 * **Test vectors of the Solidity suite**: `node js/gen_test_vectors87.js [rspCounts]`
-  writes `test/dilithium87KATS.t.sol` (KAT count 0, hex literals) and
+  writes `test/dilithium87/dilithium87KATS.t.sol` (KAT count 0, hex literals) and
   `test/KAT/mldsa87_vectors.json` / `mldsa87_kat0.json`.
 
 # Account deployment scripts (`execute.js`, `pkDeploy.js`, `accountDeploy.js`)

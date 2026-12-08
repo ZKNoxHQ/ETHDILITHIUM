@@ -112,7 +112,7 @@ function useHintDilithium65(uint256[][] memory h, uint256[][] memory r) pure ret
 
 /// @notice Scalar second stage: w1 bytes of UseHint(h, A.z - c.t1) for the
 ///         challenge hash. Same output as dilithiumCore2Packed65 (asserted in
-///         test/dilithium65_core_packed.t.sol).
+///         test/dilithium65/dilithium65_core_packed.t.sol).
 /// @param pk A (6 x 5) and t1 (6) in their stored compact form (NTT domain)
 /// @param z 5 polynomials, canonical coefficients (unpackZ65); transformed IN PLACE
 /// @param cNtt NTT(c), 256 canonical coefficients

@@ -2,8 +2,8 @@
 pragma solidity ^0.8.25;
 
 import {Test, console} from "forge-std/Test.sol";
-import "../src/ZKNOX_dilithium_utils.sol";
-import {dilithiumCore1, dilithiumCore2} from "../src/dilithium44/ZKNOX_dilithium44_core.sol";
+import "../../src/ZKNOX_dilithium_utils.sol";
+import {dilithiumCore1, dilithiumCore2} from "../../src/dilithium44/ZKNOX_dilithium44_core.sol";
 import {
     dilithiumCore1Packed,
     dilithiumCore2Packed,
@@ -19,13 +19,13 @@ import {
     KEY_BYTES,
     KEY_POLYS,
     POLY_BYTES
-} from "../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
-import {unpackH, unpackZ} from "../src/dilithium44/ZKNOX_dilithium44_core.sol";
-import {GAMMA_1_MINUS_BETA, OMEGA} from "../src/ZKNOX_dilithium_utils.sol";
-import {useHintDilithium} from "../src/ZKNOX_hint.sol";
-import {nttFw, nttInv} from "../src/ZKNOX_NTT_dilithium.sol";
-import {nttFwMontPacked, nttInvMontPackedRaw} from "../src/ZKNOX_NTT_dilithium_mont.sol";
-import {sampleInBallNist} from "../src/ZKNOX_SampleInBall.sol";
+} from "../../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
+import {unpackH, unpackZ} from "../../src/dilithium44/ZKNOX_dilithium44_core.sol";
+import {GAMMA_1_MINUS_BETA, OMEGA} from "../../src/ZKNOX_dilithium_utils.sol";
+import {useHintDilithium} from "../../src/ZKNOX_hint.sol";
+import {nttFw, nttInv} from "../../src/ZKNOX_NTT_dilithium.sol";
+import {nttFwMontPacked, nttInvMontPackedRaw} from "../../src/ZKNOX_NTT_dilithium_mont.sol";
+import {sampleInBallNist} from "../../src/ZKNOX_SampleInBall.sol";
 
 /// external wrapper so that vm.expectRevert can observe readPubKeyCalldata's revert
 contract PkReader {

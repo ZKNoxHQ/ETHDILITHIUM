@@ -95,7 +95,7 @@ uint256 constant _ZCAN = 0x0000000000801fff0000000000801fff0000000000801fff00000
 // One polynomial of the expanded key as it is laid out: a length word of 32,
 // then its 32 words, used in place as a uint256[32]
 // (ZKNOX_dilithium44_core_packed.sol). Literals, so that inline assembly can use
-// them; test/dilithium65_key.t.sol checks they agree.
+// them; test/dilithium65/dilithium65_key.t.sol checks they agree.
 uint256 constant POLY_BYTES65 = 1056;
 uint256 constant KEY_POLYS65 = 36; // 30 of A plus 6 of t1
 uint256 constant KEY_BYTES65 = 38112; // KEY_POLYS65 * POLY_BYTES65 + 96, tr included

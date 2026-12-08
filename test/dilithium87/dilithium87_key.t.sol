@@ -4,11 +4,11 @@
 pragma solidity ^0.8.25;
 
 import {Test, console} from "forge-std/Test.sol";
-import {ZKNOX_dilithium87} from "../src/dilithium87/ZKNOX_dilithium87.sol";
-import {POLY_BYTES87, KEY_POLYS87, KEY_BYTES87} from "../src/dilithium87/ZKNOX_dilithium87_core_packed.sol";
-import {BadPubKeyBlob} from "../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
+import {ZKNOX_dilithium87} from "../../src/dilithium87/ZKNOX_dilithium87.sol";
+import {POLY_BYTES87, KEY_POLYS87, KEY_BYTES87} from "../../src/dilithium87/ZKNOX_dilithium87_core_packed.sol";
+import {BadPubKeyBlob} from "../../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
 import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
-import {F1600Helper} from "./F1600Helper.sol";
+import {F1600Helper} from "../F1600Helper.sol";
 
 /// same signature as the verifier, does nothing: subtracting a call to it
 /// removes the caller-side cost of building the 67,680-byte argument, which a

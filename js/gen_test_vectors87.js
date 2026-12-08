@@ -4,14 +4,14 @@
 // Description: writes the ML-DSA-87 test vectors of the Solidity test suite
 // from the NIST files in test/KAT/ (run from the repository root:
 // `node js/gen_test_vectors87.js [rspCounts]`, default 10):
-//   - test/dilithium87KATS.t.sol: count 0 of PQCsignKAT_Dilithium5.rsp as a
+//   - test/dilithium87/dilithium87KATS.t.sol: count 0 of PQCsignKAT_Dilithium5.rsp as a
 //     literal test (on-chain key, signature and message as hex literals, no
 //     JSON parsing involved);
 //   - test/KAT/mldsa87_vectors.json: the NIST ACVP ML-DSA-87 sigVer vectors
 //     (external interface, pure, contexts of 0..255 bytes, valid and
 //     corrupted signatures), the first `rspCounts` vectors of the .rsp and
 //     signer vectors, each with the on-chain public key blob, read by
-//     test/dilithium87_vectors.t.sol and test/dilithium87_key.t.sol;
+//     test/dilithium87/dilithium87_vectors.t.sol and test/dilithium87/dilithium87_key.t.sol;
 //   - test/KAT/mldsa87_kat0.json: count 0 alone with its expanded key, for the
 //     kernel tests.
 import fs from 'fs';
@@ -37,7 +37,7 @@ function literalTest(v) {
   s += `// test/KAT/PQCsignKAT_Dilithium5.rsp, count = ${v.count}: pk expanded to the on-chain\n`;
   s += '// form (A_hat = ExpandA(rho), t1 = NTT(t1 * 2^13), tr = SHAKE256(pk, 64)) by js/mldsa87.js.\n\n';
   s += 'import {Test, console} from "forge-std/Test.sol";\n';
-  s += 'import {ZKNOX_dilithium87} from "../src/dilithium87/ZKNOX_dilithium87.sol";\n';
+  s += 'import {ZKNOX_dilithium87} from "../../src/dilithium87/ZKNOX_dilithium87.sol";\n';
   s += 'import {F1600Helper} from "./F1600Helper.sol";\n\n';
   s += 'contract KATDilithium87Test is Test {\n';
   s += '    ZKNOX_dilithium87 dilithium;\n\n';
@@ -90,8 +90,8 @@ function literalTest(v) {
   return s;
 }
 
-fs.writeFileSync('test/dilithium87KATS.t.sol', literalTest(rsp[0]));
-console.log('wrote test/dilithium87KATS.t.sol (rsp count 0)');
+fs.writeFileSync('test/dilithium87/dilithium87KATS.t.sol', literalTest(rsp[0]));
+console.log('wrote test/dilithium87/dilithium87KATS.t.sol (rsp count 0)');
 
 // ---------------------------------------------------------------- JSON vectors
 const vectors = [];

@@ -48,7 +48,7 @@ make test
 | `make check_generated` | the generated kernels are what `tools/gen` emits |
 
 `make test` is the first three. The vectors of the Solidity suite are committed
-(`test/KAT/mldsa{44,65,87}_*.json`, `test/dilithium*KATS.t.sol`);
+(`test/KAT/mldsa{44,65,87}_*.json`, `test/dilithium*/dilithium*KATS.t.sol`);
 `make gen_test_vectors` rebuilds them from the NIST files with the JS signer
 and reproduces them byte for byte.
 
@@ -69,7 +69,7 @@ Verification, execution gas (test/benchmarks.t.sol)
   NTTInvScalar            215,127
   SampleInBallNIST        556,530
 
-Whole transaction, key and signature in the calldata (test/dilithium*_key.t.sol)
+Whole transaction, key and signature in the calldata (test/dilithium*/dilithium*_key.t.sol)
              calldata B    execution     calldata        total
   ML-DSA-44      23,968      919,743      309,584    1,250,327
   ML-DSA-65      41,760    1,112,751      538,132    1,671,883
@@ -175,8 +175,8 @@ the same with the 32-byte hash as message and an empty context.
 * `PQCsignKAT_Dilithium{2,3,5}.rsp`: 100 vectors each of the reference
   implementation's `PQCgenKAT_sign` (FIPS 204 ML-DSA-44 / 65 / 87), regenerated
   identically by `c-ref` (`make test_cref_kat`). Count 0 is the literal test
-  `test/dilithium{44,65,87}KATS.t.sol` and the benchmark vector, the first 10
-  counts go through `test/dilithium{44,65,87}_vectors.t.sol`, all 100 through
+  `test/dilithium*/dilithium*KATS.t.sol` and the benchmark vector, the first 10
+  counts go through `test/dilithium*/dilithium*_vectors.t.sol`, all 100 through
   `make test_kat100_*`.
 * `ACVP_ML-DSA-{44,65,87}_{keyGen,sigGen,sigVer}-FIPS204.json`: the groups of
   each parameter set from `ML-DSA-{keyGen,sigGen,sigVer}-FIPS204/internalProjection.json`
@@ -203,10 +203,12 @@ the NIST verifiers do not use (DECISIONS.md ADR-014):
   of this work; `script/` keeps the two awk filters of `make bench`.
 
 It also gives the ML-DSA-44 contract and files the suffix of the two others
-(`ZKNOX_dilithium` is `ZKNOX_dilithium44`, its tests `test/dilithium44*`) and
-puts each parameter set in its own directory, `src/dilithium{44,65,87}/`. File
-and contract names only; the shared `ZKNOX_dilithium_utils.sol`, NTT, hint and
-SHAKE files stay at the root of `src/` under their names.
+(`ZKNOX_dilithium` is `ZKNOX_dilithium44`) and puts each parameter set in its
+own directory, `src/dilithium{44,65,87}/` and `test/dilithium{44,65,87}/`. File
+and contract names only; what the three share stays at the root: in `src/`,
+`ZKNOX_dilithium_utils.sol` and the NTT, hint, SampleInBall and SHAKE files; in
+`test/`, their tests, `benchmarks.t.sol`, `onthefly.t.sol`,
+`ecml_signer_compat.t.sol`, `F1600Helper.sol` and `KAT/`.
 
 The runtime bytecode of the three verifiers is the one of that commit, byte
 for byte (metadata hash aside).

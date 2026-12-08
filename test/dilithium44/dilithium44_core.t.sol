@@ -3,7 +3,7 @@ pragma solidity ^0.8.13;
 //  Code obtained from `generate_test_vectors.py` python file
 
 import {Test, console} from "forge-std/Test.sol";
-import {unpackZ} from "../src/dilithium44/ZKNOX_dilithium44_core.sol";
+import {unpackZ} from "../../src/dilithium44/ZKNOX_dilithium44_core.sol";
 
 contract Dilithium44CoreTest is Test {
     function testUnpackZ() public view {

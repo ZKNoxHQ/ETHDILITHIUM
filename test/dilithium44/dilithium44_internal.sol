@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.25;
 
-import "../src/dilithium44/ZKNOX_dilithium44.sol";
-import "../src/ZKNOX_dilithium_utils.sol";
+import "../../src/dilithium44/ZKNOX_dilithium44.sol";
+import "../../src/ZKNOX_dilithium_utils.sol";
 
 contract ZKNOX_Dilithium44_internal is ZKNOX_dilithium44 {
     constructor(address helper) ZKNOX_dilithium44(helper) {}

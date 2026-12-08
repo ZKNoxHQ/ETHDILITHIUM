@@ -36,7 +36,7 @@ import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
  *         install per key. An SSTORE2 key would cost 8.5M to deposit today and
  *         about 59.2M once EIP-8037 prices code deposit at 1,530 gas/byte, for
  *         a break-even near 17 verifications per key today and 122 after
- *         (ADR-007, test/dilithium65_key.t.sol).
+ *         (ADR-007, test/dilithium65/dilithium65_key.t.sol).
  *
  *         The ECML-Signer Ledger app (ZKNoxHQ/ecml-signer) signs a 32-byte hash
  *         in pure mode with an empty context, which is what

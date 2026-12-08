@@ -12,7 +12,7 @@
 pragma solidity ^0.8.25;
 
 import {Test, console} from "forge-std/Test.sol";
-import {q} from "../src/ZKNOX_dilithium_utils.sol";
+import {q} from "../../src/ZKNOX_dilithium_utils.sol";
 import {
     _unpackZPackedLazyCalldata,
     dilithiumCore1PackedCalldata,
@@ -22,14 +22,14 @@ import {
     KEY_BYTES,
     KEY_POLYS,
     POLY_BYTES
-} from "../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
+} from "../../src/dilithium44/ZKNOX_dilithium44_core_packed.sol";
 import {
     _unpackZRotCalldata,
     dilithiumCore1DotCalldata,
     dilithiumCore2DotCalldata,
     useHintFrac
-} from "../src/dilithium44/ZKNOX_dilithium44_core_dot.sol";
-import {useHintDilithium} from "../src/ZKNOX_hint.sol";
+} from "../../src/dilithium44/ZKNOX_dilithium44_core_dot.sol";
+import {useHintDilithium} from "../../src/ZKNOX_hint.sol";
 
 /// external entry points, so that the kernels see calldata
 contract DotHarness {
