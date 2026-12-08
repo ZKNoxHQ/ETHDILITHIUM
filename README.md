@@ -200,7 +200,13 @@ the NIST verifiers do not use (DECISIONS.md ADR-014):
   signatures come from noble;
 * `dilizkium/` and `c-lowram/` (the low-RAM C code now lives in the Ledger app);
 * the deployment scripts (`script/*.s.sol`, `script/*.sh`), which are not part
-  of this work; `script/` keeps the two awk filters of `make bench`.
+  of this work; `script/` keeps the two awk filters of `make bench`;
+* `ZKNOX_shake4x.sol`, four Keccak-f[1600] in parallel by SWAR in pure
+  Solidity, an experiment nothing imports, with its test. The three SHAKE files
+  left each have a role: `ZKNOX_shake.sol` is the scalar reference of the
+  tests, `ZKNOX_shake_fast.sol` the sponge on the external helper, whose
+  `shake256Batch` the verifiers run, `ZKNOX_shake_compact.sol` the compact
+  sponge they call for the rare paths.
 
 It also gives the ML-DSA-44 contract and files the suffix of the two others
 (`ZKNOX_dilithium` is `ZKNOX_dilithium44`) and puts each parameter set in its

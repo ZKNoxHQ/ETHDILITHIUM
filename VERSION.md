@@ -6,7 +6,7 @@
 
 ## [unreleased] — 2026-12-08 — branche `for-audit` : les trois vérifieurs NIST seuls, sans ETHDilithium ni Python
 
-### Measured (`make bench`, via-IR, `optimizer_runs = 1000000` ; 176/176 tests sur les deux profils)
+### Measured (`make bench`, via-IR, `optimizer_runs = 1000000` ; 162/162 tests sur les deux profils)
 | | `perf/dot-kernels` `8430a13` | **`for-audit`** |
 |---|---:|---:|
 | `ZKNOX_dilithium44.verify` (ML-DSA-44, exécution) | 933 224 (signature Python) | **919 136** (KAT, compte 0) |
@@ -40,6 +40,12 @@ contrat de test autour de l'appel.
   `script/deploy_dilithium65.sh`, `script/deploy_dilithium87.sh`. `script/`
   ne garde que les deux filtres awk de `make bench`.
 - `pythonref/`, `dilizkium/`, `c-lowram/`, le sous-module `lib/sstore2`.
+- `src/ZKNOX_shake4x.sol` et `test/shake4x.t.sol` (14 tests) : quatre
+  Keccak-f[1600] en parallèle par SWAR, en Solidity pur. Une expérience que
+  rien n'importe : les vérifieurs font tourner SHAKE256 sur le helper externe
+  (`ZKNOX_shake_compact.sol` sur `ZKNOX_shake_fast.sol`), et la référence
+  scalaire des tests est `ZKNOX_shake.sol`. Il reste donc trois fichiers
+  SHAKE : la référence, le sponge sur helper et sa forme compacte.
 - Dans `c-ref` : le commutateur `ETHDILITHIUM`, `keccak_prng.*`,
   `keccak256.*`, `test_keccak_prng.c`, `test_sample_in_ball.c`, `test_poly.c`,
   `nistkat/example_eth.c`, et un affichage de `mu` laissé dans

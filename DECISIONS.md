@@ -909,7 +909,14 @@ vérifieurs NIST n'a pas à lire le reste.
    `ZKNOX_dilithium_utils.sol`. Retirés enfin les scripts de déploiement des
    vérifieurs NIST et du helper Keccak-f[1600] (`script/*.s.sol`,
    `script/*.sh`), qui ne font pas partie de ce travail : `script/` ne garde
-   que les deux filtres awk de `make bench`.
+   que les deux filtres awk de `make bench`. Retiré de même
+   `ZKNOX_shake4x.sol` (quatre Keccak-f[1600] en parallèle par SWAR, Solidity
+   pur) avec son test : rien ne l'importe. Les trois fichiers SHAKE qui
+   restent ont chacun un rôle : `ZKNOX_shake.sol` est la référence scalaire
+   des tests (et de `sampleInBallNist`), `ZKNOX_shake_fast.sol` le sponge sur
+   le helper externe dont `shake256Batch` et `f1600Fast170` sont dans les
+   vérifieurs, `ZKNOX_shake_compact.sol` la forme compacte que les vérifieurs
+   appellent (ADR-013).
 3. Le 44 prend la forme de test du 65 et du 87 : `js/mldsa44.js`,
    `js/gen_test_vectors44.js`, `PQCsignKAT_Dilithium2.rsp` et les groupes ACVP
    ML-DSA-44 dans `test/KAT/`, `test/dilithium44/dilithium44_vectors.t.sol`. Les tests de
@@ -948,7 +955,8 @@ vérifieurs NIST n'a pas à lire le reste.
 - Le bytecode d'exécution des trois vérifieurs est celui de `8430a13`, octet
   pour octet hors hash de métadonnées (22 926, 23 976 et 24 137 octets) :
   seuls des commentaires ont changé dans les fichiers qu'ils compilent.
-- 176 tests sur 30 suites, sur les deux profils, sans Python.
+- 162 tests sur 29 suites, sur les deux profils, sans Python (176 sur 30
+  avant le retrait de `shake4x.t.sol`).
 - `make bench` mesure le 44 sur le compte 0 du KAT, comme le 65 et le 87 :
   919 136. Les 933 224 des entrées précédentes étaient mesurés sur une
   signature du signer Python ; le bytecode étant le même, l'écart vient du
