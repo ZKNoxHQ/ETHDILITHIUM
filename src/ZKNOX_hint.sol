@@ -19,7 +19,7 @@ function reduceModPm(int256 r0) pure returns (int256 res) {
     }
 }
 
-// Decompose function equivalent to the Python version
+// Decompose (FIPS 204 Alg. 36), scalar reference form
 function decompose(uint256 r) pure returns (int256 r1, int256 r0) {
     // casting to 'int256' is safe because q is 23-bit long
     // forge-lint: disable-next-line(unsafe-typecast)

@@ -5,10 +5,10 @@ NISTFLAGS += -Wno-unused-result -O3 -fomit-frame-pointer
 SOURCES = sign.c packing.c polyvec.c poly.c ntt.c reduce.c rounding.c
 HEADERS = config.h params.h api.h sign.h packing.h polyvec.h poly.h ntt.h \
   reduce.h rounding.h symmetric.h randombytes.h
-KECCAK_SOURCES = $(SOURCES) fips202.c symmetric-shake.c keccak_prng.c keccak256.c
+KECCAK_SOURCES = $(SOURCES) fips202.c symmetric-shake.c
 KECCAK_HEADERS = $(HEADERS) fips202.h
 
-.PHONY: all speed shared clean
+.PHONY: all nistkat speed shared clean
 
 all: \
   test/test_dilithium2 \
@@ -108,11 +108,6 @@ nistkat/PQCgenKAT_sign2: nistkat/PQCgenKAT_sign.c nistkat/rng.c nistkat/rng.h $(
 	$(CC) $(NISTFLAGS) -DDILITHIUM_MODE=2 \
 	  -o $@ $< nistkat/rng.c $(KECCAK_SOURCES) $(LDFLAGS) -lcrypto
 
-nistkat/PQCgenKAT_sign2_eth: nistkat/PQCgenKAT_sign.c nistkat/rng.c nistkat/rng.h $(KECCAK_SOURCES) \
-  $(KECCAK_HEADERS)
-	$(CC) $(NISTFLAGS) -DDILITHIUM_MODE=2 -DETHDILITHIUM=1 \
-	  -o $@ $< nistkat/rng.c $(KECCAK_SOURCES) $(LDFLAGS) -lcrypto
-
 nistkat/PQCgenKAT_sign3: nistkat/PQCgenKAT_sign.c nistkat/rng.c nistkat/rng.h $(KECCAK_SOURCES) \
   $(KECCAK_HEADERS)
 	$(CC) $(NISTFLAGS) -DDILITHIUM_MODE=3 \
@@ -132,9 +127,6 @@ clean:
 	rm -f test/test_dilithium2
 	rm -f test/test_dilithium3
 	rm -f test/test_dilithium5
-	rm -f test/test_keccak_prng
-	rm -f test/test_sample_in_ball
-	rm -f test/test_poly
 	rm -f test/test_vectors2
 	rm -f test/test_vectors3
 	rm -f test/test_vectors5
@@ -145,23 +137,10 @@ clean:
 	rm -f nistkat/PQCgenKAT_sign2
 	rm -f nistkat/PQCgenKAT_sign3
 	rm -f nistkat/PQCgenKAT_sign5
+	rm -f nistkat/example
+	rm -f PQCsignKAT_Dilithium*.req PQCsignKAT_Dilithium*.rsp
 
 nistkat/example: nistkat/example.c nistkat/rng.c nistkat/rng.h $(KECCAK_SOURCES) \
   $(KECCAK_HEADERS)
 	$(CC) $(NISTFLAGS) -DDILITHIUM_MODE=2 \
 	  -o $@ $< nistkat/rng.c $(KECCAK_SOURCES) $(LDFLAGS) -lcrypto
-
-nistkat/example_eth: nistkat/example_eth.c nistkat/rng.c nistkat/rng.h $(KECCAK_SOURCES) \
-  $(KECCAK_HEADERS)
-	$(CC) $(NISTFLAGS) -DDILITHIUM_MODE=2 -DETHDILITHIUM=1 \
-	  -o $@ $< nistkat/rng.c $(KECCAK_SOURCES) $(LDFLAGS) -lcrypto
-
-test/test_keccak_prng: test/test_keccak_prng.o keccak_prng.o keccak256.o
-	$(CC) -o $@ $^ $(CFLAGS)
-
-test/test_sample_in_ball: test/test_sample_in_ball.o randombytes.c $(KECCAK_SOURCES) $(KECCAK_HEADERS)
-	$(CC) $(CFLAGS) -DDILITHIUM_MODE=2 -DETHDILITHIUM=1 -o $@ $< randombytes.c $(KECCAK_SOURCES)
-
-test/test_poly: test/test_poly.o randombytes.c $(KECCAK_SOURCES) $(KECCAK_HEADERS)
-	$(CC) $(CFLAGS) -DDILITHIUM_MODE=2 -DETHDILITHIUM=1 -o $@ $< randombytes.c $(KECCAK_SOURCES)
-

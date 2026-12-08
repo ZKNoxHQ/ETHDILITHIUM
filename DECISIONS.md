@@ -1,5 +1,10 @@
 # DECISIONS.md — architecture decision records
 
+> Branche `for-audit`. ADR-001 à ADR-013 sont ceux de `perf/dot-kernels`
+> (`8430a13`), sans modification : les chemins `pythonref/...`,
+> `ZKNOX_ethdilithium` et les chiffres « ETH » qu'ils citent décrivent cette
+> branche-là. ADR-014 décrit ce que `for-audit` en garde.
+
 ## ADR-001 — NTT packée 4×64 avec réduction de Montgomery, remplaçant direct
 
 **Contexte**
@@ -871,3 +876,76 @@ direct, la table et les constantes du matvec.
   `_matvecRowInvC*`, `_unpackZPackedLazyCalldata*` et `useHintPacked` (44)
   ne servent plus qu'aux chemins de référence en mémoire et aux tests
   différentiels.
+
+## ADR-014 — Branche `for-audit` : les trois vérifieurs NIST seuls, sans ETHDilithium ni Python
+
+**Contexte**
+
+Le dépôt porte deux familles de code : les vérifieurs ML-DSA de FIPS 204
+(44, 65, 87) et la variante ETHDilithium, dont le XOF est un KeccakPRNG, avec
+ce qui servait à l'expérimenter (implémentation Python, signer Python appelé
+par les tests à travers `vm.ffi`, `c-lowram`, `dilizkium`). La variante n'est
+plus utilisée, le code C à faible mémoire est passé dans l'application Ledger,
+et les tests du 65 et du 87 tournent déjà sans Python, sur les fichiers du
+NIST et le signer JavaScript. Seul le 44 dépend encore du signer Python :
+13 des 181 tests de `perf/dot-kernels` échouent sans lui. Un audit des
+vérifieurs NIST n'a pas à lire le reste.
+
+**Décision**
+
+1. Une branche du même dépôt, `for-audit`, un commit au-dessus de
+   `perf/dot-kernels` (`8430a13`) : l'historique est gardé et le diff avec
+   cette branche est tout ce qui a été retiré ou adapté. Les ADR-001 à ADR-013
+   et VERSION.md restent tels quels : ils expliquent les noyaux, et le code
+   les cite. Les chemins `pythonref/...` et les mentions de l'ETH qu'on y lit
+   renvoient à `perf/dot-kernels`.
+2. Retirés : `ZKNOX_ethdilithium`, `ZKNOX_keccak_prng`, les deux samplers
+   KeccakPRNG de `ZKNOX_SampleInBall.sol`, `ZKNOX_PythonSigner`, leurs tests et
+   scripts ; `pythonref/`, `dilizkium/`, `c-lowram/`. Retiré aussi ce qui ne
+   servait qu'à l'ETH : le lecteur de blob SSTORE2 (`readPubKeyPacked`), le
+   second étage en produits scalaires sur clé en mémoire
+   (`dilithiumCore2DotPacked`, `_matvecRowDotMem`), le script
+   `Deploy_MLDSA_PK.s.sol`, la dépendance `sstore2`, les identifiants de XOF de
+   `ZKNOX_dilithium_utils.sol`.
+3. Le 44 prend la forme de test du 65 et du 87 : `js/mldsa44.js`,
+   `js/gen_test_vectors44.js`, `PQCsignKAT_Dilithium2.rsp` et les groupes ACVP
+   ML-DSA-44 dans `test/KAT/`, `test/dilithium_vectors.t.sol`. Les tests de
+   noyaux lisent le compte 0 du KAT (`mldsa44_kat0.json`) à la place de la
+   signature Python. Le vecteur Python figé de `test/dilithium.t.sol` reste,
+   comme sortie d'une troisième implémentation.
+4. Signatures fraîches : `js/onthefly.js` (noble, clé et aléa nouveaux à
+   chaque appel) et `test/onthefly.t.sol` à travers `vm.ffi`, pour les trois
+   jeux de paramètres. Optionnel (`ONTHEFLY=1`, `make test_onthefly`) pour que
+   `forge test` seul ne demande pas node.
+5. `c-ref` est gardé, débarrassé du commutateur `ETHDILITHIUM` et du
+   KeccakPRNG : `sign.c`, `poly.c`, `polyvec.c` redeviennent le code de
+   pq-crystals/dilithium `779ad33` au formatage près. Il n'a pas été remplacé
+   par l'amont courant.
+6. Les générateurs des noyaux passent de `pythonref/ntt_mont/` à
+   `tools/gen/`. Ce sont des outils de développement, aucun test ne les
+   lance ; `make check_generated` vérifie que quatre des cinq fichiers
+   générés sont reproduits à l'octet.
+
+**Conséquences**
+
+- Le bytecode d'exécution des trois vérifieurs est celui de `8430a13`, octet
+  pour octet hors hash de métadonnées (22 926, 23 976 et 24 137 octets) :
+  seuls des commentaires ont changé dans les fichiers qu'ils compilent.
+- 176 tests sur 30 suites, sur les deux profils, sans Python.
+- `make bench` mesure le 44 sur le compte 0 du KAT, comme le 65 et le 87 :
+  919 136. Les 933 224 des entrées précédentes étaient mesurés sur une
+  signature du signer Python ; le bytecode étant le même, l'écart vient du
+  vecteur et de l'empreinte mémoire du test appelant (le même appel sur le
+  même vecteur coûte 951 728 dans `test/dilithiumKATS.t.sol`, qui construit la
+  clé par concaténations). `test/dilithium_key.t.sol` donne l'exécution hors
+  coût côté appelant : 919 743.
+- `gen_ntt_mont.py` ne reproduit plus `ZKNOX_NTT_dilithium_mont.sol` (le
+  fichier a été modifié après sa dernière génération, dans le commit
+  `ccdc874`) : son en-tête « GENERATED » était faux et a été corrigé, le
+  fichier `.sol` fait référence. Constaté, non réparé.
+- `c-ref` reste en retard sur l'amont (contrôle de norme plus strict dans
+  `sign.c`, entre autres).
+- `js/execute.js`, `pkDeploy.js`, `accountDeploy.js` (déploiement d'un
+  PKContract et d'un compte ERC-4337) datent de la clé en contrat et ne
+  correspondent pas au vérifieur à clé en calldata ; gardés, signalés dans
+  `js/README.md`.

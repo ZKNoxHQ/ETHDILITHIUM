@@ -3,12 +3,6 @@
 
 #include "config.h"
 
-// This param can be set to 1 in order to enable Keccak-PRNG.
-#ifndef ETHDILITHIUM
-#define ETHDILITHIUM 1
-#endif
-
-#define EVMMODE 1
 #define SEEDBYTES 32
 #define CRHBYTES 64
 #define TRBYTES 64

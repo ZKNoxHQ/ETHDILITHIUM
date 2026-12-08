@@ -31,7 +31,7 @@
 //   a0 > 0  <=>  2g2 < D <= 2g2 + (q-1)/2
 //   h = 1: a1 <- a1 + (a0 > 0 ? 1 : 43) mod 44
 // verified exhaustively against useHintDilithium's arithmetic for every r in
-// [0, q) and both hint values (pythonref/ntt_mont/README / test below).
+// [0, q) and both hint values (test/dilithium_core_packed.t.sol).
 //
 // Packed layout and fused passes after fireblocks-labs/evm-ml-dsa-verifier
 // (MIT, cca262b); the kernels are ZKNOX's. See DECISIONS.md.
@@ -94,77 +94,6 @@ uint256 constant _ZQG1 = 0x000000000081e001000000000081e001000000000081e00100000
 uint256 constant _ZCAN = 0x0000000000801fff0000000000801fff0000000000801fff0000000000801fff;
 uint256 constant _SPREADH = 0x0000000000000000200000000000000040000000000000008000000000000001;
 
-/// @notice Zero-copy read of the SSTORE2 public key blob: abi.encode(bytes
-///         abi.encode(uint256[][][] aHat), bytes tr, bytes abi.encode(uint256[][] t1)).
-///         Every polynomial in the blob is encoded as [32][32 words], which is
-///         exactly the memory form of a `uint256[]` of length 32, so the
-///         returned PubKey points INTO the blob instead of decoding it: 20
-///         pointer stores instead of an abi.decode of 640 words through nested
-///         dynamic arrays. The offsets and lengths are checked as they are read
-///         (fixed shape: 4 x 4 x 32, 4 x 32, tr of 64 bytes); a blob of any other
-///         shape reverts, as the abi.decode did.
-function readPubKeyPacked(address pointer) view returns (PubKey memory pk) {
-    // the blob is the pointer's code minus its STOP prefix, copied once
-    bytes memory blob;
-    assembly ("memory-safe") {
-        let size := extcodesize(pointer)
-        if iszero(size) { size := 1 }
-        blob := mload(0x40)
-        let len := sub(size, 1)
-        mstore(blob, len)
-        extcodecopy(pointer, add(blob, 32), 1, len)
-        mstore(0x40, add(add(blob, 32), and(add(len, 31), not(31))))
-    }
-    uint256[][][] memory aHat = new uint256[][][](4);
-    for (uint256 i = 0; i < 4; i++) {
-        aHat[i] = new uint256[][](4);
-    }
-    uint256[][] memory t1 = new uint256[][](4);
-    bytes memory tr;
-    bool ok = true;
-    assembly ("memory-safe") {
-        let base := add(blob, 32)
-        let end := add(base, mload(blob))
-        // a pointer p is a valid [32][32 words] polynomial iff it lies in the blob
-        function poly(p, e) -> r {
-            r := and(and(lt(p, e), iszero(gt(add(p, 1056), e))), eq(mload(p), 32))
-        }
-        // outer tuple: three offsets
-        let aEnc := add(base, mload(base))
-        let trEnc := add(base, mload(add(base, 32)))
-        let t1Enc := add(base, mload(add(base, 64)))
-        ok := and(ok, and(lt(aEnc, end), and(lt(trEnc, end), lt(t1Enc, end))))
-        if ok {
-            // aHat: [len][0x20][4][off_i x4][rows...]
-            let arr := add(add(aEnc, 32), mload(add(aEnc, 32)))
-            ok := and(ok, and(lt(arr, end), eq(mload(arr), 4)))
-            for { let i := 0 } and(ok, lt(i, 4)) { i := add(i, 1) } {
-                let row := add(add(arr, 32), mload(add(arr, add(32, shl(5, i)))))
-                ok := and(ok, and(lt(row, end), eq(mload(row), 4)))
-                let rowArr := mload(add(aHat, add(32, shl(5, i))))
-                for { let j := 0 } and(ok, lt(j, 4)) { j := add(j, 1) } {
-                    let p := add(add(row, 32), mload(add(row, add(32, shl(5, j)))))
-                    ok := and(ok, poly(p, end))
-                    mstore(add(rowArr, add(32, shl(5, j))), p)
-                }
-            }
-            // t1: [len][0x20][4][off_i x4][polys]
-            let tarr := add(add(t1Enc, 32), mload(add(t1Enc, 32)))
-            ok := and(ok, and(lt(tarr, end), eq(mload(tarr), 4)))
-            for { let i := 0 } and(ok, lt(i, 4)) { i := add(i, 1) } {
-                let p := add(add(tarr, 32), mload(add(tarr, add(32, shl(5, i)))))
-                ok := and(ok, poly(p, end))
-                mstore(add(t1, add(32, shl(5, i))), p)
-            }
-            // tr: [64][64 bytes], used as a bytes memory object in place
-            ok := and(ok, and(eq(mload(trEnc), 64), iszero(lt(end, add(trEnc, 96)))))
-            tr := trEnc
-        }
-    }
-    if (!ok) revert BadPubKeyBlob();
-    pk = PubKey({aHat: aHat, tr: tr, t1: t1});
-}
-
 // One polynomial of the expanded key as it is laid out: a length word of 32,
 // then its 32 words, used in place as a uint256[32]. Literals, so that inline
 // assembly can use them; test/dilithium_key.t.sol checks they agree.
@@ -178,8 +107,8 @@ uint256 constant KEY_BYTES = 21216; // KEY_POLYS * POLY_BYTES + 96, tr included
 ///         compact form, eight 32-bit fields per word), then tr as [64][64
 ///         bytes]. 21,216 bytes. Same layout as the ML-DSA-65 key (k = 6, l = 5
 ///         there). This is what setKey takes and what every verification
-///         carries; off-chain, pythonref/prepare_pk_for_deployment.py (`flat`)
-///         builds it.
+///         carries; off-chain, js/mldsa44.js (`publicKeyToBlob44`) builds it
+///         from a 1312-byte FIPS 204 public key.
 function encodePubKeyFlat(uint256[][][] memory aHat, bytes memory tr, uint256[][] memory t1)
     pure
     returns (bytes memory key)
@@ -570,7 +499,7 @@ function _matvecRowSplit(uint256[][] memory aRow, uint256 zs, uint256[] memory t
     assembly ("memory-safe") {
         // one running key pointer: the row's four polynomials are read at
         // pa + j * 1056 and t1 at pa + dt. The key blob lays them out that way
-        // (readPubKeyPacked); a row given otherwise (tests) is first copied
+        // (readPubKeyCalldata); a row given otherwise (tests) is first copied
         // into that shape.
         let pa := add(mload(add(aRow, 32)), 32)
         if or(
@@ -630,7 +559,7 @@ function _matvecRowSplit(uint256[][] memory aRow, uint256 zs, uint256[] memory t
 /// @dev _matvecRowSplit with the in-word pass of the inverse transform folded
 ///      into the output, exactly as _matvecRowInvCCalldata does for a calldata
 ///      key (same body, mload for calldataload): the memory-key form
-///      (readPubKeyPacked blobs, ZKNOX_ethdilithium), followed by
+///      (a key decoded by readPubKeyCalldata), followed by
 ///      nttInvMontPackedTailTb. Same values as _matvecRowSplit then
 ///      nttInvMontPackedRawFusedTb.
 function _matvecRowInvCSplit(
@@ -643,7 +572,7 @@ function _matvecRowInvCSplit(
     assembly ("memory-safe") {
         // one running key pointer: the row's 4 polynomials are read at
         // pa + j * 1056 and t1 at pa + dt. The key blob lays them out that way
-        // (readPubKeyPacked); a row given otherwise (tests) is first copied
+        // (readPubKeyCalldata); a row given otherwise (tests) is first copied
         // into that shape.
         let pa := add(mload(add(aRow, 32)), 32)
         if or(
@@ -1181,7 +1110,7 @@ function _hintMasks(uint256[][] memory h) pure returns (uint256[4] memory masks)
 ///         multiplied by a constant whose other copies all land below the kept
 ///         bits (_W1KA, _W1KB; the second word of a pair uses the same
 ///         constants shifted by 24 bits). Checked at random against the
-///         shift-and-mask form (pythonref-free model, see VERSION.md). Two
+///         shift-and-mask form (see VERSION.md). Two
 ///         words per iteration, one 6-byte store.
 /// @param masks hint masks, bit j of masks[i] = h[i][j] (_hintMasksFromBytes / _hintMasks)
 /// @param w 4 packed polynomials, canonical lanes

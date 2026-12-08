@@ -1,21 +1,62 @@
-# Deploy a PKContract
+# JavaScript signers
 
-## Prerequisites
-Deploying a PKContract requires the installation of `noble` library
-```
-npm install @noble/hashes
-npm install @noble/post-quantum
+ML-DSA-44, -65 and -87 (FIPS 204) for the Solidity verifiers of `src/`, on
+[`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum). No
+Python anywhere: key generation, signing, the expansion of a public key into
+the form the verifiers read, the test vectors of the Solidity suite and the
+on-the-fly tests all run on node.
+
+```bash
+cd js && npm ci        # or `make install_signer` from the repository root
 ```
 
-## Deploying a generated public key
-In order to deploy an ERC4337 account using MLDSA (NIST version) and ECDSA on-chain using javascript, simply run
-```
-node execute.js <wallet_private_key>
-```
-Note that for now, this deploys a dummy MLDSA key whose seed is `deadbeef...deadbeef`, on Arbitrum Sepolia.
+All the commands below are run from the repository root.
 
-## Deploying a signed transaction
-TODO
+| | ML-DSA-44 | ML-DSA-65 | ML-DSA-87 |
+|-|-|-|-|
+| Library | `js/mldsa44.js` | `js/mldsa65.js` | `js/mldsa87.js` |
+| Command line | `js/sign44.js` | `js/sign65.js` | `js/sign87.js` |
+| Checks against the NIST vectors | `js/test_mldsa44.js` | `js/test_mldsa65.js` | `js/test_mldsa87.js` |
+| Vectors of the Solidity suite | `js/gen_test_vectors44.js` | `js/gen_test_vectors65.js` | `js/gen_test_vectors87.js` |
+| Public key / signature | 1312 / 2420 bytes | 1952 / 3309 bytes | 2592 / 4627 bytes |
+| On-chain (expanded) key | 21,216 bytes | 38,112 bytes | 67,680 bytes |
+
+# On-the-fly vectors (`onthefly.js`)
+
+```
+node js/onthefly.js <44|65|87> [--seed hex32] [--msg hex] [--ctx hex]
+```
+
+One fresh key pair and one hedged signature per call (random seed and message
+unless given), checked off-chain, printed as the ABI encoding of
+`(bytes key, bytes message, bytes context, bytes signature)` with `key` the
+expanded public key. `test/onthefly.t.sol` calls it through `vm.ffi` and
+verifies the result with the three verifiers: `make test_onthefly`.
+
+# ML-DSA-44 signer (`mldsa44.js`)
+
+ML-DSA-44 (FIPS 204, security category 2) for the `ZKNOX_dilithium` verifier,
+on `@noble/post-quantum` (`ml_dsa44`), same interface as `mldsa65.js`.
+
+* **Library**: `js/mldsa44.js`: `keygen(seed?)`, `sign(msg, secretKey, opts)`
+  (deterministic by default), `verify(sig, msg, publicKey, context)`,
+  `expandPublicKey44(publicKey)`, `encodePublicKey44(expanded)` → the
+  21,216-byte on-chain key (hex), `publicKeyToBlob44(publicKey)` → the same,
+  from a 1312-byte public key.
+* **Command line**: `js/sign44.js`, the commands of `sign65.js`
+  (`keygen`, `pubkey`, `setkey`, `sign`, `sign-hash`, `verify`).
+* **On-chain key**: 21,216 bytes, the 16 + 4 polynomials (A row by row, four
+  per row, then t1), each a length word of 32 and 32 words of eight 32-bit
+  fields, then a length word of 64 and tr. `ZKNOX_dilithium.setKey(key)`
+  checks the length and returns `key`. The signature is the plain 2420-byte
+  FIPS 204 encoding returned by `sign`.
+* **Checks**: `node js/test_mldsa44.js` replays ACVP keyGen (25), sigGen
+  external/pure (30), sigVer external/pure (15) and the 100 signatures of
+  `PQCsignKAT_Dilithium2.rsp`.
+* **Test vectors of the Solidity suite**: `node js/gen_test_vectors44.js [rspCounts]`
+  writes `test/dilithiumKATS.t.sol` (KAT count 0, hex literals) and
+  `test/KAT/mldsa44_vectors.json` / `mldsa44_kat0.json`.
+
 # ML-DSA-65 signer (`mldsa65.js`)
 
 ML-DSA-65 (FIPS 204, security category 3) for the `ZKNOX_dilithium65` verifier,
@@ -81,3 +122,16 @@ verifier, on `@noble/post-quantum` (`ml_dsa87`), same interface as
 * **Test vectors of the Solidity suite**: `node js/gen_test_vectors87.js [rspCounts]`
   writes `test/dilithium87KATS.t.sol` (KAT count 0, hex literals) and
   `test/KAT/mldsa87_vectors.json` / `mldsa87_kat0.json`.
+
+# Account deployment scripts (`execute.js`, `pkDeploy.js`, `accountDeploy.js`)
+
+Not updated on this branch: they deploy an ML-DSA-44 public
+key as a `PKContract` and an ERC-4337 account that points at it, the design
+that preceded the key in calldata. The verifiers of this repository take the
+expanded key in the calldata of each verification and have nothing to deploy
+per key, so these scripts do not match `ZKNOX_dilithium` as it is here. They
+are outside the scope of the audit.
+
+```
+node js/execute.js <wallet_private_key>
+```

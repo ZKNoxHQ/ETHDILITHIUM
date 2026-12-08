@@ -1,80 +1,135 @@
-DIRSIGNER = 'pythonref'
-PYTHON=pythonref/myenv/bin/python
 CORES := $(shell nproc)
+SHELL := /bin/bash
+
+.PHONY: install install_verifier install_signer \
+	gen_test_vectors gen_test_vectors44 gen_test_vectors65 gen_test_vectors87 \
+	test test_slow test_signer test_signer44 test_signer65 test_signer87 \
+	test_verifier test_verifier_slow test_verifier44 test_verifier65 test_verifier87 \
+	test_onthefly test_kat100 test_kat100_44 test_kat100_65 test_kat100_87 \
+	test_cref test_cref_kat check_generated bench
 
 # INSTALL
 
-install: install_signer install_verifier
+install: install_verifier install_signer
 
-install_signer:
-	make -C $(DIRSIGNER) install
-
+# Foundry and the two submodules (forge-std, InterfaceVerifier)
 install_verifier:
 	foundryup
-	forge install ZKNOXHQ/InterfaceVerifier
-	forge install 0xsequence/sstore2
+	git submodule update --init --recursive
+
+# @noble/post-quantum, @noble/hashes, ethers
+install_signer:
+	cd js && npm ci
 
 # GENERATION OF TEST VECTORS
+# From the NIST files of test/KAT (PQCsignKAT_Dilithium{2,3,5}.rsp, ACVP
+# ML-DSA-{44,65,87} groups) with the js signer: the committed vectors are
+# reproduced byte for byte.
 
-gen_test_vectors:
-	make -C $(DIRSIGNER) generate_test_vectors
+gen_test_vectors: gen_test_vectors44 gen_test_vectors65 gen_test_vectors87
 
-# ML-DSA-65: from the NIST files of test/KAT (js signer, no python)
+gen_test_vectors44:
+	node js/gen_test_vectors44.js 10
+
 gen_test_vectors65:
 	node js/gen_test_vectors65.js 10
 
-# ML-DSA-87: likewise (PQCsignKAT_Dilithium5.rsp, ACVP ML-DSA-87 groups)
 gen_test_vectors87:
 	node js/gen_test_vectors87.js 10
 
-
 # TESTS
 
-test: test_signer test_verifier
+test: test_signer test_verifier test_onthefly
 
-test_slow: test_signer test_verifier_slow
+test_slow: test_signer test_verifier_slow test_onthefly
 
-test_signer:
-	make -C $(DIRSIGNER) test
+# js signer against the NIST vectors (ACVP keyGen / sigGen / sigVer, the 100 signatures of each .rsp)
+test_signer: test_signer44 test_signer65 test_signer87
 
-# ML-DSA-65 js signer against the NIST vectors (ACVP keyGen/sigGen/sigVer, PQCsignKAT_Dilithium3.rsp)
+test_signer44:
+	node js/test_mldsa44.js
+
 test_signer65:
 	node js/test_mldsa65.js
 
-# ML-DSA-65 verifier: NIST KAT, NIST ACVP sigVer vectors, kernels
-test_verifier65:
-	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv --match-path "test/dilithium65*"
-
-# ML-DSA-87 js signer against the NIST vectors (ACVP keyGen/sigGen/sigVer, PQCsignKAT_Dilithium5.rsp)
 test_signer87:
 	node js/test_mldsa87.js
 
-# ML-DSA-87 verifier: NIST KAT, NIST ACVP sigVer vectors, kernels (saturated lane bounds included)
-test_verifier87:
-	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv --match-path "test/dilithium87*"
-
-# ML-DSA-65 verifier against all 100 vectors of PQCsignKAT_Dilithium3.rsp
-# (the committed vectors file holds 10; this regenerates it at 100, runs, and
-# restores the committed one). About 25 s and a 10.7 MB temporary file.
-test_kat100:
-	node js/gen_test_vectors65.js 100
-	FOUNDRY_PROFILE=kat100 forge test -vv --match-path "test/dilithium65_vectors.t.sol" \
-		|| ( node js/gen_test_vectors65.js 10 ; exit 1 )
-	node js/gen_test_vectors65.js 10
-
-# ML-DSA-87 verifier against all 100 vectors of PQCsignKAT_Dilithium5.rsp (each
-# vector carries its 67,680-byte key: a 17 MB temporary file, same profile)
-test_kat100_87:
-	node js/gen_test_vectors87.js 100
-	FOUNDRY_PROFILE=kat100 forge test -vv --match-path "test/dilithium87_vectors.t.sol" \
-		|| ( node js/gen_test_vectors87.js 10 ; exit 1 )
-	node js/gen_test_vectors87.js 10
-
+# Solidity verifiers: NIST KATs, NIST ACVP sigVer vectors, kernels (differential and fuzz).
+# lite profile: no optimizer, fast to compile; test_verifier_slow runs the shipped profile.
 test_verifier:
 	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv
 
 test_verifier_slow:
 	forge test -j$(CORES) -vv
 
+test_verifier44:
+	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv --match-path "test/dilithium{.t,KATS.t,_*}.sol"
+
+test_verifier65:
+	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv --match-path "test/dilithium65*"
+
+test_verifier87:
+	FOUNDRY_PROFILE=lite forge test -j$(CORES) -vv --match-path "test/dilithium87*"
+
+# Fresh keys and signatures made by @noble/post-quantum at test time (js/onthefly.js
+# through vm.ffi), verified on-chain: needs `make install_signer`.
+test_onthefly:
+	ONTHEFLY=1 FOUNDRY_PROFILE=lite forge test -vv --match-path test/onthefly.t.sol
+
+# All 100 vectors of a .rsp file through the verifier (the committed vectors
+# files hold 10: this regenerates one at 100, runs, and restores the committed
+# one). Each vector carries its expanded key: temporary files of 6 MB (44),
+# 10.7 MB (65) and 17 MB (87).
+test_kat100_44:
+	node js/gen_test_vectors44.js 100
+	FOUNDRY_PROFILE=kat100 forge test -vv --match-path "test/dilithium_vectors.t.sol" \
+		|| ( node js/gen_test_vectors44.js 10 ; exit 1 )
+	node js/gen_test_vectors44.js 10
+
+# (test_kat100 is the former name of test_kat100_65)
+test_kat100: test_kat100_65
+
+test_kat100_65:
+	node js/gen_test_vectors65.js 100
+	FOUNDRY_PROFILE=kat100 forge test -vv --match-path "test/dilithium65_vectors.t.sol" \
+		|| ( node js/gen_test_vectors65.js 10 ; exit 1 )
+	node js/gen_test_vectors65.js 10
+
+test_kat100_87:
+	node js/gen_test_vectors87.js 100
+	FOUNDRY_PROFILE=kat100 forge test -vv --match-path "test/dilithium87_vectors.t.sol" \
+		|| ( node js/gen_test_vectors87.js 10 ; exit 1 )
+	node js/gen_test_vectors87.js 10
+
+# C reference implementation (c-ref): self-tests of the three parameter sets
+test_cref:
+	$(MAKE) -C c-ref all
+	cd c-ref && ./test/test_dilithium2 && ./test/test_dilithium3 && ./test/test_dilithium5
+
+# c-ref regenerates the three NIST KAT files of test/KAT byte for byte (needs OpenSSL's libcrypto)
+test_cref_kat:
+	$(MAKE) -C c-ref nistkat
+	@cd c-ref && for m in 2 3 5; do ./nistkat/PQCgenKAT_sign$$m > /dev/null \
+		&& cmp PQCsignKAT_Dilithium$$m.rsp ../test/KAT/PQCsignKAT_Dilithium$$m.rsp \
+		&& echo "PQCsignKAT_Dilithium$$m.rsp: identical to test/KAT" || exit 1; done
+
+# The generated kernels are what tools/gen emits (see tools/gen/README.md)
+check_generated:
+	@python3 tools/gen/gen_ntt_dot.py | forge fmt --raw - | cmp - src/ZKNOX_NTT_dilithium_dot.sol
+	@python3 tools/gen/gen_core_dot.py | forge fmt --raw - | cmp - src/ZKNOX_dilithium_core_dot.sol
+	@python3 tools/gen/gen_core_dot.py 65 | forge fmt --raw - | cmp - src/ZKNOX_dilithium65_core_dot.sol
+	@python3 tools/gen/gen_core_dot.py 87 | forge fmt --raw - | cmp - src/ZKNOX_dilithium87_core_dot.sol
+	@echo "generated kernels: up to date"
+
+# BENCHMARKS
+# Gas of one verification, shipped profile (via-IR, optimizer_runs = 1000000):
+# execution gas of the verify call on the NIST KAT of each parameter set, the
+# kernels, then what a whole transaction costs with the key in its calldata.
 bench:
-	forge test test/benchmarks.t.sol -j$(CORES) -vv | grep -E "^\[PASS\] test|Gas used:" | sed -E 'N;s/^\[PASS\] test([^()]*)\(\).*\n.*Gas used:[[:space:]]*([0-9]+)/\1 \2/'
+	@forge build -q
+	@echo "Verification, execution gas (test/benchmarks.t.sol)"
+	@forge test --match-path test/benchmarks.t.sol -j$(CORES) -vv | awk -f script/bench.awk
+	@echo
+	@echo "Whole transaction, key and signature in the calldata (test/dilithium*_key.t.sol)"
+	@forge test --match-test test_gasPerVerification -j$(CORES) -vv | awk -f script/bench_tx.awk

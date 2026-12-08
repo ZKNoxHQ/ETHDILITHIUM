@@ -1,4 +1,3 @@
-#include <stdio.h>
 #include <stdint.h>
 #include "params.h"
 #include "sign.h"
@@ -8,7 +7,6 @@
 #include "randombytes.h"
 #include "symmetric.h"
 #include "fips202.h"
-#include "keccak_prng.h"
 
 /*************************************************
  * Name:        crypto_sign_keypair
@@ -36,15 +34,7 @@ int crypto_sign_keypair(uint8_t *pk, uint8_t *sk)
   seedbuf[SEEDBYTES + 0] = K;
   seedbuf[SEEDBYTES + 1] = L;
 
-#if ETHDILITHIUM
-  inner_keccak256_prng_ctx prng;
-  inner_keccak256_init(&prng);
-  inner_keccak256_inject(&prng, seedbuf, SEEDBYTES + 2);
-  inner_keccak256_flip(&prng);
-  inner_keccak256_extract(&prng, seedbuf, 2 * SEEDBYTES + CRHBYTES);
-#else
   shake256(seedbuf, 2 * SEEDBYTES + CRHBYTES, seedbuf, SEEDBYTES + 2);
-#endif
   rho = seedbuf;
   rhoprime = rho + SEEDBYTES;
   key = rhoprime + CRHBYTES;
@@ -72,14 +62,7 @@ int crypto_sign_keypair(uint8_t *pk, uint8_t *sk)
   pack_pk(pk, rho, &t1);
 
 /* Compute H(rho, t1) and write secret key */
-#if ETHDILITHIUM
-  inner_keccak256_init(&prng);
-  inner_keccak256_inject(&prng, pk, CRYPTO_PUBLICKEYBYTES);
-  inner_keccak256_flip(&prng);
-  inner_keccak256_extract(&prng, tr, TRBYTES);
-#else
   shake256(tr, TRBYTES, pk, CRYPTO_PUBLICKEYBYTES);
-#endif
 
   pack_sk(sk, rho, tr, key, &t0, &s1, &s2);
 
@@ -116,11 +99,7 @@ int crypto_sign_signature(uint8_t *sig,
   polyvecl mat[K], s1, y, z;
   polyveck t0, s2, w1, w0, h;
   poly cp;
-#if ETHDILITHIUM
-  inner_keccak256_prng_ctx prng;
-#else
   keccak_state state;
-#endif
 
   if (ctxlen > 255)
     return -1;
@@ -137,15 +116,6 @@ int crypto_sign_signature(uint8_t *sig,
   mu[0] = 0;
   mu[1] = ctxlen;
 
-#if ETHDILITHIUM
-  inner_keccak256_init(&prng);
-  inner_keccak256_inject(&prng, tr, TRBYTES);
-  inner_keccak256_inject(&prng, mu, 2);
-  inner_keccak256_inject(&prng, ctx, ctxlen);
-  inner_keccak256_inject(&prng, m, mlen);
-  inner_keccak256_flip(&prng);
-  inner_keccak256_extract(&prng, mu, CRHBYTES);
-#else
   shake256_init(&state);
   shake256_absorb(&state, tr, TRBYTES);
   shake256_absorb(&state, mu, 2);
@@ -153,14 +123,6 @@ int crypto_sign_signature(uint8_t *sig,
   shake256_absorb(&state, m, mlen);
   shake256_finalize(&state);
   shake256_squeeze(mu, CRHBYTES, &state);
-#endif
-
-  printf("MU:\n");
-  for (int i = 0; i < CRHBYTES; i++)
-  {
-    printf("%02X", mu[i]);
-  }
-  printf("\n");
 
 #ifdef DILITHIUM_RANDOMIZED_SIGNING
   randombytes(rnd, RNDBYTES);
@@ -168,14 +130,7 @@ int crypto_sign_signature(uint8_t *sig,
   for (n = 0; n < RNDBYTES; n++)
     rnd[n] = 0;
 #endif
-#if ETHDILITHIUM
-  inner_keccak256_init(&prng);
-  inner_keccak256_inject(&prng, key, SEEDBYTES + RNDBYTES + CRHBYTES);
-  inner_keccak256_flip(&prng);
-  inner_keccak256_extract(&prng, rhoprime, CRHBYTES);
-#else
   shake256(rhoprime, CRHBYTES, key, SEEDBYTES + RNDBYTES + CRHBYTES);
-#endif
 
   /* Expand matrix and transform vectors */
   polyvec_matrix_expand(mat, rho);
@@ -199,25 +154,13 @@ rej:
   polyveck_decompose(&w1, &w0, &w1);
   polyveck_pack_w1(sig, &w1);
 
-#if ETHDILITHIUM
-  inner_keccak256_init(&prng);
-  inner_keccak256_inject(&prng, mu, CRHBYTES);
-  inner_keccak256_inject(&prng, sig, K * POLYW1_PACKEDBYTES);
-  inner_keccak256_flip(&prng);
-  inner_keccak256_extract(&prng, sig, CTILDEBYTES);
-#else
   shake256_init(&state);
   shake256_absorb(&state, mu, CRHBYTES);
   shake256_absorb(&state, sig, K * POLYW1_PACKEDBYTES);
   shake256_finalize(&state);
   shake256_squeeze(sig, CTILDEBYTES, &state);
-#endif
 
-#if ETHDILITHIUM
-  poly_challenge_eth(&cp, sig);
-#else
   poly_challenge(&cp, sig);
-#endif
   poly_ntt(&cp);
 
   /* Compute z, reject if it reveals secret */
@@ -323,11 +266,7 @@ int crypto_sign_verify(const uint8_t *sig,
   poly cp;
   polyvecl mat[K], z;
   polyveck t1, w1, h;
-#if ETHDILITHIUM
-  inner_keccak256_prng_ctx prng;
-#else
   keccak_state state;
-#endif
 
   if (ctxlen > 255 || siglen != CRYPTO_BYTES)
     return -1;
@@ -339,41 +278,19 @@ int crypto_sign_verify(const uint8_t *sig,
     return -1;
 
 /* Compute CRH(H(rho, t1), msg) */
-#if ETHDILITHIUM
-  inner_keccak256_init(&prng);
-  inner_keccak256_inject(&prng, pk, CRYPTO_PUBLICKEYBYTES);
-  inner_keccak256_flip(&prng);
-  inner_keccak256_extract(&prng, mu, TRBYTES);
-  inner_keccak256_init(&prng);
-  inner_keccak256_inject(&prng, mu, TRBYTES);
-#else
   shake256(mu, TRBYTES, pk, CRYPTO_PUBLICKEYBYTES);
   shake256_init(&state);
   shake256_absorb(&state, mu, TRBYTES);
-#endif
   mu[0] = 0;
   mu[1] = ctxlen;
-#if ETHDILITHIUM
-  inner_keccak256_inject(&prng, mu, 2);
-  inner_keccak256_inject(&prng, ctx, ctxlen);
-  inner_keccak256_inject(&prng, m, mlen);
-  inner_keccak256_flip(&prng);
-  inner_keccak256_extract(&prng, mu, CRHBYTES);
-
-#else
   shake256_absorb(&state, mu, 2);
   shake256_absorb(&state, ctx, ctxlen);
   shake256_absorb(&state, m, mlen);
   shake256_finalize(&state);
   shake256_squeeze(mu, CRHBYTES, &state);
-#endif
 
 /* Matrix-vector multiplication; compute Az - c2^dt1 */
-#if ETHDILITHIUM
-  poly_challenge_eth(&cp, c);
-#else
   poly_challenge(&cp, c);
-#endif
 
   polyvec_matrix_expand(mat, rho);
 
@@ -395,19 +312,11 @@ int crypto_sign_verify(const uint8_t *sig,
   polyveck_pack_w1(buf, &w1);
 
 /* Call random oracle and verify challenge */
-#if ETHDILITHIUM
-  inner_keccak256_init(&prng);
-  inner_keccak256_inject(&prng, mu, CRHBYTES);
-  inner_keccak256_inject(&prng, buf, K * POLYW1_PACKEDBYTES);
-  inner_keccak256_flip(&prng);
-  inner_keccak256_extract(&prng, c2, CTILDEBYTES);
-#else
   shake256_init(&state);
   shake256_absorb(&state, mu, CRHBYTES);
   shake256_absorb(&state, buf, K * POLYW1_PACKEDBYTES);
   shake256_finalize(&state);
   shake256_squeeze(c2, CTILDEBYTES, &state);
-#endif
 
   for (i = 0; i < CTILDEBYTES; ++i)
     if (c[i] != c2[i])

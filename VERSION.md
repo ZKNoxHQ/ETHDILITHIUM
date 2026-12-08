@@ -1,5 +1,77 @@
 # VERSION.md — changelog
 
+> Branche `for-audit`. Les entrées antérieures au 2026-12-08 sont celles de
+> `perf/dot-kernels` (`8430a13`), sans modification : leurs chemins et leurs
+> chiffres « ETH » décrivent cette branche-là.
+
+## [unreleased] — 2026-12-08 — branche `for-audit` : les trois vérifieurs NIST seuls, sans ETHDilithium ni Python
+
+### Measured (`make bench`, via-IR, `optimizer_runs = 1000000` ; 176/176 tests sur les deux profils)
+| | `perf/dot-kernels` `8430a13` | **`for-audit`** |
+|---|---:|---:|
+| `ZKNOX_dilithium.verify` (ML-DSA-44, exécution) | 933 224 (signature Python) | **919 136** (KAT, compte 0) |
+| `ZKNOX_dilithium65.verify` (ML-DSA-65, exécution) | 1 113 813 | **1 113 813** |
+| `ZKNOX_dilithium87.verify` (ML-DSA-87, exécution) | 1 520 873 | **1 520 872** |
+| transaction complète sur le KAT, 44 / 65 / 87 | — / 1 671 883 / 2 472 328 | **1 250 327 / 1 671 883 / 2 472 328** |
+| runtime size 44 / 65 / 87 | 22 926 / 23 976 / 24 137 | **22 926 / 23 976 / 24 137** |
+
+Le bytecode d'exécution des trois vérifieurs est identique à celui de
+`8430a13`, hash de métadonnées exclu. Le gas d'un vérifieur n'a donc pas
+changé : le 44 est mesuré sur un autre vecteur (le compte 0 du KAT, lu dans
+`test/KAT/mldsa44_kat0.json`), et l'unité d'écart du 87 vient du code du
+contrat de test autour de l'appel.
+
+### Removed
+- `src/ZKNOX_ethdilithium.sol`, `src/ZKNOX_keccak_prng.sol`,
+  `src/ZKNOX_PythonSigner.sol` ; `sampleInBallKeccakPrng` et
+  `sampleInBallKeccakPacked` ; `readPubKeyPacked` ; `dilithiumCore2DotPacked`
+  et `_matvecRowDotMem` ; `ID_KECCAK`, `ID_TETRATION`, `ID_SHAKE`.
+- `test/ethdilithium*.sol`, `test/keccak_prng.t.sol`, `test/seed.sol`, les
+  tests KeccakPRNG de `test/SampleInBall.t.sol`, `testVerifyShorter`
+  (signature Python), les formes « clé en mémoire » de
+  `test/dilithium_core_dot.t.sol`.
+- `script/DeployETHDilithiumInternal.s.sol`, `script/Deploy_MLDSAETH_PK.s.sol`,
+  `script/Deploy_MLDSA_PK.s.sol`, `script/deploy_ethdilithium_internal.sh`,
+  `script/deploy_pk.sh`, `script/localdeps.py`.
+- `pythonref/`, `dilizkium/`, `c-lowram/`, le sous-module `lib/sstore2`.
+- Dans `c-ref` : le commutateur `ETHDILITHIUM`, `keccak_prng.*`,
+  `keccak256.*`, `test_keccak_prng.c`, `test_sample_in_ball.c`, `test_poly.c`,
+  `nistkat/example_eth.c`, et un affichage de `mu` laissé dans
+  `crypto_sign_signature`.
+
+### Added
+- ML-DSA-44 sur la chaîne de test du 65 et du 87 : `js/mldsa44.js`,
+  `js/sign44.js`, `js/test_mldsa44.js`, `js/gen_test_vectors44.js` ;
+  `test/KAT/PQCsignKAT_Dilithium2.rsp`, `ACVP_ML-DSA-44_*.json` (extraits de
+  usnistgov/ACVP-Server `975de31`, la même extraction que pour le 65 et le
+  87, qu'elle reproduit à l'octet), `mldsa44_kat0.json`,
+  `mldsa44_vectors.json` ; `test/dilithium_vectors.t.sol` (15 vecteurs ACVP
+  sigVer, 10 comptes du .rsp, 3 vecteurs du signer js, vecteur hash32).
+- `js/onthefly.js` et `test/onthefly.t.sol` : clés et signatures fraîches de
+  noble vérifiées par les trois vérifieurs (`make test_onthefly`).
+- Budgets de gas dans `test/benchmarks.t.sol` (profil par défaut seulement) :
+  1,0 M, 1,2 M et 1,6 M.
+- `make test_cref`, `make test_cref_kat` (c-ref régénère les trois .rsp de
+  `test/KAT/` à l'octet), `make check_generated`, `make test_kat100_44`.
+- `make bench` affiche un tableau (exécution, puis transaction complète avec
+  le calldata).
+
+### Changed
+- `test/dilithium_key.t.sol`, `test/dilithium_core_packed.t.sol`,
+  `test/dilithium_core_dot.t.sol`, `test/benchmarks.t.sol` : le compte 0 du
+  KAT à la place de la clé d'exemple et de la signature Python ;
+  `test_readPubKeyPacked` devient `test_readPubKeyCalldata` (la forme du 65),
+  `test_flatKeyMatchesBlob` devient `test_flatKeyRoundTrip`.
+- `test/dilithiumKATS.t.sol` est écrit par `js/gen_test_vectors44.js` (mêmes
+  640 mots de clé, même signature que la version Python ; `testRejects` en
+  plus).
+- `pythonref/ntt_mont/` devient `tools/gen/` ; les trois fichiers
+  `*_core_dot.sol` et `ZKNOX_NTT_dilithium_dot.sol` sont régénérés (chemins
+  dans les commentaires, forme mémoire retirée du 44).
+- En-tête de `ZKNOX_NTT_dilithium_mont.sol` : le générateur ne le reproduit
+  plus (voir `tools/gen/README.md`).
+- `make test_kat100_65` (`make test_kat100` en reste un alias).
+
 ## [unreleased] — 2026-11-25 (3) — ML-DSA-87 sur les noyaux en produits scalaires : les quatre vérifieurs sont portés
 
 ### Measured (`make bench`, profil par défaut ; 181/181 tests sur les deux profils, `make test_kat100_87` 2/2)

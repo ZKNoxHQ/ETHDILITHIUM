@@ -8,19 +8,18 @@
 //
 //   stage 1  dilithiumCore1DotCalldata   hints parsed (_parseHintBytes), z decoded
 //            from the calldata without a byte reversal (_unpackZRotCalldata)
-//   stage 2  dilithiumCore2DotCalldata / dilithiumCore2DotPacked
+//   stage 2  dilithiumCore2DotCalldata
 //     table  : _tablesDot                             one copy per verification
 //     zHat_j : nttFwMontPackedDotTb(z_j)              canonical lanes, lane split
 //     cHat   : nttFwMontPackedDotTb(c)
-//     w_i    : _matvecRowDot*(row i), then nttInvMontPackedTailTb
+//     w_i    : _matvecRowDotCalldata(row i), then nttInvMontPackedTailTb
 //     w1     : useHintFrac(h, w)
 //
 // The in-word layers of both transforms are dot products
 // (ZKNOX_NTT_dilithium_dot.sol); the matvec kernels below are generated
-// (pythonref/ntt_mont/gen_core_dot.py).
+// (tools/gen/gen_core_dot.py).
 pragma solidity ^0.8.25;
 
-import {PubKey} from "./ZKNOX_dilithium_utils.sol";
 import {nttInvMontPackedTailTb} from "./ZKNOX_NTT_dilithium_mont.sol";
 import {nttFwMontPackedDotTb, _tablesDot} from "./ZKNOX_NTT_dilithium_dot.sol";
 import {
@@ -243,182 +242,6 @@ function _matvecRowDotCalldata(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint256
     }
 }
 
-/// @dev _matvecRowDotCalldata on a key held in memory (readPubKeyPacked blobs,
-///      ZKNOX_ethdilithium): same body, mload for calldataload. The row's four
-///      polynomials are read at pa + j * 1056 and t1 at pa + dt, the layout of
-///      the key blob; a row given otherwise (tests) is first copied into that
-///      shape.
-function _matvecRowDotMem(uint256[][] memory aRow, uint256 zs, uint256[] memory t1i, uint256[] memory acc, uint256 td)
-    pure {
-    assembly ("memory-safe") {
-        let pa := add(mload(add(aRow, 32)), 32)
-        if or(
-            or(iszero(eq(mload(add(aRow, 64)), add(pa, 1024))), iszero(eq(mload(add(aRow, 96)), add(pa, 2080)))),
-            iszero(eq(mload(add(aRow, 128)), add(pa, 3136)))
-        ) {
-            let scratch := mload(0x40)
-            mstore(0x40, add(scratch, 0x1080))
-            for { let j := 0 } lt(j, 4) { j := add(j, 1) } {
-                mcopy(add(scratch, mul(j, 1056)), add(mload(add(aRow, add(32, shl(5, j)))), 32), 1024)
-            }
-            pa := scratch
-        }
-        let dt := sub(add(t1i, 32), pa)
-        let pz := zs
-        let pd := add(acc, 32)
-        let tq := td
-        for { let end := add(pd, 0x800) } lt(pd, end) {} {
-            let P1 := mload(tq)
-            let P2 := mload(add(tq, 0x20))
-            let P3 := mload(add(tq, 0x40))
-            {
-                let a := mload(pa)
-                let el := mul(mload(pz), and(a, _DME))
-                let ol := mul(mload(add(pz, 0x20)), and(a, _DMO))
-                a := shr(128, a)
-                let eh := mul(mload(add(pz, 0x40)), and(a, _DME))
-                let oh := mul(mload(add(pz, 0x60)), and(a, _DMO))
-                a := mload(add(pa, 1056))
-                el := add(el, mul(mload(add(pz, 0x1000)), and(a, _DME)))
-                ol := add(ol, mul(mload(add(pz, 0x1020)), and(a, _DMO)))
-                a := shr(128, a)
-                eh := add(eh, mul(mload(add(pz, 0x1040)), and(a, _DME)))
-                oh := add(oh, mul(mload(add(pz, 0x1060)), and(a, _DMO)))
-                a := mload(add(pa, 2112))
-                el := add(el, mul(mload(add(pz, 0x2000)), and(a, _DME)))
-                ol := add(ol, mul(mload(add(pz, 0x2020)), and(a, _DMO)))
-                a := shr(128, a)
-                eh := add(eh, mul(mload(add(pz, 0x2040)), and(a, _DME)))
-                oh := add(oh, mul(mload(add(pz, 0x2060)), and(a, _DMO)))
-                a := mload(add(pa, 3168))
-                el := add(el, mul(mload(add(pz, 0x3000)), and(a, _DME)))
-                ol := add(ol, mul(mload(add(pz, 0x3020)), and(a, _DMO)))
-                a := shr(128, a)
-                eh := add(eh, mul(mload(add(pz, 0x3040)), and(a, _DME)))
-                oh := add(oh, mul(mload(add(pz, 0x3060)), and(a, _DMO)))
-                a := mload(add(pa, dt))
-                el := sub(add(el, _DOFFE), mul(mload(add(pz, 0x4000)), and(a, _DME)))
-                ol := sub(add(ol, _DOFFO), mul(mload(add(pz, 0x4020)), and(a, _DMO)))
-                a := shr(128, a)
-                eh := sub(add(eh, _DOFFE), mul(mload(add(pz, 0x4040)), and(a, _DME)))
-                oh := sub(add(oh, _DOFFO), mul(mload(add(pz, 0x4060)), and(a, _DMO)))
-                {
-                    let e := and(el, _DLN02)
-                    let o := and(shr(32, ol), _DLN02)
-                    let s := add(e, o)
-                    e := sub(add(e, _DBIAS), o)
-                    mstore(
-                        pd,
-                        or(
-                            or(
-                                mod(shr(128, mul(s, _DT0)), 8380417),
-                                shl(64, mod(shr(128, mul(e, and(P1, _DMP))), 8380417))
-                            ),
-                            or(
-                                shl(128, mod(shr(128, mul(s, and(P2, _DMP))), 8380417)),
-                                shl(192, mod(shr(128, mul(e, and(P3, _DMP))), 8380417))
-                            )
-                        )
-                    )
-                }
-                {
-                    let e := and(eh, _DLN02)
-                    let o := and(shr(32, oh), _DLN02)
-                    let s := add(e, o)
-                    e := sub(add(e, _DBIAS), o)
-                    mstore(
-                        add(pd, 0x20),
-                        or(
-                            or(
-                                mod(shr(128, mul(s, _DT0)), 8380417),
-                                shl(64, mod(shr(128, mul(e, and(shr(32, P1), _DMP))), 8380417))
-                            ),
-                            or(
-                                shl(128, mod(shr(128, mul(s, and(shr(32, P2), _DMP))), 8380417)),
-                                shl(192, mod(shr(128, mul(e, and(shr(32, P3), _DMP))), 8380417))
-                            )
-                        )
-                    )
-                }
-            }
-            {
-                let a := mload(add(pa, 32))
-                let el := mul(mload(add(pz, 0x80)), and(a, _DME))
-                let ol := mul(mload(add(pz, 0xa0)), and(a, _DMO))
-                a := shr(128, a)
-                let eh := mul(mload(add(pz, 0xc0)), and(a, _DME))
-                let oh := mul(mload(add(pz, 0xe0)), and(a, _DMO))
-                a := mload(add(pa, 1088))
-                el := add(el, mul(mload(add(pz, 0x1080)), and(a, _DME)))
-                ol := add(ol, mul(mload(add(pz, 0x10a0)), and(a, _DMO)))
-                a := shr(128, a)
-                eh := add(eh, mul(mload(add(pz, 0x10c0)), and(a, _DME)))
-                oh := add(oh, mul(mload(add(pz, 0x10e0)), and(a, _DMO)))
-                a := mload(add(pa, 2144))
-                el := add(el, mul(mload(add(pz, 0x2080)), and(a, _DME)))
-                ol := add(ol, mul(mload(add(pz, 0x20a0)), and(a, _DMO)))
-                a := shr(128, a)
-                eh := add(eh, mul(mload(add(pz, 0x20c0)), and(a, _DME)))
-                oh := add(oh, mul(mload(add(pz, 0x20e0)), and(a, _DMO)))
-                a := mload(add(pa, 3200))
-                el := add(el, mul(mload(add(pz, 0x3080)), and(a, _DME)))
-                ol := add(ol, mul(mload(add(pz, 0x30a0)), and(a, _DMO)))
-                a := shr(128, a)
-                eh := add(eh, mul(mload(add(pz, 0x30c0)), and(a, _DME)))
-                oh := add(oh, mul(mload(add(pz, 0x30e0)), and(a, _DMO)))
-                a := mload(add(add(pa, dt), 32))
-                el := sub(add(el, _DOFFE), mul(mload(add(pz, 0x4080)), and(a, _DME)))
-                ol := sub(add(ol, _DOFFO), mul(mload(add(pz, 0x40a0)), and(a, _DMO)))
-                a := shr(128, a)
-                eh := sub(add(eh, _DOFFE), mul(mload(add(pz, 0x40c0)), and(a, _DME)))
-                oh := sub(add(oh, _DOFFO), mul(mload(add(pz, 0x40e0)), and(a, _DMO)))
-                {
-                    let e := and(el, _DLN02)
-                    let o := and(shr(32, ol), _DLN02)
-                    let s := add(e, o)
-                    e := sub(add(e, _DBIAS), o)
-                    mstore(
-                        add(pd, 0x40),
-                        or(
-                            or(
-                                mod(shr(128, mul(s, _DT0)), 8380417),
-                                shl(64, mod(shr(128, mul(e, and(shr(64, P1), _DMP))), 8380417))
-                            ),
-                            or(
-                                shl(128, mod(shr(128, mul(s, and(shr(64, P2), _DMP))), 8380417)),
-                                shl(192, mod(shr(128, mul(e, and(shr(64, P3), _DMP))), 8380417))
-                            )
-                        )
-                    )
-                }
-                {
-                    let e := and(eh, _DLN02)
-                    let o := and(shr(32, oh), _DLN02)
-                    let s := add(e, o)
-                    e := sub(add(e, _DBIAS), o)
-                    mstore(
-                        add(pd, 0x60),
-                        or(
-                            or(
-                                mod(shr(128, mul(s, _DT0)), 8380417),
-                                shl(64, mod(shr(128, mul(e, and(shr(96, P1), _DMP))), 8380417))
-                            ),
-                            or(
-                                shl(128, mod(shr(128, mul(s, and(shr(96, P2), _DMP))), 8380417)),
-                                shl(192, mod(shr(128, mul(e, and(shr(96, P3), _DMP))), 8380417))
-                            )
-                        )
-                    )
-                }
-            }
-            pa := add(pa, 64)
-            pz := add(pz, 256)
-            pd := add(pd, 128)
-            tq := add(tq, 0x60)
-        }
-    }
-}
-
 // _unpackZRotCalldata constants. The 18 bytes of two groups of four 18-bit
 // fields are read as one word and their bytes swapped in pairs (one stage of a
 // byte reversal), which makes the stream a sequence of little-endian 16-bit
@@ -427,7 +250,7 @@ function _matvecRowDotMem(uint256[][] memory aRow, uint256 zs, uint256[] memory 
 // 2^256 - 1. Pieces whose copies do not collide share a multiplication: three
 // for the first group (masks _ZR1x, multipliers _ZK1x, one mask _M18X4 on the
 // sum), two for the second (each product masked to its own pieces, _ZT2x).
-// Checked by pythonref/ntt_mont/model_ntt_dot.py (no carry reaches a kept bit,
+// Checked by tools/gen/model_ntt_dot.py (no carry reaches a kept bit,
 // every input bit lands where BitUnpack puts it).
 uint256 constant _ZR1A = 0xffff00000000ffc0000000000000000000000000000000000000000000000000;
 uint256 constant _ZK1A = 0x0400000000000000000000000000000000000000000000000000000000010000;
@@ -536,7 +359,7 @@ function dilithiumCore1DotCalldata(bytes calldata signature)
 ///         UseHint is HighBits of the same y moved by +2 gamma2 (r0 > 0) or
 ///         -2 gamma2 = +86 gamma2 modulo 88 gamma2. Exact for every r < q and
 ///         both hint values (checked exhaustively,
-///         pythonref/ntt_mont/model_ntt_dot.py); products < 2^54 per lane.
+///         tools/gen/model_ntt_dot.py); products < 2^54 per lane.
 ///         Six operations per word against nine, no separate 44 -> 0 step.
 ///         The 6-bit packing is that of useHintPacked.
 /// @param masks hint masks, bit j of masks[i] = h[i][j]
@@ -638,39 +461,6 @@ function dilithiumCore2DotCalldata(
             aRow += 4 * POLY_BYTES;
             t1 += POLY_BYTES;
         }
-    }
-    wPrimeBytes = useHintFrac(hintMasks, w);
-}
-
-/// @notice dilithiumCore2Packed with the dot kernels, on a decoded key
-///         (readPubKeyPacked, ZKNOX_ethdilithium).
-function dilithiumCore2DotPacked(
-    PubKey memory pk,
-    uint256[][] memory zp,
-    uint256[] memory c,
-    uint256[4] memory hintMasks
-) pure returns (bytes memory wPrimeBytes) {
-    (uint256 tb, uint256 ti) = _tablesDot();
-    if (c.length != 64 || zp.length != 4) revert BadLength();
-    uint256 zs;
-    assembly ("memory-safe") {
-        zs := mload(0x40)
-        mstore(0x40, add(zs, 0x5000))
-    }
-    for (uint256 j = 0; j < 4; j++) {
-        if (zp[j].length != 64) revert BadLength();
-        nttFwMontPackedDotTb(zp[j], tb, zs + (j << 12));
-    }
-    nttFwMontPackedDotTb(c, tb, zs + 0x4000);
-    uint256[][] memory w = zp;
-    for (uint256 i = 0; i < 4; i++) {
-        uint256[][] memory aRow = pk.aHat[i];
-        if (aRow[0].length != 32 || aRow[1].length != 32 || aRow[2].length != 32 || aRow[3].length != 32) {
-            revert BadLength();
-        }
-        if (pk.t1[i].length != 32) revert BadLength();
-        _matvecRowDotMem(aRow, zs, pk.t1[i], w[i], ti + 256);
-        nttInvMontPackedTailTb(w[i], ti);
     }
     wPrimeBytes = useHintFrac(hintMasks, w);
 }

@@ -36,8 +36,8 @@ import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
  *         The key layout is the flat one of the ML-DSA-65 verifier: 20
  *         polynomials [32][32 words] (A[i][j] at (4i + j) * 1056, t1[i] at
  *         (16 + i) * 1056) then tr as [64][64 bytes];
- *         pythonref/prepare_pk_for_deployment.py builds it from a seed
- *         (`flat`), encodePubKeyFlat from the three arrays.
+ *         js/mldsa44.js (`publicKeyToBlob44`) builds it from a 1312-byte
+ *         FIPS 204 public key, encodePubKeyFlat from the three arrays.
  */
 contract ZKNOX_dilithium is ISigVerifier {
     /// @notice keccak256 of the expected Keccak-f[1600] helper RUNTIME
@@ -168,8 +168,7 @@ contract ZKNOX_dilithium is ISigVerifier {
 
     /**
      * @notice Core ML-DSA-44 verification (FIPS 204 Alg. 8) on a decoded key
-     *         (readPubKeyCalldata / readPubKeyPacked, reference form used by
-     *         the tests); the calldata form above is the one the entry points use.
+     *         (readPubKeyCalldata, reference form used by the tests); the calldata form above is the one the entry points use.
      */
     function verifyInternal(PubKey memory pk, bytes memory mPrime, Signature memory signature)
         internal

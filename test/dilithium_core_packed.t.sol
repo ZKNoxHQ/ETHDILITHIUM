@@ -13,9 +13,12 @@ import {
     _hintMasks,
     _hintMasksFromBytes,
     _checkHintBytes,
-    readPubKeyPacked,
+    readPubKeyCalldata,
     packPoly,
-    BadPubKeyBlob
+    BadPubKeyBlob,
+    KEY_BYTES,
+    KEY_POLYS,
+    POLY_BYTES
 } from "../src/ZKNOX_dilithium_core_packed.sol";
 import {unpackH, unpackZ} from "../src/ZKNOX_dilithium_core.sol";
 import {GAMMA_1_MINUS_BETA, OMEGA} from "../src/ZKNOX_dilithium_utils.sol";
@@ -23,28 +26,83 @@ import {useHintDilithium} from "../src/ZKNOX_hint.sol";
 import {nttFw, nttInv} from "../src/ZKNOX_NTT_dilithium.sol";
 import {nttFwMontPacked, nttInvMontPackedRaw} from "../src/ZKNOX_NTT_dilithium_mont.sol";
 import {sampleInBallNist} from "../src/ZKNOX_SampleInBall.sol";
-import {DeployPKContract} from "../script/Deploy_MLDSA_PK.s.sol";
-import {Constants} from "./seed.sol";
-import {PythonSigner} from "../src/ZKNOX_PythonSigner.sol";
-import {SSTORE2} from "sstore2/SSTORE2.sol";
 
-/// external wrapper so that vm.expectRevert can observe readPubKeyPacked's revert
+/// external wrapper so that vm.expectRevert can observe readPubKeyCalldata's revert
 contract PkReader {
-    function read(address ptr) external view returns (PubKey memory) {
-        return readPubKeyPacked(ptr);
+    function read(bytes calldata key) external pure returns (PubKey memory) {
+        return readPubKeyCalldata(key);
     }
 }
 
-/// Differential tests of the packed second stage against the scalar one.
+/// Differential tests of the packed stages against the scalar ones, on the NIST
+/// KAT (count 0 of PQCsignKAT_Dilithium2.rsp, test/KAT/mldsa44_kat0.json,
+/// written by js/gen_test_vectors44.js) and on fuzzed inputs.
 contract DilithiumCorePackedTest is Test {
-    PythonSigner pythonSigner = new PythonSigner();
+    function _kat0() internal view returns (string memory) {
+        return vm.readFile("test/KAT/mldsa44_kat0.json");
+    }
 
-    function _readPubKey(address pointer) internal view returns (PubKey memory) {
-        (bytes memory aHatEncoded, bytes memory tr, bytes memory t1Encoded) =
-            abi.decode(SSTORE2.read(pointer), (bytes, bytes, bytes));
-        uint256[][][] memory aHat = abi.decode(aHatEncoded, (uint256[][][]));
-        uint256[][] memory t1 = abi.decode(t1Encoded, (uint256[][]));
-        return PubKey({aHat: aHat, tr: tr, t1: t1});
+    /// one [32][32 words] polynomial of the key, read independently of the verifier's reader
+    function _readPolyAt(bytes memory blob, uint256 offset) internal pure returns (uint256[] memory poly) {
+        uint256 len;
+        assembly {
+            len := mload(add(add(blob, 32), offset))
+        }
+        assertEqUint(len, 32);
+        poly = new uint256[](32);
+        for (uint256 w = 0; w < 32; w++) {
+            uint256 v;
+            assembly {
+                v := mload(add(add(add(blob, 64), offset), mul(w, 32)))
+            }
+            poly[w] = v;
+        }
+    }
+
+    /// the KAT key as the verifier takes it, and the same key decoded word by word
+    function _katKey() internal view returns (bytes memory key, PubKey memory ref) {
+        key = vm.parseJsonBytes(_kat0(), ".blob");
+        assertEq(key.length, KEY_BYTES);
+        ref.aHat = new uint256[][][](4);
+        ref.t1 = new uint256[][](4);
+        for (uint256 i = 0; i < 4; i++) {
+            ref.aHat[i] = new uint256[][](4);
+        }
+        // flat index f: f < 16 is A[f / 4][f % 4], f >= 16 is t1[f - 16]
+        for (uint256 f = 0; f < KEY_POLYS; f++) {
+            uint256[] memory poly = _readPolyAt(key, f * POLY_BYTES);
+            if (f < 16) ref.aHat[f / 4][f % 4] = poly;
+            else ref.t1[f - 16] = poly;
+        }
+        ref.tr = slice(key, KEY_POLYS * POLY_BYTES + 32, 64);
+        assertEq(keccak256(ref.tr), keccak256(vm.parseJsonBytes(_kat0(), ".tr")));
+    }
+
+    /// `n` polynomials taken from `polys` starting at `from`, tr appended when given
+    function _run(uint256[][] memory polys, uint256 from, uint256 n, bytes memory trailer)
+        internal
+        pure
+        returns (bytes memory out)
+    {
+        for (uint256 i = 0; i < n; i++) {
+            out = abi.encodePacked(out, uint256(32), polys[from + i]);
+        }
+        if (trailer.length > 0) out = abi.encodePacked(out, uint256(trailer.length), trailer);
+    }
+
+    /// the 20 polynomials of a key in reading order
+    function _flatPolys(PubKey memory pk) internal pure returns (uint256[][] memory polys) {
+        polys = new uint256[][](20);
+        for (uint256 f = 0; f < 20; f++) {
+            polys[f] = f < 16 ? pk.aHat[f / 4][f % 4] : pk.t1[f - 16];
+        }
+    }
+
+    /// c~ (32) || z (2304) || h (84) of the KAT signature
+    function _katSignature() internal view returns (Signature memory sig) {
+        bytes memory s = vm.parseJsonBytes(_kat0(), ".sig");
+        require(s.length == 2420, "kat0 signature length");
+        sig = Signature({cTilde: slice(s, 0, 32), z: slice(s, 32, 2304), h: slice(s, 2336, 84)});
     }
 
     function _poly(uint256 seed) internal pure returns (uint256[] memory p) {
@@ -69,54 +127,72 @@ contract DilithiumCorePackedTest is Test {
         return (A[i >> 2] >> (64 * (i & 3))) & 0xffffffffffffffff;
     }
 
-    /// zero-copy key read: same polynomials and tr as the abi.decode path, malformed blobs rejected
-    function test_readPubKeyPacked() public {
-        DeployPKContract dep = new DeployPKContract();
-        address ptr = dep.run();
-        PubKey memory ref = _readPubKey(ptr);
-        PubKey memory got = readPubKeyPacked(ptr);
+    /// zero-copy key read: same polynomials and tr as the independent decode,
+    /// malformed keys rejected. The key is never stored, so its whole shape
+    /// check is its length plus the length word in front of each polynomial.
+    function test_readPubKeyCalldata() public {
+        (bytes memory key, PubKey memory ref) = _katKey();
+        PkReader reader = new PkReader();
+        PubKey memory got = reader.read(key);
         assertEq(keccak256(got.tr), keccak256(ref.tr));
+        assertEq(got.aHat.length, 4);
+        assertEq(got.t1.length, 4);
         for (uint256 i = 0; i < 4; i++) {
+            assertEq(got.aHat[i].length, 4);
             assertEq(keccak256(abi.encodePacked(got.t1[i])), keccak256(abi.encodePacked(ref.t1[i])));
             for (uint256 j = 0; j < 4; j++) {
                 assertEq(keccak256(abi.encodePacked(got.aHat[i][j])), keccak256(abi.encodePacked(ref.aHat[i][j])));
             }
         }
-        // a blob of another shape: 3 rows
-        uint256[][][] memory a3 = new uint256[][][](3);
-        for (uint256 i = 0; i < 3; i++) {
-            a3[i] = new uint256[][](4);
-            for (uint256 j = 0; j < 4; j++) {
-                a3[i][j] = new uint256[](32);
-            }
-        }
-        PkReader reader = new PkReader();
-        address bad = SSTORE2.write(abi.encode(abi.encode(a3), ref.tr, abi.encode(ref.t1)));
+        // the key rebuilt from the reference is the one read
+        uint256[][] memory polys = _flatPolys(ref);
+        assertEq(keccak256(_run(polys, 0, KEY_POLYS, ref.tr)), keccak256(key));
+
+        // one polynomial short, one too many, empty
+        vm.expectRevert(BadPubKeyBlob.selector);
+        reader.read(_run(polys, 0, KEY_POLYS - 1, ref.tr));
+        vm.expectRevert(BadPubKeyBlob.selector);
+        reader.read(abi.encodePacked(key, _run(polys, 0, 1, bytes(""))));
+        vm.expectRevert(BadPubKeyBlob.selector);
+        reader.read("");
+        // the right length, one byte off
+        vm.expectRevert(BadPubKeyBlob.selector);
+        reader.read(slice(key, 0, KEY_BYTES - 1));
+        // no tr, and a tr of 32 bytes
+        vm.expectRevert(BadPubKeyBlob.selector);
+        reader.read(_run(polys, 0, KEY_POLYS, bytes("")));
+        vm.expectRevert(BadPubKeyBlob.selector);
+        reader.read(_run(polys, 0, KEY_POLYS, new bytes(32)));
+        // tr of the right size behind a length word of 32: right total length, rejected
+        bytes memory bad = abi.encodePacked(_run(polys, 0, KEY_POLYS, bytes("")), uint256(32), ref.tr);
+        assertEq(bad.length, KEY_BYTES);
         vm.expectRevert(BadPubKeyBlob.selector);
         reader.read(bad);
-        // a truncated blob
-        bytes memory full = SSTORE2.read(ptr);
-        bytes memory cut = new bytes(full.length - 40);
-        for (uint256 i = 0; i < cut.length; i++) {
-            cut[i] = full[i];
+        // a polynomial announcing 31 words: right total length, rejected on the length word
+        for (uint256 f = 0; f < KEY_POLYS; f += 3) {
+            bad = bytes.concat(key);
+            uint256 at = 32 + f * POLY_BYTES;
+            assembly {
+                mstore(add(bad, at), 31)
+            }
+            vm.expectRevert(BadPubKeyBlob.selector);
+            reader.read(bad);
         }
-        address bad2 = SSTORE2.write(cut);
-        vm.expectRevert(BadPubKeyBlob.selector);
-        reader.read(bad2);
+        // two polynomials swapped: well formed, another key
+        bad = bytes.concat(key);
+        for (uint256 i = 0; i < POLY_BYTES; i++) {
+            (bad[i], bad[POLY_BYTES + i]) = (key[POLY_BYTES + i], key[i]);
+        }
+        PubKey memory swapped = reader.read(bad);
+        assertEq(keccak256(abi.encodePacked(swapped.aHat[0][0])), keccak256(abi.encodePacked(ref.aHat[0][1])));
     }
 
     /// real key and signature: same w1 bytes as the scalar stage
-    function test_core2_packed_matches_scalar_real_signature() public {
-        DeployPKContract dep = new DeployPKContract();
-        PubKey memory pk = _readPubKey(dep.run());
-        (bytes memory cTilde, bytes memory zb, bytes memory hb) = pythonSigner.sign(
-            "pythonref",
-            "0x1111222233334444111122223333444411112222333344441111222233334444",
-            "NIST",
-            Constants.SEED_POSTQUANTUM_STR
-        );
-        bytes32 ref = _scalarW1(pk, cTilde, zb, hb);
-        bytes32 got = _packedW1(pk, cTilde, zb, hb);
+    function test_core2_packed_matches_scalar_real_signature() public view {
+        (, PubKey memory pk) = _katKey();
+        Signature memory sig = _katSignature();
+        bytes32 ref = _scalarW1(pk, sig.cTilde, sig.z, sig.h);
+        bytes32 got = _packedW1(pk, sig.cTilde, sig.z, sig.h);
         assertEq(got, ref);
     }
 
@@ -159,13 +235,8 @@ contract DilithiumCorePackedTest is Test {
     }
 
     /// z decode: same coefficients as unpackZ, same verdict as the verifier's norm loop
-    function _zVectorFromSignature() internal returns (bytes memory zb) {
-        (, zb,) = pythonSigner.sign(
-            "pythonref",
-            "0x1111222233334444111122223333444411112222333344441111222233334444",
-            "NIST",
-            Constants.SEED_POSTQUANTUM_STR
-        );
+    function _zVectorFromSignature() internal view returns (bytes memory zb) {
+        zb = _katSignature().z;
     }
 
     /// FIPS 204 Alg. 3: reject iff ||z||inf >= gamma1 - beta. (The previous
@@ -193,7 +264,7 @@ contract DilithiumCorePackedTest is Test {
         require(normOk == _refNormOk(zE), "norm verdict differs");
     }
 
-    function test_unpackZPacked_real_signature() public {
+    function test_unpackZPacked_real_signature() public view {
         bytes memory zb = _zVectorFromSignature();
         _assertZ(zb);
         (, bool normOk) = unpackZPacked(zb);
@@ -236,13 +307,8 @@ contract DilithiumCorePackedTest is Test {
     }
 
     /// hint encoding validation against unpackH
-    function test_checkHintBytes() public {
-        (,, bytes memory hb) = pythonSigner.sign(
-            "pythonref",
-            "0x1111222233334444111122223333444411112222333344441111222233334444",
-            "NIST",
-            Constants.SEED_POSTQUANTUM_STR
-        );
+    function test_checkHintBytes() public view {
+        bytes memory hb = _katSignature().h;
         (bool ok, uint256 count) = _checkHintBytes(hb);
         (bool okRef, uint256[][] memory h) = unpackH(hb);
         require(ok && okRef, "valid encoding rejected");

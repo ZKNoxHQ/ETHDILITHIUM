@@ -8,16 +8,15 @@
 //     boundaries of Decompose;
 //   - the whole second stage (dot transforms, dot matvec, inverse tail,
 //     hints) on random keys, vectors and hints, on the lanes that saturate
-//     its bounds, from a calldata key and from a memory key.
+//     its bounds, from a calldata key.
 pragma solidity ^0.8.25;
 
 import {Test, console} from "forge-std/Test.sol";
-import {q, PubKey} from "../src/ZKNOX_dilithium_utils.sol";
+import {q} from "../src/ZKNOX_dilithium_utils.sol";
 import {
     _unpackZPackedLazyCalldata,
     dilithiumCore1PackedCalldata,
     dilithiumCore2Calldata,
-    readPubKeyCalldata,
     useHintPacked,
     _hintMasks,
     KEY_BYTES,
@@ -28,12 +27,9 @@ import {
     _unpackZRotCalldata,
     dilithiumCore1DotCalldata,
     dilithiumCore2DotCalldata,
-    dilithiumCore2DotPacked,
     useHintFrac
 } from "../src/ZKNOX_dilithium_core_dot.sol";
 import {useHintDilithium} from "../src/ZKNOX_hint.sol";
-import {Constants} from "./seed.sol";
-import {PythonSigner} from "../src/ZKNOX_PythonSigner.sol";
 
 /// external entry points, so that the kernels see calldata
 contract DotHarness {
@@ -76,42 +72,10 @@ contract DotHarness {
         w1 = dilithiumCore2Calldata(key, z, c, masks);
         gasUsed = g - gasleft();
     }
-
-    /// the memory-key forms on the same key bytes (read in place from one copy)
-    function core2DotMem(bytes calldata key, uint256[][] memory z, uint256[] memory c, uint256[4] memory masks)
-        external
-        pure
-        returns (bytes memory)
-    {
-        return dilithiumCore2DotPacked(readPubKeyCalldata(key), z, c, masks);
-    }
-
-    /// same, on rows that are not laid out as the key blob (each polynomial its own array)
-    function core2DotMemScattered(bytes calldata key, uint256[][] memory z, uint256[] memory c, uint256[4] memory masks)
-        external
-        pure
-        returns (bytes memory)
-    {
-        PubKey memory pk = readPubKeyCalldata(key);
-        for (uint256 i = 0; i < 4; i++) {
-            for (uint256 j = 0; j < 4; j++) {
-                uint256[] memory src = pk.aHat[i][j];
-                uint256[] memory cp = new uint256[](32);
-                for (uint256 m = 0; m < 32; m++) {
-                    cp[m] = src[m];
-                }
-                // a gap between the copies, so that no two are 1056 bytes apart
-                new uint256[](1 + j);
-                pk.aHat[i][j] = cp;
-            }
-        }
-        return dilithiumCore2DotPacked(pk, z, c, masks);
-    }
 }
 
 contract DilithiumCoreDotTest is Test {
     DotHarness h = new DotHarness();
-    PythonSigner pythonSigner = new PythonSigner();
 
     uint256 constant Q4 = q | (q << 64) | (q << 128) | (q << 192);
 
@@ -171,19 +135,15 @@ contract DilithiumCoreDotTest is Test {
         assertFalse(_assertZ(new bytes(2304)));
     }
 
-    function _sign(string memory mode) internal returns (bytes memory sig) {
-        (bytes memory cTilde, bytes memory zb, bytes memory hb) = pythonSigner.sign(
-            "pythonref",
-            "0x1111222233334444111122223333444411112222333344441111222233334444",
-            mode,
-            Constants.SEED_POSTQUANTUM_STR
-        );
-        sig = abi.encodePacked(cTilde, zb, hb);
+    /// the signature of the NIST KAT (count 0 of PQCsignKAT_Dilithium2.rsp)
+    function _katSignature() internal view returns (bytes memory sig) {
+        sig = vm.parseJsonBytes(vm.readFile("test/KAT/mldsa44_kat0.json"), ".sig");
+        require(sig.length == 2420, "kat0 signature length");
     }
 
     /// first stage on a real signature, then with one bit of z or of h flipped
-    function test_core1Dot_real_signature() public {
-        bytes memory sig = _sign("NIST");
+    function test_core1Dot_real_signature() public view {
+        bytes memory sig = _katSignature();
         (bool ok, bytes32 zh, uint256[4] memory masks) = h.core1Dot(sig);
         (bool ok2, bytes32 zh2, uint256[4] memory masks2) = h.core1Ref(sig);
         assertTrue(ok);
@@ -388,10 +348,6 @@ contract DilithiumCoreDotTest is Test {
         }
         assertEq(got.length, 768);
         assertEq(keccak256(got), keccak256(ref));
-        {
-            (uint256[][] memory z, uint256[] memory c, uint256[4] memory masks) = _inputs(seed, pattern);
-            assertEq(keccak256(h.core2DotMem(key, z, c, masks)), keccak256(ref));
-        }
     }
 
     /// random key (fields < q), random lazy z, random c, random hint masks
@@ -406,15 +362,6 @@ contract DilithiumCoreDotTest is Test {
         for (uint256 pattern = 1; pattern <= 6; pattern++) {
             _checkCore2(0, pattern);
         }
-    }
-
-    /// memory key whose rows are not laid out as the blob: the copy path of _matvecRowDotMem
-    function test_core2Dot_mem_scattered() public view {
-        bytes memory key = _key(42, 0);
-        (uint256[][] memory z, uint256[] memory c, uint256[4] memory masks) = _inputs(42, 0);
-        (bytes memory ref,) = h.core2Ref(key, z, c, masks);
-        (z, c, masks) = _inputs(42, 0);
-        assertEq(keccak256(h.core2DotMemScattered(key, z, c, masks)), keccak256(ref));
     }
 
     function test_core2Dot_gas() public view {

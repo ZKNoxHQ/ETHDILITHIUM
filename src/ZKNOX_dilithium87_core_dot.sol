@@ -22,7 +22,7 @@
 // (ZKNOX_NTT_dilithium_dot.sol), the constants of the matvec kernel too
 // (ZKNOX_dilithium_core_dot.sol), the constants of the z decoder those of
 // ML-DSA-65 (ZKNOX_dilithium65_core_dot.sol); the kernel below is generated
-// (pythonref/ntt_mont/gen_core_dot.py 87).
+// (tools/gen/gen_core_dot.py 87).
 pragma solidity ^0.8.25;
 
 import {nttInvMontPackedTailTb} from "./ZKNOX_NTT_dilithium_mont.sol";

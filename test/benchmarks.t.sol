@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.13;
-//  Code obtained from `generate_sample_in_ball_test_vectors.py` python file
+// Gas benchmarks (`make bench`): the three verifiers on their NIST KAT (count 0
+// of PQCsignKAT_Dilithium{2,3,5}.rsp, 33-byte message, empty context, public
+// key expanded to the calldata form by js/mldsa{44,65,87}.js) and the kernels.
+// "Gas used" is the execution gas of the external verify call measured from
+// the caller; the calldata a transaction pays on top of it is reported by
+// test/dilithium{,65,87}_key.t.sol (test_gasPerVerification).
 
 import {Test, console} from "forge-std/Test.sol";
 import {TAU, q} from "../src/ZKNOX_dilithium_utils.sol";
-import {sampleInBallKeccakPrng, sampleInBallNist} from "../src/ZKNOX_SampleInBall.sol";
+import {sampleInBallNist} from "../src/ZKNOX_SampleInBall.sol";
 import {nttFw, nttInv} from "../src/ZKNOX_NTT_dilithium.sol";
 import {nttFwMont, nttInvMont} from "../src/ZKNOX_NTT_dilithium_mont.sol";
-import {DeployPKContract as DeployPKContractETH} from "../script/Deploy_MLDSAETH_PK.s.sol";
-import {DeployPKContract} from "../script/Deploy_MLDSA_PK.s.sol";
-import {Constants} from "./seed.sol";
 import {ZKNOX_dilithium} from "../src/ZKNOX_dilithium.sol";
 import {F1600Helper} from "./F1600Helper.sol";
-import {ZKNOX_ethdilithium} from "../src/ZKNOX_ethdilithium.sol";
 import {ZKNOX_dilithium65} from "../src/ZKNOX_dilithium65.sol";
 import {ZKNOX_dilithium87} from "../src/ZKNOX_dilithium87.sol";
-import {PythonSigner} from "../src/ZKNOX_PythonSigner.sol";
 
 contract BenchmarksTest is Test {
     ZKNOX_dilithium dilithium;
@@ -28,20 +28,22 @@ contract BenchmarksTest is Test {
         dilithium65 = new ZKNOX_dilithium65(helper);
         dilithium87 = new ZKNOX_dilithium87(helper);
     }
-    ZKNOX_ethdilithium ethdilithium = new ZKNOX_ethdilithium();
-    PythonSigner pythonSigner = new PythonSigner();
+
+    /// Gas budgets of the three verifiers, checked in the shipped profile only
+    /// (the lite profile of `make test` compiles without the optimizer).
+    uint256 constant BUDGET_MLDSA44 = 1_000_000;
+    uint256 constant BUDGET_MLDSA65 = 1_200_000;
+    uint256 constant BUDGET_MLDSA87 = 1_600_000;
+
+    function _checkBudget(uint256 gasUsed, uint256 budget, string memory what) internal view {
+        if (keccak256(bytes(vm.envOr("FOUNDRY_PROFILE", string("default")))) != keccak256("default")) return;
+        assertLt(gasUsed, budget, string.concat(what, " verification over its gas budget"));
+    }
 
     function testSampleInBallNIST() public view {
         bytes memory cTilde = hex"cc501e9f471a004d2d3f60894d12aad3114e8abf62e413a800b7e7987ec5100b";
         uint256 gasStart = gasleft();
         uint256[] memory c = sampleInBallNist(cTilde, TAU, q);
-        console.log("Gas used: ", gasStart - gasleft());
-    }
-
-    function testSampleInBallETH() public view {
-        bytes memory cTilde = hex"cc501e9f471a004d2d3f60894d12aad3114e8abf62e413a800b7e7987ec5100b";
-        uint256 gasStart = gasleft();
-        uint256[] memory c = sampleInBallKeccakPrng(cTilde, TAU, q);
         console.log("Gas used: ", gasStart - gasleft());
     }
 
@@ -82,43 +84,20 @@ contract BenchmarksTest is Test {
         console.log("Gas used: ", gasStart - gasleft());
     }
 
-    function testMLDSA() public {
-        // the expanded key in the calldata layout of the verifier
-        bytes memory key = new DeployPKContract().flatKey();
+    /// ML-DSA-44 on the NIST KAT (count 0 of test/KAT/PQCsignKAT_Dilithium2.rsp,
+    /// 33-byte message, empty context; key blob expanded by js/mldsa44.js)
+    function testMLDSA44() public {
+        string memory kat = vm.readFile("test/KAT/mldsa44_kat0.json");
+        bytes memory pk = dilithium.setKey(vm.parseJsonBytes(kat, ".blob"));
+        bytes memory sig = vm.parseJsonBytes(kat, ".sig");
+        bytes memory msgs = vm.parseJsonBytes(kat, ".msg");
 
-        string memory data = "0x1111222233334444111122223333444411112222333344441111222233334444";
-        bytes memory dataBytes = hex"1111222233334444111122223333444411112222333344441111222233334444";
-        string memory mode = "NIST";
-        string memory seedStr = Constants.SEED_POSTQUANTUM_STR;
-        (bytes memory cTilde, bytes memory z, bytes memory h) = pythonSigner.sign("pythonref", data, mode, seedStr);
-        bytes memory sig = abi.encodePacked(cTilde, z, h);
-
-        // MESSAGE
         uint256 gasStart = gasleft();
-        bool ver = dilithium.verify(key, dataBytes, sig, "");
+        bool ver = dilithium.verify(pk, msgs, sig, "");
         uint256 gasUsed = gasStart - gasleft();
         console.log("Gas used:", gasUsed);
         assertTrue(ver);
-    }
-
-    function testMLDSAETH() public {
-        // Public key contract
-        DeployPKContractETH deployPkContractETH = new DeployPKContractETH();
-        address mldsaEthAddress = deployPkContractETH.run();
-
-        string memory data = "0x1111222233334444111122223333444411112222333344441111222233334444";
-        bytes memory dataBytes = hex"1111222233334444111122223333444411112222333344441111222233334444";
-        string memory mode = "ETH";
-        string memory seedStr = Constants.SEED_POSTQUANTUM_STR;
-        (bytes memory cTilde, bytes memory z, bytes memory h) = pythonSigner.sign("pythonref", data, mode, seedStr);
-        bytes memory sig = abi.encodePacked(cTilde, z, h);
-
-        // MESSAGE
-        uint256 gasStart = gasleft();
-        bool ver = ethdilithium.verify(abi.encodePacked(mldsaEthAddress), dataBytes, sig, "");
-        uint256 gasUsed = gasStart - gasleft();
-        console.log("Gas used:", gasUsed);
-        assertTrue(ver);
+        _checkBudget(gasUsed, BUDGET_MLDSA44, "ML-DSA-44");
     }
 
     /// ML-DSA-65 on the NIST KAT (count 0 of test/KAT/PQCsignKAT_Dilithium3.rsp,
@@ -134,6 +113,7 @@ contract BenchmarksTest is Test {
         uint256 gasUsed = gasStart - gasleft();
         console.log("Gas used:", gasUsed);
         assertTrue(ver);
+        _checkBudget(gasUsed, BUDGET_MLDSA65, "ML-DSA-65");
     }
 
     /// ML-DSA-87 on the NIST KAT (count 0 of test/KAT/PQCsignKAT_Dilithium5.rsp,
@@ -149,5 +129,6 @@ contract BenchmarksTest is Test {
         uint256 gasUsed = gasStart - gasleft();
         console.log("Gas used:", gasUsed);
         assertTrue(ver);
+        _checkBudget(gasUsed, BUDGET_MLDSA87, "ML-DSA-87");
     }
 }

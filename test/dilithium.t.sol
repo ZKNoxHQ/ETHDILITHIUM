@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.13;
-//  Code obtained from `generate_test_vectors.py` python file
+// Frozen ML-DSA-44 vector: key, message and signature produced by the Python
+// signer the other branches carry (pythonref/, dilithium-py, NIST mode), kept
+// as the output of a third implementation next to the NIST KATs
+// (test/dilithiumKATS.t.sol, test/dilithium_vectors.t.sol). It cannot be
+// regenerated from this branch.
 
 import {Test, console} from "forge-std/Test.sol";
 import {ZKNOX_dilithium} from "../src/ZKNOX_dilithium.sol";
 import {F1600Helper} from "./F1600Helper.sol";
-import {DeployPKContract} from "../script/Deploy_MLDSA_PK.s.sol";
 import {encodePubKeyFlat} from "../src/ZKNOX_dilithium_core_packed.sol";
-import {Constants} from "./seed.sol";
-import {PythonSigner} from "../src/ZKNOX_PythonSigner.sol";
 
 contract DilithiumTest is Test {
     ZKNOX_dilithium dilithium;
@@ -16,7 +17,6 @@ contract DilithiumTest is Test {
     function setUp() public {
         dilithium = new ZKNOX_dilithium(F1600Helper.deploy(vm));
     }
-    PythonSigner pythonSigner = new PythonSigner();
 
     function testVerify() public {
         // Public key
@@ -683,25 +683,6 @@ contract DilithiumTest is Test {
         bytes memory msgs = "We are ZKNox.";
         uint256 gasStart = gasleft();
         bool ver = dilithium.verify(key, msgs, sig, "");
-        uint256 gasUsed = gasStart - gasleft();
-        console.log("Gas used:", gasUsed);
-        assertTrue(ver);
-    }
-
-    function testVerifyShorter() public {
-        // Public key contract
-        bytes memory key = new DeployPKContract().flatKey();
-
-        string memory data = "0x1111222233334444111122223333444411112222333344441111222233334444";
-        bytes memory dataBytes = hex"1111222233334444111122223333444411112222333344441111222233334444";
-        string memory mode = "NIST";
-        string memory seedStr = Constants.SEED_POSTQUANTUM_STR;
-        (bytes memory cTilde, bytes memory z, bytes memory h) = pythonSigner.sign("pythonref", data, mode, seedStr);
-        bytes memory sig = abi.encodePacked(cTilde, z, h);
-
-        // MESSAGE
-        uint256 gasStart = gasleft();
-        bool ver = dilithium.verify(key, dataBytes, sig, "");
         uint256 gasUsed = gasStart - gasleft();
         console.log("Gas used:", gasUsed);
         assertTrue(ver);

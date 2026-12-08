@@ -21,7 +21,7 @@
 // The transforms and their table are those of ML-DSA-44
 // (ZKNOX_NTT_dilithium_dot.sol), the constants of the matvec kernel too
 // (ZKNOX_dilithium_core_dot.sol); the kernel below is generated
-// (pythonref/ntt_mont/gen_core_dot.py 65).
+// (tools/gen/gen_core_dot.py 65).
 pragma solidity ^0.8.25;
 
 import {nttInvMontPackedTailTb} from "./ZKNOX_NTT_dilithium_mont.sol";
@@ -232,7 +232,7 @@ function _matvecRowDotCalldata65(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint2
 // 2^256 - 1. The eight pieces of a group take two multiplications of four
 // pieces each: fields 0 and 2 (_Z65RxA, _Z65KxA, kept by _Z65TE) and fields 1
 // and 3 (_Z65RxB, _Z65KxB, kept by _Z65TO). The foreign byte lands outside
-// every mask. Checked by pythonref/ntt_mont/model_ntt_dot.py (no carry reaches
+// every mask. Checked by tools/gen/model_ntt_dot.py (no carry reaches
 // a kept bit, every input bit lands where BitUnpack puts it).
 uint256 constant _Z65R1A = 0xff000fff0000ffff000f00000000000000000000000000000000000000000000;
 uint256 constant _Z65K1A = 0x0000000100000001000000000000000000000000000000000000010000000100;

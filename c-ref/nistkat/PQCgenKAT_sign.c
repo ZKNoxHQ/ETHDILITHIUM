@@ -44,11 +44,7 @@ int main()
         printf("Couldn't open <%s> for write\n", fn_req);
         return KAT_FILE_OPEN_ERROR;
     }
-#if ETHDILITHIUM
-    sprintf(fn_rsp, "PQCsignKAT_%.16s_ETH.rsp", CRYPTO_ALGNAME);
-#else
     sprintf(fn_rsp, "PQCsignKAT_%.16s.rsp", CRYPTO_ALGNAME);
-#endif
     if ((fp_rsp = fopen(fn_rsp, "w")) == NULL)
     {
         printf("Couldn't open <%s> for write\n", fn_rsp);

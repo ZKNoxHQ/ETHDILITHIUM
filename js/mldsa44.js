@@ -1,0 +1,188 @@
+// Copyright (C) 2026 - ZKNOX
+// License: This software is licensed under MIT License
+// FILE: js/mldsa44.js
+// Description: ML-DSA-44 (FIPS 204, security category 2) signer for the
+// ZKNOX_dilithium verifier: key generation and signing through
+// @noble/post-quantum, and the expansion of a FIPS 204 public key into the
+// on-chain form the verifier reads from the calldata of every verification:
+//
+//     aHat[i][j] = ExpandA(rho)[i][j]  (NTT domain, as produced by RejNTTPoly)
+//     t1[i]      = NTT(t1_i * 2^13)    (NTT domain)
+//     tr         = SHAKE256(pk, 64)
+//   each polynomial is 32 words of eight 32-bit fields (coefficient 8m + f in
+//   field f of word m) behind a length word of 32. The key is one flat run of
+//   21,216 bytes: polynomial f < 16 is aHat[f / 4][f % 4], f >= 16 is
+//   t1[f - 16], then a length word of 64 and tr (encodePublicKey44).
+//   ZKNOX_dilithium.setKey(key) checks the length and returns it unchanged:
+//   it is the `pk` argument of verify, nothing is stored on chain.
+//
+// The signature handed to the verifier is the plain 2420-byte FIPS 204
+// encoding c~ (32) || z (2304) || h (84), exactly as returned by noble.
+
+import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
+import { shake256 } from '@noble/hashes/sha3.js';
+import { ethers } from 'ethers';
+import { ntt, polyShiftD } from './ntt_mldsa.js';
+import { recoverAhat, compact_module_256 } from './utils_mldsa.js';
+
+export const PARAMS = {
+  name: 'ML-DSA-44',
+  K: 4,
+  L: 4,
+  ETA: 2,
+  TAU: 39,
+  BETA: 78,
+  GAMMA1: 1 << 17,
+  GAMMA2: (8380417 - 1) / 88,
+  OMEGA: 80,
+  LAMBDA: 128,
+  CTILDE_BYTES: 32,
+  PK_BYTES: 1312,
+  SK_BYTES: 2560,
+  SIG_BYTES: 2420,
+};
+
+const RHO_BYTES = 32;
+const T1_POLY_BYTES = 320; // 256 coefficients of 10 bits
+
+export function hexToBytes(hex) {
+  if (hex.startsWith('0x')) hex = hex.slice(2);
+  if (hex.length % 2) throw new Error('odd hex length');
+  return Uint8Array.from(hex.match(/.{2}/g) ?? [], (b) => parseInt(b, 16));
+}
+
+export function bytesToHex(bytes) {
+  return '0x' + Buffer.from(bytes).toString('hex');
+}
+
+/** Key generation. `seed` is an optional 32-byte xi (FIPS 204 Alg. 1); random if omitted. */
+export function keygen(seed) {
+  const { publicKey, secretKey } = ml_dsa44.keygen(seed);
+  return { publicKey, secretKey };
+}
+
+/**
+ * Signing, FIPS 204 Alg. 2 (ML-DSA.Sign, the "external" pure interface):
+ *   M' = 0x00 || len(ctx) || ctx || M.
+ * @param msg Uint8Array message
+ * @param secretKey 2560-byte secret key
+ * @param opts { context?: Uint8Array (<= 255 bytes), deterministic?: boolean, rnd?: Uint8Array(32) }
+ *   deterministic (rnd = 0^32) by default: the same input always gives the
+ *   same signature, which is what the test vectors need; pass
+ *   { deterministic: false } for the hedged variant (fresh 32 random bytes)
+ *   or a 32-byte rnd of your own.
+ * @return the 2420-byte signature
+ */
+export function sign(msg, secretKey, opts = {}) {
+  const context = opts.context ?? new Uint8Array(0);
+  if (context.length > 255) throw new Error('context must be at most 255 bytes');
+  let extraEntropy;
+  if (opts.rnd !== undefined) extraEntropy = opts.rnd;
+  else if (opts.deterministic === false) extraEntropy = undefined;
+  else extraEntropy = false;
+  return ml_dsa44.sign(msg, secretKey, { context, extraEntropy });
+}
+
+/** Off-chain verification (FIPS 204 Alg. 3), for checks before sending on-chain. */
+export function verify(sig, msg, publicKey, context = new Uint8Array(0)) {
+  return ml_dsa44.verify(sig, msg, publicKey, { context });
+}
+
+/** Poly decoder for t1: 10-bit coefficients, little-endian bit packing (FIPS 204 SimpleBitUnpack). */
+function polyDecode10Bits(bytes) {
+  const poly = new Int32Array(256);
+  let r = 0n;
+  for (let i = 0; i < bytes.length; i++) r |= BigInt(bytes[i]) << BigInt(8 * i);
+  const mask = (1n << 10n) - 1n;
+  for (let i = 0; i < 256; i++) poly[i] = Number((r >> BigInt(i * 10)) & mask);
+  return poly;
+}
+
+/**
+ * pkDecode (FIPS 204 Alg. 23) for ML-DSA-44 plus tr = SHAKE256(pk, 64).
+ * @param {Uint8Array} publicKey 1312 bytes
+ * @returns {rho, t1, tr}
+ */
+export function decodePublicKey44(publicKey) {
+  const { K } = PARAMS;
+  if (publicKey.length !== RHO_BYTES + K * T1_POLY_BYTES) {
+    throw new Error(`Invalid ML-DSA-44 publicKey length ${publicKey.length}, expected ${PARAMS.PK_BYTES}`);
+  }
+  const rho = publicKey.slice(0, RHO_BYTES);
+  const t1 = [];
+  for (let i = 0; i < K; i++) {
+    const offset = RHO_BYTES + i * T1_POLY_BYTES;
+    t1.push(polyDecode10Bits(publicKey.slice(offset, offset + T1_POLY_BYTES)));
+  }
+  const tr = shake256(new Uint8Array(publicKey), { dkLen: 64 });
+  return { rho, t1, tr };
+}
+
+/**
+ * Expansion of a FIPS 204 public key into the on-chain form.
+ * @returns { aHat: bigint[4][4][32], t1Hat: bigint[4][32], tr: Uint8Array(64) }
+ */
+export function expandPublicKey44(publicKey) {
+  const { K, L } = PARAMS;
+  const { rho, t1, tr } = decodePublicKey44(publicKey);
+  const A = recoverAhat(rho, K, L); // ExpandA: A_hat[i][j] = RejNTTPoly(rho || j || i)
+  const aHat = compact_module_256(A, 32);
+  const t1Ntt = t1.map((p) => Array.from(ntt(polyShiftD(p)))); // NTT(t1 * 2^d)
+  const t1Hat = compact_module_256([t1Ntt], 32)[0];
+  return { aHat, t1Hat, tr };
+}
+
+/** Flat key layout read by readPubKeyCalldata (ZKNOX_dilithium_core_packed.sol). */
+export const POLY_BYTES44 = 1056; // [32][32 words], used in place as a uint256[32]
+export const KEY_POLYS44 = 20; // 16 of A plus 4 of t1
+export const KEY_BYTES44 = KEY_POLYS44 * POLY_BYTES44 + 96; // 21,216, tr included
+
+const word = (v) => BigInt(v).toString(16).padStart(64, '0');
+
+/** One polynomial as the verifier reads it: a length word of 32, then its 32 words. */
+function encodePoly44(poly) {
+  if (poly.length !== 32) throw new Error(`a polynomial is 32 words, got ${poly.length}`);
+  return word(32) + poly.map(word).join('');
+}
+
+/**
+ * The 20 polynomials of the expanded key in reading order: flat index f < 16 is
+ * aHat[f / 4][f % 4], f >= 16 is t1[f - 16].
+ */
+export function flattenKeyPolys44(expanded) {
+  const { aHat, t1Hat } = expanded;
+  if (aHat.length !== 4 || t1Hat.length !== 4) throw new Error('ML-DSA-44 expands to 4 rows of A and 4 t1 polynomials');
+  return [...aHat.flat(), ...t1Hat];
+}
+
+/**
+ * The expanded public key as the verifier takes it: the 20 polynomials in
+ * reading order, then tr. Nothing is deployed on chain; this is the `pk`
+ * argument of every verification.
+ * @returns hex string of KEY_BYTES44 bytes
+ */
+export function encodePublicKey44(expanded) {
+  const polys = flattenKeyPolys44(expanded);
+  if (polys.length !== KEY_POLYS44) throw new Error(`expected 20 polynomials, got ${polys.length}`);
+  if (expanded.tr.length !== 64) throw new Error('tr must be 64 bytes');
+  const body = polys.map(encodePoly44).join('') + word(64) + ethers.hexlify(expanded.tr).slice(2);
+  if (body.length / 2 !== KEY_BYTES44) throw new Error(`key is ${body.length / 2} bytes, expected ${KEY_BYTES44}`);
+  return '0x' + body;
+}
+
+/** publicKey (1312 bytes) -> the verifier's `pk` argument, in one call. */
+export function publicKeyToBlob44(publicKey) {
+  return encodePublicKey44(expandPublicKey44(publicKey));
+}
+
+/**
+ * Splits a signature into its three fields (for Signature structs in tests).
+ */
+export function splitSignature44(sig) {
+  if (sig.length !== PARAMS.SIG_BYTES) throw new Error(`signature must be ${PARAMS.SIG_BYTES} bytes`);
+  return {
+    cTilde: sig.slice(0, 32),
+    z: sig.slice(32, 2336),
+    h: sig.slice(2336, 2420),
+  };
+}

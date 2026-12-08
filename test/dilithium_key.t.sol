@@ -8,7 +8,6 @@ import {Test, console} from "forge-std/Test.sol";
 import {ZKNOX_dilithium} from "../src/ZKNOX_dilithium.sol";
 import {
     readPubKeyCalldata,
-    readPubKeyPacked,
     checkPubKeyCalldata,
     encodePubKeyFlat,
     BadPubKeyBlob,
@@ -18,9 +17,6 @@ import {
 } from "../src/ZKNOX_dilithium_core_packed.sol";
 import {PubKey} from "../src/ZKNOX_dilithium_utils.sol";
 import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
-import {DeployPKContract} from "../script/Deploy_MLDSA_PK.s.sol";
-import {PythonSigner} from "../src/ZKNOX_PythonSigner.sol";
-import {Constants} from "./seed.sol";
 import {F1600Helper} from "./F1600Helper.sol";
 
 /// same signature as the verifier, does nothing: subtracting a call to it
@@ -49,56 +45,53 @@ contract DilithiumKeyTest is Test {
     uint256 constant CALLDATA_ZERO = 4;
 
     ZKNOX_dilithium verifier;
-    DeployPKContract dep;
-    PythonSigner pythonSigner = new PythonSigner();
 
     function setUp() public {
         verifier = new ZKNOX_dilithium(F1600Helper.deploy(vm));
-        dep = new DeployPKContract();
     }
 
-    /// the example key as the verifier takes it, a signature of the python
-    /// signer on a 32-byte message (NIST mode, empty context)
-    function _vector() internal returns (bytes memory key, bytes memory m, bytes memory sig) {
-        key = dep.flatKey();
-        m = hex"1111222233334444111122223333444411112222333344441111222233334444";
-        (bytes memory cTilde, bytes memory z, bytes memory h) = pythonSigner.sign(
-            "pythonref",
-            "0x1111222233334444111122223333444411112222333344441111222233334444",
-            "NIST",
-            Constants.SEED_POSTQUANTUM_STR
-        );
-        sig = abi.encodePacked(cTilde, z, h);
+    /// count 0 of PQCsignKAT_Dilithium2.rsp (33-byte message, empty context),
+    /// its public key expanded to the calldata form by js/mldsa44.js
+    function _kat() internal view returns (bytes memory key, bytes memory m, bytes memory sig) {
+        string memory kat = vm.readFile("test/KAT/mldsa44_kat0.json");
+        key = vm.parseJsonBytes(kat, ".blob");
+        m = vm.parseJsonBytes(kat, ".msg");
+        sig = vm.parseJsonBytes(kat, ".sig");
     }
 
     /// the constants used as assembly literals agree, and the encoder's key matches them
     function test_keyShapeConstants() public view {
         assertEq(KEY_BYTES, KEY_POLYS * POLY_BYTES + 96);
         assertEq(KEY_POLYS, 16 + 4);
-        assertEq(dep.flatKey().length, KEY_BYTES);
+        (bytes memory key,,) = _kat();
+        assertEq(key.length, KEY_BYTES);
     }
 
-    /// the flat key decodes to the same polynomials and tr as the ABI blob of
-    /// the SSTORE2 form (readPubKeyPacked, the form ZKNOX_ethdilithium keeps)
-    function test_flatKeyMatchesBlob() public {
-        bytes memory key = dep.flatKey();
-        PubKey memory a = new PkReader().read(key);
-        PubKey memory b = readPubKeyPacked(dep.run());
-        assertEq(keccak256(a.tr), keccak256(b.tr));
-        for (uint256 i = 0; i < 4; i++) {
-            assertEq(keccak256(abi.encodePacked(a.t1[i])), keccak256(abi.encodePacked(b.t1[i])));
-            for (uint256 j = 0; j < 4; j++) {
-                assertEq(keccak256(abi.encodePacked(a.aHat[i][j])), keccak256(abi.encodePacked(b.aHat[i][j])));
+    /// the flat key decodes to its 16 + 4 polynomials and tr at their offsets,
+    /// and the Solidity encoder is the inverse of the reader
+    function test_flatKeyRoundTrip() public {
+        (bytes memory key,,) = _kat();
+        PkReader reader = new PkReader();
+        PubKey memory a = reader.read(key);
+        assertEq(a.aHat.length, 4);
+        assertEq(a.t1.length, 4);
+        assertEq(keccak256(a.tr), keccak256(vm.parseJsonBytes(vm.readFile("test/KAT/mldsa44_kat0.json"), ".tr")));
+        for (uint256 f = 0; f < KEY_POLYS; f++) {
+            uint256[] memory poly = f < 16 ? a.aHat[f / 4][f % 4] : a.t1[f - 16];
+            assertEq(poly.length, 32);
+            bytes32 expected;
+            assembly ("memory-safe") {
+                expected := keccak256(add(add(key, 64), mul(f, POLY_BYTES)), 1024)
             }
+            assertEq(keccak256(abi.encodePacked(poly)), expected);
         }
-        // and the encoder is the inverse of the reader
         assertEq(keccak256(encodePubKeyFlat(a.aHat, a.tr, a.t1)), keccak256(key));
-        assertTrue(new PkReader().check(key));
+        assertTrue(reader.check(key));
     }
 
     /// setKey hands the key back unchanged and writes nothing
     function test_setKeyIsIdentity() public {
-        (bytes memory key, bytes memory m, bytes memory sig) = _vector();
+        (bytes memory key, bytes memory m, bytes memory sig) = _kat();
         bytes memory pk = verifier.setKey(key);
         assertEq(keccak256(pk), keccak256(key));
         assertTrue(verifier.verify(pk, m, sig, ""));
@@ -109,21 +102,27 @@ contract DilithiumKeyTest is Test {
         verifier.setKey(new bytes(KEY_BYTES + 1));
     }
 
-    /// the context entry and the ISigVerifier entry on the same vector
-    function test_vectorAndInterface() public {
-        (bytes memory key, bytes memory m, bytes memory sig) = _vector();
+    /// the NIST KAT on the context entry, and the ISigVerifier entry on the
+    /// hash32 vector (a signature of a 32-byte hash by the same key)
+    function test_katAndInterface() public {
+        (bytes memory key, bytes memory m, bytes memory sig) = _kat();
         assertTrue(verifier.verify(key, m, sig, ""));
-        assertEq(verifier.verify(key, bytes32(m), sig), ISigVerifier.verify.selector);
+
+        string memory v = vm.readFile("test/KAT/mldsa44_vectors.json");
+        bytes32 h = vm.parseJsonBytes32(v, ".hash32.hash");
+        bytes memory hashSig = vm.parseJsonBytes(v, ".hash32.sig");
+        assertEq(verifier.verify(key, h, hashSig), ISigVerifier.verify.selector);
+        assertEq(verifier.verify(key, ~h, hashSig), bytes4(0xFFFFFFFF));
         // a signature of the wrong length is refused by the interface entry, reverted by the other
         bytes memory short = new bytes(2419);
-        assertEq(verifier.verify(key, bytes32(m), short), bytes4(0xFFFFFFFF));
+        assertEq(verifier.verify(key, h, short), bytes4(0xFFFFFFFF));
         vm.expectRevert(ZKNOX_dilithium.InvalidSignatureLength.selector);
         verifier.verify(key, m, short, "");
     }
 
     /// corrupted signature, message and context rejected
     function test_rejects() public {
-        (bytes memory key, bytes memory m, bytes memory sig) = _vector();
+        (bytes memory key, bytes memory m, bytes memory sig) = _kat();
         uint256[3] memory positions = [uint256(5), 1000, 2400]; // c~, z, h
         for (uint256 i = 0; i < 3; i++) {
             bytes memory bad = bytes.concat(sig);
@@ -141,7 +140,7 @@ contract DilithiumKeyTest is Test {
 
     /// a key of the wrong shape reverts, a well-formed but corrupted one does not verify
     function test_badKeys() public {
-        (bytes memory key, bytes memory m, bytes memory sig) = _vector();
+        (bytes memory key, bytes memory m, bytes memory sig) = _kat();
 
         vm.expectRevert(BadPubKeyBlob.selector);
         verifier.verify(new bytes(KEY_BYTES - 32), m, sig, "");
@@ -173,7 +172,7 @@ contract DilithiumKeyTest is Test {
 
     /// what a verification transaction costs, and what the key weighs in it
     function test_gasPerVerification() public {
-        (bytes memory key, bytes memory m, bytes memory sig) = _vector();
+        (bytes memory key, bytes memory m, bytes memory sig) = _kat();
         NullSink sink = new NullSink();
 
         uint256 g = gasleft();

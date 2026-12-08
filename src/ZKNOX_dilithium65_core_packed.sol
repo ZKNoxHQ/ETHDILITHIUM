@@ -33,7 +33,7 @@
 //     (rare) hinted lanes, and w1Encode packs four 4-bit values per word
 //     (two bytes). Checked
 //     exhaustively against FIPS 204 Alg. 36 / 40 for every r in [0, q) and
-//     both hint values (pythonref-free model: see VERSION.md).
+//     both hint values (see VERSION.md).
 pragma solidity ^0.8.25;
 
 import {q, PubKey, Signature} from "./ZKNOX_dilithium_utils.sol";
@@ -820,7 +820,7 @@ function _hintMasks65(uint256[][] memory h) pure returns (uint256[6] memory mask
 ///         k to bits 248, 252, 240, 244; the next words of a group of four use
 ///         the same constant shifted by 16, 32 and 48 bits, their copies all
 ///         staying below bit 192). Both are checked exhaustively / at random
-///         against the shift-and-mask forms (pythonref-free model, see
+///         against the shift-and-mask forms (see
 ///         VERSION.md). Four words per iteration, one 8-byte store.
 /// @param masks hint masks, bit j of masks[i] = h[i][j] (_hintMasksFromBytes65 / _hintMasks65)
 /// @param w 6 packed polynomials, canonical lanes

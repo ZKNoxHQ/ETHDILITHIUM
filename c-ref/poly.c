@@ -5,7 +5,6 @@
 #include "reduce.h"
 #include "rounding.h"
 #include "symmetric.h"
-#include "keccak_prng.h"
 
 #ifdef DBENCH
 #include "test/cpucycles.h"
@@ -368,51 +367,24 @@ void poly_uniform(poly *a,
   unsigned int buflen = POLY_UNIFORM_NBLOCKS * STREAM128_BLOCKBYTES;
   uint8_t buf[POLY_UNIFORM_NBLOCKS * STREAM128_BLOCKBYTES + 2];
 
-  if (ETHDILITHIUM)
+  stream128_state state;
+
+  stream128_init(&state, seed, nonce);
+  stream128_squeezeblocks(buf, POLY_UNIFORM_NBLOCKS, &state);
+
+  ctr = rej_uniform(a->coeffs, N, buf, buflen);
+
+  while (ctr < N)
   {
-    inner_keccak256_prng_ctx prng;
+    off = buflen % 3;
+    for (i = 0; i < off; ++i)
+      buf[i] = buf[buflen - off + i];
 
-    inner_keccak256_init(&prng);
-    inner_keccak256_inject(&prng, seed, SEEDBYTES);
-    inner_keccak256_inject(&prng, (const uint8_t *)&nonce, sizeof(nonce));
-    inner_keccak256_flip(&prng);
-
-    // First squeeze
-    inner_keccak256_extract(&prng, buf, buflen);
-    ctr = rej_uniform(a->coeffs, N, buf, buflen);
-
-    while (ctr < N)
-    {
-      off = buflen % 3;
-      for (i = 0; i < off; ++i)
-        buf[i] = buf[buflen - off + i];
-
-      inner_keccak256_extract(&prng, buf + off, STREAM128_BLOCKBYTES);
-      buflen = STREAM128_BLOCKBYTES + off;
-
-      ctr += rej_uniform(a->coeffs + ctr, N - ctr, buf, buflen);
-    }
+    stream128_squeezeblocks(buf + off, 1, &state);
+    buflen = STREAM128_BLOCKBYTES + off;
+    ctr += rej_uniform(a->coeffs + ctr, N - ctr, buf, buflen);
   }
-  else
-  {
-    stream128_state state;
 
-    stream128_init(&state, seed, nonce);
-    stream128_squeezeblocks(buf, POLY_UNIFORM_NBLOCKS, &state);
-
-    ctr = rej_uniform(a->coeffs, N, buf, buflen);
-
-    while (ctr < N)
-    {
-      off = buflen % 3;
-      for (i = 0; i < off; ++i)
-        buf[i] = buf[buflen - off + i];
-
-      stream128_squeezeblocks(buf + off, 1, &state);
-      buflen = STREAM128_BLOCKBYTES + off;
-      ctr += rej_uniform(a->coeffs + ctr, N - ctr, buf, buflen);
-    }
-  }
 }
 
 /*************************************************
@@ -488,40 +460,21 @@ void poly_uniform_eta(poly *a,
                       uint16_t nonce)
 {
   unsigned int ctr;
-  if (ETHDILITHIUM)
+  unsigned int buflen = POLY_UNIFORM_ETA_NBLOCKS * STREAM256_BLOCKBYTES;
+  uint8_t buf[POLY_UNIFORM_ETA_NBLOCKS * STREAM256_BLOCKBYTES];
+  stream256_state state;
+
+  stream256_init(&state, seed, nonce);
+  stream256_squeezeblocks(buf, POLY_UNIFORM_ETA_NBLOCKS, &state);
+
+  ctr = rej_eta(a->coeffs, N, buf, buflen);
+
+  while (ctr < N)
   {
-
-    inner_keccak256_prng_ctx prng;
-    inner_keccak256_init(&prng);
-    inner_keccak256_inject(&prng, seed, CRHBYTES);
-    inner_keccak256_inject(&prng, (const uint8_t *)&nonce, 2);
-    inner_keccak256_flip(&prng);
-
-    uint8_t buf[32]; // Keccak-256 block size
-    ctr = 0;
-    while (ctr < N)
-    {
-      inner_keccak256_extract(&prng, buf, sizeof(buf));
-      ctr += rej_eta(a->coeffs + ctr, N - ctr, buf, sizeof(buf));
-    }
+    stream256_squeezeblocks(buf, 1, &state);
+    ctr += rej_eta(a->coeffs + ctr, N - ctr, buf, STREAM256_BLOCKBYTES);
   }
-  else
-  {
-    unsigned int buflen = POLY_UNIFORM_ETA_NBLOCKS * STREAM256_BLOCKBYTES;
-    uint8_t buf[POLY_UNIFORM_ETA_NBLOCKS * STREAM256_BLOCKBYTES];
-    stream256_state state;
 
-    stream256_init(&state, seed, nonce);
-    stream256_squeezeblocks(buf, POLY_UNIFORM_ETA_NBLOCKS, &state);
-
-    ctr = rej_eta(a->coeffs, N, buf, buflen);
-
-    while (ctr < N)
-    {
-      stream256_squeezeblocks(buf, 1, &state);
-      ctr += rej_eta(a->coeffs + ctr, N - ctr, buf, STREAM256_BLOCKBYTES);
-    }
-  }
 }
 
 /*************************************************
@@ -541,21 +494,10 @@ void poly_uniform_gamma1(poly *a,
                          uint16_t nonce)
 {
   uint8_t buf[POLY_UNIFORM_GAMMA1_NBLOCKS * STREAM256_BLOCKBYTES];
-  if (ETHDILITHIUM)
-  {
-    inner_keccak256_prng_ctx prng;
-    inner_keccak256_init(&prng);
-    inner_keccak256_inject(&prng, seed, CRHBYTES);
-    inner_keccak256_inject(&prng, (const uint8_t *)&nonce, 2);
-    inner_keccak256_flip(&prng);
-    inner_keccak256_extract(&prng, buf, POLY_UNIFORM_GAMMA1_NBLOCKS * STREAM256_BLOCKBYTES);
-  }
-  else
-  {
-    stream256_state state;
-    stream256_init(&state, seed, nonce);
-    stream256_squeezeblocks(buf, POLY_UNIFORM_GAMMA1_NBLOCKS, &state);
-  }
+  stream256_state state;
+  stream256_init(&state, seed, nonce);
+  stream256_squeezeblocks(buf, POLY_UNIFORM_GAMMA1_NBLOCKS, &state);
+
   polyz_unpack(a, buf);
 }
 
@@ -646,73 +588,6 @@ void polyeta_pack(uint8_t *r, const poly *a)
 #endif
 
   DBENCH_STOP(*tpack);
-}
-
-/*************************************************
- * Name:        challenge in eth mode
- *
- * Description: Implementation of H. Samples polynomial with TAU nonzero
- *              coefficients in {-1,1} using the output stream of
- *              Keccak CTR mode PRNG with seed as input.
- *
- * Arguments:   - poly *c: pointer to output polynomial
- *              - const uint8_t mu[]: byte array containing seed of length CTILDEBYTES
- **************************************************/
-
-void poly_challenge_eth(poly *c, const uint8_t seed[CTILDEBYTES])
-{
-  uint64_t signs = 0;
-  uint32_t i, j;
-  uint8_t buf[64]; // buffer for PRNG output
-  size_t buf_pos = 0, buf_len = 0;
-
-  // Initialize Keccak PRNG
-  inner_keccak256_prng_ctx prng;
-  inner_keccak256_init(&prng);
-  inner_keccak256_inject(&prng, seed, CTILDEBYTES);
-  inner_keccak256_flip(&prng);
-
-  // Fill 64-bit sign_int from first 8 bytes of PRNG
-  inner_keccak256_extract(&prng, buf, 8);
-  for (i = 0; i < 8; i++)
-    signs |= ((uint64_t)buf[i]) << (8 * i);
-
-  buf_pos = 0;
-  buf_len = 0;
-
-  // Initialize polynomial coefficients
-  for (i = 0; i < N; i++)
-    c->coeffs[i] = 0;
-
-  // Assign ±1 values for last TAU positions
-  for (i = N - TAU; i < N; i++)
-  {
-    // Rejection sampling: find j in [0..i]
-    while (1)
-    {
-      if (buf_pos >= buf_len)
-      {
-        buf_len = 64; // extract 64 bytes at a time
-        inner_keccak256_extract(&prng, buf, buf_len);
-        buf_pos = 0;
-      }
-      uint8_t b = buf[buf_pos++];
-      if (b <= i)
-      {
-        j = b;
-        break;
-      }
-    }
-
-    // Fisher-Yates style placement
-    c->coeffs[i] = c->coeffs[j];
-    if (signs & 1)
-      c->coeffs[j] = -1; // corresponds to q-1 in Solidity
-    else
-      c->coeffs[j] = 1;
-
-    signs >>= 1;
-  }
 }
 
 /*************************************************

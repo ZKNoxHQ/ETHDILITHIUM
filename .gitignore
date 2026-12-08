@@ -1,21 +1,24 @@
+# Foundry
 cache/
 out/
-
-__pycache__
-pythonref/myenv
-.idea
-
 broadcast/
-c-lowram/.vscode/
-c-lowram/PQCsignKAT_Dilithium2.req
-c-lowram/PQCsignKAT_Dilithium2.rsp
-c-lowram/PQCsignKAT_Dilithium2_ETH.rsp
-c-lowram/nistkat/.gitignore
-c-lowram/nistkat/PQCgenKAT_sign2_eth
-c-ref/PQCsignKAT_Dilithium2.req
-c-ref/PQCsignKAT_Dilithium2.rsp
-c-ref/PQCsignKAT_Dilithium2_ETH.rsp
-c-ref/nistkat/PQCgenKAT_sign2_eth
 
-pythonref/seed.py
+# JS signer
 js/node_modules/
+
+# C reference implementation: build outputs
+c-ref/test/test_dilithium[235]
+c-ref/test/test_vectors[235]
+c-ref/test/test_speed[235]
+c-ref/test/test_mul
+c-ref/nistkat/PQCgenKAT_sign[235]
+c-ref/nistkat/example
+c-ref/PQCsignKAT_Dilithium*.req
+c-ref/PQCsignKAT_Dilithium*.rsp
+c-ref/*.so
+
+# generator tools
+__pycache__
+
+.idea
+.vscode

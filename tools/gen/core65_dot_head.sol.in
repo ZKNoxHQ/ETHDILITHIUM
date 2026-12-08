@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+// Copyright (C) 2026 - ZKNOX
+// License: This software is licensed under MIT License
+// This Code may be reused including this header, license and copyright notice.
+// FILE: ZKNOX_dilithium65_core_dot.sol
+// Description: the ML-DSA-65 verification kernels of DECISIONS.md ADR-013, same
+// results as the reference forms of ZKNOX_dilithium65_core_packed.sol, which
+// stay:
+//
+//   stage 1  dilithiumCore1DotCalldata65   hints parsed (_parseHintBytes65), z
+//            decoded from the calldata without a byte reversal
+//            (_unpackZRotCalldata65)
+//   stage 2  dilithiumCore2DotCalldata65
+//     table  : _tablesDot                             one copy per verification
+//     zHat_j : nttFwMontPackedDotTb(z_j)              canonical lanes, lane split
+//     cHat   : nttFwMontPackedDotTb(c)
+//     w_i    : _matvecRowDotCalldata65(row i), then nttInvMontPackedTailTb
+//     w1     : useHintPacked65(h, w)                  (unchanged: with
+//              gamma2 = (q - 1) / 32 HighBits is already one multiply and a shift)
+//
+// The transforms and their table are those of ML-DSA-44
+// (ZKNOX_NTT_dilithium_dot.sol), the constants of the matvec kernel too
+// (ZKNOX_dilithium_core_dot.sol); the kernel below is generated
+// (tools/gen/gen_core_dot.py 65).
+pragma solidity ^0.8.25;
+
+import {nttInvMontPackedTailTb} from "./ZKNOX_NTT_dilithium_mont.sol";
+import {nttFwMontPackedDotTb, _tablesDot} from "./ZKNOX_NTT_dilithium_dot.sol";
+import {BadLength} from "./ZKNOX_dilithium_core_packed.sol";
+import {_DME, _DMO, _DLN02, _DOFFE, _DOFFO, _DBIAS, _DT0, _DMP} from "./ZKNOX_dilithium_core_dot.sol";
+import {
+    _parseHintBytes65,
+    useHintPacked65,
+    POLY_BYTES65,
+    _B24,
+    _ZLO65,
+    _ZHI65,
+    _ZQG1_65
+} from "./ZKNOX_dilithium65_core_packed.sol";
