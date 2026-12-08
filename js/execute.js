@@ -1,6 +1,6 @@
 import { ethers } from 'ethers';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
-import { decodePublicKey, recoverAhat, compact_module_256 } from './utils_mldsa.js';
+import { expandPublicKey } from './utils_mldsa.js';
 import { deployPublicKey, preparePublicKeyForDeployment } from './pkDeploy.js';
 import { deployERC4337Account } from './accountDeploy.js';
 
@@ -30,13 +30,10 @@ async function main() {
     
     // postquantum pubkey
     const { publicKey, _ } = ml_dsa44.keygen(hexToU8(postquantum_seed));
-    const { rho, t1, tr } = decodePublicKey(publicKey);
+    // expanded key as the verifier reads it: A_hat = ExpandA(rho),
+    // t1 = NTT(t1 * 2^13), tr = SHAKE256(pk, 64) (see utils_mldsa.js)
+    const { aHat: A_hat_compact, t1Hat: t1_compact, tr } = expandPublicKey(publicKey);
     const trHex = "0x" + Buffer.from(tr).toString("hex");
-    
-    const A_hat = recoverAhat(rho, 4, 4);
-    const A_hat_compact = compact_module_256(A_hat, 32);
-    const t1_compact_raw = compact_module_256([t1], 32);  // This gives [1][4][32]
-    const t1_compact = t1_compact_raw[0];  // Flatten to [4][32]
 
     console.log("🔍 Structure check:");
     console.log("A_hat_compact dimensions:", A_hat_compact.length, "×", A_hat_compact[0]?.length, "×", A_hat_compact[0]?.[0]?.length);

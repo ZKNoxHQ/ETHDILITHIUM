@@ -1,4 +1,5 @@
 import { shake128, shake256 } from '@noble/hashes/sha3.js';
+import { ntt, polyShiftD } from './ntt_mldsa.js';
 
 function RejectionSamplePoly(rho, i, j, N = 256, q = 8380417) {
   const seed = new Uint8Array(rho.length + 2);
@@ -38,10 +39,6 @@ export function recoverAhat(rho, K, L) {
   return A_hat;
 }
 
-/**
- * Minimal NTT and polynomial helpers
- * (we only need identity for decoding t1)
- */
 const N = 256;
 const newPoly = () => new Int32Array(N);
 
@@ -63,8 +60,10 @@ function polyDecode10Bits(bytes) {
 }
 
 /**
- * Decode ML-DSA-44 public key
- * @param {Uint8Array} publicKey
+ * Decode ML-DSA-44 public key (FIPS 204 pkDecode) plus tr = SHAKE256(pk, 64).
+ * t1 is returned as decoded: coefficient domain, 10-bit coefficients. The
+ * on-chain verifier wants NTT(t1 * 2^13): use expandPublicKey for that.
+ * @param {Uint8Array} publicKey 1312 bytes
  * @returns {rho, t1, tr}
  */
 export function decodePublicKey(publicKey) {
@@ -90,6 +89,29 @@ export function decodePublicKey(publicKey) {
   const tr = shake256(new Uint8Array(publicKey), { dkLen: 64 }); // returns Uint8Array directly
 
   return { rho, t1, tr };
+}
+
+/**
+ * Expansion of an ML-DSA-44 public key into the form ZKNOX_dilithium reads
+ * from its SSTORE2 blob (the same convention as js/mldsa65.js and
+ * pythonref pk_for_eth):
+ *   aHat[i][j] = ExpandA(rho)[i][j]   (NTT domain, as produced by RejNTTPoly)
+ *   t1Hat[i]   = NTT(t1_i * 2^13)     (FIPS 204 Alg. 3 step 5, d = 13)
+ *   tr         = SHAKE256(pk, 64)
+ * each polynomial compacted to 32 words of eight 32-bit fields. Storing the
+ * raw t1 instead (no shift, no NTT) gives a key that rejects every signature
+ * (issue #41).
+ * @param {Uint8Array} publicKey 1312 bytes
+ * @returns { aHat: bigint[4][4][32], t1Hat: bigint[4][32], tr: Uint8Array(64) }
+ */
+export function expandPublicKey(publicKey) {
+  const K = 4;
+  const L = 4;
+  const { rho, t1, tr } = decodePublicKey(publicKey);
+  const aHat = compact_module_256(recoverAhat(rho, K, L), 32);
+  const t1Ntt = t1.map((p) => Array.from(ntt(polyShiftD(p))));
+  const t1Hat = compact_module_256([t1Ntt], 32)[0];
+  return { aHat, t1Hat, tr };
 }
 
 export function compact_module_256(data, m) {

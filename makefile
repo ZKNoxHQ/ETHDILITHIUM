@@ -19,6 +19,11 @@ install_verifier:
 gen_test_vectors:
 	make -C $(DIRSIGNER) generate_test_vectors
 
+# ML-DSA-44: end-to-end vectors of the js key helper (noble keys and signatures,
+# keys expanded as in js/execute.js, plus the wrong expansions of issue #41)
+gen_test_vectors44:
+	node js/gen_test_vectors44.js
+
 
 # TESTS
 

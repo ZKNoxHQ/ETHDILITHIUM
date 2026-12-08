@@ -7,6 +7,8 @@ optimizer_runs = 10000
 solc_version = "0.8.30"
 evm_version = "osaka"
 ffi = true
+# test/KAT: vectors read by test/dilithium44_vectors.t.sol
+fs_permissions = [{ access = "read", path = "./test/KAT" }]
 
 [profile.lite]
 optimizer = false
