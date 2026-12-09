@@ -120,16 +120,26 @@ Solidity (SampleInBall 790 k, μ 407 k, hash final 1 880 k), 826 k de core1
 scalaires ou en Solidity checké.
 
 **Décision**
-1. La permutation Keccak-f[1600] est déléguée au helper de
-   fireblocks-labs/evm-ml-dsa-verifier (bytecode brut de 21 622 octets, MIT,
-   41,7 k par permutation), comme dans ZKNoxHQ/ETHFALCON (ADR-001 et 002 de
-   ce dépôt-là) : liaison par EXTCODEHASH à la construction et à chaque
-   verify, jamais par adresse. La glue d'éponge est reprise verbatim avec
-   son en-tête MIT ; SampleInBall est réécrit sur cette éponge par nous. Le
-   nombre de permutations est fixé par FIPS 204 (1 + 1 + 7), le helper est
-   le plancher de ce poste. Prix : un constructeur à un argument et un
-   déploiement du helper par chaîne (4,32 M). La version ETH, sur Keccak
-   natif, n'est pas concernée.
+1. La permutation Keccak-f[1600] et l'éponge SHAKE256 groupée sont déléguées
+   au helper externe `test/f1600_170.hex` (bytecode brut de 21 554 octets,
+   MIT, engendré de façon déterministe par `pythonref/gen_f1600_170.py`,
+   `F1600_CODEHASH = 0x0560cdd50e108b71a0eb262254fd48007465aac71d1f1b4c66e0145fed0170d8`),
+   qui remplace le bytecode vendorisé d'origine de
+   fireblocks-labs/evm-ml-dsa-verifier (21 622 octets, 41 373 gas de trame sur
+   l'entrée à 800 octets, sans générateur publié). Liaison par EXTCODEHASH à
+   la construction et à chaque `verify`, jamais par adresse :
+   - `calldatasize() == 800` : permutation brute sur 25 lanes propres de
+     64 bits (29 145 gas de trame, 29 102 gas pour le corps à 24 rondes, soit
+     −12 228 gas / −29,6 % face au helper précédent) ;
+   - `calldatasize() != 800` : éponge FIPS 202 `SHAKE256(calldata)` groupée
+     rendant les 136 premiers octets pressés en un seul `STATICCALL`
+     (`SampleInBall`, μ et `finalHash`).
+   La glue d'éponge Solidity pour les chemins rares de repli (entrée de
+   800 octets ou second bloc pressé) reste dans `ZKNOX_shake_fast.sol` (MIT,
+   d'après Fireblocks) et `ZKNOX_shake_compact.sol` (ZKNOX) ; SampleInBall
+   est réécrit sur cette éponge par nous. Prix : un constructeur à un argument
+   et un déploiement du helper par chaîne via `script/DeployF1600Helper.s.sol`
+   (4 399 929 gas). La version ETH, sur Keccak natif, n'est pas concernée.
 2. z est décodé directement en packé avec sa borne, hints validés sans
    tableaux, clé pointée dans le blob SSTORE2 (format inchangé, forme
    vérifiée en lisant). Plus aucune structure « un coefficient par mot »
@@ -143,20 +153,46 @@ scalaires ou en Solidity checké.
    livraison (`forge build --sizes`).
 
 **Conséquences**
-- 1 358 953 (NIST) et 1 001 185 (ETH) après les hashs groupés et le décodage
-  resserré (VERSION.md, entrée 4), 5,96x et 4,82x depuis l'origine ;
-  1 341 093 / 894 848 sous via-IR.
-- Provenance du helper : bytecode vendorisé, non reproductible depuis une
-  source publiée (voir ETHFALCON, ADR-001). Un générateur ZKNOX de
-  permutation déroulée est le moyen de retirer cette dépendance ; même gas.
+- Historique initial : 1 358 953 (NIST) et 1 001 185 (ETH) après les hashs
+  groupés et le décodage resserré (VERSION.md, 2026-09-04 (4)), 5,96x et
+  4,82x depuis l'origine ; 1 341 093 / 894 848 sous via-IR.
+- Provenance du helper (remplacement du bytecode vendorisé, 2026-12) :
+  `test/f1600_170.hex` est désormais reproductible octet pour octet par
+  `python3 -I -B pythonref/gen_f1600_170.py > test/f1600_170.hex` (MIT).
+  L'ABI, le format de calldata et les tailles des vérifieurs (21 302 /
+  21 638 / 21 830 / 20 482 octets) sont inchangés, seul `F1600_CODEHASH`
+  change : `make bench` descend de 910 852 / 1 062 312 / 1 451 773 (ADR-014)
+  à 812 456 / 963 913 / 1 332 122 (−98 396 / −98 399 / −119 651 gas), et sur
+  ML-DSA-87 le coût standard (2 283 577) passe sous le plancher calldata
+  EIP-7623 (2 356 840, `test/dilithium87_key.t.sol`).
 - Un blob de clé d'une autre forme revert (« bad pk blob ») là où
   `abi.decode` revertait aussi ; les clés déjà déployées sont lues telles
   quelles.
 
+**Remplacement du helper par `pythonref/gen_f1600_170.py` (2026-12)**
+- Corps à 24 rondes en emplacements de 64 octets sans trou (`[0, 1600)`) et
+  permutation en place bipartie `PI` : toutes les trois rondes (`t % 3 == 0`),
+  `MUL` par `(REP4 << RHO[x][y])` réplique et tourne la lane en 8 gas ; les
+  deux rondes suivantes décalent par `SHL` (6 gas).
+- Parités θ de type 0 : `rotl(C, 1)` calculé sans masque comme morceau 3 de
+  `C * (REP4 << 1)` (14 gas).
+- Programmation dynamique exacte (`SCHED`) sur les profondeurs de pile des
+  lanes `k = 0` conservées entre rondes, des copies de rafraîchissement et de
+  l'ordre des lignes de χ dans la portée de `DUP16`.
+- Enveloppe `SHAKE256` groupée en mémoire disjointe (`0x640..0x700`, au-dessus
+  de `[0, 1600)` pour préserver les octets hauts nuls entre blocs), sans
+  dépilement des mots morts sur le dernier bloc.
+
 **Attribution**
-Helper et glue d'éponge : Fireblocks (MIT, en-tête de
-`ZKNOX_shake_fast.sol`). Décodage de z en SWAR, validation des hints,
-lecture de clé, SampleInBall packé : à nous.
+Générateur du helper `pythonref/gen_f1600_170.py` (`test/f1600_170.hex`, MIT) :
+descend de `ZKNoxHQ/ETHFALCON` (`pythonref/gen_keccak_helper.py`, MIT) et
+adapte la chaîne d'optimisation `MuncleUscles/pq-ratchets` (`#92` `@akwayi20`,
+`#68` `@using-system`, `#65` `@instasamer`, `#58` `@kirilaa`, `#57`
+`@riudor`), avec confirmations explicites `CC0-1.0 OR MIT OR Apache-2.0` des
+cinq contributeurs enregistrées dans `MuncleUscles/pq-ratchets#112` (licence
+MIT retenue). Glue d'éponge de `ZKNOX_shake_fast.sol` : Fireblocks (MIT).
+`ZKNOX_shake_compact.sol`, décodage de z en SWAR, validation des hints,
+lecture de clé, SampleInBall packé : ZKNOX.
 
 ## ADR-004 — Profil de compilation : via-IR et `optimizer_runs = 1000000`, un choix de conception
 

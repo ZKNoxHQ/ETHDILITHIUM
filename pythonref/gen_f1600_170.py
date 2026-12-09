@@ -4,7 +4,7 @@
 # batched SHAKE256 helper contract (21,554 bytes of EVM runtime; 29,145 frame
 # gas on the 800-byte permutation interface, 29,102 gas for the 24-round core).
 #
-#   python3 pythonref/gen_f1600_170.py > test/f1600_170.hex
+#   python3 -I -B pythonref/gen_f1600_170.py > test/f1600_170.hex
 #
 # Two calldata interfaces, matching ZKNOX_shake_fast.sol / ZKNOX_shake_compact.sol:
 #   800 bytes   25 clean 64-bit lanes in (word i = lane x + 5y), 25 clean lanes out
@@ -19,9 +19,20 @@
 #   lane slots), PR #65 (@instasamer, fused MUL replicate-and-rotate), PR #58
 #   (@kirilaa, cross-round stack carry), and PR #57 (David Riudor / @riudor,
 #   one-shift rho, in-place slot permutation, complement pattern and searched
-#   theta/chi schedules). All five pq-ratchets contributors confirmed
-#   CC0-1.0 OR MIT OR Apache-2.0 licensing (elected here under MIT) in
-#   https://github.com/MuncleUscles/pq-ratchets/issues/112.
+#   theta/chi schedules).
+# - Licensing & relicensing record: upstream MuncleUscles/pq-ratchets PRs #57,
+#   #58, #65, #68, and #92 were originally covered by that repository's
+#   pre-cutoff Apache-2.0 notice (Apache License, Version 2.0,
+#   https://www.apache.org/licenses/LICENSE-2.0). All five contributors
+#   explicitly granted their contributions under `CC0-1.0 OR MIT OR Apache-2.0
+#   (at the recipient's choice)` in
+#   https://github.com/MuncleUscles/pq-ratchets/issues/112:
+#     * PR #57 (@riudor):       issuecomment-7523491828
+#     * PR #58 (@kirilaa):      issuecomment-7522743987
+#     * PR #65 (@instasamer):   issuecomment-7523601835
+#     * PR #68 (@using-system): issuecomment-7524312142
+#     * PR #92 (@akwayi20):     issuecomment-7523292239
+#   MIT is elected here to match ZKNoxHQ/ETHDILITHIUM (SPDX-License-Identifier: MIT).
 # - Descends from ZKNoxHQ/ETHFALCON pythonref/gen_keccak_helper.py (Q-form
 #   replicated-lane helper and dual raw-permutation / SHAKE256 calldata
 #   interface, MIT).
@@ -29,7 +40,7 @@
 # MIT License
 #
 # Copyright (c) 2018 Thomas Prest
-# Copyright (c) 2026 ZKNox & pq-ratchets contributors
+# Copyright (c) 2026 ZKNox & pq-ratchets contributors (@riudor, @kirilaa, @instasamer, @using-system, @akwayi20)
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal

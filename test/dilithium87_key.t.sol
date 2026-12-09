@@ -167,7 +167,8 @@ contract Dilithium87KeyTest is Test {
         // With the 29.1k-gas Keccak-f[1600] helper, ML-DSA-87 standard cost
         // (2,283,577) drops below the EIP-7623 calldata floor (2,356,840), so
         // a standalone verification transaction pays floorTotal.
-        assertGe(total, floorTotal);
+        assertLt(standardTotal, floorTotal, "standard cost must stay below the EIP-7623 floor");
+        assertEq(total, floorTotal, "transaction total must match the active EIP-7623 floor regime");
         // the key is the bulk of the calldata
         assertGt(keyGas, 2 * (calldataGas - keyGas));
         // one transaction, far under the EIP-7825 cap and the 128 KB transaction size of geth

@@ -1,5 +1,71 @@
 # VERSION.md — changelog
 
+## [unreleased] — 2026-12-09 — helper Keccak-f[1600] + SHAKE256 reproductible à 29,1 k gas (`pythonref/gen_f1600_170.py`)
+
+### Measured (`make bench`, profil par défaut ; `183/183` tests sur `default` et `lite`, `make test_kat100` `118/118`, `make test_kat100_87` `118/118`, `make test_signer` `58/58`)
+| | `perf/dot-kernels` (`ec2f7e6`, ADR-014) | **après** | delta |
+|---|---:|---:|---:|
+| `Keccak-f[1600]` brut (`800 B → 800 B`, gas de trame) | 41 373 | **29 145** | −12 228 (−29,6 %) |
+| `ZKNOX_dilithium.verify` (ML-DSA-44, exécution) | 910 852 | **812 456** | −98 396 (−10,8 %) |
+| `ZKNOX_dilithium65.verify` (ML-DSA-65, exécution) | 1 062 312 | **963 913** | −98 399 (−9,3 %) |
+| `ZKNOX_dilithium87.verify` (ML-DSA-87, exécution) | 1 451 773 | **1 332 122** | −119 651 (−8,2 %) |
+| `ZKNOX_ethdilithium.verify` (ETH, Keccak natif) | 542 657 | **542 657** | inchangé |
+| Taille du helper `test/f1600_170.hex` (octets) | 21 622 | **21 554** | −68 |
+
+Synthèse des quatre vérifieurs (exécution, `make bench`) :
+
+| | `ec2f7e6` | **après** | delta | calldata | transaction sur le KAT | plancher EIP-7623 | taille (marge) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ML-DSA-44 (`ZKNOX_dilithium`) | 910 852 | **812 456** | −10,8 % | 309 468 | 1 138 745 | 794 510 | 21 302 (3 274) |
+| ETH (`ZKNOX_ethdilithium`) | 542 657 | **542 657** | 0 % | clé en SSTORE2 | | | 20 482 (4 094) |
+| ML-DSA-65 (`ZKNOX_dilithium65`) | 1 062 312 | **963 913** | −9,3 % | 538 132 | 1 521 983 | 1 366 170 | 21 638 (2 938) |
+| ML-DSA-87 (`ZKNOX_dilithium87`) | 1 451 773 | **1 332 122** | −8,2 % | 934 400 | **2 356 840** (standard 2 283 577) | **2 356 840** | 21 830 (2 746) |
+
+Sur ML-DSA-87, le coût standard (2 283 577 gas : base 21 000 + calldata 934 400
++ exécution 1 328 177) passe sous le plancher EIP-7623 (2 356 840) : une
+transaction autonome paie le plancher (`test/dilithium87_key.t.sol` vérifie
+`standardTotal < floorTotal` et `total == floorTotal`).
+
+Déploiement du helper (`script/DeployF1600Helper.s.sol`) : **4 399 929** gas
+(`helper.codehash == 0x0560cdd50e108b71a0eb262254fd48007465aac71d1f1b4c66e0145fed0170d8`).
+Mesures `test/shake_fast.t.sol` / `test/shake_compact.t.sol` :
+`sampleInBallFast` (1 perm) 51 834, `shake256Fast 98 -> 64` 33 017,
+`shake256Fast 832 -> 32` 218 378, `shake256Fast / Compact 800 -> 64`
+192 136 / 196 930. API, formats de clé, vecteurs KAT et tailles de bytecode
+des quatre vérifieurs inchangés (seul `F1600_CODEHASH` est mis à jour).
+
+### Changed
+- **Remplacement du helper vendorisé Fireblocks** (`21 622` octets,
+  `41 373` gas sur l'entrée à 800 octets, sans générateur publié) par
+  `test/f1600_170.hex` (`21 554` octets, `29 145` gas de trame, `29 102` gas
+  pour les 24 rondes), engendré de façon déterministe par
+  `python3 -I -B pythonref/gen_f1600_170.py > test/f1600_170.hex` (licence
+  MIT, DECISIONS.md ADR-003 mis à jour) :
+  - `calldatasize() == 800` : 25 lanes propres de 64 bits en entrée et en
+    sortie ; emplacements de 64 octets sans trou avec permutation bipartie
+    en place `PI`, `MUL` fusionné `(REP4 << RHO[x][y])` toutes les trois
+    rondes et `SHL` entre les deux, parité θ `rotl(C, 1)` comme morceau 3 de
+    `C * (REP4 << 1)` (14 gas), et programmation dynamique exacte (`SCHED`)
+    des lanes conservées sur la pile et de l'ordre des lignes de χ ;
+  - `calldatasize() != 800` : éponge FIPS 202 `SHAKE256(calldata)` groupée
+    en mémoire disjointe (`0x640..0x700` au-dessus de `[0, 1600)`) rendant
+    les 136 premiers octets pressés en un `STATICCALL` (`SampleInBall`, μ et
+    `finalHash`).
+- `F1600_CODEHASH` mis à jour dans `src/ZKNOX_dilithium.sol`,
+  `src/ZKNOX_dilithium65.sol`, `src/ZKNOX_dilithium87.sol` et
+  `script/DeployF1600Helper.s.sol` ; commentaires mis à jour dans
+  `src/ZKNOX_shake_fast.sol` et `README.md`.
+- `test/dilithium87_key.t.sol` : vérifie `standardTotal < floorTotal` et
+  `total == floorTotal`.
+
+### Added
+- `pythonref/gen_f1600_170.py` (`SPDX-License-Identifier: MIT`) : adapté de
+  `MuncleUscles/pq-ratchets` PR `#92` (`@akwayi20`), `#68` (`@using-system`),
+  `#65` (`@instasamer`), `#58` (`@kirilaa`) et `#57` (`@riudor`) avec
+  confirmations `CC0-1.0 OR MIT OR Apache-2.0` des cinq contributeurs sur
+  `MuncleUscles/pq-ratchets#112` (MIT retenue), descendant de
+  `ZKNoxHQ/ETHFALCON` `pythonref/gen_keccak_helper.py` (MIT).
+
 ## [unreleased] — 2026-11-25 (3) — ML-DSA-87 sur les noyaux en produits scalaires : les quatre vérifieurs sont portés
 
 ### Measured (`make bench`, profil par défaut ; 181/181 tests sur les deux profils, `make test_kat100_87` 2/2)
