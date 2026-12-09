@@ -45,7 +45,7 @@ import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
 contract ZKNOX_dilithium87 is ISigVerifier {
     /// @notice keccak256 of the expected Keccak-f[1600] helper RUNTIME, as in
     ///         ZKNOX_dilithium (test/f1600_170.hex, pythonref/gen_f1600_170.py).
-    bytes32 internal constant F1600_CODEHASH = 0x0560cdd50e108b71a0eb262254fd48007465aac71d1f1b4c66e0145fed0170d8;
+    bytes32 internal constant F1600_CODEHASH = 0xa7f2864e8316eb15802a09fb92818efc7657a9ed845108a59eb2c838f4ccd736;
 
     /// @notice the bound Keccak-f[1600] helper
     address public immutable f1600Helper;

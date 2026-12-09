@@ -38,13 +38,13 @@ make bench
 
 |Signature verification | Gas cost|Status|
 |-|-|-|
-|Dilithium (ML-DSA-44)|0.81M + 0.31M calldata (was 8.1M)| :white_check_mark: (NIST MLDSA KAT pass)|
+|Dilithium (ML-DSA-44)|0.76M + 0.31M calldata (was 8.1M)| :white_check_mark: (NIST MLDSA KAT pass)|
 |ETHDilithium|0.54M (was 4.9M)| :white_check_mark: (MLDSAETH KAT pass)|
-|Dilithium65 (ML-DSA-65)|0.96M + 0.54M calldata| :white_check_mark: (NIST ML-DSA-65 KAT and ACVP sigVer vectors pass)|
-|Dilithium87 (ML-DSA-87)|1.33M + 0.93M calldata| :white_check_mark: (NIST ML-DSA-87 KAT and ACVP sigVer vectors pass)|
+|Dilithium65 (ML-DSA-65)|0.91M + 0.54M calldata| :white_check_mark: (NIST ML-DSA-65 KAT and ACVP sigVer vectors pass)|
+|Dilithium87 (ML-DSA-87)|1.26M + 0.93M calldata| :white_check_mark: (NIST ML-DSA-87 KAT and ACVP sigVer vectors pass)|
 
 Exact figures (`make bench`, solc 0.8.30 via-IR, `optimizer_runs = 1000000`,
-see DECISIONS.md ADR-004): 812,456, 542,657, 963,913 and 1,332,122. The
+see DECISIONS.md ADR-004): 757,553, 542,657, 909,010 and 1,264,575. The
 three NIST figures are execution only: the expanded key travels in the calldata
 of every verification with the signature and is read in place from there,
 21,216 bytes for ML-DSA-44 (309,468 of calldata per transaction with the
@@ -174,9 +174,9 @@ matvec) and the scalar references in `src/ZKNOX_dilithium87_core.sol`.
   `ML-DSA-{keyGen,sigGen,sigVer}-FIPS204/internalProjection.json`
   (usnistgov/ACVP-Server); the 15 sigVer vectors of the external / pure
   interface are checked on-chain with NIST's expected verdicts.
-* **Cost**: 1,332,122 of execution, 934,400 of calldata (858,840 for the
+* **Cost**: 1,264,575 of execution, 934,400 of calldata (858,840 for the
   key). The transaction-cost test estimates 2,356,840 gas on the KAT (the EIP-7623
-  calldata floor; standard cost 2,283,577) with 72,640 bytes of
+  calldata floor; standard cost 2,216,030) with 72,640 bytes of
   calldata (`test/dilithium87_key.t.sol`).
 * **Tests**: `make test_verifier87`; `make bench` includes `MLDSA87`.
 * **Deployment**: `script/deploy_dilithium87.sh` / `DeployDilithium87.s.sol`

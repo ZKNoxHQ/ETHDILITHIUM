@@ -164,8 +164,8 @@ contract Dilithium87KeyTest is Test {
         console.log("break-even (verifications per key), today", KEY_BYTES87 * DEPOSIT_NOW / keyGas);
         console.log("break-even (verifications per key), EIP-8037", KEY_BYTES87 * DEPOSIT_8037 / keyGas);
 
-        // With the 29.1k-gas Keccak-f[1600] helper, ML-DSA-87 standard cost
-        // (2,283,577) drops below the EIP-7623 calldata floor (2,356,840), so
+        // With the 23.5k-gas shared-rho Keccak-f[1600] helper, ML-DSA-87 standard
+        // cost (2,216,030) stays below the EIP-7623 calldata floor (2,356,840), so
         // a standalone verification transaction pays floorTotal.
         assertLt(standardTotal, floorTotal, "standard cost must stay below the EIP-7623 floor");
         assertEq(total, floorTotal, "transaction total must match the active EIP-7623 floor regime");
