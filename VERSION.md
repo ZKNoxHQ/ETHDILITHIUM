@@ -1,5 +1,78 @@
 # VERSION.md — changelog
 
+## [unreleased] — 2026-12-10 — helper Keccak-f[1600] + SHAKE256 reproductible à 23,5 k gas (`keccak-shared-rho-products`, `pythonref/gen_f1600_170.py`)
+
+### Measured (`make bench`, profil par défaut ; `forge test` sur `default` et `lite`, `make test_kat100`, `make test_kat100_87`, `make test_signer`, `test/f1600_replay`)
+| | `perf/dot-kernels` (`ec2f7e6`, ADR-014) | PR `#44` (`92db3e48`) | **après** | delta vs `ec2f7e6` |
+|---|---:|---:|---:|---:|
+| `Keccak-f[1600]` brut (`800 B → 800 B`, gas de trame) | 41 373 | 29 145 | **23 514** | −17 859 (−43,2 %) |
+| `SHAKE256` groupé (`0–135 B`, gas de trame) | — | 30 978 | **25 321** | — |
+| `SHAKE256` groupé (`136–271 B`, gas de trame) | — | 61 728 | **49 749** | — |
+| `ZKNOX_dilithium.verify` (ML-DSA-44, exécution) | 910 852 | 812 456 | **757 553** | −153 299 (−16,8 %) |
+| `ZKNOX_dilithium65.verify` (ML-DSA-65, exécution) | 1 062 312 | 963 913 | **909 010** | −153 302 (−14,4 %) |
+| `ZKNOX_dilithium87.verify` (ML-DSA-87, exécution) | 1 451 773 | 1 332 122 | **1 264 575** | −187 198 (−12,9 %) |
+| `ZKNOX_ethdilithium.verify` (ETH, Keccak natif) | 542 657 | 542 657 | **542 657** | inchangé |
+| Taille du helper `test/f1600_170.hex` (octets) | 21 622 | 21 554 | **18 237** | −3 385 (−15,7 %) |
+
+Synthèse des quatre vérifieurs (exécution, `make bench`) :
+
+| | `ec2f7e6` | **après** | delta | calldata | transaction sur le KAT | plancher EIP-7623 | taille (marge) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ML-DSA-44 (`ZKNOX_dilithium`) | 910 852 | **757 553** | −16,8 % | 309 468 | 1 083 842 | 794 510 | 21 302 (3 274) |
+| ETH (`ZKNOX_ethdilithium`) | 542 657 | **542 657** | 0 % | clé en SSTORE2 | | | 20 482 (4 094) |
+| ML-DSA-65 (`ZKNOX_dilithium65`) | 1 062 312 | **909 010** | −14,4 % | 538 132 | 1 467 080 | 1 366 170 | 21 638 (2 938) |
+| ML-DSA-87 (`ZKNOX_dilithium87`) | 1 451 773 | **1 264 575** | −12,9 % | 934 400 | **2 356 840** (standard 2 216 030) | **2 356 840** | 21 830 (2 746) |
+
+Sur ML-DSA-87, le coût standard (`2 216 030` gas : base `21 000` + calldata
+`934 400` + exécution `1 260 630`) reste sous le plancher EIP-7623
+(`2 356 840`) : une transaction autonome paie le plancher
+(`test/dilithium87_key.t.sol` vérifie `standardTotal < floorTotal` et
+`total == floorTotal`).
+
+Déploiement du helper (`script/DeployF1600Helper.s.sol`) : **3 731 280** gas
+(dépôt de code seul : `3 647 400` gas pour `18 237` octets,
+`helper.codehash == 0xa7f2864e8316eb15802a09fb92818efc7657a9ed845108a59eb2c838f4ccd736`).
+Mesures `test/shake_fast.t.sol` / `test/shake_compact.t.sol` :
+`sampleInBallFast` (1 perm) `46 177`, `shake256Fast 98 -> 64` `27 386`,
+`shake256Fast 832 -> 32` `178 961`, `shake256Fast / Compact 800 -> 64`
+`158 350` / `163 144`. API, formats de clé, vecteurs KAT et tailles de bytecode
+des quatre vérifieurs inchangés (seul `F1600_CODEHASH` est mis à jour).
+
+### Changed
+- **Mise à jour sur la frontière `keccak-shared-rho-products`** :
+  `test/f1600_170.hex` (`18 237` octets, `23 514` gas de trame sur
+  l'entrée brute 800 B), engendré de façon déterministe par
+  `python3 -I -B pythonref/gen_f1600_170.py > test/f1600_170.hex` (licence
+  MIT, DECISIONS.md ADR-003 mis à jour) :
+  - `calldatasize() == 800` : permutation diagonale SWAR à 7 mots sur la pile
+    (`@playfaculty` `#204`) avec produits ρ partagés sur deux lanes
+    (`@evgk` `#213`), sans mots morts et avec constantes littérales dans le
+    corps partagé (suppression des raccourcis `CALLDATASIZE`/`PC`/`MSIZE`) ;
+  - `calldatasize() != 800` : éponge FIPS 202 `SHAKE256(calldata)` groupée
+    en mémoire disjointe (`SCR = 0x360` `[864, 1024)`, `OFF_SLOT = 0x400`
+    `[1024, 1056)`, `msize = 1056` sur les deux chemins) rendant les 136
+    premiers octets pressés en un `STATICCALL` (`SampleInBall`, μ et
+    `finalHash`).
+- `F1600_CODEHASH` mis à jour dans `src/ZKNOX_dilithium.sol`,
+  `src/ZKNOX_dilithium65.sol`, `src/ZKNOX_dilithium87.sol` et
+  `script/DeployF1600Helper.s.sol` ; commentaires mis à jour dans
+  `src/ZKNOX_shake_fast.sol`, `README.md` et `test/dilithium87_key.t.sol`.
+- `test/dilithium87_key.t.sol` : vérifie `standardTotal < floorTotal` et
+  `total == floorTotal`.
+
+### Added
+- `pythonref/gen_f1600_170.py` (`SPDX-License-Identifier: MIT`) : cœur
+  `keccak-shared-rho-products` (`MuncleUscles/pq-ratchets#213` `@evgk`,
+  étendant `#204` `@playfaculty`, tous deux sous `CC0-1.0 OR MIT OR Apache-2.0`,
+  MIT retenue), intégration double-entrée et preuve paramétrique Z3 de
+  `@using-system` (`533f731`, MIT), et enveloppe SHAKE256 MIT de
+  `@MuncleUscles` (`92db3e48`, conservant les confirmations `pq-ratchets#112`
+  et la notice `ZKNoxHQ/ETHFALCON`).
+- `test/f1600_replay/` : harnais reproductible (MIT) pour la preuve SAT+Z3
+  étagée (`staged.py` sur `MuncleUscles/pnp.fun@b00539ab`), la preuve Z3
+  paramétrique de l'enveloppe (`wrapper.py`) et la vérification différentielle
+  sur Anvil (`differential.py`).
+
 ## [unreleased] — 2026-11-25 (3) — ML-DSA-87 sur les noyaux en produits scalaires : les quatre vérifieurs sont portés
 
 ### Measured (`make bench`, profil par défaut ; 181/181 tests sur les deux profils, `make test_kat100_87` 2/2)

@@ -5,7 +5,7 @@ import {Script} from "../lib/forge-std/src/Script.sol";
 import {console} from "forge-std/Test.sol";
 
 /// Deploys the Keccak-f[1600] helper contract (raw runtime test/f1600_170.hex,
-/// 21,622 bytes, ~4.32M gas) once per chain. ZKNOX_dilithium binds it by code
+/// 18,237 bytes, 3,731,280 gas total / 3,647,400 code deposit) once per chain. ZKNOX_dilithium binds it by code
 /// hash at construction: pass the printed address as F1600_HELPER to
 /// DeployDilithiumInternal.s.sol. Run with --ffi.
 contract Script_Deploy_F1600_Helper is Script {
@@ -22,7 +22,7 @@ contract Script_Deploy_F1600_Helper is Script {
         vm.stopBroadcast();
         require(helper != address(0), "f1600-170: CREATE failed");
         require(
-            helper.codehash == 0x4afb4435879cdf8e50474c7aab2bc3a679caed432550ad6dba64f509309a817b,
+            helper.codehash == 0xa7f2864e8316eb15802a09fb92818efc7657a9ed845108a59eb2c838f4ccd736,
             "unexpected code hash"
         );
         console.log("F1600 helper deployed at:", helper);
