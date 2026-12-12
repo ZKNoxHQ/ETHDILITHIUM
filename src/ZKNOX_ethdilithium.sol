@@ -47,6 +47,7 @@ contract ZKNOX_ethdilithium is ISigVerifier {
         returns (bool)
     {
         require(signature.length == 2420, "invalid signature length");
+        require(pk.length == 20, "invalid public key length");
 
         // Fetch the public key from the address `pk`
         address pubKeyAddress;
@@ -82,6 +83,10 @@ contract ZKNOX_ethdilithium is ISigVerifier {
      */
     function verify(bytes calldata pk, bytes32 m, bytes calldata signature) external view returns (bytes4) {
         if (signature.length != 2420) {
+            return 0xFFFFFFFF;
+        }
+        // the key is the 20-byte SSTORE2 pointer returned by setKey; reject any other length (as ETHFALCON does)
+        if (pk.length != 20) {
             return 0xFFFFFFFF;
         }
 

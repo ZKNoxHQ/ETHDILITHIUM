@@ -41,6 +41,7 @@ contract ZKNOX_dilithium is ISigVerifier {
         returns (bool)
     {
         require(signature.length == 2420, "invalid signature length");
+        require(pk.length == 20, "invalid public key length");
 
         address pubKeyAddress;
         assembly {
@@ -70,6 +71,10 @@ contract ZKNOX_dilithium is ISigVerifier {
      */
     function verify(bytes calldata pk, bytes32 m, bytes calldata signature) external view returns (bytes4) {
         if (signature.length != 2420) {
+            return 0xFFFFFFFF;
+        }
+        // the key is the 20-byte SSTORE2 pointer returned by setKey; reject any other length (as ETHFALCON does)
+        if (pk.length != 20) {
             return 0xFFFFFFFF;
         }
 
