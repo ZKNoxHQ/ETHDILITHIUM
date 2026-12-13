@@ -1,5 +1,27 @@
 # VERSION.md — changelog
 
+## [unreleased] — 2026-12-13 — ETHDilithium : poignée de clé de 20 octets exactement
+
+`ZKNOX_ethdilithium._pointer` acceptait toute clé d'au moins 20 octets et
+n'en lisait que les 20 premiers : `pk || n'importe quoi` vérifiait comme
+`pk`, donc une même clé avait plusieurs encodages, alors qu'ERC-7913
+identifie un signataire par les octets de sa clé. La poignée doit maintenant
+faire exactement les 20 octets que rend `setKey` ; toute autre longueur
+revert avec `BadPubKeyBlob` sur les deux entrées, comme une clé malformée sur
+les vérifieurs NIST de la branche. Même correction que la PR #46 sur `main`
+(Rashed Al Amin), où l'entrée `bytes32` renvoie `0xFFFFFFFF`.
+
+Les vérifieurs 44, 65 et 87 ne sont pas concernés : ils exigent déjà la
+longueur exacte de la clé étendue (`checkPubKeyCalldata*`).
+
+### Tests
+- `test/ethdilithium_pk_length.t.sol` (nouveau) : la clé canonique vérifie
+  sur les deux entrées ; `pk || 00`, `pk || ff`, `pk || deadbeef` et
+  `abi.encode(address)` (32 octets) revert avec `BadPubKeyBlob` sur les deux
+  entrées, une poignée de 19 octets aussi. Le test échoue sans la correction.
+- 191/191 tests sur `default` et `lite`. `make bench` inchangé (ETH 532 703),
+  taille inchangée (20 378 octets).
+
 ## [unreleased] — 2026-12-13 — norme de z sur huit lanes, z en une allocation, w1 sans décalage, signes de SampleInBall
 
 Correctif `ETHDILITHIUM-perf-dot-kernels.patch` du dossier ZKNOX-ethPQ-exp,

@@ -96,9 +96,12 @@ contract ZKNOX_ethdilithium is ISigVerifier {
         return 0xFFFFFFFF;
     }
 
-    /// @dev the SSTORE2 pointer of a key handle: its first 20 bytes
+    /// @dev the SSTORE2 pointer of a key handle, exactly the 20 bytes setKey
+    ///      returns: any other length is rejected, otherwise pk || anything
+    ///      would verify like pk and one key would have many encodings
+    ///      (ERC-7913 identifies a signer by its key bytes; main #46)
     function _pointer(bytes calldata pk) internal pure returns (address pointer) {
-        if (pk.length < 20) revert BadPubKeyBlob();
+        if (pk.length != 20) revert BadPubKeyBlob();
         assembly ("memory-safe") {
             pointer := shr(96, calldataload(pk.offset))
         }
