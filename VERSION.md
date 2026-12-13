@@ -1,5 +1,22 @@
 # VERSION.md — changelog
 
+## [unreleased] — 2026-12-13 — Keccak-f[1600] à diagonales de pas deux
+
+Mesures de `make bench CORES=2` avec Forge 1.10.1, solc 0.8.30 et le profil
+par défaut. La référence est la PR #44 au commit `fc7d9f62`.
+
+| Vérification | PR #44 | Après | Gain en gas |
+|---|---:|---:|---:|
+| ML-DSA-44 | 757 553 | 742 154 | 15 399 |
+| ML-DSA-65 | 911 510 | 896 111 | 15 399 |
+| ML-DSA-87 | 1 267 075 | 1 248 246 | 18 829 |
+| ETH | 545 157 | 545 157 | 0 |
+
+La permutation brute coûte 21 811 gas. Le helper de 23 299 octets change
+d'empreinte (ADR-015). Le test de coût du 87 inclut les quatre octets du
+sélecteur. Le plancher EIP-7623 de 2 357 000 gas dépasse le coût standard
+de 2 194 701 gas pour ce vecteur. Le test isole le coût de l'appel avec
+un contrat témoin, ce qui explique l'écart avec `make bench`.
 ## [unreleased] — 2026-12-10 — helper Keccak-f[1600] + SHAKE256 reproductible à 23,5 k gas (`keccak-shared-rho-products`, `pythonref/gen_f1600_170.py`)
 
 ### Measured (`make bench`, profil par défaut ; `forge test` sur `default` et `lite`, `make test_kat100`, `make test_kat100_87`, `make test_signer`, `test/f1600_replay`)

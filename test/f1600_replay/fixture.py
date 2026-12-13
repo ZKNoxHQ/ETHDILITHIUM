@@ -12,8 +12,8 @@ from Crypto.Hash import keccak
 
 ROOT = Path(__file__).resolve().parents[2]
 CHECKER = "b00539ab60b84b6ca37af057c754cc24d59ad392"
-RUNTIME_SHA256 = "71a31038f697a12bed1977c5f77cdbc7421317b1d42bf95fe213e871a1e67db1"
-RUNTIME_KECCAK256 = "a7f2864e8316eb15802a09fb92818efc7657a9ed845108a59eb2c838f4ccd736"
+RUNTIME_SHA256 = "0621ed5319be8c453ee3a2586dc1e11583216538226b50455ed1cb17644f82c6"
+RUNTIME_KECCAK256 = "c81c32521076a8d972e911488f29316721043e88b33e02914caae8432b89c20b"
 
 
 def load():
@@ -46,7 +46,8 @@ def load():
     cuts = json.loads(subprocess.check_output([*generator, "--cuts"]))
     labels = json.loads(subprocess.check_output([*generator, "--labels"]))
     if (len(cuts) != 25 or any(c["msize"] != 1056 for c in cuts)
-            or [c["stack"].count("any") for c in cuts] != [0] + [5] * 23 + [6]
+            or [len(c["stack"]) for c in cuts] != [0] + [7] * 23 + [0]
+            or any("any" in c["stack"] for c in cuts) or len(code) > 24576
             or any(c["rounds"] != 1 for c in cuts[:-1])):
         raise RuntimeError("Unexpected cut layout")
     print(f"Fixture: {len(code)} bytes, Keccak-256 0x{RUNTIME_KECCAK256}", flush=True)

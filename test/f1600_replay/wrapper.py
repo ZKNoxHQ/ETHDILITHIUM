@@ -107,6 +107,20 @@ def check_initial():
 
 
 def check_core_offset():
+    # The raw proof specializes calldata length to 800. Confirm that the
+    # only length-dependent operations inside the core copy from exactly
+    # the end of calldata, hence write zeros at every possible length.
+    instructions, _ = checker.D.disassemble(code)
+    body = [(op, arg) for pc, op, arg in instructions
+            if cuts[0]["pc"] <= pc < cuts[-1]["pc"]]
+    reads = [i for i, (op, _) in enumerate(body) if op in (0x35, 0x36, 0x37)]
+    assert len(reads) == 4
+    for i, j, expected in zip(reads[::2], reads[1::2], [
+        [(0x60, 192), (0x36, None), (0x60, 88), (0x37, None)],
+        [(0x61, 288), (0x36, None), (0x61, 504), (0x37, None)],
+    ]):
+        assert body[i - 1:j + 1] == expected
+
     for index, (start, end) in enumerate(zip(cuts, cuts[1:])):
         frame = checker.Frame(start, lanes, f"core{index}")
         checker.store_word(frame.mem, OFFSET, offset)

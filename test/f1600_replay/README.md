@@ -1,12 +1,12 @@
-# Replay the shared-rho dual-entry helper
+# Replay the stride-two dual-entry helper
 
 These commands start from the ETHDILITHIUM checkout containing this update.
 The drivers independently regenerate the bytecode, compare it with
 `test/f1600_170.hex` and check both runtime hashes before running. The
 Keccak-256 codehash is
-`0xa7f2864e8316eb15802a09fb92818efc7657a9ed845108a59eb2c838f4ccd736`.
+`0xc81c32521076a8d972e911488f29316721043e88b33e02914caae8432b89c20b`.
 Runtime SHA-256 is
-`71a31038f697a12bed1977c5f77cdbc7421317b1d42bf95fe213e871a1e67db1`.
+`0621ed5319be8c453ee3a2586dc1e11583216538226b50455ed1cb17644f82c6`.
 
 ## Raw and wrapper proofs
 
@@ -21,6 +21,7 @@ git -C "$replay_root/checker" fetch --depth 1 https://github.com/MuncleUscles/pn
 git -C "$replay_root/checker" checkout --detach FETCH_HEAD
 python3.12 -m venv "$replay_root/venv"
 "$replay_root/venv/bin/python" -m pip install z3-solver==5.5.0.0 python-sat==1.9.dev25 pycryptodome==3.23.0
+export PROOF_WORKERS=4
 export PQ_RATCHETS_CHECKER="$replay_root/checker"
 "$replay_root/venv/bin/python" -B test/f1600_replay/staged.py
 "$replay_root/venv/bin/python" -B test/f1600_replay/wrapper.py
@@ -28,14 +29,14 @@ export PQ_RATCHETS_CHECKER="$replay_root/checker"
 
 - **Raw.** Exactly 800 calldata bytes encode 25 clean 64-bit lane words.
   The pinned checker proves entry, 24 round transitions and exit against
-  the reference Keccak-f[1600]. It proves exact Prague frame gas of 23,514
+  the reference Keccak-f[1600]. It proves exact Prague frame gas of 21,811
   in this model. There are 25 cuts at 1,056 active memory bytes. The first
   cut has an empty stack and clean state words at `[0,800)`. The 23
-  intermediate cuts constrain the seven live stack words, the global
-  mask and a zero memory word at `[736,768)`. Five other stack words
-  are unconstrained at each intermediate cut. The exit has clean state
-  words in memory and six unconstrained stack words. Other memory bytes
-  and unspecified word portions at the cuts are arbitrary.
+  intermediate cuts constrain all seven packed stack words and zero
+  regions `[88,280)` and `[504,792)`. Other memory is arbitrary. The
+  exit has clean state words and an empty stack. The wrapper replay
+  checks that the only calldata accesses within the core are two
+  zero fills from the end of calldata, independent of input length.
 - **Batched.** For any other calldata length, under adequate gas,
   the result is the first 136 SHAKE256 bytes. This replay composes the
   shared round proof with separate Z3 wrapper obligations. The decoded
@@ -53,20 +54,21 @@ export PQ_RATCHETS_CHECKER="$replay_root/checker"
 With Foundry (`anvil` on PATH), run the deterministic Prague
 differential check against the pinned baseline. It compares 16 raw lane
 states and 19 SHAKE message lengths with the pinned FIPS reference and
-Python `hashlib.shake_256`.
+Python `hashlib.shake_256`. It also checks every SHAKE length from 0 to
+1,024 inclusive except 800, which selects the raw permutation.
 
 ```bash
 git init "$replay_root/baseline"
-git -C "$replay_root/baseline" fetch --depth 1 https://github.com/MuncleUscles/ETHDILITHIUM.git 92db3e480ad1837a5ecd00cc7b1da1a2f7a19808
+git -C "$replay_root/baseline" fetch --depth 1 https://github.com/MuncleUscles/ETHDILITHIUM.git fc7d9f628663190cf6557df5cafb2a61ec7baff8
 git -C "$replay_root/baseline" checkout --detach FETCH_HEAD
 export ETHDILITHIUM_BASELINE="$replay_root/baseline"
 "$replay_root/venv/bin/python" -B test/f1600_replay/differential.py
 ```
 
-The raw runtime uses 23,514 frame gas versus 29,145 at the baseline.
-SHAKE256 uses 25,321 versus 30,978 for 0–135 bytes, and 49,749 versus
-61,728 for 136–271 bytes. Code deposit is 3,647,400 gas for the candidate
-runtime alone.
+The raw runtime uses 21,811 frame gas versus 23,514 at PR #44.
+SHAKE256 uses 23,618 versus 25,321 for 0–135 bytes and 46,331 versus
+49,749 for 136–271 bytes. The 23,299-byte runtime costs 4,659,800 gas
+in code deposit, an increase of 1,012,400 gas over PR #44.
 
 For the existing Solidity benchmarks use Foundry, solc 0.8.30,
 the checkout's pinned submodules and the same Python FFI setup in both
@@ -90,13 +92,13 @@ done
 forge test --match-path 'test/shake*.t.sol' -j2 -vv
 ```
 
-| Benchmark | PR #44 at `92db3e48` | Shared-rho |
-| --- | ---: | ---: |
-| ML-DSA-44 | 812,456 | 757,553 |
-| ML-DSA-65 | 963,913 | 909,010 |
-| ML-DSA-87 | 1,332,122 | 1,264,575 |
-| ETH (native Keccak) | 542,704 | 542,704 |
+| Verification gas, Forge 1.10.1 | #44 at `fc7d9f62` | Stride two | Saved |
+|---|---:|---:|---:|
+| ML-DSA-44 | 757,553 | 742,154 | 15,399 |
+| ML-DSA-65 | 911,510 | 896,111 | 15,399 |
+| ML-DSA-87 | 1,267,075 | 1,248,246 | 18,829 |
+| ETH | 545,157 | 545,157 | 0 |
 
-Both revisions passed all 10 benchmark tests. The candidate passed all 35
-SHAKE tests, including the upstream fuzz runs. These are execution
-measurements from the existing suite.
+Run `forge build --sizes src` to check the deployable contracts. The
+fixture loader separately enforces EIP-170 for the generated helper.
+An unfiltered size report includes four oversized test harnesses.

@@ -132,16 +132,16 @@ contract Dilithium87KeyTest is Test {
         sink.verify(key, m, sig, "");
         uint256 execution = raw - (g - gasleft());
 
-        bytes memory cd = abi.encode(key, m, sig, bytes(""));
+        bytes memory cd = abi.encodeCall(NullSink87.verify, (key, m, sig, bytes("")));
         uint256 zeros;
         for (uint256 i = 0; i < cd.length; i++) {
             if (cd[i] == 0) zeros++;
         }
         uint256 nonZero = cd.length - zeros;
-        uint256 calldataGas = 4 * CALLDATA_NONZERO + nonZero * CALLDATA_NONZERO + zeros * CALLDATA_ZERO;
+        uint256 calldataGas = nonZero * CALLDATA_NONZERO + zeros * CALLDATA_ZERO;
         uint256 standardTotal = TX_BASE + calldataGas + execution;
 
-        // EIP-7623: a token is a zero byte or a quarter of a non-zero one, floor 10 gas each
+        // EIP-7623: 10 gas per token, including the four selector bytes
         uint256 tokens = zeros + 4 * nonZero;
         uint256 floorTotal = TX_BASE + 10 * tokens;
         uint256 total = standardTotal > floorTotal ? standardTotal : floorTotal;
@@ -164,9 +164,7 @@ contract Dilithium87KeyTest is Test {
         console.log("break-even (verifications per key), today", KEY_BYTES87 * DEPOSIT_NOW / keyGas);
         console.log("break-even (verifications per key), EIP-8037", KEY_BYTES87 * DEPOSIT_8037 / keyGas);
 
-        // With the 23.5k-gas shared-rho Keccak-f[1600] helper, ML-DSA-87 standard
-        // cost (2,216,030) stays below the EIP-7623 calldata floor (2,356,840), so
-        // a standalone verification transaction pays floorTotal.
+        // The stride-two helper brings standard execution below the calldata floor.
         assertLt(standardTotal, floorTotal, "standard cost must stay below the EIP-7623 floor");
         assertEq(total, floorTotal, "transaction total must match the active EIP-7623 floor regime");
         // the key is the bulk of the calldata

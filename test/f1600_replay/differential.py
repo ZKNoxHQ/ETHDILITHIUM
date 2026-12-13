@@ -10,11 +10,11 @@ import subprocess
 from fixture import load
 
 dual, _, _ = load()
-from ratchet.evm_gas import Anvil
+from ratchet.evm_gas import Anvil, TARGET
 from ratchet.keccak_ref import keccak_f1600
 
 baseline = Path(os.environ["ETHDILITHIUM_BASELINE"]).resolve(strict=True)
-base_pin = "92db3e480ad1837a5ecd00cc7b1da1a2f7a19808"
+base_pin = "fc7d9f628663190cf6557df5cafb2a61ec7baff8"
 raw_base_fixture = subprocess.check_output(
     ["git", "-C", str(baseline), "show", f"{base_pin}:test/f1600_170.hex"])
 base = bytes.fromhex(raw_base_fixture.decode().strip())
@@ -28,9 +28,9 @@ with Anvil(os.environ.get("ANVIL", "anvil")) as evm:
         expected = b"".join(x.to_bytes(32, "big") for x in keccak_f1600(lanes))
         old = evm.measure(base, data)
         new = evm.measure(dual, data)
-        assert old == (True, expected, 29145), ("baseline raw", k)
-        assert new == (True, expected, 23514), ("candidate raw", k)
-    print("raw800", 29145, 23514, flush=True)
+        assert old == (True, expected, 23514), ("baseline raw", k)
+        assert new == (True, expected, 21811), ("candidate raw", k)
+    print("raw800", 23514, 21811, flush=True)
     for n in (0, 1, 8, 32, 64, 135, 136, 137, 255, 271, 272, 273, 799,
               801, 815, 816, 817, 1024, 4096):
         data = rng.randbytes(n)
@@ -39,3 +39,14 @@ with Anvil(os.environ.get("ANVIL", "anvil")) as evm:
         new = evm.measure(dual, data)
         assert old[:2] == new[:2] == (True, expected), ("shake", n)
         print(n, old[2], new[2], flush=True)
+
+    # Exercise every padding position after zero or more full blocks,
+    # including the lengths immediately adjacent to the raw dispatch.
+    evm.rpc("anvil_setCode", [TARGET, "0x" + dual.hex()])
+    for n in range(1025):
+        if n == 800:
+            continue
+        data = rng.randbytes(n)
+        result = evm.rpc("eth_call", [{"to": TARGET, "data": "0x" + data.hex()}, "latest"])
+        assert result == "0x" + hashlib.shake_256(data).hexdigest(136), ("sweep", n)
+    print("SHAKE256 sweep passed for 1,024 lengths")
