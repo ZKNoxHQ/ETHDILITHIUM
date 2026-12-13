@@ -194,9 +194,11 @@ function sampleInBallCompactTau(bytes memory cTilde, uint256 tau, address helper
         let blkPtr := add(blk, 32)
         // sign bits: the first 8 bytes, little-endian
         let w := mload(blkPtr)
-        for { let b := 0 } lt(b, 8) { b := add(b, 1) } {
-            signs := or(signs, shl(shl(3, b), byte(b, w)))
-        }
+        // Reverse the first 64 bits once instead of iterating over sign bytes.
+        w := shr(192, w)
+        w := or(shl(8, and(w, 0x00ff00ff00ff00ff)), and(shr(8, w), 0x00ff00ff00ff00ff))
+        w := or(shl(16, and(w, 0x0000ffff0000ffff)), and(shr(16, w), 0x0000ffff0000ffff))
+        signs := or(shl(32, and(w, 0xffffffff)), shr(32, w))
         // the draws of the first block: one loop over its bytes
         i := sub(256, tau)
         pos := 8

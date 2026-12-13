@@ -29,7 +29,7 @@ import {phaseHintBuffer, writePhaseHint16} from "./ZKNOX_dilithium_phase_hint.so
 import {nttFwMontPackedDotTb, nttInvPhaseTailTb, _tablesDot} from "./ZKNOX_NTT_dilithium_dot.sol";
 import {BadLength} from "./ZKNOX_dilithium_core_packed.sol";
 import {_DME, _DMO, _DLN02, _DOFFE, _DOFFO, _DBIAS, _DT0, _DMP} from "./ZKNOX_dilithium_core_dot.sol";
-import {_B24, _ZQG1_65} from "./ZKNOX_dilithium65_core_packed.sol";
+import {_ZQG1_65} from "./ZKNOX_dilithium65_core_packed.sol";
 import {
     _Z65R1A,
     _Z65K1A,
@@ -42,7 +42,7 @@ import {
     _Z65TE,
     _Z65TO
 } from "./ZKNOX_dilithium65_core_dot.sol";
-import {_parseHintBytes87, POLY_BYTES87, _ZLO87, _ZHI87} from "./ZKNOX_dilithium87_core_packed.sol";
+import {_parseHintBytes87, POLY_BYTES87} from "./ZKNOX_dilithium87_core_packed.sol";
 
 /// @dev _matvecRowDotCalldata (ZKNOX_dilithium_core_dot.sol) for the seven
 ///      columns of ML-DSA-87: row i of A.z - c.t1 followed by the in-word pass
@@ -268,16 +268,20 @@ function _matvecRowDotCalldata87(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint2
 ///      read runs 11 bytes past the region, where only masked bits fall.
 function _unpackZRotCalldata87(bytes calldata zBytes) pure returns (uint256[][] memory zp, bool normOk) {
     if (zBytes.length != 4480) revert BadLength();
-    zp = new uint256[][](7);
-    for (uint256 i = 0; i < 7; i++) {
-        zp[i] = new uint256[](64);
-    }
+    // One allocation, fully overwritten below. A row is its length plus 64 words.
     uint256 good;
     assembly ("memory-safe") {
+        zp := mload(0x40)
+        mstore(zp, 7)
+        let rows := add(zp, 256)
+        mstore(0x40, add(rows, 14560))
         good := not(0)
         let src := sub(zBytes.offset, 1)
         for { let i := 0 } lt(i, 7) { i := add(i, 1) } {
-            let dst := add(mload(add(zp, add(32, shl(5, i)))), 32)
+            mstore(add(add(zp, 32), shl(5, i)), rows)
+            mstore(rows, 64)
+            let dst := add(rows, 32)
+            rows := add(rows, 2080)
             // 32 pairs of groups per polynomial
             for { let e := add(dst, 0x800) } lt(dst, e) { dst := add(dst, 64) } {
                 let w := calldataload(src)
@@ -288,6 +292,7 @@ function _unpackZRotCalldata87(bytes calldata zBytes) pure returns (uint256[][] 
                     shr(8, and(w, 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00)),
                     shl(8, and(w, 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff))
                 )
+                let first
                 {
                     let V :=
                         or(
@@ -296,7 +301,7 @@ function _unpackZRotCalldata87(bytes calldata zBytes) pure returns (uint256[][] 
                         )
                     // f >= 121 and f <= 1048455: bit 24 of each lane of both (f + 2^24 - lo) and
                     // (2^24 + hi - f) stays set; the lanes' bits 24 are checked once at the end
-                    good := and(good, and(add(V, _ZLO87), sub(_ZHI87, V)))
+                    first := V
                     // z = q + gamma1 - f, lazy (in (0, 2q))
                     mstore(dst, sub(_ZQG1_65, V))
                 }
@@ -306,13 +311,23 @@ function _unpackZRotCalldata87(bytes calldata zBytes) pure returns (uint256[][] 
                             and(mulmod(and(w, _Z65R2A), _Z65K2A, not(0)), _Z65TE),
                             and(mulmod(and(w, _Z65R2B), _Z65K2B, not(0)), _Z65TO)
                         )
-                    good := and(good, and(add(V, _ZLO87), sub(_ZHI87, V)))
+                    // Check both groups in eight independent 32-bit lanes. For
+                    // every field f below 2^20, lo+f and hi-f fit in 25 bits.
+                    let both := or(first, shl(32, V))
+                    good := and(
+                        good,
+                        and(
+                            add(both, 0xffff8700ffff8700ffff8700ffff8700ffff8700ffff8700ffff8700ffff87),
+                            sub(0x10fff87010fff87010fff87010fff87010fff87010fff87010fff87010fff87, both)
+                        )
+                    )
                     mstore(add(dst, 32), sub(_ZQG1_65, V))
                 }
             }
         }
     }
-    normOk = (good & _B24) == _B24;
+    uint256 mask = 0x100000001000000010000000100000001000000010000000100000001000000;
+    normOk = (good & mask) == mask;
 }
 
 /// @notice First stage of the ML-DSA-87 verification on the signature left in

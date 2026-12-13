@@ -27,7 +27,7 @@ import {phaseHintBuffer, writePhaseHint16} from "./ZKNOX_dilithium_phase_hint.so
 import {nttFwMontPackedDotTb, nttInvPhaseTailTb, _tablesDot} from "./ZKNOX_NTT_dilithium_dot.sol";
 import {BadLength} from "./ZKNOX_dilithium_core_packed.sol";
 import {_DME, _DMO, _DLN02, _DOFFE, _DOFFO, _DBIAS, _DT0, _DMP} from "./ZKNOX_dilithium_core_dot.sol";
-import {_parseHintBytes65, POLY_BYTES65, _B24, _ZLO65, _ZHI65, _ZQG1_65} from "./ZKNOX_dilithium65_core_packed.sol";
+import {_parseHintBytes65, POLY_BYTES65, _ZQG1_65} from "./ZKNOX_dilithium65_core_packed.sol";
 
 /// @dev _matvecRowDotCalldata (ZKNOX_dilithium_core_dot.sol) for the five
 ///      columns of ML-DSA-65: row i of A.z - c.t1 followed by the in-word pass
@@ -247,16 +247,20 @@ uint256 constant _Z65TO = 0x00000000000fffff000000000000000000000000000fffff0000
 ///      last read runs 11 bytes past the region, where only masked bits fall.
 function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] memory zp, bool normOk) {
     if (zBytes.length != 3200) revert BadLength();
-    zp = new uint256[][](5);
-    for (uint256 i = 0; i < 5; i++) {
-        zp[i] = new uint256[](64);
-    }
+    // One allocation, fully overwritten below. A row is its length plus 64 words.
     uint256 good;
     assembly ("memory-safe") {
+        zp := mload(0x40)
+        mstore(zp, 5)
+        let rows := add(zp, 192)
+        mstore(0x40, add(rows, 10400))
         good := not(0)
         let src := sub(zBytes.offset, 1)
         for { let i := 0 } lt(i, 5) { i := add(i, 1) } {
-            let dst := add(mload(add(zp, add(32, shl(5, i)))), 32)
+            mstore(add(add(zp, 32), shl(5, i)), rows)
+            mstore(rows, 64)
+            let dst := add(rows, 32)
+            rows := add(rows, 2080)
             // 32 pairs of groups per polynomial
             for { let e := add(dst, 0x800) } lt(dst, e) { dst := add(dst, 64) } {
                 let w := calldataload(src)
@@ -267,6 +271,7 @@ function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] 
                     shr(8, and(w, 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00)),
                     shl(8, and(w, 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff))
                 )
+                let first
                 {
                     let V :=
                         or(
@@ -275,7 +280,7 @@ function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] 
                         )
                     // f >= 197 and f <= 1048379: bit 24 of each lane of both (f + 2^24 - lo) and
                     // (2^24 + hi - f) stays set; the lanes' bits 24 are checked once at the end
-                    good := and(good, and(add(V, _ZLO65), sub(_ZHI65, V)))
+                    first := V
                     // z = q + gamma1 - f, lazy (in (0, 2q))
                     mstore(dst, sub(_ZQG1_65, V))
                 }
@@ -285,13 +290,23 @@ function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] 
                             and(mulmod(and(w, _Z65R2A), _Z65K2A, not(0)), _Z65TE),
                             and(mulmod(and(w, _Z65R2B), _Z65K2B, not(0)), _Z65TO)
                         )
-                    good := and(good, and(add(V, _ZLO65), sub(_ZHI65, V)))
+                    // Check both groups in eight independent 32-bit lanes. For
+                    // every field f below 2^20, lo+f and hi-f fit in 25 bits.
+                    let both := or(first, shl(32, V))
+                    good := and(
+                        good,
+                        and(
+                            add(both, 0xffff3b00ffff3b00ffff3b00ffff3b00ffff3b00ffff3b00ffff3b00ffff3b),
+                            sub(0x10fff3b010fff3b010fff3b010fff3b010fff3b010fff3b010fff3b010fff3b, both)
+                        )
+                    )
                     mstore(add(dst, 32), sub(_ZQG1_65, V))
                 }
             }
         }
     }
-    normOk = (good & _B24) == _B24;
+    uint256 mask = 0x100000001000000010000000100000001000000010000000100000001000000;
+    normOk = (good & mask) == mask;
 }
 
 /// @notice First stage of the ML-DSA-65 verification on the signature left in

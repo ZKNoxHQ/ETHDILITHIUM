@@ -51,14 +51,13 @@ function writePhaseHint44(uint256 hm, uint256[] memory row, bytes memory out, ui
                 if and(hm, 240) { b := adjust(b, and(shr(4, hm), 15)) }
             }
             hm := shr(8, hm)
-            a := shr(1, a)
-            b := shr(1, b)
+            // Absorb the one-bit drop into the fixed masks and packing multipliers.
             mstore(
                 o,
                 and(
                     or(
-                        or(mul(and(a, _W1MA), _W1KA), mul(and(a, _W1MB), _W1KB)),
-                        or(mul(and(b, _W1MA), shr(24, _W1KA)), mul(and(b, _W1MB), shr(24, _W1KB)))
+                        or(mul(and(a, shl(1, _W1MA)), shr(1, _W1KA)), mul(and(a, shl(1, _W1MB)), shr(1, _W1KB))),
+                        or(mul(and(b, shl(1, _W1MA)), shr(25, _W1KA)), mul(and(b, shl(1, _W1MB)), shr(25, _W1KB)))
                     ),
                     _TOP48
                 )
@@ -93,12 +92,13 @@ function writePhaseHint16(uint256 hm, uint256[] memory row, bytes memory out, ui
                 if and(hm, 0xf000) { d := adjust(d, and(shr(12, hm), 15)) }
             }
             hm := shr(16, hm)
+            // Shift the masks left and the even multipliers right. The low bit is discarded for free.
             mstore(
                 o,
                 and(
                     or(
-                        or(mul(and(shr(1, a), _M4X4), _W1K65), mul(and(shr(1, b), _M4X4), shr(16, _W1K65))),
-                        or(mul(and(shr(1, c), _M4X4), shr(32, _W1K65)), mul(and(shr(1, d), _M4X4), shr(48, _W1K65)))
+                        or(mul(and(a, shl(1, _M4X4)), shr(1, _W1K65)), mul(and(b, shl(1, _M4X4)), shr(17, _W1K65))),
+                        or(mul(and(c, shl(1, _M4X4)), shr(33, _W1K65)), mul(and(d, shl(1, _M4X4)), shr(49, _W1K65)))
                     ),
                     _TOP64
                 )

@@ -30,8 +30,5 @@ import {_DME, _DMO, _DLN02, _DOFFE, _DOFFO, _DBIAS, _DT0, _DMP} from "./ZKNOX_di
 import {
     _parseHintBytes65,
     POLY_BYTES65,
-    _B24,
-    _ZLO65,
-    _ZHI65,
     _ZQG1_65
 } from "./ZKNOX_dilithium65_core_packed.sol";

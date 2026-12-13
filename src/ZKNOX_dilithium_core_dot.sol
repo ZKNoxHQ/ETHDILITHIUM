@@ -28,9 +28,6 @@ import {
     BadLength,
     POLY_BYTES,
     _M18X4,
-    _B24,
-    _ZLO,
-    _ZHI,
     _ZQG1,
     _RG2M1,
     _W1MA,
@@ -454,16 +451,20 @@ uint256 constant _R86G2 = 0x00000000007cf80000000000007cf80000000000007cf8000000
 ///      eight fields (see the constants above).
 function _unpackZRotCalldata(bytes calldata zBytes) pure returns (uint256[][] memory zp, bool normOk) {
     if (zBytes.length != 2304) revert BadLength();
-    zp = new uint256[][](4);
-    for (uint256 i = 0; i < 4; i++) {
-        zp[i] = new uint256[](64);
-    }
+    // One allocation, fully overwritten below. A row is its length plus 64 words.
     uint256 good;
     assembly ("memory-safe") {
+        zp := mload(0x40)
+        mstore(zp, 4)
+        let rows := add(zp, 160)
+        mstore(0x40, add(rows, 8320))
         good := not(0)
         let src := zBytes.offset
         for { let i := 0 } lt(i, 4) { i := add(i, 1) } {
-            let dst := add(mload(add(zp, add(32, shl(5, i)))), 32)
+            mstore(add(add(zp, 32), shl(5, i)), rows)
+            mstore(rows, 64)
+            let dst := add(rows, 32)
+            rows := add(rows, 2080)
             // 32 pairs of groups per polynomial: 18 bytes read as one word (the
             // last read runs 14 bytes past the region, only the top 18 are used)
             for { let e := add(dst, 0x800) } lt(dst, e) { dst := add(dst, 64) } {
@@ -476,6 +477,7 @@ function _unpackZRotCalldata(bytes calldata zBytes) pure returns (uint256[][] me
                     shr(8, and(w, 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00)),
                     shl(8, and(w, 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff))
                 )
+                let first
                 {
                     let V :=
                         and(
@@ -487,7 +489,7 @@ function _unpackZRotCalldata(bytes calldata zBytes) pure returns (uint256[][] me
                         )
                     // f >= 79 and f <= 262065: bit 24 of each lane of both (f + 2^24 - lo) and
                     // (2^24 + hi - f) stays set; the lanes' bits 24 are checked once at the end
-                    good := and(good, and(add(V, _ZLO), sub(_ZHI, V)))
+                    first := V
                     // z = q + gamma1 - f, lazy (in (0, 2q))
                     mstore(dst, sub(_ZQG1, V))
                 }
@@ -497,13 +499,23 @@ function _unpackZRotCalldata(bytes calldata zBytes) pure returns (uint256[][] me
                             and(mulmod(and(w, _ZR2A), _ZK2A, not(0)), _ZT2A),
                             and(mulmod(and(w, _ZR2B), _ZK2B, not(0)), _ZT2B)
                         )
-                    good := and(good, and(add(V, _ZLO), sub(_ZHI, V)))
+                    // Check both groups in eight independent 32-bit lanes. For
+                    // every field f below 2^18, lo+f and hi-f fit in 25 bits.
+                    let both := or(first, shl(32, V))
+                    good := and(
+                        good,
+                        and(
+                            add(both, 0xffffb100ffffb100ffffb100ffffb100ffffb100ffffb100ffffb100ffffb1),
+                            sub(0x103ffb10103ffb10103ffb10103ffb10103ffb10103ffb10103ffb10103ffb1, both)
+                        )
+                    )
                     mstore(add(dst, 32), sub(_ZQG1, V))
                 }
             }
         }
     }
-    normOk = (good & _B24) == _B24;
+    uint256 mask = 0x100000001000000010000000100000001000000010000000100000001000000;
+    normOk = (good & mask) == mask;
 }
 
 /// @notice First stage of the verification on the signature left in the

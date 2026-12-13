@@ -1,5 +1,56 @@
 # VERSION.md — changelog
 
+## [unreleased] — 2026-12-13 — norme de z sur huit lanes, z en une allocation, w1 sans décalage, signes de SampleInBall
+
+Correctif `ETHDILITHIUM-perf-dot-kernels.patch` du dossier ZKNOX-ethPQ-exp,
+appliqué sur `5490308`. Mesures de `make bench` avec
+Forge 1.5.1, solc 0.8.30 et le profil par défaut, avant et après sur le même
+outil. Forge 1.10.1, utilisé pour l'entrée précédente, compte 2 500 gas de
+plus sur ETH, ML-DSA-65 et ML-DSA-87 pour un code identique.
+
+| Vérification | `5490308` | Après | Gain en gas | Taille (octets) |
+|---|---:|---:|---:|---:|
+| ML-DSA-44 | 742 154 | 735 126 | 7 028 | 21 302 → 21 139 |
+| ML-DSA-65 | 893 611 | 885 906 | 7 705 | 21 638 → 21 539 |
+| ML-DSA-87 | 1 245 746 | 1 235 371 | 10 375 | 21 830 → 21 697 |
+| ETH | 542 657 | 532 703 | 9 954 | 20 482 → 20 378 |
+
+### Changed
+- `_unpackZRotCalldata`, `_unpackZRotCalldata65`, `_unpackZRotCalldata87` :
+  la norme est contrôlée sur les deux mots décodés à la fois. Les champs du
+  second mot passent dans la moitié haute des lanes du premier, ce qui donne
+  huit lanes de 32 bits ; pour un champ f < 2^20, f + 2^24 − lo et
+  2^24 + hi − f tiennent sur 25 bits, sans retenue entre lanes. Le tableau z
+  et ses lignes sont alloués en un seul bloc, dont les 64 mots de chaque ligne
+  sont tous écrits.
+- `writePhaseHint44`, `writePhaseHint16` : l'indice de cellule est empaqueté
+  sans le décalage d'un bit qui le précédait. Les masques sont décalés d'un
+  bit vers la gauche, les multiplicateurs (tous pairs) d'un bit vers la
+  droite : (2v)(K/2) = vK.
+- `sampleInBallCompactTau` : les 64 bits de signe sont lus par une inversion
+  d'octets au lieu d'une boucle sur huit octets.
+- Templates `pythonref/ntt_mont/core*_dot_{head,tail}.sol.in` : les trois
+  fichiers générés sont identiques à la sortie du générateur.
+
+### Tests
+- `test/zdecoder_diff.t.sol` (nouveau) : les trois décodeurs de z comparés à
+  ceux de `5490308` (verdict de norme et valeurs décodées), sur des signatures
+  construites champ par champ : fuzz sur des champs quelconques, sur les
+  valeurs limites (0, lo − 1, lo, lo + 1, hi, hi + 1, 2^w − 1) et sur des
+  signatures valides à un champ limite près, plus chaque valeur limite sur
+  chacune des huit lanes d'un pas de décodage, en début et en fin de z.
+- Vérifié hors du dépôt : ensemble accepté égal à la borne FIPS 204 et à
+  l'ancien, pour toutes les valeurs de champ (2^18 et 2^20) ; égalité exacte
+  des huit produits d'empaquetage de w1 ; égalité des deux lectures de signes
+  sur les 256 vecteurs unitaires (applications GF(2)-linéaires).
+- 190/190 tests sur `default` et `lite`, `make test_kat100` et
+  `make test_kat100_87` (118 vecteurs chacun), `model_ntt_dot.py`.
+
+### Notes
+- Le contrôle de norme sur un passage et l'empaquetage de w1 sans décalage
+  existent déjà sur `for-audit` (6cc97c6, 9dd9ef3), avec des constantes
+  nommées ; l'allocation unique et la lecture des signes n'y sont pas.
+
 ## [unreleased] — 2026-12-13 — Keccak-f[1600] à diagonales de pas deux
 
 Mesures de `make bench CORES=2` avec Forge 1.10.1, solc 0.8.30 et le profil
