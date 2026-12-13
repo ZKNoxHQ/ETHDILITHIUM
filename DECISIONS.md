@@ -922,3 +922,27 @@ compilées sont identiques à celles du commit de départ.
 et force les deux signes d'erreur aux frontières. Avec NumPy,
 `pythonref/ntt_mont/model_ntt_dot.py` contrôle les 8 380 417 résidus pour
 chacun des deux γ2 aux deux extrémités de l'intervalle d'erreur.
+
+## ADR-015 — Keccak-f[1600] à diagonales de pas deux
+
+Les trois vérifieurs NIST lient par EXTCODEHASH un même contrat généré par
+`pythonref/gen_f1600_170.py`. Il faut redéployer le helper puis les vérifieurs
+avec sa nouvelle adresse. Le chemin ETH garde son Keccak natif.
+
+Le cœur vient de [pq-ratchets #615](https://github.com/MuncleUscles/pq-ratchets/pull/615).
+Il conserve sept mots sur la pile entre les tours. Chaque diagonale traverse
+les lignes 3, 2, 4 et 0 en avançant de deux colonnes. Deux fenêtres se
+chevauchent sur la ligne 1. La rotation commune diminue de six bits par tour.
+Quatre produits fournissent chacun deux rotations avec une seule écriture.
+
+La double entrée de [#44](https://github.com/ZKNoxHQ/ETHDILITHIUM/pull/44)
+(`fc7d9f62`) réserve exactement 800 octets de calldata aux 25 mots de 64 bits
+complétés par des zéros. Toute autre longueur demande les 136 premiers octets
+de SHAKE256. Le cœur lit donc les mots en mémoire. Après lecture, il remet
+à zéro les plages [88, 280) et [504, 792) à chaque bloc. Le tampon commence
+à 864 et le décalage d'entrée occupe [1024, 1056).
+
+Le coût brut passe de 23 514 à 21 811 gas par permutation. Le dépôt de code
+augmente de 1 012 400 gas par rapport à #44. Les 23 299 octets laissent
+1 277 octets sous la limite EIP-170. Les [preuves et mesures](test/f1600_replay/README.md)
+portent sur le bytecode déployé, avec son empreinte et les deux entrées.
