@@ -1013,3 +1013,49 @@ Le coût brut passe de 23 514 à 21 811 gas par permutation. Le dépôt de code
 augmente de 1 012 400 gas par rapport à #44. Les 23 299 octets laissent
 1 277 octets sous la limite EIP-170. Les [preuves et mesures](test/f1600_replay/README.md)
 portent sur le bytecode déployé, avec son empreinte et les deux entrées.
+
+## ADR-016 — Noyaux EVM sans état créés par le constructeur
+
+Après les produits scalaires (ADR-013, ADR-014), un profil du 65 sur KAT 0
+(passe intermédiaire 9) montrait 248 802 gas pour les six lignes du produit
+matriciel, dont 177 066 de multiplications-additions, 153 913 pour les six
+NTT directes et 76 686 pour la fin des inverses, sur 758 310. L'écart entre
+ces postes et leur arithmétique tient au calcul des adresses et aux boucles.
+Un code en ligne droite, spécialisé par niveau, le supprime, mais il ne tient
+pas avec le vérifieur dans les 24 576 octets d'EIP-170.
+
+Le calcul est donc réparti sur deux programmes EVM générés, sans saut, sans
+appel externe et sans stockage, qui ne lisent que leur calldata et rendent
+un résultat de longueur fixe. La NTT directe déroulée (11 668 octets,
+`gen_forward65.py`) sert aux trois niveaux, pour chaque polynôme de z et pour
+c. Le noyau matriciel (`gen_matrix65.py`, 20 267, 21 803 ou 24 490 octets
+pour le 44, le 65 ou le 87) reçoit les transformées, une ligne de A et son t1,
+et rend 64 mots de phases Q0.64 dont le contrat tire w1 avec les hints.
+
+Le constructeur crée les deux noyaux, contrôle leur codehash et garde leurs
+adresses en immutables. L'image du noyau matriciel est compressée dans
+l'initcode pour rester sous EIP-3860 et son keccak est contrôlé avant
+création. Chaque appel est un STATICCALL dont le succès et la longueur de
+retour sont contrôlés ; un noyau absent ou une sortie de mauvaise taille
+revert avec `HelperCallFailed`. Rien n'est conservé entre deux vérifications
+et aucune transformée ne vient de l'appelant : tout est recalculé depuis la
+clé étendue et la signature.
+
+Écartés :
+- tout le code dans le vérifieur : au-delà d'EIP-170 ;
+- noyaux déployés à part et passés au constructeur : il faudrait lier leur
+  codehash comme celui du helper Keccak, avec un déploiement de plus par
+  chaîne ; la création par le constructeur donne la même garantie ;
+- transformées de clé ou de z précalculées et fournies par l'appelant :
+  stockage par clé ou confiance dans des données externes.
+
+Conséquences. ABI, formats et stockage ne changent pas, le codehash des
+vérifieurs si. Le déploiement d'une implémentation coûte environ deux fois
+plus aujourd'hui, et le dépôt d'environ 41 à 46 Ko de code par vérifieur
+pèsera davantage si le coût par octet d'EIP-8037 est adopté. Les marges de
+taille sont faibles pour le 87 (86 octets sous EIP-170 pour son noyau,
+2 054 octets sous EIP-3860 pour l'initcode) : les tests de taille
+(`ArithmeticKernels*Test.test_kernelDeployment`) doivent rester actifs. Le 87
+garde sept constantes répétées sur la pile (DUP au lieu de PUSH8) pour tenir
+sous la limite. Les fichiers des noyaux et des décodeurs sont générés : on
+modifie les générateurs, puis on vérifie que la sortie est identique.

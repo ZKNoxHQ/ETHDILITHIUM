@@ -1,5 +1,83 @@
 # VERSION.md — changelog
 
+## [unreleased] — 2026-12-18 — noyaux EVM sans état pour ML-DSA-44, 65 et 87
+
+Commit `4f509be` sur `3c8a728` (branche `perf/mldsa-evm-kernels`), puis tests
+oracle indépendants. Mesures de `make bench` avec Forge 1.5.1, solc 0.8.30 et
+le profil par défaut, avant et après sur le même outil. Les chiffres excluent
+le coût de base de la transaction, le calldata et le plancher EIP-7623.
+
+| Vérification | `3c8a728` | Après | Gain en gas | Taille du vérifieur (octets) |
+|---|---:|---:|---:|---:|
+| ML-DSA-44 | 735 126 | 579 534 | 155 592 (21,17 %) | 21 139 → 9 103 |
+| ML-DSA-65 | 885 906 | 662 031 | 223 875 (25,27 %) | 21 539 → 9 877 |
+| ML-DSA-87 | 1 235 371 | 916 733 | 318 638 (25,79 %) | 21 697 → 9 813 |
+| ETH | 532 703 | 479 675 | 53 028 (9,95 %) | 20 378 → 22 923 |
+
+Chaque vérifieur NIST crée à la construction deux noyaux de 11 668 octets
+(NTT directe, commun aux trois niveaux) et de 20 267, 21 803 ou 24 490
+octets (produit et NTT inverse du 44, du 65 ou du 87). Initcode avec
+l'argument : 40 786, 43 423 et 47 098 octets, soit 2 054 octets de marge
+EIP-3860 pour le 87 ; le noyau du 87 garde 86 octets de marge EIP-170
+(ADR-016).
+
+### Changed
+- `ZKNOX_dilithium`, `ZKNOX_dilithium65`, `ZKNOX_dilithium87` : le
+  constructeur crée les deux noyaux (`_deployKernel65`, codehash contrôlé,
+  image du noyau matriciel décompressée par `_kernelImage` et contrôlée par
+  keccak) et garde leurs adresses en immutables. `verify` appelle la NTT
+  directe pour chaque polynôme de z et pour c, puis le noyau matriciel une
+  fois par ligne de A ; chaque STATICCALL contrôle le succès et la longueur
+  exacte du retour, sinon `HelperCallFailed`.
+- Décodeurs de z générés (`gen_core_dot.py`) : douze champs par fenêtre
+  rassemblés en cinq produits à constantes creuses, contrôle de norme groupé.
+  `ZKNOX_ethdilithium` partage le décodeur du 44.
+- `ZKNOX_hint_calldata.sol` (nouveau) : hints du 44 et du 87 lus en calldata,
+  compteurs cumulés et remplissage nul compris. `ZKNOX_kernels.sol`
+  (nouveau) : transcript, mu écrit devant w1, chemin du transcript de
+  800 octets, comparaison finale exacte (44) ou par keccak (87).
+- Générateurs `gen_forward65.py`, `gen_matrix65.py` (niveau en argument),
+  `gen_core_dot.py`, `gen_ntt_dot.py` ; les fichiers `ZKNOX_forward65.sol`,
+  `ZKNOX_matrix{44,65,87}.sol` et `ZKNOX_dilithium*_core_dot.sol` sont
+  identiques à leur sortie.
+- `makefile` : `.PHONY: bench test`. Le dossier `bench/` rendait
+  `make bench` inopérant (« 'bench' is up to date »).
+
+ABI, formats de clé et de signature, argument du constructeur et stockage
+inchangés (ABI et layouts des quatre contrats identiques à `3c8a728`). Le
+codehash des vérifieurs change. Derrière un proxy, déployer la nouvelle
+implémentation par son constructeur. Création d'une implémentation depuis un
+contrat, helper existant : 4 277 246 → 8 566 213 gas (44),
+4 349 100 → 9 018 346 (65), 4 380 645 → 9 550 213 (87).
+
+### Tests
+- `test/oracle_*.t.sol` (nouveaux, 27 tests sur 15 suites) : comparaison des
+  trois niveaux à des références sans code commun avec les vérifieurs,
+  `pythonref/oracle/fips204.py` (écrit d'après FIPS 204, bibliothèque
+  standard seule) et noble post-quantum. w1 du chemin des noyaux sur des clés
+  résolues pour placer w' sur les frontières de Decompose et UseHint
+  (r0 = γ2, r0 = 1 − γ2, r0 ∈ {0, 1}, repli du dernier intervalle ;
+  10 240, 15 360 et 20 480 coefficients) ; décodeurs de z avec sept valeurs
+  invalides et sept limites valides à chaque position (14 336, 17 920 et
+  25 088 décodages, plus 2 000 groupes par niveau) ; hints contre Alg. 21
+  (600 encodages par niveau et fuzzing structuré) ; SampleInBall
+  (1 000 challenges par niveau) ; vérification de bout en bout contre noble
+  (104 variantes par niveau, deux entrées, transcripts de 135 à 137 et de
+  800 octets). `pythonref/oracle/check_e2e.py` recalcule les mêmes verdicts
+  et la clé étendue depuis la clé FIPS.
+- Vecteurs déterministes : `pythonref/oracle/gen_vectors.py` et
+  `js/gen_oracle_e2e.js` (1,9 Mo dans `test/KAT/oracle`).
+- 258/258 tests sur `default`. Campagnes étendues à 2 048 tirages : 57/57
+  (44 et 87) et 51/51 (65). KAT100 : 100/100 pour le 44 avec la fixture
+  bytes32, `make test_kat100` et `make test_kat100_87` (118 vecteurs
+  chacun).
+
+### Notes
+- Le profil `lite` ne compile plus depuis `4f509be` : sans optimiseur,
+  `nttFwMontPackedDotTb` (`ZKNOX_NTT_dilithium_dot.sol`, généré par
+  `gen_ntt_dot.py`) dépasse la pile (« Variable usr$modulus is 1 too deep »).
+  `make test` passe par ce profil ; à `3c8a728`, il compilait.
+
 ## [unreleased] — 2026-12-13 — ETHDilithium : poignée de clé de 20 octets exactement
 
 `ZKNOX_ethdilithium._pointer` acceptait toute clé d'au moins 20 octets et

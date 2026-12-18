@@ -43,6 +43,30 @@ pythonref/myenv/bin/python -m pip install -r pythonref/requirements.txt
 forge test -vv
 ```
 
+## Independent oracle tests
+
+The suites of `test/oracle_*.t.sol` compare the three levels with references that share no code with the verifiers: [`pythonref/oracle/fips204.py`](../../pythonref/oracle/fips204.py), written from FIPS 204 with the Python standard library only, and noble post-quantum. The harnesses call the internal stages in the order and with the memory layout of `_verifyTranscript`, on signature-shaped buffers whose foreign bytes are random.
+
+| Suites (44, 65, 87) | Reference | Inputs |
+|---|---|---|
+| `OracleW1Boundary` | `fips204.py` | w1 of the kernel path for keys solved so that w' = A z - c t1 hits r0 = gamma2, r0 = 1 - gamma2, r0 in {0, 1} and the wrap of the last interval |
+| `OracleZDecoder` | FIPS 204 norm bound | seven invalid values and seven valid limits at every field position, planted groups, inputs made of limits; verdict and every lane |
+| `OracleHints` | `fips204.py`, Alg. 21 in Solidity | 600 encodings per level from the model, structured fuzzing against the transcription |
+| `OracleSampleInBall` | `fips204.py` | 1,000 challenges per level |
+| `OracleE2E` | noble, cross-checked by `fips204.py` | 104 signature, message and context variants per level, both `verify` entries, SHAKE256 rate and 800-byte transcripts |
+
+The vectors are deterministic. Regenerate and compare them, then run the suites:
+
+```bash
+python3 pythonref/oracle/gen_vectors.py
+node js/gen_oracle_e2e.js
+python3 pythonref/oracle/check_e2e.py
+git diff --exit-code test/KAT/oracle
+forge test --match-path 'test/oracle_*' -vv
+```
+
+`check_e2e.py` also rebuilds each expanded key from the FIPS public key and compares it with the blob written by the repository's JS tooling.
+
 ## Differential checks and batch costs
 
 Use Python 3.12 and put solc 0.8.30 on PATH. The following scripts operate locally. They compare full kernel outputs with the retained Solidity routines. The batch benchmark checks matching output hashes, measures both cold and warm starts and includes per-row copies. Caller memory is pre-expanded. Its results have a different scope from the end-to-end execution table.

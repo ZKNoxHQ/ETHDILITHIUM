@@ -2,6 +2,9 @@ DIRSIGNER = 'pythonref'
 PYTHON=pythonref/myenv/bin/python
 CORES := $(shell nproc)
 
+# bench/ and test/ are directories: without this, make treats those targets as up to date
+.PHONY: bench test
+
 # INSTALL
 
 install: install_signer install_verifier
