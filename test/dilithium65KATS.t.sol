@@ -8,6 +8,7 @@ pragma solidity ^0.8.13;
 import {Test, console} from "forge-std/Test.sol";
 import {ZKNOX_dilithium65} from "../src/ZKNOX_dilithium65.sol";
 import {F1600Helper} from "./F1600Helper.sol";
+
 contract KATDilithium65Test is Test {
     ZKNOX_dilithium65 dilithium;
 

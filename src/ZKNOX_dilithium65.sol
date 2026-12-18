@@ -6,6 +6,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.25;
 
+import {MATRIX65_PACKED, MATRIX65_SIZE, MATRIX65_HASH} from "./ZKNOX_matrix65.sol";
+import {FORWARD65_CODE} from "./ZKNOX_forward65.sol";
+import {_writePhaseHint16Overlap} from "./ZKNOX_dilithium_phase_hint.sol";
 import {
     dilithiumCore1Packed65,
     dilithiumCore2Packed65,
@@ -14,9 +17,15 @@ import {
     KEY_POLYS65,
     POLY_BYTES65
 } from "./ZKNOX_dilithium65_core_packed.sol";
-import {dilithiumCore1DotCalldata65, dilithiumCore2DotCalldata65} from "./ZKNOX_dilithium65_core_dot.sol";
+import {dilithiumCore1DotCalldata65} from "./ZKNOX_dilithium65_core_dot.sol";
 import {BadPubKeyBlob} from "./ZKNOX_dilithium_core_packed.sol";
-import {shake256AnyCompact, sampleInBallCompactTau} from "./ZKNOX_shake_compact.sol";
+import {
+    _shake256Prefix64Compact,
+    shake256AnyCompact,
+    sampleInBallCompactTau,
+    _sampleInBallCompactInto
+} from "./ZKNOX_shake_compact.sol";
+import {HelperCallFailed} from "./ZKNOX_shake_fast.sol";
 import {PubKey, Signature} from "./ZKNOX_dilithium_utils.sol";
 import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
 
@@ -31,12 +40,10 @@ import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
  *         key to an account stays in the account. The verifier never trusts the
  *         bytes beyond their shape (readPubKeyCalldata65).
  *
- *         A verification costs about 1.55M of execution plus some 538k of
- *         calldata for the key and the signature, and there is nothing to
- *         install per key. An SSTORE2 key would cost 8.5M to deposit today and
- *         about 59.2M once EIP-8037 prices code deposit at 1,530 gas/byte, for
- *         a break-even near 17 verifications per key today and 122 after
- *         (ADR-007, test/dilithium65_key.t.sol).
+ *         The constructor creates two stateless arithmetic kernels with
+ *         immutable addresses. They implement the forward transform, and
+ *         the matrix product with inverse transform. They receive the
+ *         polynomials anew at each verification and retain no key data.
  *
  *         The ECML-Signer Ledger app (ZKNoxHQ/ecml-signer) signs a 32-byte hash
  *         in pure mode with an empty context, which is what
@@ -51,6 +58,9 @@ contract ZKNOX_dilithium65 is ISigVerifier {
     /// @notice the bound Keccak-f[1600] helper
     address public immutable f1600Helper;
 
+    address private immutable matrix65;
+    address private immutable forward65;
+
     error BadHelper();
     error InvalidSignatureLength();
     error ContextTooLong();
@@ -59,6 +69,8 @@ contract ZKNOX_dilithium65 is ISigVerifier {
     constructor(address helper) {
         if (helper.codehash != F1600_CODEHASH) revert BadHelper();
         f1600Helper = helper;
+        matrix65 = _deployKernel65(_matrixImage65());
+        forward65 = _deployKernel65(FORWARD65_CODE);
     }
 
     /**
@@ -73,7 +85,16 @@ contract ZKNOX_dilithium65 is ISigVerifier {
      */
     function setKey(bytes calldata pubkey) external pure returns (bytes memory pk) {
         if (pubkey.length != KEY_BYTES65) revert BadKeyLength();
-        pk = pubkey;
+        // Encode the single dynamic return value directly. KEY_BYTES65 is
+        // word-aligned, so no additional padding is required.
+        assembly ("memory-safe") {
+            let ptr := mload(0x40)
+            mstore(ptr, 32)
+            pk := add(ptr, 32)
+            mstore(pk, KEY_BYTES65)
+            calldatacopy(add(ptr, 64), pubkey.offset, KEY_BYTES65)
+            return(ptr, add(64, KEY_BYTES65))
+        }
     }
 
     /**
@@ -95,9 +116,20 @@ contract ZKNOX_dilithium65 is ISigVerifier {
         if (!checkPubKeyCalldata65(pk)) revert BadPubKeyBlob();
 
         if (ctx.length > 255) revert ContextTooLong();
-        bytes memory mPrime = abi.encodePacked(bytes1(0), bytes1(uint8(ctx.length)), ctx, m);
+        // Reserve 64 bytes for tr before the mode, context length, context and message.
+        bytes memory transcript;
+        assembly ("memory-safe") {
+            transcript := mload(0x40)
+            let ptr := add(transcript, 32)
+            mstore(add(ptr, 64), shl(240, ctx.length))
+            calldatacopy(add(ptr, 66), ctx.offset, ctx.length)
+            calldatacopy(add(add(ptr, 66), ctx.length), m.offset, m.length)
+            let len := add(66, add(ctx.length, m.length))
+            mstore(transcript, len)
+            mstore(0x40, add(ptr, and(add(len, 31), not(31))))
+        }
 
-        return verifyInternal(pk, mPrime, signature);
+        return _verifyTranscript65(pk, transcript, signature);
     }
 
     /**
@@ -116,9 +148,17 @@ contract ZKNOX_dilithium65 is ISigVerifier {
 
         if (!checkPubKeyCalldata65(pk)) revert BadPubKeyBlob();
 
-        bytes memory mPrime = abi.encodePacked(bytes1(0), bytes1(0), m);
+        // Reserve 64 bytes for tr before the mode, context length, context and message.
+        bytes memory transcript;
+        assembly ("memory-safe") {
+            transcript := mload(0x40)
+            mstore(transcript, 98)
+            mstore(add(transcript, 96), 0)
+            mstore(add(transcript, 98), m)
+            mstore(0x40, add(transcript, 160))
+        }
 
-        if (verifyInternal(pk, mPrime, signature)) {
+        if (_verifyTranscript65(pk, transcript, signature)) {
             return ISigVerifier.verify.selector;
         }
         return 0xFFFFFFFF;
@@ -134,15 +174,23 @@ contract ZKNOX_dilithium65 is ISigVerifier {
 
     /**
      * @notice Core ML-DSA-65 verification (FIPS 204 Alg. 8) on the key and the
-     *         signature left in the calldata (key shape checked by
-     *         checkPubKeyCalldata65, signature length by the caller): the
-     *         38,112 bytes of the key are never copied, the matvec reads A and
-     *         t1 in place and tr is sliced for mu; z is decoded in place too
-     *         (dilithiumCore1DotCalldata65), only c~ and h are copied. Dot
-     *         kernels of DECISIONS.md ADR-013 (ZKNOX_dilithium65_core_dot.sol).
+     *         signature in calldata. Only one public matrix row and its
+     *         t1 polynomial are copied at a time for the fixed-width kernel.
+     *         The mathematical reference is the dot kernel of ADR-013.
      */
     function verifyInternal(bytes calldata pk, bytes memory mPrime, bytes calldata signature)
         internal
+        view
+        returns (bool)
+    {
+        // Keep the internal interface for inheriting contracts. The external
+        // entry points reserve this space while copying the original message.
+        return _verifyTranscript65(pk, abi.encodePacked(bytes32(0), bytes32(0), mPrime), signature);
+    }
+
+    /// @dev The first 64 transcript bytes are scratch space for tr.
+    function _verifyTranscript65(bytes calldata pk, bytes memory transcript, bytes calldata signature)
+        private
         view
         returns (bool)
     {
@@ -151,16 +199,47 @@ contract ZKNOX_dilithium65 is ISigVerifier {
             return false;
         }
 
-        uint256[] memory cNtt = sampleInBallCompactTau(signature[0:48], 49, f1600Helper);
+        // The first 96 bytes of the sixth split slot are free until the
+        // forward transform. Commit to the challenge before it is overwritten.
+        bytes memory challenge;
+        assembly ("memory-safe") {
+            challenge := add(z, 0x50c0)
+            mstore(challenge, 48)
+            calldatacopy(add(challenge, 32), signature.offset, 48)
+        }
+        // This call writes the input of the sixth transform into its slot.
+        _sampleChallengeInPlace65(z, challenge, f1600Helper);
 
-        bytes memory wPrimeBytes = dilithiumCore2DotCalldata65(pk, z, cNtt, hintMasks);
+        bytes32 commitment = keccak256(challenge);
+        bytes memory wPrimeBytes = _matrixCore65(pk, z, hintMasks, matrix65, forward65);
 
-        bytes memory mu = shake256AnyCompact(
-            abi.encodePacked(pk[KEY_POLYS65 * POLY_BYTES65 + 32:KEY_BYTES65], mPrime), 64, f1600Helper
-        );
-        bytes memory finalHash = shake256AnyCompact(abi.encodePacked(mu, wPrimeBytes), 48, f1600Helper);
-
-        return keccak256(finalHash) == keccak256(signature[0:48]);
+        bytes calldata tr = pk[KEY_POLYS65 * POLY_BYTES65 + 32:KEY_BYTES65];
+        assembly ("memory-safe") { calldatacopy(add(transcript, 32), tr.offset, tr.length) }
+        address helper = f1600Helper;
+        // The helper interprets 800 input bytes as a raw permutation.
+        // Fall back to the full sponge on exactly that transcript length.
+        if (transcript.length == 800) {
+            uint256 dst;
+            assembly ("memory-safe") { dst := sub(wPrimeBytes, 32) }
+            _shake256Prefix64Compact(transcript, helper, dst);
+        } else {
+            // Write the first 64 output bytes directly in front of w1.
+            assembly ("memory-safe") {
+                ok := staticcall(gas(), helper, add(transcript, 32), mload(transcript), sub(wPrimeBytes, 32), 64)
+                ok := and(ok, eq(returndatasize(), 136))
+            }
+            if (!ok) revert HelperCallFailed();
+        }
+        bool matchHash;
+        assembly ("memory-safe") {
+            wPrimeBytes := sub(wPrimeBytes, 32)
+            ok := staticcall(gas(), helper, wPrimeBytes, 832, 0, 48)
+            ok := and(ok, eq(returndatasize(), 136))
+            let digest := keccak256(0, 48)
+            matchHash := eq(digest, commitment)
+        }
+        if (!ok) revert HelperCallFailed();
+        return matchHash;
     }
 
     /**
@@ -187,4 +266,116 @@ contract ZKNOX_dilithium65 is ISigVerifier {
 
         return keccak256(finalHash) == keccak256(signature.cTilde);
     }
+}
+
+/// @dev Only call with z from _unpackZRotCalldata65. The pointer table
+/// occupies 192 bytes. Slot 5 starts 5 * 4096 bytes later. Put 64 words
+/// in its upper half and the length immediately before them. The output
+/// may alias the split destination, as in the other five transforms.
+function _sampleChallengeInPlace65(uint256[][] memory z, bytes memory challenge, address helper)
+    view
+    returns (uint256[] memory cNtt)
+{
+    assembly ("memory-safe") {
+        cNtt := add(z, 0x58a0)
+        mstore(cNtt, 64)
+        // The reserved region can contain stale data. Zero all lanes.
+        calldatacopy(add(cNtt, 32), calldatasize(), 2048)
+    }
+    _sampleInBallCompactInto(challenge, 49, helper, cNtt);
+}
+
+/// @dev Prepend a ten-byte initializer in the now unused length word.
+/// PUSH2 length, DUP1, PUSH1 10, PUSH0, CODECOPY, PUSH0, RETURN.
+function _deployKernel65(bytes memory code) returns (address target) {
+    uint256 size = code.length;
+    assembly ("memory-safe") {
+        mstore(code, or(0x61000080600a5f395ff3, shl(56, size)))
+        target := create(0, add(code, 22), add(size, 10))
+        mstore(code, size)
+    }
+    if (target == address(0) || target.codehash != keccak256(code)) revert HelperCallFailed();
+}
+
+/// @dev The first 0x6000 bytes at zs contain six 4 KiB slots with packed
+/// input in the upper half of each. The EVM copies a STATICCALL input
+/// before writing its output, so the 4 KiB split can replace each slot.
+/// The reserved 0x18c0 bytes following them hold one row of A and t1.
+/// Neither kernel accesses state. Both consume a frame of fixed length.
+function _matrixCore65(
+    bytes calldata key,
+    uint256[][] memory zp,
+    uint256[6] memory hintMasks,
+    address matrix,
+    address forward
+) view returns (bytes memory wPrimeBytes) {
+    uint256 zs;
+    bool ok = true;
+    assembly ("memory-safe") {
+        zs := add(zp, 192)
+        for { let p := zs } lt(p, add(zs, 0x6000)) { p := add(p, 4096) } {
+            ok := and(ok, staticcall(gas(), forward, add(p, 2048), 2048, p, 4096))
+            ok := and(ok, eq(returndatasize(), 4096))
+        }
+    }
+    if (!ok) revert HelperCallFailed();
+
+    // Reserve room for mu immediately before w1. As in the original
+    // kernel, the last store of the hint writer may overwrite 24 bytes
+    // of scratch after w1, so leave a full word before the accumulator.
+    uint256[] memory row;
+    assembly ("memory-safe") {
+        wPrimeBytes := add(mload(0x40), 32)
+        mstore(wPrimeBytes, 768)
+        row := add(wPrimeBytes, 832)
+        mstore(row, 64)
+        mstore(0x40, add(row, 2080))
+    }
+    unchecked {
+        for (uint256 i; i < 6; ++i) {
+            assembly ("memory-safe") {
+                let base := add(zs, 0x6000)
+                calldatacopy(base, add(key.offset, mul(i, 5280)), 5280)
+                calldatacopy(add(base, 5280), add(add(key.offset, 31680), mul(i, 1056)), 1056)
+                ok := staticcall(gas(), matrix, zs, 0x78c0, add(row, 32), 2048)
+                ok := and(ok, eq(returndatasize(), 2048))
+            }
+            if (!ok) revert HelperCallFailed();
+            _writePhaseHint16Overlap(hintMasks[i], row, wPrimeBytes, i);
+        }
+        assembly ("memory-safe") { calldatacopy(add(wPrimeBytes, 800), calldatasize(), 24) }
+    }
+}
+
+/// @dev The image is a build-time constant. Check its digest before CREATE.
+/// A single byte encodes a literal length (1..127), or a back-reference
+/// length plus 124, followed by its absolute uint16 offset.
+function _matrixImage65() pure returns (bytes memory image) {
+    bytes memory packed = MATRIX65_PACKED;
+    image = new bytes(MATRIX65_SIZE);
+    bool ok;
+    assembly ("memory-safe") {
+        let start := add(image, 32)
+        let dst := start
+        let src := add(packed, 32)
+        let end := add(src, mload(packed))
+        for {} lt(src, end) {} {
+            let tag := byte(0, mload(src))
+            src := add(src, 1)
+            switch lt(tag, 128)
+            case 1 {
+                mcopy(dst, src, tag)
+                src := add(src, tag)
+                dst := add(dst, tag)
+            }
+            default {
+                let n := sub(tag, 124)
+                mcopy(dst, add(start, shr(240, mload(src))), n)
+                src := add(src, 2)
+                dst := add(dst, n)
+            }
+        }
+        ok := and(eq(src, end), eq(sub(dst, start), mload(image)))
+    }
+    if (!ok || keccak256(image) != MATRIX65_HASH) revert HelperCallFailed();
 }

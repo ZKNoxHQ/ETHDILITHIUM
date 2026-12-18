@@ -10,11 +10,31 @@ import {_ZLO65, _ZHI65, _ZQG1_65} from "../src/ZKNOX_dilithium65_core_packed.sol
 import {_ZLO87, _ZHI87} from "../src/ZKNOX_dilithium87_core_packed.sol";
 import {
     _unpackZRotCalldata,
-    _ZR1A, _ZK1A, _ZR1B, _ZK1B, _ZR1C, _ZK1C, _ZR2A, _ZK2A, _ZT2A, _ZR2B, _ZK2B, _ZT2B
+    _ZR1A,
+    _ZK1A,
+    _ZR1B,
+    _ZK1B,
+    _ZR1C,
+    _ZK1C,
+    _ZR2A,
+    _ZK2A,
+    _ZT2A,
+    _ZR2B,
+    _ZK2B,
+    _ZT2B
 } from "../src/ZKNOX_dilithium_core_dot.sol";
 import {
     _unpackZRotCalldata65,
-    _Z65R1A, _Z65K1A, _Z65R1B, _Z65K1B, _Z65R2A, _Z65K2A, _Z65R2B, _Z65K2B, _Z65TE, _Z65TO
+    _Z65R1A,
+    _Z65K1A,
+    _Z65R1B,
+    _Z65K1B,
+    _Z65R2A,
+    _Z65K2A,
+    _Z65R2B,
+    _Z65K2B,
+    _Z65TE,
+    _Z65TO
 } from "../src/ZKNOX_dilithium65_core_dot.sol";
 import {_unpackZRotCalldata87} from "../src/ZKNOX_dilithium87_core_dot.sol";
 
@@ -171,12 +191,29 @@ function oldUnpackZ87(bytes calldata zBytes) pure returns (uint256[][] memory zp
 }
 
 contract ZDecoderDiffTest is Test {
-    function new44(bytes calldata z) external pure returns (uint256[][] memory zp, bool ok) { return _unpackZRotCalldata(z); }
-    function old44(bytes calldata z) external pure returns (uint256[][] memory zp, bool ok) { return oldUnpackZ44(z); }
-    function new65(bytes calldata z) external pure returns (uint256[][] memory zp, bool ok) { return _unpackZRotCalldata65(z); }
-    function old65(bytes calldata z) external pure returns (uint256[][] memory zp, bool ok) { return oldUnpackZ65(z); }
-    function new87(bytes calldata z) external pure returns (uint256[][] memory zp, bool ok) { return _unpackZRotCalldata87(z); }
-    function old87(bytes calldata z) external pure returns (uint256[][] memory zp, bool ok) { return oldUnpackZ87(z); }
+    function new44(bytes calldata z) external pure returns (uint256[][] memory zp, bool ok) {
+        return _unpackZRotCalldata(z);
+    }
+
+    function old44(bytes calldata z) external pure returns (uint256[][] memory zp, bool ok) {
+        return oldUnpackZ44(z);
+    }
+
+    function new65(bytes calldata z) external pure returns (uint256[][] memory zp, bool ok) {
+        return _unpackZRotCalldata65(z);
+    }
+
+    function old65(bytes calldata z) external pure returns (uint256[][] memory zp, bool ok) {
+        return oldUnpackZ65(z);
+    }
+
+    function new87(bytes calldata z) external pure returns (uint256[][] memory zp, bool ok) {
+        return _unpackZRotCalldata87(z);
+    }
+
+    function old87(bytes calldata z) external pure returns (uint256[][] memory zp, bool ok) {
+        return oldUnpackZ87(z);
+    }
 
     /// FIPS 204 BitPack of n fields of w bits, little-endian bit order
     function _pack(uint256[] memory f, uint256 w) internal pure returns (bytes memory out) {
@@ -191,17 +228,20 @@ contract ZDecoderDiffTest is Test {
     }
 
     function _fields(uint256 seed, uint256 mode, uint256 n, uint256 w, uint256 lo, uint256 hi)
-        internal pure returns (uint256[] memory f)
+        internal
+        pure
+        returns (uint256[] memory f)
     {
         f = new uint256[](n);
         uint256[7] memory edge = [uint256(0), lo - 1, lo, hi, hi + 1, (1 << w) - 1, lo + 1];
         for (uint256 i = 0; i < n; i++) {
             uint256 r = uint256(keccak256(abi.encode(seed, i)));
-            if (mode % 3 == 0) f[i] = r % (1 << w);                        // anything
-            else if (mode % 3 == 1) f[i] = edge[r % 7];                    // edges only
-            else f[i] = lo + r % (hi - lo + 1);                            // all valid ...
+            if (mode % 3 == 0) f[i] = r % (1 << w); // anything
+            else if (mode % 3 == 1) f[i] = edge[r % 7]; // edges only
+            else f[i] = lo + r % (hi - lo + 1); // all valid ...
         }
-        if (mode % 3 == 2 && (mode / 3) % 2 == 1) {                        // ... but one edge, anywhere
+        if (mode % 3 == 2 && (mode / 3) % 2 == 1) {
+            // ... but one edge, anywhere
             uint256 r = uint256(keccak256(abi.encode(seed, "one")));
             f[r % n] = edge[(r >> 128) % 7];
         }

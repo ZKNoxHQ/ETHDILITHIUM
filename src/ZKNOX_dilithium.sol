@@ -7,6 +7,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.25;
 
+import {MATRIX44_PACKED, MATRIX44_SIZE, MATRIX44_HASH} from "./ZKNOX_matrix44.sol";
+import {FORWARD65_CODE} from "./ZKNOX_forward65.sol";
+import {_deployKernel65} from "./ZKNOX_dilithium65.sol";
+import {_kernelImage, _transcript, _finalChallenge} from "./ZKNOX_kernels.sol";
+import {HelperCallFailed} from "./ZKNOX_shake_fast.sol";
+import {writePhaseHint44} from "./ZKNOX_dilithium_phase_hint.sol";
+import {_sampleInBallCompactInto} from "./ZKNOX_shake_compact.sol";
 import {
     dilithiumCore1Packed,
     dilithiumCore2Packed,
@@ -16,7 +23,7 @@ import {
     KEY_POLYS,
     POLY_BYTES
 } from "./ZKNOX_dilithium_core_packed.sol";
-import {dilithiumCore1DotCalldata, dilithiumCore2DotCalldata} from "./ZKNOX_dilithium_core_dot.sol";
+import {dilithiumCore1DotCalldata} from "./ZKNOX_dilithium_core_dot.sol";
 import {shake256AnyCompact, sampleInBallCompact} from "./ZKNOX_shake_compact.sol";
 import {PubKey, Signature} from "./ZKNOX_dilithium_utils.sol";
 import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
@@ -50,6 +57,10 @@ contract ZKNOX_dilithium is ISigVerifier {
     /// @notice the bound Keccak-f[1600] helper
     address public immutable f1600Helper;
 
+    // Constructor-created stateless code, independent of the public key.
+    address private immutable matrix44;
+    address private immutable forward44;
+
     error BadHelper();
     error InvalidSignatureLength();
     error ContextTooLong();
@@ -58,6 +69,8 @@ contract ZKNOX_dilithium is ISigVerifier {
     constructor(address helper) {
         if (helper.codehash != F1600_CODEHASH) revert BadHelper();
         f1600Helper = helper;
+        matrix44 = _deployKernel65(_kernelImage(MATRIX44_PACKED, MATRIX44_SIZE, MATRIX44_HASH));
+        forward44 = _deployKernel65(FORWARD65_CODE);
     }
 
     /**
@@ -71,7 +84,16 @@ contract ZKNOX_dilithium is ISigVerifier {
      */
     function setKey(bytes calldata pubkey) external pure returns (bytes memory pk) {
         if (pubkey.length != KEY_BYTES) revert BadKeyLength();
-        pk = pubkey;
+        // Encode the single dynamic return value directly. KEY_BYTES is
+        // word-aligned, so no additional padding is required.
+        assembly ("memory-safe") {
+            let ptr := mload(0x40)
+            mstore(ptr, 32)
+            pk := add(ptr, 32)
+            mstore(pk, KEY_BYTES)
+            calldatacopy(add(ptr, 64), pubkey.offset, KEY_BYTES)
+            return(ptr, add(64, KEY_BYTES))
+        }
     }
 
     /**
@@ -94,9 +116,7 @@ contract ZKNOX_dilithium is ISigVerifier {
         if (!checkPubKeyCalldata(pk)) revert BadPubKeyBlob();
 
         if (ctx.length > 255) revert ContextTooLong();
-        bytes memory mPrime = abi.encodePacked(bytes1(0), bytes1(uint8(ctx.length)), ctx, m);
-
-        return verifyInternal(pk, mPrime, signature);
+        return _verifyTranscript(pk, _transcript(m, ctx), signature);
     }
 
     /**
@@ -115,9 +135,7 @@ contract ZKNOX_dilithium is ISigVerifier {
 
         if (!checkPubKeyCalldata(pk)) revert BadPubKeyBlob();
 
-        bytes memory mPrime = abi.encodePacked(bytes1(0), bytes1(0), m);
-
-        if (verifyInternal(pk, mPrime, signature)) {
+        if (_verifyTranscript(pk, _transcript(m), signature)) {
             return ISigVerifier.verify.selector;
         }
         return 0xFFFFFFFF;
@@ -131,39 +149,38 @@ contract ZKNOX_dilithium is ISigVerifier {
         return Signature({cTilde: signature[0:32], z: signature[32:2336], h: signature[2336:2420]});
     }
 
-    /**
-     * @notice Core ML-DSA-44 verification (FIPS 204 Alg. 8) on the key and the
-     *         signature left in the calldata (key shape checked by
-     *         checkPubKeyCalldata, signature length by the caller): the 21,216
-     *         bytes of the key are never copied, the matvec reads A and t1 in
-     *         place and tr is sliced for mu; z is decoded in place too
-     *         (dilithiumCore1DotCalldata), only c~ and h are copied.
-     */
+    /// @dev Retain the internal interface used by inheriting contracts.
     function verifyInternal(bytes calldata pk, bytes memory mPrime, bytes calldata signature)
         internal
         view
         returns (bool)
     {
-        // FIRST CORE STEP: hint encoding validated (weight <= omega), z decoded
-        // packed with its norm checked (ZKNOX_dilithium_core_dot.sol)
-        (bool ok, uint256[][] memory z, uint256[4] memory hintMasks) = dilithiumCore1DotCalldata(signature);
-        if (!ok) {
-            return false;
+        return _verifyTranscript(pk, abi.encodePacked(bytes32(0), bytes32(0), mPrime), signature);
+    }
+
+    /// @dev Only the current row of A and the associated t1 enter the
+    /// working set. All transforms are computed anew on every verification.
+    function _verifyTranscript(bytes calldata pk, bytes memory transcript, bytes calldata signature)
+        private
+        view
+        returns (bool)
+    {
+        (bool ok, uint256[][] memory z, uint256[4] memory masks) = dilithiumCore1DotCalldata(signature);
+        if (!ok) return false;
+
+        // Store c-tilde in the free half of the last split slot until
+        // sampling is complete. The transform will overwrite it.
+        bytes memory challenge;
+        assembly ("memory-safe") {
+            challenge := add(z, 0x40a0)
+            mstore(challenge, 32)
+            calldatacopy(add(challenge, 32), signature.offset, 32)
         }
-
-        // C_NTT
-        uint256[] memory cNtt = sampleInBallCompact(signature[0:32], f1600Helper);
-
-        // SECOND CORE STEP: NTT(c), A.z - c.t1 on the packed layout from the
-        // calldata key, inverse NTT, hints, w1 encoding (dot kernels, ADR-013)
-        bytes memory wPrimeBytes = dilithiumCore2DotCalldata(pk, z, cNtt, hintMasks);
-
-        // FINAL HASH: mu = SHAKE256(tr || m', 64), c~ = SHAKE256(mu || w1, 32)
-        bytes memory mu =
-            shake256AnyCompact(abi.encodePacked(pk[KEY_POLYS * POLY_BYTES + 32:KEY_BYTES], mPrime), 64, f1600Helper);
-        bytes32 finalHash = bytes32(shake256AnyCompact(abi.encodePacked(mu, wPrimeBytes), 32, f1600Helper));
-
-        return finalHash == bytes32(signature[0:32]);
+        _sampleChallengeInPlace44(z, challenge, f1600Helper);
+        bytes32 commitment = bytes32(challenge);
+        bytes memory w1 = _matrixCore44(pk, z, masks, matrix44, forward44);
+        bytes calldata tr = pk[KEY_POLYS * POLY_BYTES + 32:KEY_BYTES];
+        return _finalChallenge(transcript, tr, w1, f1600Helper, 32, commitment);
     }
 
     /**
@@ -189,5 +206,68 @@ contract ZKNOX_dilithium is ISigVerifier {
         bytes32 finalHash = bytes32(shake256AnyCompact(abi.encodePacked(mu, wPrimeBytes), 32, f1600Helper));
 
         return finalHash == bytes32(signature.cTilde);
+    }
+}
+
+/// @dev Requires z from _unpackZRotCalldata. Write the sampled
+/// polynomial in the high 2 KiB of slot 4, beyond the 160-byte table.
+function _sampleChallengeInPlace44(uint256[][] memory z, bytes memory challenge, address helper)
+    view
+    returns (uint256[] memory cNtt)
+{
+    assembly ("memory-safe") {
+        cNtt := add(z, 0x4880)
+        mstore(cNtt, 64)
+        // The reserved region can contain stale data. Zero all lanes.
+        calldatacopy(add(cNtt, 32), calldatasize(), 2048)
+    }
+    _sampleInBallCompactInto(challenge, 39, helper, cNtt);
+}
+
+/// @dev The 5 split slots use 4096 bytes each. The EVM copies a
+/// STATICCALL input before returning the split result to the same slot.
+/// The following 5280 bytes are reserved for a row of A and one t1.
+function _matrixCore44(
+    bytes calldata key,
+    uint256[][] memory zp,
+    uint256[4] memory hintMasks,
+    address matrix,
+    address forward
+) view returns (bytes memory wPrimeBytes) {
+    uint256 zs;
+    bool ok = true;
+    assembly ("memory-safe") {
+        zs := add(zp, 160)
+        for { let p := zs } lt(p, add(zs, 0x5000)) { p := add(p, 4096) } {
+            ok := and(ok, staticcall(gas(), forward, add(p, 2048), 2048, p, 4096))
+            ok := and(ok, eq(returndatasize(), 4096))
+        }
+    }
+    if (!ok) revert HelperCallFailed();
+
+    // Reserve room for mu immediately before w1. As in the original
+    // kernel, the last store of the hint writer may overwrite 26 bytes
+    // of scratch after w1, so leave a full word before the accumulator.
+    uint256[] memory row;
+    assembly ("memory-safe") {
+        wPrimeBytes := add(mload(0x40), 32)
+        mstore(wPrimeBytes, 768)
+        row := add(wPrimeBytes, 832)
+        mstore(row, 64)
+        mstore(0x40, add(row, 2080))
+    }
+    unchecked {
+        for (uint256 i; i < 4; ++i) {
+            assembly ("memory-safe") {
+                let base := add(zs, 0x5000)
+                calldatacopy(base, add(key.offset, mul(i, 4224)), 4224)
+                calldatacopy(add(base, 4224), add(add(key.offset, 16896), mul(i, 1056)), 1056)
+                ok := staticcall(gas(), matrix, zs, 0x64a0, add(row, 32), 2048)
+                ok := and(ok, eq(returndatasize(), 2048))
+            }
+            if (!ok) revert HelperCallFailed();
+            writePhaseHint44(hintMasks[i], row, wPrimeBytes, i);
+        }
+        assembly ("memory-safe") { calldatacopy(add(wPrimeBytes, 800), calldatasize(), 26) }
     }
 }

@@ -15,77 +15,89 @@
 // The sponge of ZKNOX_shake_fast.sol (shake256Fast, from
 // fireblocks-labs/evm-ml-dsa-verifier) unrolls the 17 lanes of the rate; its
 // two block functions weigh 3.1 kB of runtime that those paths do not justify.
-// The loops below are the same sponge in about 0.6 kB, a few percent slower
-// per block; test/shake_compact.t.sol holds them to shake256Fast and to the
-// reference SHAKE256. DECISIONS.md ADR-013.
+// The loops below favour code size on these paths. test/shake_compact.t.sol
+// compares them with shake256Fast and with the reference SHAKE256. DECISIONS.md ADR-013.
 pragma solidity ^0.8.25;
 
 import {BatchUnsupported, shake256Batch, f1600Fast170} from "./ZKNOX_shake_fast.sol";
 
 uint256 constant _SC_M64 = 0xffffffffffffffff;
 
-/// @dev XOR one 136-byte rate block at memory `ptr` into the sponge state
-///      (lanes 0..16, little-endian). Four lanes per word read; lane 16 comes
-///      from the word at ptr + 104, whose first three lanes are 13..15 again
-///      and are skipped.
-function _xorBlockCompact(uint256[25] memory st, uint256 ptr) pure {
+/// @dev Reverse bytes within a 64-bit lane; ignores the top 192 bits.
+function _reverseLaneCompact(uint256 w) pure returns (uint256 v) {
     assembly ("memory-safe") {
-        for { let k := 0 } lt(k, 5) { k := add(k, 1) } {
-            let off := shl(5, k)
-            if eq(k, 4) { off := 104 }
-            let w := mload(add(ptr, off))
-            // byte reversal inside each 64-bit lane: lane j of the chunk at bits 192 - 64 j
-            w := or(
-                shr(8, and(w, 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00)),
-                shl(8, and(w, 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff))
-            )
-            w := or(
-                shr(16, and(w, 0xffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000)),
-                shl(16, and(w, 0x0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff))
-            )
-            w := or(
-                shr(32, and(w, 0xffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000)),
-                shl(32, and(w, 0x00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff))
-            )
-            // state word of the chunk's first lane: st + 32 * (off / 8); the last
-            // chunk only carries lane 16 (its lowest lane)
-            let p := add(st, shl(2, off))
-            let j := mul(3, eq(k, 4))
-            for {} lt(j, 4) { j := add(j, 1) } {
-                let s := add(p, shl(5, j))
-                mstore(s, xor(mload(s), and(shr(sub(192, shl(6, j)), w), _SC_M64)))
-            }
-        }
+        w := or(shl(8, and(w, 0x00ff00ff00ff00ff)), and(shr(8, w), 0x00ff00ff00ff00ff))
+        w := or(shl(16, and(w, 0x0000ffff0000ffff)), and(shr(16, w), 0x0000ffff0000ffff))
+        v := or(shl(32, and(w, 0xffffffff)), shr(32, w))
     }
 }
 
-/// @dev Write one full 136-byte squeeze block from the state to memory at
-///      `outPtr`: five words in ascending order, the last one at outPtr + 104
-///      (lanes 13..16), so nothing is written past the block.
-function _squeezeBlockCompact(uint256[25] memory st, uint256 outPtr) pure {
+/// @dev Swap bytes within four 64-bit lanes in parallel.
+function _reverseFourCompact(uint256 w) pure returns (uint256 v) {
+    if (w == 0) return 0;
     assembly ("memory-safe") {
-        for { let k := 0 } lt(k, 5) { k := add(k, 1) } {
-            let b := shl(2, k)
-            if eq(k, 4) { b := 13 }
-            let s := add(st, shl(5, b))
-            let w :=
-                or(
+        // A single mask suffices at each step.
+        let a := and(xor(shr(8, w), w), 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff)
+        w := xor(w, xor(a, shl(8, a)))
+        a := and(xor(shr(16, w), w), 0xffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff)
+        w := xor(w, xor(a, shl(16, a)))
+        a := and(xor(shr(32, w), w), 0xffffffff00000000ffffffff00000000ffffffff00000000ffffffff)
+        v := xor(w, xor(a, shl(32, a)))
+    }
+}
+
+/// @dev Four groups of four lanes followed by the last lane at offset 128.
+function _xorBlockCompact(uint256[25] memory st, uint256 ptr) pure {
+    uint256 w;
+    unchecked {
+        for (uint256 k;; k += 32) {
+            assembly ("memory-safe") { w := mload(add(ptr, k)) }
+            w = _reverseFourCompact(w);
+            assembly ("memory-safe") {
+                let p := add(st, shl(2, k))
+                mstore(p, xor(mload(p), shr(192, w)))
+                mstore(add(p, 32), xor(mload(add(p, 32)), and(shr(128, w), _SC_M64)))
+                mstore(add(p, 64), xor(mload(add(p, 64)), and(shr(64, w), _SC_M64)))
+                mstore(add(p, 96), xor(mload(add(p, 96)), and(w, _SC_M64)))
+            }
+            if (k == 96) break;
+        }
+        assembly ("memory-safe") { w := mload(add(ptr, 104)) }
+        st[16] ^= _reverseLaneCompact(w);
+    }
+}
+
+/// @dev The last word overlaps the preceding three lanes, so the final
+///      store ends exactly at the 136-byte boundary.
+function _squeezeBlockCompact(uint256[25] memory st, uint256 outPtr) pure {
+    _squeezePrefixCompact(st, outPtr, 104);
+}
+
+/// @dev Write only the first 64 bytes directly to a caller-supplied prefix.
+///      Used for ML-DSA-65 transcripts of exactly 800 bytes, which cannot
+///      use the helper's batch interface.
+function _shake256Prefix64Compact(bytes memory input, address helper, uint256 dst) view {
+    uint256[25] memory st;
+    _absorbCompact(st, input, helper);
+    _squeezePrefixCompact(st, dst, 32);
+}
+
+/// @dev The last word starts at offset 32 for 64 output bytes, or 104
+///      for the whole 136-byte block. Overlapping bytes agree.
+function _squeezePrefixCompact(uint256[25] memory st, uint256 outPtr, uint256 off) pure {
+    unchecked {
+        for (;; off = (off - 1) & ~uint256(31)) {
+            uint256 w;
+            assembly ("memory-safe") {
+                let s := add(st, shl(2, off))
+                w := or(
                     or(shl(192, mload(s)), shl(128, mload(add(s, 32)))),
                     or(shl(64, mload(add(s, 64))), mload(add(s, 96)))
                 )
-            w := or(
-                shr(8, and(w, 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00)),
-                shl(8, and(w, 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff))
-            )
-            w := or(
-                shr(16, and(w, 0xffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000)),
-                shl(16, and(w, 0x0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff))
-            )
-            w := or(
-                shr(32, and(w, 0xffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000)),
-                shl(32, and(w, 0x00000000ffffffff00000000ffffffff00000000ffffffff00000000ffffffff))
-            )
-            mstore(add(outPtr, shl(3, b)), w)
+            }
+            w = _reverseFourCompact(w);
+            assembly ("memory-safe") { mstore(add(outPtr, off), w) }
+            if (off == 0) break;
         }
     }
 }
@@ -104,9 +116,10 @@ function _absorbCompact(uint256[25] memory st, bytes memory input, address helpe
             f1600Fast170(st, helper);
             ptr += 136;
         }
-        bytes memory last = new bytes(136);
         assembly ("memory-safe") {
-            let dst := add(last, 32)
+            let dst := mload(0x40)
+            mstore(0x40, add(dst, 160))
+            calldatacopy(dst, calldatasize(), 136)
             mcopy(dst, ptr, len)
             mstore8(add(dst, len), 0x1f)
             mstore(add(dst, 104), xor(mload(add(dst, 104)), 0x80))
@@ -154,100 +167,191 @@ function sampleInBallCompact(bytes memory cTilde, address helper) view returns (
     return sampleInBallCompactTau(cTilde, 39, helper);
 }
 
-/// @dev one draw of SampleInBall on the packed polynomial at `cb` (64 words,
-///      coefficient 4w + k in lane k of word w): c[i] := c[j], c[j] := +-1
-///      (1 or q - 1 from the low bit of `signs`). Lane i is still zero when the
-///      draw reaches it (the draws only ever wrote lanes <= their own i), so
-///      c[i] := c[j] is an add, and nothing when c[j] is zero or j = i.
-function _ballDraw(uint256 cb, uint256 i, uint256 j, uint256 signs) pure {
-    assembly ("memory-safe") {
-        let pj := add(cb, shl(3, and(j, 0xfc)))
-        let sj := shl(6, and(j, 3))
-        let wj := mload(pj)
-        let v := and(shr(sj, wj), 0xffffffffffffffff)
-        mstore(pj, add(sub(wj, shl(sj, v)), shl(sj, add(1, mul(and(signs, 1), 8380415)))))
-        if v {
-            let pi := add(cb, shl(3, and(i, 0xfc)))
-            mstore(pi, add(mload(pi), shl(shl(6, and(i, 3)), v)))
-        }
-    }
-}
-
 /// @notice sampleInBallFastTau (ZKNOX_shake_fast.sol) with the draws made on
 ///         the packed polynomial itself and the compact sponge on the path
 ///         where the first squeezed block is exhausted: same byte stream, same
 ///         polynomial. The first 136 squeezed bytes come from one batched
 ///         call; their first 8 are the signs (little-endian), then one byte
-///         per draw, rejected while > i. A draw reads lane j of its word and
-///         rewrites it (one load, one store), and touches lane i only when
-///         c[j] was already set: no scratch of coefficient codes, no packing
-///         pass. tau <= 64.
+///         per draw, rejected while > i. A draw replaces lane j, moving its
+///         old coefficient into the empty lane i only on collision. tau <= 64.
 function sampleInBallCompactTau(bytes memory cTilde, uint256 tau, address helper) view returns (uint256[] memory c) {
+    c = new uint256[](64);
+    _sampleInBallCompactInto(cTilde, tau, helper, c);
+}
+
+/// @dev The caller supplies 64 zeroed words. The sampler fills them in place.
+function _sampleInBallCompactInto(bytes memory cTilde, uint256 tau, address helper, uint256[] memory c) view {
     if (tau > 64) revert BatchUnsupported();
     bytes memory blk = shake256Batch(cTilde, 136, helper);
-    c = new uint256[](64);
+    // Reserve room to retain up to 63 undrawn bytes on the rare refill path.
+    assembly ("memory-safe") { mstore(0x40, add(mload(0x40), 64)) }
+    if (tau == 0) return;
     uint256 i;
     uint256 pos;
     uint256 signs;
-    assembly ("memory-safe") {
-        let cb := add(c, 32)
-        let blkPtr := add(blk, 32)
-        // sign bits: the first 8 bytes, little-endian
-        let w := mload(blkPtr)
-        // Reverse the first 64 bits once instead of iterating over sign bytes.
-        w := shr(192, w)
-        w := or(shl(8, and(w, 0x00ff00ff00ff00ff)), and(shr(8, w), 0x00ff00ff00ff00ff))
-        w := or(shl(16, and(w, 0x0000ffff0000ffff)), and(shr(16, w), 0x0000ffff0000ffff))
-        signs := or(shl(32, and(w, 0xffffffff)), shr(32, w))
-        // the draws of the first block: one loop over its bytes
-        i := sub(256, tau)
-        pos := 8
-        for {} lt(pos, 136) {} {
-            let j := byte(0, mload(add(blkPtr, pos)))
-            pos := add(pos, 1)
-            // rejected while > i
-            if gt(j, i) { continue }
-            // c[i] := c[j], c[j] := +-1 (see _ballDraw)
-            let pj := add(cb, shl(3, and(j, 0xfc)))
-            let sj := shl(6, and(j, 3))
-            let wj := mload(pj)
-            let v := and(shr(sj, wj), 0xffffffffffffffff)
-            mstore(pj, add(sub(wj, shl(sj, v)), shl(sj, add(1, mul(and(signs, 1), 8380415)))))
-            if v {
-                let pi := add(cb, shl(3, and(i, 0xfc)))
-                mstore(pi, add(mload(pi), shl(shl(6, and(i, 3)), v)))
-            }
-            signs := shr(1, signs)
-            i := add(i, 1)
-            if eq(i, 256) { break }
-        }
-    }
-    if (i < 256) {
-        // first block exhausted: rebuild the sponge state and continue with the next blocks
-        uint256[25] memory st;
-        _absorbCompact(st, cTilde, helper);
-        uint256 blkPtr;
-        uint256 cb;
+    assembly ("memory-safe") { signs := mload(add(blk, 8)) }
+    signs = _reverseLaneCompact(signs) << 5;
+    i = 256 - tau;
+    pos = 8;
+    uint256 stPtr;
+    while (true) {
         assembly ("memory-safe") {
-            blkPtr := add(blk, 32)
-            cb := add(c, 32)
-        }
-        for (; i < 256; i++) {
-            uint256 j;
-            while (true) {
-                if (pos == 136) {
-                    f1600Fast170(st, helper);
-                    _squeezeBlockCompact(st, blkPtr);
-                    pos = 0;
+            // The low sign bit is at position 5. Select +1 or q-1
+            // by reading scratch word 0 or 32. Refresh them after a refill.
+            mstore(0, shl(192, 1))
+            mstore(32, shl(192, 8380416))
+            let cb := add(c, 32)
+            let blkPtr := add(blk, 32)
+            // The next byte is at pos + i. Acceptance increments i and
+            // leaves the surplus of available bytes over draws unchanged.
+            // Rejection increments pos and decreases that surplus by one.
+            // Refill when the surplus reaches -1, i.e. pos = blockEnd - 255.
+            // The biased counters may wrap modulo 2^256, so compare for
+            // equality. Only pos + i is ever used as a memory pointer.
+            let end := sub(add(blkPtr, mload(blk)), 255)
+            pos := sub(add(blkPtr, pos), i)
+            // Consume up to 8 draws from one load. On rejection only
+            // the accepted prefix advances i and the sign stream.
+            // A word load tests its first 8 bytes only. For the last
+            // lane, the ignored 24 bytes lie in already allocated memory
+            // (the squeeze buffer was allocated after c). Each MCOPY
+            // touches exactly one lane. Move any incumbent before writing
+            // the new sign, even if both lanes share a packed word.
+            for {} 1 {} {
+                let samples := mload(add(pos, i))
+                {
+                    let j := byte(0, samples)
+                    if gt(j, i) {
+                        pos := add(pos, 1)
+                        if eq(pos, end) { break }
+                        continue
+                    }
+                    let pj := add(cb, shl(3, xor(j, 3)))
+                    if shr(192, mload(pj)) { mcopy(add(cb, shl(3, xor(i, 3))), pj, 8) }
+                    mcopy(pj, and(signs, 32), 8)
                 }
-                assembly ("memory-safe") {
-                    j := byte(0, mload(add(blkPtr, pos)))
+                if gt(i, 248) {
+                    i := add(i, 1)
+                    signs := shr(1, signs)
+                    if eq(i, 256) { break }
+                    continue
                 }
-                pos++;
-                if (j <= i) break;
+                {
+                    let j := byte(1, samples)
+                    if gt(j, add(i, 1)) {
+                        i := add(i, 1)
+                        signs := shr(1, signs)
+                        pos := add(pos, 1)
+                        if eq(pos, end) { break }
+                        continue
+                    }
+                    let pj := add(cb, shl(3, xor(j, 3)))
+                    if shr(192, mload(pj)) { mcopy(add(cb, shl(3, xor(add(i, 1), 3))), pj, 8) }
+                    mcopy(pj, and(shr(1, signs), 32), 8)
+                }
+                {
+                    let j := byte(2, samples)
+                    if gt(j, add(i, 2)) {
+                        i := add(i, 2)
+                        signs := shr(2, signs)
+                        pos := add(pos, 1)
+                        if eq(pos, end) { break }
+                        continue
+                    }
+                    let pj := add(cb, shl(3, xor(j, 3)))
+                    if shr(192, mload(pj)) { mcopy(add(cb, shl(3, xor(add(i, 2), 3))), pj, 8) }
+                    mcopy(pj, and(shr(2, signs), 32), 8)
+                }
+                {
+                    let j := byte(3, samples)
+                    if gt(j, add(i, 3)) {
+                        i := add(i, 3)
+                        signs := shr(3, signs)
+                        pos := add(pos, 1)
+                        if eq(pos, end) { break }
+                        continue
+                    }
+                    let pj := add(cb, shl(3, xor(j, 3)))
+                    if shr(192, mload(pj)) { mcopy(add(cb, shl(3, xor(add(i, 3), 3))), pj, 8) }
+                    mcopy(pj, and(shr(3, signs), 32), 8)
+                }
+                {
+                    let j := byte(4, samples)
+                    if gt(j, add(i, 4)) {
+                        i := add(i, 4)
+                        signs := shr(4, signs)
+                        pos := add(pos, 1)
+                        if eq(pos, end) { break }
+                        continue
+                    }
+                    let pj := add(cb, shl(3, xor(j, 3)))
+                    if shr(192, mload(pj)) { mcopy(add(cb, shl(3, xor(add(i, 4), 3))), pj, 8) }
+                    mcopy(pj, and(shr(4, signs), 32), 8)
+                }
+                {
+                    let j := byte(5, samples)
+                    if gt(j, add(i, 5)) {
+                        i := add(i, 5)
+                        signs := shr(5, signs)
+                        pos := add(pos, 1)
+                        if eq(pos, end) { break }
+                        continue
+                    }
+                    let pj := add(cb, shl(3, xor(j, 3)))
+                    if shr(192, mload(pj)) { mcopy(add(cb, shl(3, xor(add(i, 5), 3))), pj, 8) }
+                    mcopy(pj, and(shr(5, signs), 32), 8)
+                }
+                {
+                    let j := byte(6, samples)
+                    if gt(j, add(i, 6)) {
+                        i := add(i, 6)
+                        signs := shr(6, signs)
+                        pos := add(pos, 1)
+                        if eq(pos, end) { break }
+                        continue
+                    }
+                    let pj := add(cb, shl(3, xor(j, 3)))
+                    if shr(192, mload(pj)) { mcopy(add(cb, shl(3, xor(add(i, 6), 3))), pj, 8) }
+                    mcopy(pj, and(shr(6, signs), 32), 8)
+                }
+                {
+                    let j := byte(7, samples)
+                    if gt(j, add(i, 7)) {
+                        i := add(i, 7)
+                        signs := shr(7, signs)
+                        pos := add(pos, 1)
+                        if eq(pos, end) { break }
+                        continue
+                    }
+                    let pj := add(cb, shl(3, xor(j, 3)))
+                    if shr(192, mload(pj)) { mcopy(add(cb, shl(3, xor(add(i, 7), 3))), pj, 8) }
+                    mcopy(pj, and(shr(7, signs), 32), 8)
+                }
+                signs := shr(8, signs)
+                i := add(i, 8)
+                if eq(i, 256) { break }
             }
-            _ballDraw(cb, i, j, signs);
-            signs >>= 1;
         }
+        if (i == 256) return;
+        // Recreate the first sponge state only on the first refill.
+        uint256[25] memory st;
+        if (stPtr == 0) {
+            _absorbCompact(st, cTilde, helper);
+            assembly ("memory-safe") { stPtr := st }
+        } else {
+            assembly ("memory-safe") { st := stPtr }
+        }
+        uint256 dest;
+        assembly ("memory-safe") {
+            // The old block has one fewer unread byte than the number of
+            // draws left. Preserve them in order before appending 136 bytes.
+            let rest := sub(255, i)
+            mcopy(add(blk, 32), add(pos, i), rest)
+            mstore(blk, add(136, rest))
+            dest := add(add(blk, 32), rest)
+        }
+        f1600Fast170(st, helper);
+        _squeezeBlockCompact(st, dest);
+        pos = 0;
     }
 }

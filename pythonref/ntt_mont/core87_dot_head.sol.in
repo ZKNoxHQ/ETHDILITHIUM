@@ -7,7 +7,7 @@
 // results as the reference forms of ZKNOX_dilithium87_core_packed.sol, which
 // stay:
 //
-//   stage 1  dilithiumCore1DotCalldata87   hints parsed (_parseHintBytes87), z
+//   stage 1  dilithiumCore1DotCalldata87   hints parsed (_parseHintCalldata87), z
 //            decoded from the calldata without a byte reversal
 //            (_unpackZRotCalldata87, the decoder of ML-DSA-65 on seven
 //            polynomials with the bounds of beta = 120)
@@ -25,6 +25,8 @@
 // (pythonref/ntt_mont/gen_core_dot.py 87).
 pragma solidity ^0.8.25;
 
+import {_parseHintCalldata87} from "./ZKNOX_hint_calldata.sol";
+
 import {phaseHintBuffer, writePhaseHint16} from "./ZKNOX_dilithium_phase_hint.sol";
 import {nttFwMontPackedDotTb, nttInvPhaseTailTb, _tablesDot} from "./ZKNOX_NTT_dilithium_dot.sol";
 import {BadLength} from "./ZKNOX_dilithium_core_packed.sol";
@@ -35,14 +37,9 @@ import {
     _Z65K1A,
     _Z65R1B,
     _Z65K1B,
-    _Z65R2A,
-    _Z65K2A,
-    _Z65R2B,
-    _Z65K2B,
     _Z65TE,
     _Z65TO
 } from "./ZKNOX_dilithium65_core_dot.sol";
 import {
-    _parseHintBytes87,
     POLY_BYTES87
 } from "./ZKNOX_dilithium87_core_packed.sol";

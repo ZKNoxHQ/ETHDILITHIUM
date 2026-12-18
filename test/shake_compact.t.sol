@@ -10,6 +10,7 @@ import {Test, console} from "forge-std/Test.sol";
 import {F1600Helper} from "./F1600Helper.sol";
 import {shake256Fast, shake256Any, sampleInBallFast, sampleInBallFastTau} from "../src/ZKNOX_shake_fast.sol";
 import {
+    _shake256Prefix64Compact,
     shake256Compact,
     shake256AnyCompact,
     sampleInBallCompact,
@@ -116,6 +117,35 @@ contract ShakeCompactTest is Test {
         assertEq(keccak256(shake256AnyCompact(m, 32, helper)), keccak256(shake256Any(m, 32, helper)));
     }
 
+    /// Reused memory may be dirty, including after the last partial lane.
+    function test_shake256CompactDirtyPadding() public view {
+        for (uint256 len; len < 136; ++len) {
+            bytes memory m = len % 2 == 0 ? new bytes(len) : _msg(len);
+            bytes32 expected = keccak256(shake256Fast(m, 136, helper));
+            assembly ("memory-safe") {
+                let start := mload(0x40)
+                for { let p := start } lt(p, add(start, 0x1000)) { p := add(p, 32) } { mstore(p, not(0)) }
+            }
+            assertEq(keccak256(shake256Compact(m, 136, helper)), expected);
+        }
+    }
+
+    /// The special 800-byte transcript path must leave adjacent w1 bytes intact.
+    function test_shake256Prefix64Compact_800() public view {
+        bytes memory m = _msg(800);
+        bytes32 original = keccak256(m);
+        bytes32[4] memory words;
+        words[0] = original;
+        words[3] = ~original;
+        uint256 dst;
+        assembly ("memory-safe") { dst := add(words, 32) }
+        _shake256Prefix64Compact(m, helper, dst);
+        assertEq(words[0], original);
+        assertEq(words[3], ~original);
+        assertEq(keccak256(m), original);
+        assertEq(abi.encodePacked(words[1], words[2]), _ref(m, 64));
+    }
+
     function testFuzz_sampleInBallCompact(bytes32 seed) public view {
         bytes memory cTilde = abi.encodePacked(seed);
         uint256[] memory a = sampleInBallCompact(cTilde, helper);
@@ -184,6 +214,53 @@ contract ShakeCompactTest is Test {
 
     function testFuzz_sampleInBallCompact_second_block(bytes32 seed, bytes32 head) public {
         _secondBlock(seed, head, 39);
+    }
+
+    /// Repeating j = 208 for i = 209 .. 211 moves an existing sign to
+    /// a lane covered by the unaligned source load. Check both signs and
+    /// all positions of the first rejected byte within a batch of eight.
+    function test_sampleInBallCompact_overlapAndReject() public {
+        for (uint256 k = 0; k < 8; ++k) {
+            bytes memory head = new bytes(32);
+            head[0] = k % 2 == 0 ? bytes1(0xaa) : bytes1(0x55);
+            uint256 accepted;
+            for (uint256 j = 0; j < 24; ++j) {
+                if (j == k) {
+                    head[8 + j] = 0xff;
+                } else {
+                    head[8 + j] = accepted == 0 ? bytes1(0xcf) : bytes1(0xd0);
+                    ++accepted;
+                }
+            }
+            _secondBlock(keccak256(head), bytes32(head), 49);
+        }
+    }
+
+    /// Repeatedly move signs in the final packed word, including its
+    /// last physical lane. The sign order must survive each short tail.
+    function test_sampleInBallCompact_finalLanes() public {
+        for (uint256 tau = 1; tau <= 16; ++tau) {
+            bytes memory head = new bytes(32);
+            head[0] = 0xa5;
+            head[1] = 0x5a;
+            for (uint256 j; j < tau; ++j) {
+                uint256 i = 256 - tau + j;
+                head[8 + j] = bytes1(uint8(i & ~uint256(3)));
+            }
+            _secondBlock(keccak256(head), bytes32(head), tau);
+        }
+    }
+
+    /// The fast reference enters its draw loop unconditionally. Check
+    /// the compact sampler's zero-weight return directly against all zeroes.
+    function test_sampleInBallCompact_zeroWeight() public view {
+        uint256[] memory c = sampleInBallCompactTau(abi.encodePacked(keccak256("zero")), 0, helper);
+        assertEq(c, new uint256[](64));
+    }
+
+    /// Cover every positive weight through 64, including short tails.
+    function testFuzz_sampleInBallCompact_weights(bytes32 seed, bytes32 head, uint8 weight) public {
+        _secondBlock(seed, head, 1 + uint256(weight) % 64);
     }
 
     function test_gas() public view {

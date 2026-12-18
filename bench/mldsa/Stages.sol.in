@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.25;
+import {_matvecRowDotCalldataSUFFIX} from "./src/ZKNOX_dilithiumSUFFIX_core_dot.sol";
+import {nttFwMontPackedDotTb, _tablesDot, nttInvPhaseTailTb} from "./src/ZKNOX_NTT_dilithium_dot.sol";
+
+/// Isolated batch costs. Both paths begin with the same polynomials, key, and
+/// pre-expanded caller memory. No transcript, hints, ABI, or setup is timed.
+/// Output digests let the runner check every word outside the timed regions.
+contract Stages {
+    uint256 constant FORWARD = 0x5000;
+    uint256 constant MATRIX = 0x5001;
+
+    function forward(bytes calldata raw, bool modern, bool warm)
+        external view returns (uint256 used, bytes32 digest)
+    {
+        require(raw.length == SLOTS * 2048);
+        if (warm) require(address(uint160(FORWARD)).code.length > 0);
+        (uint256 tb,) = _tablesDot();
+        uint256 zs;
+        uint256 out;
+        assembly ("memory-safe") {
+            zs := mload(0x40)
+            out := add(zs, SPLIT_BYTES)
+            mstore(0x40, add(out, SPLIT_BYTES))
+            mstore(add(out, sub(SPLIT_BYTES, 32)), 0)
+            let src := raw.offset
+            for { let p := zs } lt(p, out) { p := add(p, 4096) } {
+                mstore(add(p, 2016), 64)
+                calldatacopy(add(p, 2048), src, 2048)
+                src := add(src, 2048)
+            }
+        }
+        uint256 beforeGas = gasleft();
+        if (modern) {
+            bool ok = true;
+            assembly ("memory-safe") {
+                for { let p := zs } lt(p, out) { p := add(p, 4096) } {
+                    ok := and(ok, staticcall(gas(), FORWARD, add(p, 2048), 2048, p, 4096))
+                    ok := and(ok, eq(returndatasize(), 4096))
+                }
+            }
+            require(ok);
+            out = zs;
+        } else {
+            unchecked {
+                for (uint256 offset; offset < SPLIT_BYTES; offset += 4096) {
+                    uint256[] memory poly;
+                    assembly ("memory-safe") { poly := add(add(zs, offset), 2016) }
+                    nttFwMontPackedDotTb(poly, tb, out + offset);
+                }
+            }
+        }
+        used = beforeGas - gasleft();
+        assembly ("memory-safe") { digest := keccak256(out, SPLIT_BYTES) }
+    }
+
+    function matrix(bytes calldata raw, bool modern, bool warm)
+        external view returns (uint256 used, bytes32 digest)
+    {
+        require(raw.length == SPLIT_BYTES + ROWS * SLOTS * 1056);
+        if (warm) require(address(uint160(MATRIX)).code.length > 0);
+        (, uint256 ti) = _tablesDot();
+        uint256 zs;
+        uint256 out;
+        uint256 key;
+        assembly ("memory-safe") {
+            zs := mload(0x40)
+            out := add(zs, FRAME_BYTES)
+            mstore(0x40, add(out, mul(ROWS, 2080)))
+            mstore(add(out, sub(mul(ROWS, 2080), 32)), 0)
+            calldatacopy(zs, raw.offset, SPLIT_BYTES)
+            key := add(raw.offset, SPLIT_BYTES)
+            for { let p := out } lt(p, mload(0x40)) { p := add(p, 2080) } {
+                mstore(p, 64)
+            }
+        }
+        uint256 beforeGas = gasleft();
+        unchecked {
+            for (uint256 i; i < ROWS; ++i) {
+                uint256[] memory row;
+                assembly ("memory-safe") { row := add(out, mul(i, 2080)) }
+                if (modern) {
+                    bool ok;
+                    assembly ("memory-safe") {
+                        let base := add(zs, SPLIT_BYTES)
+                        calldatacopy(base, add(key, mul(i, A_ROW)), A_ROW)
+                        calldatacopy(add(base, A_ROW), add(add(key, A_BYTES), mul(i, 1056)), 1056)
+                        ok := staticcall(gas(), MATRIX, zs, FRAME_BYTES, add(row, 32), 2048)
+                        ok := and(ok, eq(returndatasize(), 2048))
+                    }
+                    require(ok);
+                } else {
+                    _matvecRowDotCalldataSUFFIX(
+                        key + i * A_ROW + 32, zs, key + A_BYTES + i * 1056 + 32, row, ti + 256
+                    );
+                    nttInvPhaseTailTb(row, ti);
+                }
+            }
+        }
+        used = beforeGas - gasleft();
+        assembly ("memory-safe") { digest := keccak256(out, mul(ROWS, 2080)) }
+    }
+}

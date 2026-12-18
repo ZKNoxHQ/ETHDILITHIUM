@@ -157,22 +157,116 @@ function checkPubKeyCalldata65(bytes calldata key) pure returns (bool ok) {
     ok = key.length == KEY_BYTES65;
     if (ok) {
         assembly ("memory-safe") {
-            // the 36 length words of 32, four per iteration, then tr's 64
+            // Check all 36 length words and the final tr length word.
             let p := key.offset
-            let bad := 0
-            for { let e := add(p, mul(KEY_POLYS65, POLY_BYTES65)) } lt(p, e) { p := add(p, mul(4, POLY_BYTES65)) } {
-                bad := or(
-                    bad,
+            ok := iszero(
+                or(
                     or(
-                        or(xor(calldataload(p), 32), xor(calldataload(add(p, POLY_BYTES65)), 32)),
                         or(
-                            xor(calldataload(add(p, mul(2, POLY_BYTES65))), 32),
-                            xor(calldataload(add(p, mul(3, POLY_BYTES65))), 32)
+                            or(
+                                or(xor(calldataload(p), 32), xor(calldataload(add(p, mul(1, POLY_BYTES65))), 32)),
+                                or(
+                                    xor(calldataload(add(p, mul(2, POLY_BYTES65))), 32),
+                                    xor(calldataload(add(p, mul(3, POLY_BYTES65))), 32)
+                                )
+                            ),
+                            or(
+                                or(
+                                    xor(calldataload(add(p, mul(4, POLY_BYTES65))), 32),
+                                    xor(calldataload(add(p, mul(5, POLY_BYTES65))), 32)
+                                ),
+                                or(
+                                    xor(calldataload(add(p, mul(6, POLY_BYTES65))), 32),
+                                    or(
+                                        xor(calldataload(add(p, mul(7, POLY_BYTES65))), 32),
+                                        xor(calldataload(add(p, mul(8, POLY_BYTES65))), 32)
+                                    )
+                                )
+                            )
+                        ),
+                        or(
+                            or(
+                                or(
+                                    xor(calldataload(add(p, mul(9, POLY_BYTES65))), 32),
+                                    xor(calldataload(add(p, mul(10, POLY_BYTES65))), 32)
+                                ),
+                                or(
+                                    xor(calldataload(add(p, mul(11, POLY_BYTES65))), 32),
+                                    xor(calldataload(add(p, mul(12, POLY_BYTES65))), 32)
+                                )
+                            ),
+                            or(
+                                or(
+                                    xor(calldataload(add(p, mul(13, POLY_BYTES65))), 32),
+                                    xor(calldataload(add(p, mul(14, POLY_BYTES65))), 32)
+                                ),
+                                or(
+                                    xor(calldataload(add(p, mul(15, POLY_BYTES65))), 32),
+                                    or(
+                                        xor(calldataload(add(p, mul(16, POLY_BYTES65))), 32),
+                                        xor(calldataload(add(p, mul(17, POLY_BYTES65))), 32)
+                                    )
+                                )
+                            )
+                        )
+                    ),
+                    or(
+                        or(
+                            or(
+                                or(
+                                    xor(calldataload(add(p, mul(18, POLY_BYTES65))), 32),
+                                    xor(calldataload(add(p, mul(19, POLY_BYTES65))), 32)
+                                ),
+                                or(
+                                    xor(calldataload(add(p, mul(20, POLY_BYTES65))), 32),
+                                    xor(calldataload(add(p, mul(21, POLY_BYTES65))), 32)
+                                )
+                            ),
+                            or(
+                                or(
+                                    xor(calldataload(add(p, mul(22, POLY_BYTES65))), 32),
+                                    xor(calldataload(add(p, mul(23, POLY_BYTES65))), 32)
+                                ),
+                                or(
+                                    xor(calldataload(add(p, mul(24, POLY_BYTES65))), 32),
+                                    or(
+                                        xor(calldataload(add(p, mul(25, POLY_BYTES65))), 32),
+                                        xor(calldataload(add(p, mul(26, POLY_BYTES65))), 32)
+                                    )
+                                )
+                            )
+                        ),
+                        or(
+                            or(
+                                or(
+                                    xor(calldataload(add(p, mul(27, POLY_BYTES65))), 32),
+                                    xor(calldataload(add(p, mul(28, POLY_BYTES65))), 32)
+                                ),
+                                or(
+                                    xor(calldataload(add(p, mul(29, POLY_BYTES65))), 32),
+                                    or(
+                                        xor(calldataload(add(p, mul(30, POLY_BYTES65))), 32),
+                                        xor(calldataload(add(p, mul(31, POLY_BYTES65))), 32)
+                                    )
+                                )
+                            ),
+                            or(
+                                or(
+                                    xor(calldataload(add(p, mul(32, POLY_BYTES65))), 32),
+                                    xor(calldataload(add(p, mul(33, POLY_BYTES65))), 32)
+                                ),
+                                or(
+                                    xor(calldataload(add(p, mul(34, POLY_BYTES65))), 32),
+                                    or(
+                                        xor(calldataload(add(p, mul(35, POLY_BYTES65))), 32),
+                                        xor(calldataload(add(p, mul(KEY_POLYS65, POLY_BYTES65))), 64)
+                                    )
+                                )
+                            )
                         )
                     )
                 )
-            }
-            ok := iszero(or(bad, xor(calldataload(p), 64)))
+            )
         }
     }
 }

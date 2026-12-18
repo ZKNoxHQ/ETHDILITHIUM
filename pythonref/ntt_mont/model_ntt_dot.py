@@ -21,7 +21,7 @@
 #                   five (ML-DSA-65) and seven (ML-DSA-87)
 #   4. z decoder    the swap stage and the rotations of _unpackZRotCalldata
 #                   (18-bit fields) and _unpackZRotCalldata65 / 87 (20-bit
-#                   fields, read one byte early): no carry can reach a kept bit, for
+#                   fields, via one or two loads): no carry can reach a kept bit, for
 #                   any input, and every input bit lands where BitUnpack
 #                   puts it
 #   5. UseHint      the fixed-point form of useHintFrac (ML-DSA-44) against
@@ -97,26 +97,62 @@ def mul(a, b):
 # ---------------------------------------------------------------------------
 # 1. the table
 # ---------------------------------------------------------------------------
-TW = table(DOT, "_TW_DOT", 128)
+TW = table(DOT, "_TW_DOT", 144)
 TWM = table(MONT, "_TW_MONT", 64)
-assert TW[0:8] == TWM[0:8], "forward composed twiddles"
-assert TW[72:80] == TWM[32:40], "inverse composed twiddles"
+# Polynomial lane bias and phase multipliers. Each input is in (4q,12q)
+# before the second packed pass. The three layers add/subtract canonical
+# outputs, so the multiplicands remain strictly between 2q and 14q.
+# With B=2^64, an incoming carry from multiplying x < 14q by c < B
+# is <14q by induction. Hence the phase error e is sandwiched between
+# 2048*2q and 2050*14q, i.e. B^0.5 < e < B/q. Truncating 32 bits and
+# multiplying by q then gives exactly x*root mod q in the high 32 bits.
+assert const(DOT, "_Q4_7") == word([7*q]*4)
+assert const(DOT, "_FW_PRE") == word([2048*q]*4)
+assert 2*q*2048 > 2**32 and 14*q*2050 < 2**64//q
+for j in range(8):
+    roots = [FW[8+j], *FW[16+2*j:18+2*j], *FW[32+4*j:36+4*j]]
+    c = [(x*2**64+q-1)//q+2048 for x in roots]
+    assert TW[2*j] == word(c[:3]) and TW[2*j+1] == word(c[3:])
+# Inverse butterflies with initial canonical inputs. The sum after
+# layer L = 1, 2, 4 is <2Lq and the product is <q. Both fit the next
+# layer. Even the zero difference is lifted to a positive multiple of q.
+for L in (1, 2, 4):
+    assert L*q*2048 > 2**32 and 3*L*q*2050 < 2**64//q
+for j in range(8):
+    roots = [((TWM[32+j] >> (32*k)) & 0xFFFFFFFF)*pow(2, -32, q) % q for k in range(7)]
+    c = [(x*2**64+q-1)//q+2048 for x in roots]
+    assert max(c) < 2**64
+    assert TW[80+2*j] == word(c[:3]) and TW[81+2*j] == word(c[3:])
 for n in range(64):
     a, b, c = FW[64 + n], FW[128 + 2 * n], FW[129 + 2 * n]
     assert (b * b - a) % q == 0 and (c * c + a) % q == 0
-    K = [(a * b) % q, a, b, 1]
-    K2 = [(q - a * c) % q, q - a, c, 1]
-    assert TW[8 + n] == word([K[i] | (K2[i] << 32) for i in range(4)]), n
+    # Every monomial evaluated in the low 256 bits followed by mod q
+    # must independently have weight r^i. Small digits ensure that the
+    # four products can be summed without an extra carry out of bit 255.
+    for shift, r in [(0, b), (32, c)]:
+        K = word([(x >> shift) & 0xFFFFFFFF for x in lanes(TW[16+n])])
+        assert max(lanes(K)) < q
+        for i in range(4):
+            assert mul(K, 1 << (64*i)) % q == pow(r, i, q)
 for k in range(16):
     P1 = P2 = P3 = 0
     for j in range(4):
         n = 4 * k + j
         a, b, c = INV[64 + n], INV[128 + 2 * n], INV[129 + 2 * n]
         P1 |= (c << (32 * j)) | (b << (128 + 32 * j))
-        P2 |= ((q - a) << (32 * j)) | (a << (128 + 32 * j))
+        # Reconstruct the two basis weights from the actual table fields.
+        # All masked sums, including on arbitrary keys, are below 2^65.
+        K = (TW[97+3*k] >> (32*j)) & (0xffffffff * (1 + (1 << 128)))
+        k0, k1 = lanes(K, 128, 2)
+        assert k0 < q and k1 < q and (k0+k1)*(1 << 65) < 1 << 128
+        assert K % q == a and mul(K, 1 << 128) % q == q-a
+        for u in (0,1,(1<<65)-2):
+            for v in (0,1,(1<<65)-2):
+                assert mul(u + (v<<128), K) % q == (a*(u-v)) % q
+        P2 |= K << (32*j)
         P3 |= ((q - a * c) % q << (32 * j)) | ((a * b) % q << (128 + 32 * j))
-    assert TW[80 + 3 * k : 83 + 3 * k] == [P1, P2, P3], k
-print("1. table: 128 words recomputed from psirev and _TW_MONT")
+    assert TW[96 + 3 * k : 99 + 3 * k] == [P1, P2, P3], k
+print("1. table: 144 words recomputed from psirev and _TW_MONT")
 
 # ---------------------------------------------------------------------------
 # 2. forward in-word pass
@@ -125,10 +161,11 @@ DM32 = const(DOT, "_DOT_M32")
 DX13 = const(DOT, "_DOT_X13")
 DD13 = const(DOT, "_DOT_D13")
 assert DM32 == word([0xFFFFFFFF] * 4)
-assert DX13 == word([0, 2**27 - 1, 0, 2**27 - 1])
-assert DD13 == word([0, (-(2**27 - 1)) % q, 0, (-(2**27 - 1)) % q])
-LAZY = 14 * q  # lanes entering the in-word pass: six lazy packed layers
-assert LAZY < 2**27
+assert DX13 == word([2**27 - 1, 0, 2**27 - 1, 0])
+assert DD13 == word([2**27 - 1, 16*q, 2**27 - 1, 16*q])
+LAZY = 16 * q
+# After the second pass (1q,15q) is strictly inside the 16q bound.
+assert LAZY < 2**27 and 4*LAZY*(q-1) < 2**64
 
 
 def fw_ref(l, n):
@@ -142,22 +179,21 @@ def fw_ref(l, n):
 def fw_dot(W, n):
     """the four dot products of nttFwMontPackedDotTb on the word W, returning
     the even word c0 | c2 << 64 and the odd word c1 | c3 << 64"""
-    U = TW[8 + n]
+    U = TW[16 + n]
     K = U & DM32
     U = (U >> 32) & DM32
 
-    def top(w, k):
+    def dot(w, k):
         ls, ks = lanes(w), lanes(k)
-        # lanes of the product: no partial sum reaches 2^64, the top lane is the sum
         for i in range(4):
             assert sum(ls[j] * ks[i - j] for j in range(i + 1)) < 1 << 64
-        return (mul(w, k) >> 192) % q
+        return mul(w, k) % q
 
-    ev = top(W, K) | (top(W, U) << 64)
-    assert all(x < 2**27 for x in lanes(W))
-    W = (W ^ DX13) + DD13
-    assert W < 1 << 256 and all(x < 2**27 + q for x in lanes(W))
-    od = top(W, K) | (top(W, U) << 64)
+    ev = dot(W, K) | (dot(W, U) << 64)
+    assert all(x < LAZY for x in lanes(W))
+    W = DD13 - (W ^ DX13)
+    assert 0 <= W < 1 << 256 and all(x <= LAZY for x in lanes(W))
+    od = dot(W, K) | (dot(W, U) << 64)
     return ev, od
 
 
@@ -172,7 +208,7 @@ for n in range(64):
     fw_case([q - 1] * 4, n)
     for _ in range(200):
         fw_case([rng.randrange(LAZY) for _ in range(4)], n)
-print("2. forward in-word pass: 64 words x 203 cases, lanes < 14q, no carry")
+print("2. forward in-word pass: 64 words x 203 cases, lanes < 16q, no carry")
 
 # ---------------------------------------------------------------------------
 # 3. matvec on the lane split, inverse in-word pass
@@ -223,7 +259,7 @@ def matvec_word(z, f, n):
     d = e + DBIAS - o
     assert lanes(d, 128, 2) == [x[0] + (q << 26) - x[1], x[2] + (q << 26) - x[3]]
     k, j = n >> 2, n & 3
-    P1, P2, P3 = TW[80 + 3 * k : 83 + 3 * k]
+    P1, P2, P3 = TW[96 + 3 * k : 99 + 3 * k]
 
     def top(v, T):
         lo, hi = lanes(v, 128, 2)
@@ -231,7 +267,7 @@ def matvec_word(z, f, n):
         assert lo * t0 < 1 << 128 and lo * t1 + hi * t0 < 1 << 128
         return (mul(v, T) >> 128) % q
 
-    y = [top(s, DT0), top(d, (P1 >> (32 * j)) & DMP), top(s, (P2 >> (32 * j)) & DMP), top(d, (P3 >> (32 * j)) & DMP)]
+    y = [top(s, DT0), top(d, (P1 >> (32 * j)) & DMP), mul(s, (P2 >> (32 * j)) & DMP) % q, top(d, (P3 >> (32 * j)) & DMP)]
     want = [(sum(z[jj][i] * f[jj][i] for jj in range(L)) - z[L][i] * f[L][i]) % q for i in range(4)]
     assert y == inv_ref(want, n), n
 
@@ -333,26 +369,131 @@ for _ in range(20000):
     w = rng.getrandbits(256)
     assert decode(w) == decode_ref(w)
 
+# The legacy masks above are still used by test/zdecoder_diff.t.sol.
+# Check the actual grouped ML-DSA-44 decoder in the generated Yul too.
+decoder44 = CORE.split("function _unpackZRotCalldata")[1].split("// Row i starts")[0]
+terms44 = re.findall(
+    r"and\(mulmod\(and\(w,(0x[0-9a-f]+)\),(0x[0-9a-f]+),modulus\),(0x[0-9a-f]+)\)",
+    re.sub(r"\s+", "", decoder44),
+)
+assert len(terms44) == 17 and terms44[:15] == terms44[:5] * 3
+for short in (False, True):
+    terms = terms44[15:] if short else terms44[:5]
+    products44 = [tuple(int(x, 16) for x in prod) for prod in terms]
+    source44 = target44 = 0
+    for r, k, keep in products44:
+        assert not (source44 & r or target44 & keep)
+        source44 |= r
+        target44 |= keep
+        affected = tainted(r, k)
+        assert affected & keep == 0
+        covered = 0
+        for bit in range(256):
+            if (k >> bit) & 1:
+                covered |= mulmod_ones(r, 1 << bit)
+        assert (covered | affected) != M256
+    assert source44.bit_count() == (72 if short else 216)
+    assert target44 == (M18X4 if short else (M18X4 | (M18X4 << 18) | (M18X4 << 36)))
+    for w in [M256, *(1 << i for i in range(256)), *(rng.getrandbits(256) for _ in range(20000))]:
+        # A full window begins at byte zero. The tail begins at byte one.
+        earlier = (0xFF << 248) | (w >> 8)
+        later = ((w << 8) | 0xFF) & M256
+        swapped = (earlier & SWL) + (later & SWH)
+        group = sum(mulmod_ones(swapped & r, k) & keep for r, k, keep in products44)
+        raw = w.to_bytes(32, "big")
+        encoded = int.from_bytes(raw[1:10] if short else raw[:27], "little")
+        for i, d in enumerate((0, 36, 18)):
+            expected = word([(encoded >> (18 * (4*i+j))) & 0x3FFFF for j in range(4)])
+            assert ((group >> d) & M18X4) == expected
+
+# For the first out-of-bounds field either the sum loses its carry or
+# the difference borrows. In both cases the next XOR bit flips.
+unit = 1 << 18
+limit = unit - 79
+hi = limit * (1 + unit + unit**2)
+lo = hi - unit - unit**2 + unit**3
+flags = unit + unit**2 + unit**3
+rep = sum(1 << (64*j) for j in range(4))
+assert int(re.search(r"uint256 mask = (0x[0-9a-f]+);", CORE)[1], 16) == rep * flags
+assert all(hex(x*rep) in CORE for x in (lo, hi, lo + 80*(unit + unit**2)))
+for f in range(unit):
+    assert (((f + limit) >> 18) ^ (f > limit)) == (79 <= f <= limit)
+from itertools import product
+for short in (False, True):
+    bias = lo + int(short) * 80 * (unit + unit**2)
+    for a,b,c in product((0, 1, 78, 79, 80, limit-1, limit, limit+1, unit-1), repeat=3):
+        triple = [a, 0, 0] if short else [a, b, c]
+        v = sum(x << (18*i) for i,x in enumerate(triple))
+        assert 0 <= v + bias < 2**64 and -2**63 < hi - v < 2**63
+        assert (((v + bias) ^ (hi - v)) & flags == 0) == all(
+            79 <= x <= limit for i,x in enumerate(triple) if not (short and i > 0))
+print("4. ML-DSA-44: full and tail rotations, all 262144 encoded coefficients, 1458 boundary triples")
+
+
 # ML-DSA-65 and -87: 20-bit fields, the word read one byte before its 20 bytes
 Z65 = {k: const(CORE65, "_Z65" + k) for k in ("R1A", "K1A", "R1B", "K1B", "R2A", "K2A", "R2B", "K2B", "TE", "TO")}
 CORE87 = src("ZKNOX_dilithium87_core_dot.sol")
-assert not re.search(r"uint256 constant", CORE87) and all("_Z65" + k in CORE87 for k in Z65)
+assert all("_Z65" + k in CORE87 for k in ("R1A", "K1A", "R1B", "K1B", "TE", "TO"))
 M20X4 = const(PACKED65, "_M20X4")
 assert Z65["TE"] & Z65["TO"] == 0 and Z65["TE"] | Z65["TO"] == M20X4
 
 
+# The three full windows each contain the same five sparse products.
+# Read their constants from the deployed-source Yul and verify that
+# no discarded copy can carry into the retained output bits.
+def decoder_products(source, level):
+    decoder = source.split(f"function _unpackZRotCalldata{level}")[1].split("// Row i starts")[0]
+    groups = re.findall(
+        r"and\(mulmod\(and\(w,(0x[0-9a-f]+)\),(0x[0-9a-f]+),modulus\),(0x[0-9a-f]+)\)",
+        re.sub(r"\s+", "", decoder),
+    )
+    assert len(groups) == 15 and groups == groups[:5] * 3
+    return groups
+
+
+products = decoder_products(CORE65, 65)
+assert decoder_products(CORE87, 87) == products
+z_products = [tuple(int(x, 16) for x in prod) for prod in products[:5]]
+sources = targets = 0
+for r, k, keep in z_products:
+    assert not (sources & r or targets & keep)
+    sources |= r
+    targets |= keep
+    affected = tainted(r, k)
+    assert affected & keep == 0
+    # At least one bit is always zero, ruling out a cyclic all-ones result.
+    covered = 0
+    for bit in range(256):
+        if (k >> bit) & 1:
+            covered |= mulmod_ones(r, 1 << bit)
+    assert (covered | affected) != M256
+assert sources.bit_count() == 240
+assert targets == (M20X4 | (M20X4 << 20) | (M20X4 << 40))
+
+
 def decode65(w):
-    w = ((w & SWH) >> 8) + ((w & SWL) << 8)
-    V1 = (mulmod_ones(w & Z65["R1A"], Z65["K1A"]) & Z65["TE"]) | (mulmod_ones(w & Z65["R1B"], Z65["K1B"]) & Z65["TO"])
-    V2 = (mulmod_ones(w & Z65["R2A"], Z65["K2A"]) & Z65["TE"]) | (mulmod_ones(w & Z65["R2B"], Z65["K2B"]) & Z65["TO"])
-    return V1, V2
+    # CALLDATALOAD at src-2 and src, with w the original word at src-1.
+    # The outermost foreign byte of each load is removed by its mask.
+    earlier = (0xFF << 248) | (w >> 8)
+    later = ((w << 8) | 0xFF) & M256
+    swapped = (earlier & SWL) + (later & SWH)
+    assert swapped == ((w & SWH) >> 8) + ((w & SWL) << 8)
+    w = swapped
+    group = sum(mulmod_ones(w & r, k) & keep for r, k, keep in z_products)
+    fields = tuple((group >> d) & M20X4 for d in (0, 40, 20))
+    # Cross-check the 10-byte tail and the second group of the legacy decoder.
+    for j in (1, 2):
+        v = (mulmod_ones(w & Z65[f"R{j}A"], Z65[f"K{j}A"]) & Z65["TE"])
+        v |= mulmod_ones(w & Z65[f"R{j}B"], Z65[f"K{j}B"]) & Z65["TO"]
+        assert fields[j - 1] == v
+    return fields
 
 
 def decode65_ref(w):
-    """BitUnpack of bytes 1 .. 20 of the read: eight 20-bit fields"""
-    v = int.from_bytes(w.to_bytes(32, "big")[1:21], "little")
-    f = [(v >> (20 * i)) & 0xFFFFF for i in range(8)]
-    return word(f[:4]), word(f[4:])
+    """BitUnpack of bytes 1 .. 30 of the read: twelve 20-bit fields"""
+    v = int.from_bytes(w.to_bytes(32, "big")[1:31], "little")
+    f = [(v >> (20 * i)) & 0xFFFFF for i in range(12)]
+    return word(f[:4]), word(f[4:8]), word(f[8:])
 
 
 for r, k, keep in (("R1A", "K1A", "TE"), ("R1B", "K1B", "TO"), ("R2A", "K2A", "TE"), ("R2B", "K2B", "TO")):
@@ -363,6 +504,36 @@ assert decode65(M256) == decode65_ref(M256)
 for _ in range(20000):
     w = rng.getrandbits(256)
     assert decode65(w) == decode65_ref(w)
+# Inputs to a valid slot have a carry of 1 in the sum (0 in slot 0)
+# and no borrow in the difference. Their XOR at the next boundary is zero.
+# In the first invalid slot, either the sum loses its carry or a borrow
+# appears. The next XOR bit flips regardless of the following field.
+unit = 1 << 20
+from itertools import product
+for source, minimum in ((CORE65, 197), (CORE87, 121)):
+    limit = unit - minimum
+    hi = limit * (1 + unit + unit**2)
+    lo = hi - unit - unit**2 + unit**3
+    flags = unit + unit**2 + unit**3
+    rep = sum(1 << (64*j) for j in range(4))
+    skip = (minimum + 1) * (unit + unit**2)
+    assert int(re.search(r"uint256 mask = (0x[0-9a-f]+);", source)[1], 16) == rep * flags
+    assert all(hex(x*rep) in source for x in (lo, hi, lo + skip))
+    for f in range(unit):
+        carry = (f + limit) >> 20
+        borrow = f > limit
+        assert (carry ^ borrow) == (minimum <= f <= limit)
+    edges = (0, 1, minimum-1, minimum, minimum+1, limit-1, limit, limit+1, unit-1)
+    for short in (False, True):
+        bias = lo + int(short) * skip
+        for a,b,c in product(edges, repeat=3):
+            triple = [a, 0, 0] if short else [a, b, c]
+            v = sum(x << (20*i) for i,x in enumerate(triple))
+            assert 0 <= v + bias < 2**64
+            assert -2**63 < hi - v < 2**63
+            assert (((v + bias) ^ (hi - v)) & flags == 0) == all(
+                minimum <= x <= limit for i,x in enumerate(triple) if not (short and i > 0))
+    print(f"4. norm (beta={minimum-1}): all 1048576 encoded coefficients, 1458 boundary triples and shifted targets")
 print("4. z decoders (18 and 20 bits): kept bits carry-free, 256 single-bit inputs, 20000 random words each")
 
 # ---------------------------------------------------------------------------
@@ -427,17 +598,58 @@ except ImportError:
         assert usehint_ref(0, v) == usehint_frac(0, v) and usehint_ref(1, v) == usehint_frac(1, v), v
 print("5. UseHint (ML-DSA-44): all %d values of r, h = 0 and h = 1" % q)
 
-# 6. The final inverse octet computes sum(a_i * ceil(B*w_i/q)), B = 2^64.
-# For one output the positive operands sum to <64q: one sum/difference
-# of sums <64q, two differences <32q each, or four differences <16q.
-# Each rounding error is <1 before multiplying by its operand. By induction
-# on the lanes the incoming carry is at most 64q as well (all C_i < B).
-# Thus even with packing the phase lies between floor(B*r/q) and that value
-# plus 2^30+1, on the circle. Test a slightly larger two-sided interval.
+# 6. The final inverse octet uses ceil(B*w_i/q), except that the last
+# term of output 6 uses floor(B*w_i/q), where B = 2^64.
+# We can use signed operands because arithmetic on their base-B polynomial
+# representation commutes with reduction modulo B^4. A negative lane can
+# propagate a borrow. Keep that signed carry inside the error calculation.
 PHASE_HINT = src("ZKNOX_dilithium_phase_hint.sol")
 B = 1 << 64
 error = 2 * 64 * q + 1
 assert error < 1 << 30
+assert const(DOT, "_Q4_80") == word([80*q]*4)
+
+
+def check_phase_sum(weights, bias, width, floor_last=False):
+    """The j-th signed operand lies in q*(bias[j] +/- width)."""
+    coeff = [((w % q)*B+q-1)//q for w in weights]
+    if floor_last:
+        coeff[-1] -= 1
+        assert f"mul(add(s0, s2), {hex(coeff[0])})" in DOT
+        assert f"mul(s2, {hex(coeff[1] - coeff[0])})" in DOT
+    residue = [c*q - (w % q)*B for c, w in zip(coeff, weights)]
+    assert all(-q < r < q for r in residue)
+    lower = [x-width for x in bias]
+    upper = [x+width for x in bias]
+
+    def product(a, b):
+        return sum(x*y for x, y in zip(a, b))
+
+    # Carry starts at zero and the next carry is floor((sum + carry)/B).
+    # All multipliers are nonnegative, so propagate endpoint intervals directly.
+    carry_min = carry_max = 0
+    for _ in range(4):
+        assert sum(min(l*r, h*r) for l,h,r in zip(lower, upper, residue)) + carry_min >= 0
+        assert sum(max(l*r, h*r) for l,h,r in zip(lower, upper, residue)) + carry_max < 128*q
+        carry_min = (q*product(lower, coeff)+carry_min)//B
+        carry_max = (q*product(upper, coeff)+carry_max)//B
+
+
+norm = pow(256, -1, q)
+_, root, a, b, *t = INV[:8]
+scaled = norm*root
+# The two-by-two even block shares its off-diagonal product.
+c2, common, opposite, c6 = [((w % q)*B+q-1)//q for w in (norm*a, norm*b, scaled*a, -scaled*b)]
+assert common == opposite and f"mul(s0, {hex(c2-common)})" in DOT
+check_phase_sum([norm], [32], 32)
+check_phase_sum([scaled], [80], 32)
+check_phase_sum([norm*a, norm*b], [80, 0], 16)
+check_phase_sum([scaled*a, -scaled*b], [80, 0], 16, floor_last=True)
+for factors in ([norm]*4, [scaled, scaled, -scaled, -scaled],
+                [norm*a, -norm*a, norm*b, -norm*b],
+                [scaled*a, -scaled*a, -scaled*b, scaled*b]):
+    check_phase_sum([t[j]*factors[j] for j in range(4)], [80, 0, 0, 0], 8)
+
 for m, label in [(44, "44"), (16, "16")]:
     cells = 2 * m
     bias = B // cells - 2**33

@@ -57,6 +57,21 @@ contract Dilithium65KeyTest is Test {
         verifier.setKey(new bytes(KEY_BYTES65 + 1));
     }
 
+    /// The fast return path must encode the exact payload, without trailing calldata.
+    function test_setKeyRawEncoding() public view {
+        bytes memory key = new bytes(KEY_BYTES65);
+        for (uint256 i = 0; i < key.length; i += 32) {
+            assembly ("memory-safe") {
+                mstore(add(add(key, 32), i), not(i))
+            }
+        }
+        bytes memory encoded = abi.encode(key);
+        bytes memory data = bytes.concat(ZKNOX_dilithium65.setKey.selector, encoded, hex"ffeeddcc");
+        (bool success, bytes memory result) = address(verifier).staticcall(data);
+        assertTrue(success);
+        assertEq(result, encoded);
+    }
+
     /// the NIST KAT and the ISigVerifier entry on the hash32 vector
     function test_katAndInterface() public view {
         (bytes memory key, bytes memory m, bytes memory sig) = _kat();
@@ -131,25 +146,33 @@ contract Dilithium65KeyTest is Test {
         sink.verify(key, m, sig, "");
         uint256 execution = raw - (g - gasleft());
 
-        bytes memory cd = abi.encode(key, m, sig, bytes(""));
+        // Include the four selector bytes in both prices.
+        bytes memory cd = abi.encodeCall(NullSink65.verify, (key, m, sig, bytes("")));
         uint256 zeros;
         for (uint256 i = 0; i < cd.length; i++) {
             if (cd[i] == 0) zeros++;
         }
         uint256 nonZero = cd.length - zeros;
-        uint256 calldataGas = 4 * CALLDATA_NONZERO + nonZero * CALLDATA_NONZERO + zeros * CALLDATA_ZERO;
-        uint256 total = TX_BASE + calldataGas + execution;
+        uint256 calldataGas = nonZero * CALLDATA_NONZERO + zeros * CALLDATA_ZERO;
+        uint256 standardTotal = TX_BASE + calldataGas + execution;
 
         // EIP-7623: a token is a zero byte or a quarter of a non-zero one, floor 10 gas each
         uint256 tokens = zeros + 4 * nonZero;
         uint256 floorTotal = TX_BASE + 10 * tokens;
+        uint256 total = standardTotal > floorTotal ? standardTotal : floorTotal;
 
         console.log("calldata bytes", cd.length, "of which zero", zeros);
         console.log("calldata gas", calldataGas, "execution", execution);
+        console.log("standard total", standardTotal);
         console.log("transaction total", total);
         console.log("EIP-7623 floor", floorTotal);
 
-        assertGt(total, floorTotal, "the EIP-7623 floor must stay below the standard cost");
+        // This KAT now reaches the floor. Retain a separate execution budget
+        // so that transaction pricing cannot hide a verification regression.
+        assertEq(floorTotal, 1_366_330, "KAT 0 floor including selector");
+        assertLt(execution, 810_901, "pass 4 execution budget");
+        assertLt(standardTotal, floorTotal, "KAT 0 must stay below the floor");
+        assertEq(total, floorTotal);
         // the key is the bulk of the calldata and a quarter of the transaction
         assertGt(calldataGas, 4 * (TX_BASE + 3309 * CALLDATA_NONZERO));
         assertLt(total, 3_000_000);

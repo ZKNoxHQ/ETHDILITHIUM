@@ -164,9 +164,27 @@ contract Dilithium65CoreDotTest is Test {
         assertFalse(_assertZ(new bytes(3200)));
     }
 
-    /// the reads start one byte before the 20 bytes they decode and the last
-    /// one runs past them: neither the byte before z nor the bytes after it
-    /// change anything
+    /// Isolate one field in each position of the final 80-byte iteration.
+    /// This covers all three windows and every check across their boundaries.
+    function test_unpackZRot65_lastWindow() public view {
+        bytes memory zb = _fields(524288, 0, 524288);
+        uint256[4] memory vals = [uint256(196), 197, 1048379, 1048380];
+        for (uint256 pos = 0; pos < 32; pos++) {
+            uint256 start = 3120 + (pos / 2) * 5;
+            for (uint256 v = 0; v <= 4; v++) {
+                uint256 x = v == 4 ? 524288 : vals[v];
+                uint256 pair = pos % 2 == 0 ? x | (524288 << 20) : 524288 | (x << 20);
+                for (uint256 b = 0; b < 5; b++) {
+                    // forge-lint: disable-next-line(unsafe-typecast)
+                    zb[start + b] = bytes1(uint8(pair >> (8 * b)));
+                }
+                if (v != 4) assertEq(_assertZ(zb), v == 1 || v == 2);
+            }
+        }
+    }
+
+    /// The loads span adjacent bytes. Neither the byte immediately before z
+    /// nor the bytes after it change the decoded values or the norm flag.
     function testFuzz_unpackZRot65_foreign_bytes(bytes32 seed, bytes1 before, bytes32 after_) public view {
         bytes memory zb = seed == bytes32(0) ? _fields(524288, 0, 524288) : _random(seed, 3200);
         (uint256[][] memory b, bool okb) = h.unpackRef(zb);

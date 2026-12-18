@@ -21,6 +21,27 @@ contract PhaseHintTest is Test {
             }
             phase[i] = exact[i];
         }
+        _assertPhaseDistance(exact, phase);
+    }
+
+    // Exercise all 256 endpoint combinations in the eight-word groups
+    // consumed by the first loop. Four lanes and eight groups per call.
+    function test_inversePhaseEndpoints() public pure {
+        for (uint256 batch; batch < 8; ++batch) {
+            uint256[] memory exact = new uint256[](64);
+            uint256[] memory phase = new uint256[](64);
+            for (uint256 i; i < 64; ++i) {
+                for (uint256 k; k < 4; ++k) {
+                    uint256 pattern = 32 * batch + 4 * (i / 8) + k;
+                    if ((pattern >> (i % 8)) & 1 != 0) exact[i] |= (Q - 1) << (64 * k);
+                }
+                phase[i] = exact[i];
+            }
+            _assertPhaseDistance(exact, phase);
+        }
+    }
+
+    function _assertPhaseDistance(uint256[] memory exact, uint256[] memory phase) private pure {
         (, uint256 tm) = _tablesMont();
         (, uint256 td) = _tablesDot();
         nttInvMontPackedTailTb(exact, tm);

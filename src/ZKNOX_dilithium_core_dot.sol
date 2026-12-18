@@ -6,7 +6,7 @@
 // Description: the ML-DSA-44 verification kernels of DECISIONS.md ADR-013, same
 // results as the reference forms of ZKNOX_dilithium_core_packed.sol, which stay:
 //
-//   stage 1  dilithiumCore1DotCalldata   hints parsed (_parseHintBytes), z decoded
+//   stage 1  dilithiumCore1DotCalldata   hints parsed (_parseHintCalldata44), z decoded
 //            from the calldata without a byte reversal (_unpackZRotCalldata)
 //   stage 2  dilithiumCore2DotCalldata / dilithiumCore2DotPacked
 //     table  : _tablesDot                             one copy per verification
@@ -20,11 +20,12 @@
 // (pythonref/ntt_mont/gen_core_dot.py).
 pragma solidity ^0.8.25;
 
+import {_parseHintCalldata44} from "./ZKNOX_hint_calldata.sol";
+
 import {PubKey} from "./ZKNOX_dilithium_utils.sol";
 import {phaseHintBuffer, writePhaseHint44} from "./ZKNOX_dilithium_phase_hint.sol";
 import {nttFwMontPackedDotTb, nttInvPhaseTailTb, _tablesDot} from "./ZKNOX_NTT_dilithium_dot.sol";
 import {
-    _parseHintBytes,
     BadLength,
     POLY_BYTES,
     _M18X4,
@@ -69,13 +70,15 @@ uint256 constant _DMP = 0x000000000000000000000000ffffffff0000000000000000000000
 ///      even accumulator (x0 at 0, x2 at 128) and the odd one shifted by 32
 ///      (x1 at 0, x3 at 128); their sum s and their difference dd (bias
 ///      q * 2^26) carry [x0 + x1, x2 + x3] and [x0 - x1, x2 - x3] on two
-///      128-bit lanes, and each output coefficient is the top half of one
-///      256-bit product with a constant t0 | t1 << 128 (lo * t1 + hi * t0, at
-///      most 2^74), reduced:
+///      128-bit lanes. Each output is a two-term dot product:
 ///        y0 = s . [1, 1]        y1 = dd . [c', b']
 ///        y2 = s . [q - a', a']  y3 = dd . [q - a'c', a'b']
-///      (y0's constant is a literal; the three others are fields j and 4 + j
-///      of the three table words of the body, _TW_DOT).
+///      For y0, y1 and y3 reduce the top half of a 256-bit product
+///      with a constant t0 | t1 << 128. For y2 reduce the entire truncated
+///      product with K = k0 + B*k1 where B=2^128, K mod q = a' and
+///      B*k0 mod q = -a' mod q. The masked sums are below 2^65, so the
+///      upper dot product stays below 2^89 and cannot carry. The y0
+///      constant is a literal. The others are loaded from _TW_DOT.
 /// @param aRowCd calldata offset of the first word of A[i][0]
 /// @param zs the lane split, 5 x 128 words, cHat last
 /// @param t1Cd calldata offset of the first word of t1[i]
@@ -136,7 +139,7 @@ function _matvecRowDotCalldata(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint256
                                 shl(64, mod(shr(128, mul(e, and(P1, _DMP))), 8380417))
                             ),
                             or(
-                                shl(128, mod(shr(128, mul(s, and(P2, _DMP))), 8380417)),
+                                shl(128, mod(mul(s, and(P2, _DMP)), 8380417)),
                                 shl(192, mod(shr(128, mul(e, and(P3, _DMP))), 8380417))
                             )
                         )
@@ -155,7 +158,7 @@ function _matvecRowDotCalldata(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint256
                                 shl(64, mod(shr(128, mul(e, and(shr(32, P1), _DMP))), 8380417))
                             ),
                             or(
-                                shl(128, mod(shr(128, mul(s, and(shr(32, P2), _DMP))), 8380417)),
+                                shl(128, mod(mul(s, and(shr(32, P2), _DMP)), 8380417)),
                                 shl(192, mod(shr(128, mul(e, and(shr(32, P3), _DMP))), 8380417))
                             )
                         )
@@ -206,7 +209,7 @@ function _matvecRowDotCalldata(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint256
                                 shl(64, mod(shr(128, mul(e, and(shr(64, P1), _DMP))), 8380417))
                             ),
                             or(
-                                shl(128, mod(shr(128, mul(s, and(shr(64, P2), _DMP))), 8380417)),
+                                shl(128, mod(mul(s, and(shr(64, P2), _DMP)), 8380417)),
                                 shl(192, mod(shr(128, mul(e, and(shr(64, P3), _DMP))), 8380417))
                             )
                         )
@@ -225,7 +228,7 @@ function _matvecRowDotCalldata(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint256
                                 shl(64, mod(shr(128, mul(e, and(shr(96, P1), _DMP))), 8380417))
                             ),
                             or(
-                                shl(128, mod(shr(128, mul(s, and(shr(96, P2), _DMP))), 8380417)),
+                                shl(128, mod(mul(s, and(shr(96, P2), _DMP)), 8380417)),
                                 shl(192, mod(shr(128, mul(e, and(shr(96, P3), _DMP))), 8380417))
                             )
                         )
@@ -312,7 +315,7 @@ function _matvecRowDotMem(uint256[][] memory aRow, uint256 zs, uint256[] memory 
                                 shl(64, mod(shr(128, mul(e, and(P1, _DMP))), 8380417))
                             ),
                             or(
-                                shl(128, mod(shr(128, mul(s, and(P2, _DMP))), 8380417)),
+                                shl(128, mod(mul(s, and(P2, _DMP)), 8380417)),
                                 shl(192, mod(shr(128, mul(e, and(P3, _DMP))), 8380417))
                             )
                         )
@@ -331,7 +334,7 @@ function _matvecRowDotMem(uint256[][] memory aRow, uint256 zs, uint256[] memory 
                                 shl(64, mod(shr(128, mul(e, and(shr(32, P1), _DMP))), 8380417))
                             ),
                             or(
-                                shl(128, mod(shr(128, mul(s, and(shr(32, P2), _DMP))), 8380417)),
+                                shl(128, mod(mul(s, and(shr(32, P2), _DMP)), 8380417)),
                                 shl(192, mod(shr(128, mul(e, and(shr(32, P3), _DMP))), 8380417))
                             )
                         )
@@ -382,7 +385,7 @@ function _matvecRowDotMem(uint256[][] memory aRow, uint256 zs, uint256[] memory 
                                 shl(64, mod(shr(128, mul(e, and(shr(64, P1), _DMP))), 8380417))
                             ),
                             or(
-                                shl(128, mod(shr(128, mul(s, and(shr(64, P2), _DMP))), 8380417)),
+                                shl(128, mod(mul(s, and(shr(64, P2), _DMP)), 8380417)),
                                 shl(192, mod(shr(128, mul(e, and(shr(64, P3), _DMP))), 8380417))
                             )
                         )
@@ -401,7 +404,7 @@ function _matvecRowDotMem(uint256[][] memory aRow, uint256 zs, uint256[] memory 
                                 shl(64, mod(shr(128, mul(e, and(shr(96, P1), _DMP))), 8380417))
                             ),
                             or(
-                                shl(128, mod(shr(128, mul(s, and(shr(96, P2), _DMP))), 8380417)),
+                                shl(128, mod(mul(s, and(shr(96, P2), _DMP)), 8380417)),
                                 shl(192, mod(shr(128, mul(e, and(shr(96, P3), _DMP))), 8380417))
                             )
                         )
@@ -416,16 +419,7 @@ function _matvecRowDotMem(uint256[][] memory aRow, uint256 zs, uint256[] memory 
     }
 }
 
-// _unpackZRotCalldata constants. The 18 bytes of two groups of four 18-bit
-// fields are read as one word and their bytes swapped in pairs (one stage of a
-// byte reversal), which makes the stream a sequence of little-endian 16-bit
-// chunks; a field is then two pieces of chunks, and a piece goes to its place
-// in its lane by a rotation, i.e. a multiplication by a power of two modulo
-// 2^256 - 1. Pieces whose copies do not collide share a multiplication: three
-// for the first group (masks _ZR1x, multipliers _ZK1x, one mask _M18X4 on the
-// sum), two for the second (each product masked to its own pieces, _ZT2x).
-// Checked by pythonref/ntt_mont/model_ntt_dot.py (no carry reaches a kept bit,
-// every input bit lands where BitUnpack puts it).
+// Legacy 18-byte decoder masks imported by test/zdecoder_diff.t.sol.
 uint256 constant _ZR1A = 0xffff00000000ffc0000000000000000000000000000000000000000000000000;
 uint256 constant _ZK1A = 0x0400000000000000000000000000000000000000000000000000000000010000;
 uint256 constant _ZR1B = 0x0000ffff0000003f000000000000000000000000000000000000000000000000;
@@ -443,79 +437,319 @@ uint256 constant _FRM = 0x2008021;
 uint256 constant _F48X4 = 0x0000ffffffffffff0000ffffffffffff0000ffffffffffff0000ffffffffffff;
 uint256 constant _R86G2 = 0x00000000007cf80000000000007cf80000000000007cf80000000000007cf800;
 
-/// @dev _unpackZPackedLazyCalldata (ZKNOX_dilithium_core_packed.sol) without
-///      the byte reversal of the 32-byte word: same four packed polynomials,
-///      lazy lanes q + gamma1 - f in (0, 2q), same strict norm check
-///      (f in [79, 262065] on every coefficient). One swap of the bytes in
-///      pairs, then five rotations by multiplication modulo 2^256 - 1 for the
-///      eight fields (see the constants above).
+/// @dev _unpackZPackedLazyCalldata (ZKNOX_dilithium_core_packed.sol)
+///      without the byte reversal of the 32-byte word: same four packed
+///      polynomials, lazy lanes q + gamma1 - f in (0, 2q), same strict norm
+///      check (f in [79, 262065] on every coefficient). Overlapping
+///      loads start one byte before and after the start of each 27-byte window.
+///      Five sparse products per twelve coefficients. The caller provides a
+///      slice behind the selector. The masks discard all surrounding bytes.
 function _unpackZRotCalldata(bytes calldata zBytes) pure returns (uint256[][] memory zp, bool normOk) {
     if (zBytes.length != 2304) revert BadLength();
-    // One allocation, fully overwritten below. A row is its length plus 64 words.
-    uint256 good;
+    // Five 4096-byte slots follow the pointer table. Store each z in the
+    // upper half of its future split slot. The fifth slot is for the challenge.
+    uint256 flags;
     assembly ("memory-safe") {
         zp := mload(0x40)
         mstore(zp, 4)
-        let rows := add(zp, 160)
-        mstore(0x40, add(rows, 8320))
-        good := not(0)
-        let src := zBytes.offset
-        for { let i := 0 } lt(i, 4) { i := add(i, 1) } {
-            mstore(add(add(zp, 32), shl(5, i)), rows)
-            mstore(rows, 64)
-            let dst := add(rows, 32)
-            rows := add(rows, 2080)
-            // 32 pairs of groups per polynomial: 18 bytes read as one word (the
-            // last read runs 14 bytes past the region, only the top 18 are used)
-            for { let e := add(dst, 0x800) } lt(dst, e) { dst := add(dst, 64) } {
-                let w := calldataload(src)
-                src := add(src, 18)
-                // bytes swapped in pairs; an add, not an or (the halves are disjoint):
-                // the optimizer would distribute the five masks below over an or
-                // and compute three operations per mask instead of one
-                w := add(
-                    shr(8, and(w, 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00)),
-                    shl(8, and(w, 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff))
-                )
-                let first
+        // Each call consumes 576 bytes in seven 81-byte iterations and a 9-byte tail.
+        // Return the OR of failed checks in the same bit positions for
+        // every row, then apply the norm mask once across all four.
+        function unpack(src, ptr) -> bad {
+            mstore(ptr, 64)
+            let dst := add(ptr, 32)
+            let modulus := mload(0)
+            let end := add(dst, 2016)
+            // In each 27-byte window the byte-pair swap splits every
+            // 18-bit field into two pieces. Five sparse products rotate
+            // all 24 pieces directly into a single norm-check word.
+            // Each lane stores fields i, i+8 and i+4 at bits 0, 18 and
+            // 36 respectively. Products occupy disjoint output masks.
+            // Full-word stores overwrite all destination bytes.
+            //
+            // For f in [79, 262065], f+(2^18-79) carries and
+            // (2^18-79)-f never borrows. Pack three consecutive 18-bit
+            // slots in each lane. Pre-subtract the expected incoming
+            // carry from the additive bias in bits 18, 36 and 54.
+            // Thus both results agree in those bits iff all fields pass:
+            // the first invalid field flips the next bit of the XOR.
+            // In the tail, raise both unused additive biases by the
+            // even value 80 so the zero placeholders also carry.
+            for {} 1 {} {
                 {
-                    let V :=
-                        and(
-                            or(
-                                or(mulmod(and(w, _ZR1A), _ZK1A, not(0)), mulmod(and(w, _ZR1B), _ZK1B, not(0))),
-                                mulmod(and(w, _ZR1C), _ZK1C, not(0))
+                    let w :=
+                        add(
+                            and(calldataload(src), 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff),
+                            and(
+                                calldataload(add(src, 2)),
+                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
+                            )
+                        )
+                    let group :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0xffff00000000ffc0000000000fffc000000000000000000f0000000000000000),
+                                    0x400000004000000000000000000000000000000004000000000000100010000,
+                                    modulus
+                                ),
+                                0x30000003ff0000000000000000003ffc0f00000000000000000000ffff
                             ),
-                            _M18X4
+                            add(
+                                and(
+                                    mulmod(
+                                        and(w, 0xffff0000000000000000000000000000000000000000ffc000ff00000000),
+                                        0x100000001000000000000000400000000001000000000000,
+                                        modulus
+                                    ),
+                                    0xffffc000000000000000000000000000000003fff0000000000030000
+                                ),
+                                add(
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf0000ff00000000003fff0000ffff000300000000000000000000),
+                                            0x40000000400000000000040001000000000000000010000000000,
+                                            modulus
+                                        ),
+                                        0x3fff0000000000000000000003c00000000ffffffc0000
+                                    ),
+                                    add(
+                                        and(
+                                            mulmod(
+                                                and(w, 0xfff0000000ff03fff00000000000000000000000003f000000000000),
+                                                0x10000000100000004000000000000000000004000100,
+                                                modulus
+                                            ),
+                                            0x3fc00000000ffc0000fff0000000000000000003ff00000000000
+                                        ),
+                                        and(
+                                            mulmod(
+                                                and(w, 0x3f0000fc0000000000ffff0000fffcfff00000000000000000),
+                                                0x1000040000000000000000400000000040000000000000000001,
+                                                modulus
+                                            ),
+                                            0x3fffc000000000000000003ffff000000003f0fffc00000000000000000000
+                                        )
+                                    )
+                                )
+                            )
                         )
-                    // f >= 79 and f <= 262065: bit 24 of each lane of both (f + 2^24 - lo) and
-                    // (2^24 + hi - f) stays set; the lanes' bits 24 are checked once at the end
-                    first := V
-                    // z = q + gamma1 - f, lazy (in (0, 2q))
-                    mstore(dst, sub(_ZQG1, V))
-                }
-                {
-                    let V :=
-                        or(
-                            and(mulmod(and(w, _ZR2A), _ZK2A, not(0)), _ZT2A),
-                            and(mulmod(and(w, _ZR2B), _ZK2B, not(0)), _ZT2B)
-                        )
-                    // Check both groups in eight independent 32-bit lanes. For
-                    // every field f below 2^18, lo+f and hi-f fit in 25 bits.
-                    let both := or(first, shl(32, V))
-                    good := and(
-                        good,
-                        and(
-                            add(both, 0xffffb100ffffb100ffffb100ffffb100ffffb100ffffb100ffffb100ffffb1),
-                            sub(0x103ffb10103ffb10103ffb10103ffb10103ffb10103ffb10103ffb10103ffb1, both)
+                    bad := or(
+                        bad,
+                        xor(
+                            add(group, 0x7ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1),
+                            sub(0x3ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1, group)
                         )
                     )
-                    mstore(add(dst, 32), sub(_ZQG1, V))
+                    mstore(dst, sub(_ZQG1, and(group, _M18X4)))
+                    mstore(add(dst, 32), sub(_ZQG1, and(shr(36, group), _M18X4)))
+                    mstore(add(dst, 64), sub(_ZQG1, and(shr(18, group), _M18X4)))
                 }
+                {
+                    let w :=
+                        add(
+                            and(
+                                calldataload(add(src, 27)),
+                                0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
+                            ),
+                            and(
+                                calldataload(add(src, 29)),
+                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
+                            )
+                        )
+                    let group :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0xffff00000000ffc0000000000fffc000000000000000000f0000000000000000),
+                                    0x400000004000000000000000000000000000000004000000000000100010000,
+                                    modulus
+                                ),
+                                0x30000003ff0000000000000000003ffc0f00000000000000000000ffff
+                            ),
+                            add(
+                                and(
+                                    mulmod(
+                                        and(w, 0xffff0000000000000000000000000000000000000000ffc000ff00000000),
+                                        0x100000001000000000000000400000000001000000000000,
+                                        modulus
+                                    ),
+                                    0xffffc000000000000000000000000000000003fff0000000000030000
+                                ),
+                                add(
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf0000ff00000000003fff0000ffff000300000000000000000000),
+                                            0x40000000400000000000040001000000000000000010000000000,
+                                            modulus
+                                        ),
+                                        0x3fff0000000000000000000003c00000000ffffffc0000
+                                    ),
+                                    add(
+                                        and(
+                                            mulmod(
+                                                and(w, 0xfff0000000ff03fff00000000000000000000000003f000000000000),
+                                                0x10000000100000004000000000000000000004000100,
+                                                modulus
+                                            ),
+                                            0x3fc00000000ffc0000fff0000000000000000003ff00000000000
+                                        ),
+                                        and(
+                                            mulmod(
+                                                and(w, 0x3f0000fc0000000000ffff0000fffcfff00000000000000000),
+                                                0x1000040000000000000000400000000040000000000000000001,
+                                                modulus
+                                            ),
+                                            0x3fffc000000000000000003ffff000000003f0fffc00000000000000000000
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    bad := or(
+                        bad,
+                        xor(
+                            add(group, 0x7ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1),
+                            sub(0x3ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1, group)
+                        )
+                    )
+                    mstore(add(dst, 96), sub(_ZQG1, and(group, _M18X4)))
+                    mstore(add(dst, 128), sub(_ZQG1, and(shr(36, group), _M18X4)))
+                    mstore(add(dst, 160), sub(_ZQG1, and(shr(18, group), _M18X4)))
+                }
+                {
+                    let w :=
+                        add(
+                            and(
+                                calldataload(add(src, 54)),
+                                0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
+                            ),
+                            and(
+                                calldataload(add(src, 56)),
+                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
+                            )
+                        )
+                    let group :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0xffff00000000ffc0000000000fffc000000000000000000f0000000000000000),
+                                    0x400000004000000000000000000000000000000004000000000000100010000,
+                                    modulus
+                                ),
+                                0x30000003ff0000000000000000003ffc0f00000000000000000000ffff
+                            ),
+                            add(
+                                and(
+                                    mulmod(
+                                        and(w, 0xffff0000000000000000000000000000000000000000ffc000ff00000000),
+                                        0x100000001000000000000000400000000001000000000000,
+                                        modulus
+                                    ),
+                                    0xffffc000000000000000000000000000000003fff0000000000030000
+                                ),
+                                add(
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf0000ff00000000003fff0000ffff000300000000000000000000),
+                                            0x40000000400000000000040001000000000000000010000000000,
+                                            modulus
+                                        ),
+                                        0x3fff0000000000000000000003c00000000ffffffc0000
+                                    ),
+                                    add(
+                                        and(
+                                            mulmod(
+                                                and(w, 0xfff0000000ff03fff00000000000000000000000003f000000000000),
+                                                0x10000000100000004000000000000000000004000100,
+                                                modulus
+                                            ),
+                                            0x3fc00000000ffc0000fff0000000000000000003ff00000000000
+                                        ),
+                                        and(
+                                            mulmod(
+                                                and(w, 0x3f0000fc0000000000ffff0000fffcfff00000000000000000),
+                                                0x1000040000000000000000400000000040000000000000000001,
+                                                modulus
+                                            ),
+                                            0x3fffc000000000000000003ffff000000003f0fffc00000000000000000000
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    bad := or(
+                        bad,
+                        xor(
+                            add(group, 0x7ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1),
+                            sub(0x3ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1, group)
+                        )
+                    )
+                    mstore(add(dst, 192), sub(_ZQG1, and(group, _M18X4)))
+                    mstore(add(dst, 224), sub(_ZQG1, and(shr(36, group), _M18X4)))
+                    mstore(add(dst, 256), sub(_ZQG1, and(shr(18, group), _M18X4)))
+                }
+                src := add(src, 81)
+                dst := add(dst, 288)
+                if eq(dst, end) { break }
             }
+            // The 9-byte tail uses a one-byte shift to align the final four fields.
+            let w :=
+                add(
+                    and(calldataload(sub(src, 1)), 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff),
+                    and(calldataload(add(src, 1)), 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00)
+                )
+            let v :=
+                add(
+                    and(
+                        mulmod(
+                            and(w, 0xff00fc00f000c000000000000000000000000000000000000000000000000000),
+                            0x4000000000000000000100000000000000000004000000000000000000100,
+                            modulus
+                        ),
+                        0x3000000000000000f000000000000003f00000000000000ff
+                    ),
+                    and(
+                        mulmod(
+                            and(w, 0x3ff0fff3fffffff00000000000000000000000000000000000000000000),
+                            0x10000000000000000000400000000000000000010000040000,
+                            modulus
+                        ),
+                        0x3fffc000000000003fff0000000000003ffc0000000000003ff00
+                    )
+                )
+            bad := or(
+                bad,
+                xor(
+                    add(v, 0x8000100003ffb1008000100003ffb1008000100003ffb1008000100003ffb1),
+                    sub(0x3ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1, v)
+                )
+            )
+            mstore(dst, sub(_ZQG1, v))
         }
+        // Row i starts at zp + 160 + i*4096 + 2048, with its length
+        // one word earlier. Keep the fifth slot reserved for the challenge.
+        // Cache the rotation modulus once for all four unpack calls.
+        mstore(0, not(0))
+        let src0 := sub(zBytes.offset, 1)
+        // Include the 5 x 1056 bytes for one public row immediately
+        // after the 5 x 4096 bytes of split operands used by the matrix kernel.
+        mstore(0x40, add(zp, 0x6540))
+        let p0 := add(zp, 2176)
+        mstore(add(zp, 32), p0)
+        flags := unpack(src0, p0)
+        let p1 := add(zp, 6272)
+        mstore(add(zp, 64), p1)
+        flags := or(flags, unpack(add(src0, 576), p1))
+        let p2 := add(zp, 10368)
+        mstore(add(zp, 96), p2)
+        flags := or(flags, unpack(add(src0, 1152), p2))
+        let p3 := add(zp, 14464)
+        mstore(add(zp, 128), p3)
+        flags := or(flags, unpack(add(src0, 1728), p3))
     }
-    uint256 mask = 0x100000001000000010000000100000001000000010000000100000001000000;
-    normOk = (good & mask) == mask;
+    uint256 mask = 0x40001000040000004000100004000000400010000400000040001000040000;
+    normOk = (flags & mask) == 0;
 }
 
 /// @notice First stage of the verification on the signature left in the
@@ -528,8 +762,8 @@ function dilithiumCore1DotCalldata(bytes calldata signature)
     pure
     returns (bool ok, uint256[][] memory zp, uint256[4] memory hintMasks)
 {
-    (bool hOk, uint256 normH, uint256[4] memory masks) = _parseHintBytes(signature[2336:2420]);
-    if (!hOk || normH > 80) return (false, zp, masks);
+    (bool hOk, uint256[4] memory masks) = _parseHintCalldata44(signature[2336:2420]);
+    if (!hOk) return (false, zp, masks);
     bool normOk;
     (zp, normOk) = _unpackZRotCalldata(signature[32:2336]);
     ok = normOk;
@@ -615,7 +849,7 @@ function useHintFrac(uint256[4] memory masks, uint256[][] memory w) pure returns
 /// @param key the expanded public key (KEY_BYTES bytes, shape checked by the caller)
 /// @param zp response vector, PACKED with lanes < 2q; used as scratch
 /// @param c challenge polynomial, PACKED canonical; used as scratch likewise
-/// @param hintMasks the four hint masks (_parseHintBytes)
+/// @param hintMasks the four hint masks (_parseHintCalldata44)
 function dilithiumCore2DotCalldata(
     bytes calldata key,
     uint256[][] memory zp,

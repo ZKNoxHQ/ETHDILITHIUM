@@ -6,7 +6,7 @@
 // Description: the ML-DSA-44 verification kernels of DECISIONS.md ADR-013, same
 // results as the reference forms of ZKNOX_dilithium_core_packed.sol, which stay:
 //
-//   stage 1  dilithiumCore1DotCalldata   hints parsed (_parseHintBytes), z decoded
+//   stage 1  dilithiumCore1DotCalldata   hints parsed (_parseHintCalldata44), z decoded
 //            from the calldata without a byte reversal (_unpackZRotCalldata)
 //   stage 2  dilithiumCore2DotCalldata / dilithiumCore2DotPacked
 //     table  : _tablesDot                             one copy per verification
@@ -20,11 +20,12 @@
 // (pythonref/ntt_mont/gen_core_dot.py).
 pragma solidity ^0.8.25;
 
+import {_parseHintCalldata44} from "./ZKNOX_hint_calldata.sol";
+
 import {PubKey} from "./ZKNOX_dilithium_utils.sol";
 import {phaseHintBuffer, writePhaseHint44} from "./ZKNOX_dilithium_phase_hint.sol";
 import {nttFwMontPackedDotTb, nttInvPhaseTailTb, _tablesDot} from "./ZKNOX_NTT_dilithium_dot.sol";
 import {
-    _parseHintBytes,
     BadLength,
     POLY_BYTES,
     _M18X4,

@@ -14,18 +14,12 @@
 // r in {b, -b, c, -c} (a = b^2 = -c^2 the t = 2 twiddle of the word, b and c
 // its two t = 1 twiddles):
 //     out = l0 + r l1 + r^2 l2 + r^3 l3.
-// With the powers of r in the lanes of a constant K = [r^3, r^2, r, 1], the top
-// lane of the 256-bit product W * K is that sum (lane 3 of a product of two
-// words of four 64-bit lanes is l0 K3 + l1 K2 + l2 K1 + l3 K0), so one
-// coefficient is mul, shr, mod instead of a share of four mulmod, eight
-// add / sub and the extraction of four lanes and three twiddles. The roots
-// -b and -c take the same constants against the word with its lanes 1 and 3
-// negated (one xor and one add, the lanes being under 2^27), so a word needs
-// two constants, K = [ab, a, b, 1] and K2 = [q - ac, q - a, c, 1]: they are
-// stored interleaved, K in the low 32 bits of the four lanes of a table word
-// and K2 in the high 32 bits. Bounds: lanes < 14q on entry (six lazy packed
-// layers on lanes < 2q), negated lanes < 2^27 + q, constants < q, so a lane
-// sum is under 14q + 3 (2^27 + q) q < 2^52 and never carries.
+// With B = 2^64, choose the four base-B digits of K so that
+//     B^i (K mod B^(4-i)) = r^i mod q,  i = 0..3.
+// Thus (W * K mod B^4) mod q evaluates W at r directly. No lane carries:
+// a partial product sums at most four terms below 16q * q. The table
+// holds the keys for b and c interleaved in 32-bit fields. To evaluate
+// at -b and -c, negate the odd coefficients of W modulo q.
 //
 // Inverse. The matvec kernels of ZKNOX_dilithium_core_dot.sol hold the four
 // raw lanes x0 .. x3 of a word as sums s = [x0 + x1, x2 + x3] and differences
@@ -33,45 +27,70 @@
 // layers is a two-term combination of one of them,
 //     y0 = s0 + s1                 y2 = a' (s0 - s1)
 //     y1 = b' dd0 + c' dd1         y3 = a' b' dd0 - a' c' dd1,
-// the top 128 bits of s * T or dd * T for a constant T = t0 | t1 << 128. The
+// using a constant T = t0 | t1 << 128. For y1 and y3 reduce the upper
+// half of the truncated product. For y2 use both halves by choosing
+// T mod q = a' and 2^128*t0 mod q = -a' mod q. The
 // three T that depend on the word are stored four words at a time: field j of
 // the low half and of the high half of a table word are t0 and t1 of packed
 // word 4k + j.
 pragma solidity ^0.8.25;
 
-import {_M32, _QINV, _Q4_1, _Q4_2, _Q4_4, _Q4_8, _Q4_16, _Q4_32} from "./ZKNOX_NTT_dilithium_mont.sol";
+import {_M32, _Q4_2, _Q4_4, _Q4_8} from "./ZKNOX_NTT_dilithium_mont.sol";
 
-// the low 32 bits of the four lanes; 2^27 - 1 and -(2^27 - 1) mod q on lanes 1 and 3
+uint256 constant _Q4_7 = 0x37f200700000000037f200700000000037f200700000000037f2007;
+uint256 constant _FW_PRE = 0x3ff00080000000003ff00080000000003ff00080000000003ff000800;
+uint256 constant _Q4_80 = 0x27f600500000000027f600500000000027f600500000000027f60050;
+uint256 constant _FW_BIAS = 0x200000000000000020000000000000002000000000000000200000000;
 uint256 constant _DOT_M32 = 0xffffffff00000000ffffffff00000000ffffffff00000000ffffffff;
-uint256 constant _DOT_X13 = 0x7ffffff00000000000000000000000007ffffff0000000000000000;
-uint256 constant _DOT_D13 = 0x7de012000000000000000000000000007de0120000000000000000;
+uint256 constant _DOT_X13 = 0x00000000000000000000000007ffffff00000000000000000000000007ffffff;
+uint256 constant _DOT_D13 = 0x7fe00100000000007ffffff0000000007fe00100000000007ffffff;
 
-/// @dev the table of the dot kernels, 128 words:
-///        0 ..   7  forward, second packed pass: the composed twiddles of
-///                  _TW_MONT (t = 16 at bit 0, t = 8 at 32 and 64, t = 4 at 96 .. 192)
-///        8 ..  71  forward in-word pass, one word per packed word n:
-///                  [ab, a, b, 1] | [q - ac, q - a, c, 1] << 32 on the four lanes,
+/// @dev the table of the dot kernels, 144 words:
+///        0 ..  15  forward, second packed pass: two words per octet,
+///                  three then four biased Q0.64 twiddles.
+///       16 ..  79  forward in-word pass, one word per packed word n:
+///                  K(b) | K(c) << 32 on the four lanes,
 ///                  a = psirev[64 + n], b = psirev[128 + 2n], c = psirev[129 + 2n]
-///       72 ..  79  inverse, second pass: the composed twiddles of _TW_MONT
-///       80 .. 127  inverse in-word pass, three words per four packed words
+///       80 ..  95  inverse, second pass: two biased Q0.64 words per octet
+///       96 .. 143  inverse in-word pass, three words per four packed words
 ///                  4k .. 4k + 3, fields j and 4 + j of each = (t0, t1) of word
-///                  4k + j: (c', b'), (q - a', a'), (q - a'c', a'b') on the
-///                  inverse twiddles
+///                  4k + j: (c', b'), the scaled pair for y2 described above,
+///                  and (q - a'c', a'b') on the inverse twiddles
 bytes constant _TW_DOT =
-    hex"006685040035dec5002ef4cd0001762000294a67000fa07000299658001bde2b00000000003bbeaf005927d50049102d006685040036b788006f65a50023e92b0036040000541e4200368a9600516e7d0044f586006ecaa100777d91007a64ae000000000077a55e0023d69c007b4a4e00360400005fb37c0027f968005ff4800035843f00458f5a00357e1e0066cad70065f23e0044fae8005f8dd7002f9a75000000000038738c0067745d005f36180035843f004ddc99006a84f80053db0a003b8534003b3853000e8f7600081b9a000c63a8007f9423001ad035002f7a490000000000552f2e001f9d540058dc31003b8534000445c5003d32010028e5270000000100000001006257c5000006d90050fc10002ee3f1005fc03b00671ac700000001000000010069a8ef00574b3c006c614800137eb9005ba4ff0060d77200000001000000010064b5fe00289838002836d10057a9300029dc7300080e6d0000000100000001002a4e78007ef8f500451912003ac6ef006de0240076ee000000000100000001000154a800120a2300400ab5003fd54c0012202d0007c017000000010000000100435e870009b7ff00312d17004eb2ea0074d0bd0063e1e30000000100000001005cd5b400437ff8002fa12000503ee100695688001e6d3e0000000100000001004728af004dc04e00042e8c007bb175006a9dfa0059dc440000000100000001000c8d0d007f735d0059974d002648b40058acce003cbd370000000100000001005a6d80000f66d50060edab001ef25600673957001a4b5d000000010000000100185d960061ab9800624f5f001d90a2003369390011c14e00000001000000010046829800437f31003a392d0045a6d4001ef206006676db0000000100000001004bd579006629600054fa66002ae59b0051f32d002867ba000000010000000100465d8d0028de06002d87650052589c007ab60d002e4a8e00000001000000010009b4340049b0e30010ee0c006ef1f50058018c003f4cf50000000100000001005a68b0007c0db300406d79003f728800427e2300746ff800000001000000010064d3d500409ba900688eff00175102005035cf005e88850000000100000001006585910021762a007882a800075d590023fc65005e694200000001000000010048c39b00246e39006e5847001187ba0005fe03002ca5e60000000100000001004f5859007bc759002d33580052aca90065adb3002dff1400000001000000010023092300392db20008a16300773e9e000bee33001cfe14000000010000000100454df20012eb67007d4929000296d80010170e0074b6d70000000100000001002854240030c31c005a4d15002592ec007b40640035e1dd0000000100000001007faf800013232e0032e0ef004cff1200464ade003ca555000000010000000100022a0b002dbfcb003f931900404ce8007c98a1003352d600000001000000010026587a007e832c00353a7f004aa5820008526000741e78000000010000000100095b76006b337500618b1b001e54e6003cf42f007fb19a0000000100000001005e061e006be1cc0030c940004f16c1002e16690014e995000000010000000100628c370078e00d00656188001a7e79000872f60007c0f10000000100000001004ae53c003da604007c48720003978f006f0a1100507ceb0000000100000001006330bb001f1d68003197ea004e4817000d1ff0003458240000000100000001005ea06c007361b8004e27a80031b8590068c559007dbc2d000000010000000100201fc600671ac700275b35005884cc007352f4007f735d00000001000000010060d772005ba4ff006497da001b4827000f66d5005a6d800000000100000001006de0240008f20100247c31005b63d000395d6900437f3100000001000000010056038e00080e6d00226787005d787a00185d96001e34690000000100000001001e6d3e00695688004abda30035225e00762bcd0049b0e30000000100000001006a9dfa002603bd003fd38300400c7e007c0db3005a68b00000000100000001006dbfd40007c0170013d630006c09d100662960004bd57900000001000000010063e1e30074d0bd00240acf005bd53200465d8d005701fb0000000100000001007ab60d0051957300141b2e006bc4d3001b2a03002898380000000100000001002decd4002867ba005a513600258ecb007ef8f5002a4e780000000100000001003f4cf50058018c00518cb5002e534c000006d9006257c5000000010000000100427e23000b70090076659500097a6c0069a8ef002894c5000000010000000100273333003cbd37004457e1003b8820003c817a0009b7ff0000000100000001001a4b5d006739570012b7a5006d285c000154a8006dd5de0000000100000001001ef2060019692600533b09002ca4f800437ff8005cd5b40000000100000001004c76c80011c14e004c635700337caa004728af00321fb30000000100000001007fb19a003cf42f006b2d610014b2a0005cd6de00392db20000000100000001002e1669006af66c002a5acb005585360012eb6700454df2000000010000000100034760003352d60056ee7b0028f186000030810013232e000000010000000100741e7800085260002a66a40055795d00285424004f1ce50000000100000001006f0a11002f63160034e991004af670001a5a700021762a000000010000000100776d0b0007c0f1005c957b00234a860064d3d5003f4458000000010000000100345824000d1ff00009f7db0075e82600246e390048c39b00000001000000010068c559000223d40007019b0078de66004f5859000418a80000000100000001002faa32005e8885007a8d750005528c0076848b006b33750000000100000001005e69420023fc65000500a8007adf59006be1cc005e061e00000001000000010065adb30051e0ed007071ea000f6e17002dbfcb00022a0b00000001000000010079e1fe002ca5e60023ec27005bf3da0026587a00015cd500000001000000010035e1dd007b4064003a448300459b7e0034fac5003da604000000010000000100464ade00433aac001d54cd00628b3400628c370006fff400000001000000010073f1ce001cfe1400222136005dbecb001f1d68006330bb00000001000000010074b6d70010170e00654186001a9e7b005ea06c000c7e490044a7ae00445acd002703d0006042ad002ab0d30042ae00007b9a3c0056fada0000000000737c590077c4670071508b0044a7ae00650fcc00004bde005065b8003a50a7004a5bc20020a9e900186ba400476c7500155b0900320368002c04f7000000000019edc30019152a004a61e3003a50a70020522a003ae5190050458c002bc1bf0049dc01000495b3005c096500083aa30057e69900202c85001feb8100000000003aea7b002e71840049556b002bc1bf000862700011156000057b53004a013c00195afd0036cfd40026b82c0044215200107a5c00492879005bf6d6000000000056959a007e69e10050eb34004a013c005649a900703f91006401d60049fe2400399523000bee33000b292a00049f9d003ca5550062e1ed006fc8f3003a4483001d54cd002221360065418600459b7e00628b34005dbecb001a9e7b004ae53c001d53ca0060c29900213f95004239fd0078e00d001caf46007361b8005035cf002176bf001a324e0005fe030021577c005be39c002dff1400533a1b007a8d75000500a8007071ea0023ec270005528c007adf59000f6e17005bf3da00095b760013fe3500522036005987870014ac8c0021d9e3007db5f6007e832c0010d5f0000872f6004b87dd00171aa800507ceb00781f100072c011007dbc2d0034e991005c957b0009f7db0007019b004af67000234a860075e8260078de6600658591001b0c2c005b71c8003087a8005e69d700409ba900371c66007bc75900002e670051c998007c98a1000bc1890042ebd20014e995004c8d2b00778da1006b2d61002a5acb0056ee7b002a66a40014b2a0005585360028f1860055795d00230923006cf49a007faf8000578bdd0046b24f003a920f006cbcd30030c31c0058acce006594a40060edfb00336939004322ca0018a6aa006676db006e1eb3004457e10012b7a500533b09004c6357003b8820006d285c002ca4f800337caa00435e87007e8b59003c60090038b7520076280200120a2300230a4d004dc04e000529f40051f32d0040930c003d61de002e4a8e005778470027de7500746ff800141b2e005a513600518cb500766595006bc4d300258ecb002e534c00097a6c0064b5fe0000e70c007fd92800163712005747c900559189001d883c00574b3c006172c3001542070012202d001bfe1e001689790059dc4400781fea000b0f44004abda3003fd3830013d63000240acf0035225e00400c7e006c09d1005bd5320009b4340003d24e0019b6a10039827400362f1e0025775100340a880028de06005fc03b001f088f0011ffdd0029dc730018c53a00243b020076ee000077d19400275b35006497da00247c3100226787005884cc001b4827005b63d0005d787a000c8d0d0070792c004682980067826b00006ca400257281003c60d00061ab98001d53ca0034fac5001caf4600213f950006fff4004239fd0060c299000c7e4900656188007c4872003197ea004e27a8001a7e790003978f004e48170031b85900776d0b0010d5f00072c01100171aa800781f10002f6316004b87dd000223d4007db5f6005987870076848b0021d9e30052203600015cd50014ac8c0013fe35003f931900353a7f00618b1b0030c94000404ce8004aa582001e54e6004f16c10003476000778da10042ebd20051c998004c8d2b000bc18900002e67006af66c005cd6de003a920f00578bdd000030810046b24f006cf49a004f1ce5006cbcd30008a163007d4929005a4d150032e0ef00773e9e000296d8002592ec004cff120073f1ce006fc8f300049f9d003995230062e1ed000b292a0049fe2400433aac001b0c2c001a5a7000371c66003087a8003f4458005e69d7005b71c8000418a800688eff007882a8006e5847002d33580017510200075d59001187ba0052aca9002faa32005be39c0079e1fe001a324e0021577c002176bf00533a1b0051e0ed00340a880039827400762bcd002577510019b6a1005701fb00362f1e0003d24e0054fa66002d87650010ee0c00406d79002ae59b0052589c006ef1f5003f7288002decd4000529f40027de75003d61de00577847005195730040930c000b7009007352f4002572810067826b00395d6900006ca40070792c001e3469003c60d00059974d0060edab00624f5f003a392d002648b4001ef256001d90a20045a6d4002733330018a6aa004c76c80060edfb004322ca006594a4006e1eb300196926007e8b59003c817a00230a4d0038b752006dd5de00762802003c600900321fb300400ab500312d17002fa12000042e8c003fd54c004eb2ea00503ee1007bb175006dbfd4000b0f44001689790015420700781fea001bfe1e006172c3002603bd001d883c00163712001b2a0300559189007fd928002894c5005747c90000e70c0050fc10006c6148002836d100451912002ee3f100137eb90057a930003ac6ef00201fc600243b020056038e0011ffdd0018c53a001f088f0077d1940008f201";
+    hex"000000000000000083e25f901f48b9ee990b69a8534187baed9ec1d537ca50239271813b6bd8874953b76b335e01218b613a89e002ed03396e09d59952a97fb90000000000000000ccd848786d8a79c2515bfa5bdf0311056c36b6d547e45684236e6151779b4be2712c382bb27c4fad40314fd39244f216a0f8fafccd3d5dbb0000000000000000f2bd155fddccbb729456626fef36f5de51efdb52f506a3bd94e3a1bea866a4572176b56a6d307f441c5ef183a305c2290c0a4a7a8a0d96500000000000000000d730cc84bf96e43814ab06985006d91541100b80c0190cc141dc9aa2ef86a3c86308a96447bf2f3b853af5b2f6d256a73f49fc006c230fea0000000000000000345e05188a185d029d659229bf4b87627301c58b5f4cc47192cf30a68b418b4be706c1e26b1708eb35be5529cdc926ad68524dc2cc17884800000000000000002c9f03679be030d34af67b08d53f4626e14ae4f6a7e012b387560c7471035ff4cb8ceba3cf1c8782c4ddc9e8be9bdd7972c29bc16b234dfc0000000000000000927c0bddff682609ec5e8fcb35addd0a110765b75f0c5c57763a67ad768e50a61102b08a1d263d546184a466103b4ab1a77e9c5818cd8b30000000000000000045c31a3b088db55b5602adff7a82a9b4dab23ad951decd0e38c510d2aa8904eb6635e2ac3f4a822038a103cfb1e4e1d3591dfacc7728391e00316e42006efcc4001a42fa003ef4330062ee0d00020ddc000e79750049baf1002ad4040001ab7c00086c72003ea13e007d189e0075137100471ad0000489ea0045ea2d00399b950050d988006676e6007f502000366b2d000ce7bc00350ffb005d824c003692cf005b2bd1002557e7007bce2a007f73a6006a0d3f000043d70059777a004e72bb002e41ba00736c75000ceed6003cdd890019e03600715bd7000d84390002a3d5007089170026e0ce002e53720035fac4003486e700143cc2001fc8c7005a11dc00382bc8006ac5d90011892f003594d30028810400617ce6005976630057e649007bfd22007cb84c005a5b2e006f91f60018108e0006968b0021f310003ead4e0076b2c900144748002f42bc0048a71b0077c70700534767006dbdb3006c7a22001995d7007339910013debc0058cadd005e61e900414b21003f1df30018b99800714c9e007c17be0045d3fb002a7ac6000bb50f004454950025c2e7001d2b81004454d700114d16007cc0210000e9630034ccf00062aea60053a825005ff20d0024c60c000212d1007208da00115f4c002ca7590067be0f0000fc55000e3b1d004e70f800255c63001fe6b2007f13aa0070b59900402eb0002e0ea4000db081003e8a92002eeed6001f4eae00365bee003d5243007ecfc8006de980003dd5a9004eb2810048fd93003a7ce8003c15a0002da663003355cf003a5ee00057d89b005caa27007e951a005c26e7002657b1006a684300173da70071153c005707eb004dabca0064387b0072f567006efc8c0057cfd0004ede060070a26600449fb40045ae44003ffa2f003408c100090c740042ce02001a43e2001e1c36004f131b001d4fe9005896bf0000cfe80072612500066ca90013b7b6001fb490006880b1004fcfe2004c3dc700489fe50073b81f004ea2b70018d99a00329a57003b3ac5003564600004f8e1006812e6005251340001447a0035daca0008217a0024d448003c6cb60014249f00567324002cd00900206c05000733f9002956420063e7f90009786c000ae61d0033152c00428ea7002659a000585279005c92340070b93f007fbf28000711d900571d3c007e6694007d006f00016ae3001001f60031f0410067b2640053e62600036b3f003adf410057dd470026e33a000db6e50038d390007eb3a600121d35003eeb09002078bb005281620030888d004bf906002329ac0048763c003496c900097b6c00027344001752f5002d5a21004b2cee00103cc300023fe7007d5caf005492cf000694f100295ebe003de5230018d5ce0031e9220007d6900070c0af0047c286002601150047a053007982570031d02b0004631e00597bc9004c78e9002db2ab0057e8280018e87500297c7a007249c5005961de00254c8f00072f3d0037d2760061f54d0030b2f200161116002f4e7500146a5d0075572b0045ca52005b45f9004154460077b8370002f24600182be20013437c00118a78003a1a42002368be007dcbc6005b853f00314a29006834cd006cb2ff000483020065466600280bda004f3cc1003aaae000106ccc00666023001c5b6e007b7fc5002c887b001c5c3c000a081f006500b900775c5f0056d5e600294b6d0027124c0062eb9e001e1e730041636b00677991005512f8005dcc570013bf340033b36e005da696004e14400024a7980038bfc0005ef05400328d2d007c598c00097971004e0230003d5eef003d37f200481576005ea368002faaa5006da6e2005619e7007289c30047fe0b002aa32e000620a50012334b00404ba60021314b0049287600673e740075ddd5007d939500618bc200191c2e004e6d5c0051f581002635980014e11e0055a8e9000568e1003ad41c0045af9c003d225200518b9b0028ad44001394c6005e5f50000908650024a94e00348ddf007db439000721b10078b4a800017bed0075bf2f0033495a00346271006d34c200160944000e131a003c0339001f5d28006839c6000cc5d7007b95d200133fb50015caff001001ea002ad8740074d49600266ebf00647601006694a40044c6760040ad650042e3e2000ee38600431ac5006a66c40056508f007ea69c00244b05002660490016cf0900426c84007613030071c721000fa8fa0048c93e004fd3d2003d65fd005b0118002f977d005372720078e7fb004fc427005b78e80077a6900065f69e005a07ee00383b2400319db1000e559a00267c31000970950030ecac006ec34400448712005bbe7400286c020059dd4b0060946d0046d319005b31a2006842d3000f0afe0012bfdd006c00a4002bcf0000375e330008a8310037f6dd006387d00075a436006a379c0063a6620075adbb007004f6002356c600555b0a00671f31004266f0007a4530001a213600351809002d4e3d0054189c0078995d003a331a00048b0900498cde0078b812002ac3d200517af7005a767a002b31f90052ae3d0038c67b0017063b00039ba1005a743d007454e0002c9f76003698cf004e29950050c82c006e2ea0003e66c6006ea95d003c534f001aacd7002b9db10065186a0035fcd9002c219c007a8c3a0074b11b00414e470017be1700654eee003691ae004340a200102ed100626623001fdb0500746d1d0006e54500000bbb005821680015569c00272d03003028de001594ed00485cc9002cc9f80070f170007421a7004824d70019a515000dfae90052e9d300460982006b943200644b70006ef21900792e47005b2f2600729803005a5f4f006070dd003299370032dca20037d1e7007449ea002da233001c74b10032e7c4004a2835001b3345000ae16c005fd5740013b1f6007b843a003b7b0b0022cc440075fba40060cadf00344f130000000000000000a9fd5200857d664dba3ce5c4f7725aa6254dc526ae2142f3a6e2053388d7d6e3c75efc304e1b2e2e99ca1d53c0b58de1c73aef2d55770b16000000000000000013a17034ca5232f76d83f4220097e9f8eef89a48a0f3b3aa588163a7e73284d19e7b5b99efc4c550eefd4f75e2d9d2ad89c598528971bf5b0000000000000000b50984f72ac0c9dbd360fc98641fdf2e1eb51b09581ffd4e8d3d643e94dcc2053b223617416432883473145c30e3887f78a9f38b8efcb00d0000000000000000629a6dd640b4889fcba1fae775e7b2ff8cfe3a74a0b34b9097adb23d33e887b9ca41aad63236e95418f93e1d94e907166d30cf5974be84b60000000000000000eb54f967aff936ec28cf337b40692bc9beeff47f3fe70340c0b603ff93dd00177ac50a4d092db95a9cf7569bb840e0c6be23655d10796c3900000000000000006ba99d9010c91a230d42eaa02233548fae1024ad0af96c44f3f5b58575f279b1e3a10e7c5cfa4dd8de894a9592cf90bd6b1c5e4157996baa0000000000000000aea405a420fcfefc3327b7879275963f93c9492ab81bb97d5f07050332c2b246bfceb02c6dbb1deb8ed3c7d44d83c054dc919eae8864c41f000000000000000066f49657acbe88477c1da06fe0b7561312613e2ac835bfde91f62a66ad5690489ec5761ffd130cc8ac4894cca1feee766d8e7ec4942788b80049fe2400399523000bee33000b292a00049f9d003ca5550062e1ed006fc8f30068becf004506d9005b0f7b001c8a320004b016000603a200286b9d001dac5f004ae53c001d53ca0060c29900213f95004239fd0078e00d001caf46007361b8005035cf002176bf001a324e0005fe030021577c005be39c002dff1400533a1b0038c0ae002575a70010ebc70014743c006e4872007d26c400653212000170c000095b760013fe3500522036005987870014ac8c0021d9e3007db5f6007e832c0010d5f0000872f6004b87dd00171aa800507ceb00781f100072c011007dbc2d007cd6b2004a695c0047c37d0062c07e006052070011b2b800180c200036cc3a00658591001b0c2c005b71c8003087a8005e69d700409ba900371c66007bc75900002e670051c998007c98a1000bc1890042ebd20014e995004c8d2b00778da100677da8002faacd005ad61800313e5900195369002f4d05004c0b080062c50500230923006cf49a007faf8000578bdd0046b24f003a920f006cbcd30030c31c0058acce006594a40060edfb00336939004322ca0018a6aa006676db006e1eb30010e107001c84e7005cc73c002a9b66003b14bb0079cdc70049022f0007230800435e87007e8b59003c60090038b7520076280200120a2300230a4d004dc04e000529f40051f32d0040930c003d61de002e4a8e005778470027de7500746ff80042566a00440950000447df0018dcff006516ba0068d9c10051daa5001bf4bd0064b5fe0000e70c007fd92800163712005747c900559189001d883c00574b3c006172c3001542070012202d001bfe1e001689790059dc4400781fea000b0f440058d2e900297d9000062f610025d04f006177b2003abf91005656f90018328d0009b4340003d24e0019b6a10039827400362f1e0025775100340a880028de06005fc03b001f088f0011ffdd0029dc730018c53a00243b020076ee000077d194003326f6006128cd00127ef7003cb3490048c86c0011b6a600530b46003aa538000c8d0d0070792c004682980067826b00006ca400257281003c60d00061ab98001d53ca0034fac5001caf4600213f950006fff4004239fd0060c299000c7e4900004acf005cccb3001932ac006b985400300e81002f888d001812f8004fc5fd00776d0b0010d5f00072c01100171aa800781f10002f6316004b87dd000223d4007db5f6005987870076848b0021d9e30052203600015cd50014ac8c0013fe3500778fb7003c188300757c8b000adaec00087cde0008df120070c2fb0011fdc60003476000778da10042ebd20051c998004c8d2b000bc18900002e67006af66c005cd6de003a920f00578bdd000030810046b24f006cf49a004f1ce5006cbcd300525b31007414150040b4520068c50100021c0700075438000b672a0046af7c0073f1ce006fc8f300049f9d003995230062e1ed000b292a0049fe2400433aac001b0c2c001a5a7000371c66003087a8003f4458005e69d7005b71c8000418a8006041a8004b195f0003b2420028819c00170cce0043a4130061b1740066adf2002faa32005be39c0079e1fe001a324e0021577c002176bf00533a1b0051e0ed00340a880039827400762bcd002577510019b6a1005701fb00362f1e0003d24e0018ce28002930f7003af4c10026d42b00210f34000e5eb7001ec71e006949a9002decd4000529f40027de75003d61de00577847005195730040930c000b7009007352f4002572810067826b00395d6900006ca40070792c001e3469003c60d0007a1999006e536a00509c750042aeec00171b6a002940e90022f7a7003e115f002733330018a6aa004c76c80060edfb004322ca006594a4006e1eb300196926007e8b59003c817a00230a4d0038b752006dd5de00762802003c600900321fb30072199400131468007509b100776b1e0046195700008cb10076d58e00552100006dbfd4000b0f44001689790015420700781fea001bfe1e006172c3002603bd001d883c00163712001b2a0300559189007fd928002894c5005747c90000e70c006bfa47002fd308000660f30009d302002e309f007c02f80046f9c5006090ca00201fc600243b020056038e0011ffdd0018c53a001f088f0077d1940008f201";
 
 /// @notice One copy of the table: (forward pointer, inverse pointer). The
 ///         forward pointer is what nttFwMontPackedDotTb takes; the inverse one
-///         is what nttInvMontPackedTailTb takes (its eight composed words), and
+///         points to the midpoint of the inverse twiddles, so that
 ///         the dot matvec kernels read their constants 256 bytes after it.
 function _tablesDot() pure returns (uint256 tb, uint256 ti) {
     bytes memory t = _TW_DOT;
     assembly ("memory-safe") {
         tb := add(t, 32)
-        ti := add(tb, 2304)
+        ti := add(tb, 2816)
     }
 }
 
+// Every transform loop processes eight octets. Its pointer advances by
+// exactly one eighth of the fixed span, so equality after the increment
+// suffices to terminate without a separate entry check.
+//
+// Shared phase extraction in both directions. Let h_i be the upper 32
+// bits of lane i and write q*h_i = 2^32*a_i + b_i. Modulo 2^256-1,
+// multiplying the upper halves by q*2^192 places a_i at bit 64*i and
+// b_i at bit (64*i-32) mod 256. The fields never overlap. Since a_i < q,
+// the recombined word is strictly below 2^256-1, even if all b_i are
+// 0xffffffff. The low mask selects exactly floor(q*h_i/2^32).
+
+/// @dev The first three layers evaluate E(r^2) +/- O(r) with seven
+///      packed Q0.64 dot products. The rounding bias of each sum lies
+///      between 2^32 and 2^64/q, so truncation and scaling recover the
+///      canonical value. A single 7q lift on the constant term keeps
+///      outputs in (4q,12q). Each of the next three layers adds or subtracts
+///      a canonical residue. Thus every multiplier takes x in (2q,14q).
+///      The constants ceil(2^64*w/q)+2048 give phase error in
+///      [2048*x, 2049*x + 14q), including the previous lane's carry.
+///      This interval lies in (2^32, 2^64/q) as required for truncation.
 /// @notice The forward transform of a packed polynomial, written in the lane
 ///         split of the dot matvec kernels: the 128 words at `d`, for the
 ///         packed word of coefficients c0 .. c3 an even word c0 | c2 << 64 and
@@ -87,268 +106,199 @@ function nttFwMontPackedDotTb(uint256[] memory A, uint256 tb, uint256 d) pure {
     assembly ("memory-safe") {
         {
             let p := add(A, 32)
-            let m32 := _M32
-            for { let i := 0 } lt(i, 8) { i := add(i, 1) } {
-                let c0, c2, c4, c6
+            // Cache the two lifts so the optimizer adds each once per input.
+            mstore(0, _Q4_7)
+            mstore(32, _FW_PRE)
+            for { let end := add(p, 256) } 1 {} {
+                let v0, v1, v2, v3
                 {
-                    let u0 := mload(p)
-                    let t :=
-                        shr(
-                            32,
-                            add(
-                                mul(mload(add(p, 0x400)), 0x64f7),
-                                mul(and(mul(mload(add(p, 0x400)), 0x92e0bb09), m32), 8380417)
-                            )
+                    let x := add(mload(p), mload(0))
+                    let y :=
+                        and(
+                            mulmod(
+                                and(add(mul(mload(add(p, 1024)), 0x92e0bb0900ca2087), _FW_BIAS), not(_M32)),
+                                shl(192, 8380417),
+                                not(0)
+                            ),
+                            _M32
                         )
-                    let a0 := add(u0, t)
-                    u0 := sub(add(u0, _Q4_2), t)
-                    let u2 := mload(add(p, 0x200))
-                    t := shr(
-                        32,
-                        add(
-                            mul(mload(add(p, 0x600)), 0x64f7),
-                            mul(and(mul(mload(add(p, 0x600)), 0x92e0bb09), m32), 8380417)
-                        )
-                    )
-                    let a2 := add(u2, t)
-                    u2 := sub(add(u2, _Q4_2), t)
-                    t := shr(32, add(mul(a2, 0x581103), mul(and(mul(a2, 0x73078efd), m32), 8380417)))
-                    c0 := add(a0, t)
-                    c2 := sub(add(a0, _Q4_2), t)
-                    t := shr(32, add(mul(u2, 0x77f504), mul(and(mul(u2, 0x72e78afc), m32), 8380417)))
-                    c4 := add(u0, t)
-                    c6 := sub(add(u0, _Q4_2), t)
+                    let s0 := add(x, y)
+                    let s1 := sub(x, y)
+                    let u := add(mload(add(p, 512)), mload(32))
+                    let v := mload(add(p, 1536))
+                    let yA := mul(add(u, v), 0x72f78cfd503a13e5)
+                    let yB := mul(sub(u, v), 0x10020060140441)
+                    let r1 := and(mulmod(and(sub(yA, yB), not(_M32)), shl(192, 8380417), not(0)), _M32)
+                    v2 := add(s1, r1)
+                    v3 := sub(s1, r1)
+                    let r0 := and(mulmod(and(add(yA, yB), not(_M32)), shl(192, 8380417), not(0)), _M32)
+                    v0 := add(s0, r0)
+                    v1 := sub(s0, r0)
                 }
-                {
-                    let u1 := mload(add(p, 0x100))
-                    let t :=
-                        shr(
-                            32,
-                            add(
-                                mul(mload(add(p, 0x500)), 0x64f7),
-                                mul(and(mul(mload(add(p, 0x500)), 0x92e0bb09), m32), 8380417)
-                            )
-                        )
-                    let a1 := add(u1, t)
-                    let b1 := sub(add(u1, _Q4_2), t)
-                    u1 := mload(add(p, 0x300))
-                    t := shr(
-                        32,
-                        add(
-                            mul(mload(add(p, 0x700)), 0x64f7),
-                            mul(and(mul(mload(add(p, 0x700)), 0x92e0bb09), m32), 8380417)
-                        )
-                    )
-                    let a3 := add(u1, t)
-                    u1 := sub(add(u1, _Q4_2), t)
-                    t := shr(32, add(mul(a3, 0x581103), mul(and(mul(a3, 0x73078efd), m32), 8380417)))
-                    a3 := sub(add(a1, _Q4_2), t)
-                    a1 := add(a1, t)
-                    t := shr(32, add(mul(u1, 0x77f504), mul(and(mul(u1, 0x72e78afc), m32), 8380417)))
-                    u1 := sub(add(b1, _Q4_2), t)
-                    b1 := add(b1, t)
-                    t := shr(32, add(mul(a1, 0x39e44), mul(and(mul(a1, 0x9e33e1bc), m32), 8380417)))
-                    mstore(p, add(c0, t))
-                    mstore(add(p, 0x100), sub(add(c0, _Q4_2), t))
-                    t := shr(32, add(mul(a3, 0x740119), mul(and(mul(a3, 0xa7e8dee7), m32), 8380417)))
-                    mstore(add(p, 0x200), add(c2, t))
-                    mstore(add(p, 0x300), sub(add(c2, _Q4_2), t))
-                    t := shr(32, add(mul(b1, 0x728129), mul(and(mul(b1, 0x9fe85ed7), m32), 8380417)))
-                    mstore(add(p, 0x400), add(c4, t))
-                    mstore(add(p, 0x500), sub(add(c4, _Q4_2), t))
-                    t := shr(32, add(mul(u1, 0x71e24), mul(and(mul(u1, 0x9e3461dc), m32), 8380417)))
-                    mstore(add(p, 0x600), add(c6, t))
-                    mstore(add(p, 0x700), sub(add(c6, _Q4_2), t))
-                }
+                // Pair reflected rows before phase extraction. The halves are exact.
+                let x3 := mload(add(p, 768))
+                let x5 := mload(add(p, 1280))
+                let p1 := add(x3, x5)
+                x3 := sub(x3, x5)
+                let x1 := add(mload(add(p, 256)), mload(32))
+                let x7 := mload(add(p, 1792))
+                let p0 := add(x1, x7)
+                x1 := sub(x1, x7)
+                let y0 := add(mul(p0, 0x9e3421cc0abf17b1), mul(p1, 0xa3e89edfe6bbef2f))
+                let y1 := add(mul(x1, 0x40100380c029), mul(x3, 0x400400801805011))
+                let z0 := add(mul(p0, 0xa3e89edfe6bbef2f), mul(p1, 0x61cbde33f540e850))
+                let z1 := sub(mul(x1, 0x400400801805011), mul(x3, 0x40100380c029))
+                let t0 := and(mulmod(and(sub(y0, y1), not(_M32)), shl(192, 8380417), not(0)), _M32)
+                mstore(p, add(v0, t0))
+                mstore(add(p, 256), sub(v0, t0))
+                let t3 := and(mulmod(and(add(y0, y1), not(_M32)), shl(192, 8380417), not(0)), _M32)
+                mstore(add(p, 1536), add(v3, t3))
+                mstore(add(p, 1792), sub(v3, t3))
+                let t1 := and(mulmod(and(add(z0, z1), not(_M32)), shl(192, 8380417), not(0)), _M32)
+                mstore(add(p, 512), add(v1, t1))
+                mstore(add(p, 768), sub(v1, t1))
+                let t2 := and(mulmod(and(sub(z0, z1), not(_M32)), shl(192, 8380417), not(0)), _M32)
+                mstore(add(p, 1024), add(v2, t2))
+                mstore(add(p, 1280), sub(v2, t2))
                 p := add(p, 0x20)
+                if eq(p, end) { break }
             }
         }
         {
             let p := add(A, 32)
-            let m32 := _M32
+
             let tw := tb
-            let tu := add(tb, 256)
-            for { let end := add(p, 0x800) } lt(p, end) {} {
-                // the block's seven twiddles (t = 16 at 0, t = 8 at 32 and 64, t = 4 at
-                // 96 .. 192), composed once in the table (one word per block)
-                mstore(0, mload(tw))
-                tw := add(tw, 32)
+            let tu := add(tb, 512)
+            // Cache the lane mask and q in scratch for the in-word pass.
+            mstore(0, _M32)
+            mstore(32, 8380417)
+            for { let end := add(tu, 2048) } lt(tu, end) {} {
+                let twiddle := mload(tw)
+                let tw2 := mload(add(tw, 32))
+                let base2 := shr(128, twiddle)
+                let base1 := and(shr(64, twiddle), 0xffffffffffffffff)
+                tw := add(tw, 64)
                 let c0, c2, c4, c6
                 {
                     let u0 := mload(p)
-                    let t := mul(mload(add(p, 0x80)), and(mload(0), 0xffffffff))
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    let t := mul(mload(add(p, 0x80)), and(twiddle, 0xffffffffffffffff))
+                    t := and(mulmod(and(t, not(_M32)), shl(192, 8380417), not(0)), _M32)
                     let a0 := add(u0, t)
-                    u0 := sub(add(u0, _Q4_2), t)
+                    u0 := sub(u0, t)
                     let u2 := mload(add(p, 0x40))
-                    t := mul(mload(add(p, 0xc0)), and(mload(0), 0xffffffff))
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    t := mul(mload(add(p, 0xc0)), and(twiddle, 0xffffffffffffffff))
+                    t := and(mulmod(and(t, not(_M32)), shl(192, 8380417), not(0)), _M32)
                     let a2 := add(u2, t)
-                    u2 := sub(add(u2, _Q4_2), t)
-                    t := mul(a2, and(shr(32, mload(0)), 0xffffffff))
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    u2 := sub(u2, t)
+                    t := mul(a2, base1)
+                    t := and(mulmod(and(t, not(_M32)), shl(192, 8380417), not(0)), _M32)
                     c0 := add(a0, t)
-                    c2 := sub(add(a0, _Q4_2), t)
-                    t := mul(u2, and(shr(64, mload(0)), 0xffffffff))
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    c2 := sub(a0, t)
+                    t := mul(u2, base2)
+                    t := and(mulmod(and(t, not(_M32)), shl(192, 8380417), not(0)), _M32)
                     c4 := add(u0, t)
-                    c6 := sub(add(u0, _Q4_2), t)
+                    c6 := sub(u0, t)
                 }
                 {
                     let u1 := mload(add(p, 0x20))
-                    let t := mul(mload(add(p, 0xa0)), and(mload(0), 0xffffffff))
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    let t := mul(mload(add(p, 0xa0)), and(twiddle, 0xffffffffffffffff))
+                    t := and(mulmod(and(t, not(_M32)), shl(192, 8380417), not(0)), _M32)
                     let a1 := add(u1, t)
-                    let b1 := sub(add(u1, _Q4_2), t)
+                    let b1 := sub(u1, t)
                     u1 := mload(add(p, 0x60))
-                    t := mul(mload(add(p, 0xe0)), and(mload(0), 0xffffffff))
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    t := mul(mload(add(p, 0xe0)), and(twiddle, 0xffffffffffffffff))
+                    t := and(mulmod(and(t, not(_M32)), shl(192, 8380417), not(0)), _M32)
                     let a3 := add(u1, t)
-                    u1 := sub(add(u1, _Q4_2), t)
-                    t := mul(a3, and(shr(32, mload(0)), 0xffffffff))
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
-                    a3 := sub(add(a1, _Q4_2), t)
+                    u1 := sub(u1, t)
+                    t := mul(a3, base1)
+                    t := and(mulmod(and(t, not(_M32)), shl(192, 8380417), not(0)), _M32)
+                    a3 := sub(a1, t)
                     a1 := add(a1, t)
-                    t := mul(u1, and(shr(64, mload(0)), 0xffffffff))
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
-                    u1 := sub(add(b1, _Q4_2), t)
+                    t := mul(u1, base2)
+                    t := and(mulmod(and(t, not(_M32)), shl(192, 8380417), not(0)), _M32)
+                    u1 := sub(b1, t)
                     b1 := add(b1, t)
-                    t := mul(a1, and(shr(96, mload(0)), 0xffffffff))
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    let laneMask := mload(0)
+                    let modulus := mload(32)
+                    t := mul(a1, and(tw2, 0xffffffffffffffff))
+                    t := and(mulmod(and(t, not(_M32)), shl(192, 8380417), not(0)), laneMask)
                     {
                         let W := add(c0, t)
                         let U := mload(tu)
-                        let K := and(U, _DOT_M32)
-                        U := and(shr(32, U), _DOT_M32)
-                        mstore(d, or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417))))
-                        W := add(xor(W, _DOT_X13), _DOT_D13)
-                        mstore(
-                            add(d, 0x20),
-                            or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417)))
-                        )
+                        let K := and(U, laneMask)
+                        U := and(shr(32, U), laneMask)
+                        mstore(d, or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
+                        W := sub(_DOT_D13, xor(W, _DOT_X13))
+                        mstore(add(d, 0x20), or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
                     }
                     {
-                        let W := sub(add(c0, _Q4_2), t)
+                        let W := sub(c0, t)
                         let U := mload(add(tu, 0x20))
-                        let K := and(U, _DOT_M32)
-                        U := and(shr(32, U), _DOT_M32)
-                        mstore(
-                            add(d, 0x40),
-                            or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417)))
-                        )
-                        W := add(xor(W, _DOT_X13), _DOT_D13)
-                        mstore(
-                            add(d, 0x60),
-                            or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417)))
-                        )
+                        let K := and(U, laneMask)
+                        U := and(shr(32, U), laneMask)
+                        mstore(add(d, 0x40), or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
+                        W := sub(_DOT_D13, xor(W, _DOT_X13))
+                        mstore(add(d, 0x60), or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
                     }
-                    t := mul(a3, and(shr(128, mload(0)), 0xffffffff))
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    t := mul(a3, and(shr(64, tw2), 0xffffffffffffffff))
+                    t := and(mulmod(and(t, not(_M32)), shl(192, 8380417), not(0)), laneMask)
                     {
                         let W := add(c2, t)
                         let U := mload(add(tu, 0x40))
-                        let K := and(U, _DOT_M32)
-                        U := and(shr(32, U), _DOT_M32)
-                        mstore(
-                            add(d, 0x80),
-                            or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417)))
-                        )
-                        W := add(xor(W, _DOT_X13), _DOT_D13)
-                        mstore(
-                            add(d, 0xa0),
-                            or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417)))
-                        )
+                        let K := and(U, laneMask)
+                        U := and(shr(32, U), laneMask)
+                        mstore(add(d, 0x80), or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
+                        W := sub(_DOT_D13, xor(W, _DOT_X13))
+                        mstore(add(d, 0xa0), or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
                     }
                     {
-                        let W := sub(add(c2, _Q4_2), t)
+                        let W := sub(c2, t)
                         let U := mload(add(tu, 0x60))
-                        let K := and(U, _DOT_M32)
-                        U := and(shr(32, U), _DOT_M32)
-                        mstore(
-                            add(d, 0xc0),
-                            or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417)))
-                        )
-                        W := add(xor(W, _DOT_X13), _DOT_D13)
-                        mstore(
-                            add(d, 0xe0),
-                            or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417)))
-                        )
+                        let K := and(U, laneMask)
+                        U := and(shr(32, U), laneMask)
+                        mstore(add(d, 0xc0), or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
+                        W := sub(_DOT_D13, xor(W, _DOT_X13))
+                        mstore(add(d, 0xe0), or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
                     }
-                    t := mul(b1, and(shr(160, mload(0)), 0xffffffff))
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    t := mul(b1, and(shr(128, tw2), 0xffffffffffffffff))
+                    t := and(mulmod(and(t, not(_M32)), shl(192, 8380417), not(0)), laneMask)
                     {
                         let W := add(c4, t)
                         let U := mload(add(tu, 0x80))
-                        let K := and(U, _DOT_M32)
-                        U := and(shr(32, U), _DOT_M32)
-                        mstore(
-                            add(d, 0x100),
-                            or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417)))
-                        )
-                        W := add(xor(W, _DOT_X13), _DOT_D13)
-                        mstore(
-                            add(d, 0x120),
-                            or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417)))
-                        )
+                        let K := and(U, laneMask)
+                        U := and(shr(32, U), laneMask)
+                        mstore(add(d, 0x100), or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
+                        W := sub(_DOT_D13, xor(W, _DOT_X13))
+                        mstore(add(d, 0x120), or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
                     }
                     {
-                        let W := sub(add(c4, _Q4_2), t)
+                        let W := sub(c4, t)
                         let U := mload(add(tu, 0xa0))
-                        let K := and(U, _DOT_M32)
-                        U := and(shr(32, U), _DOT_M32)
-                        mstore(
-                            add(d, 0x140),
-                            or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417)))
-                        )
-                        W := add(xor(W, _DOT_X13), _DOT_D13)
-                        mstore(
-                            add(d, 0x160),
-                            or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417)))
-                        )
+                        let K := and(U, laneMask)
+                        U := and(shr(32, U), laneMask)
+                        mstore(add(d, 0x140), or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
+                        W := sub(_DOT_D13, xor(W, _DOT_X13))
+                        mstore(add(d, 0x160), or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
                     }
-                    t := mul(u1, and(shr(192, mload(0)), 0xffffffff))
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
+                    t := mul(u1, shr(192, tw2))
+                    t := and(mulmod(and(t, not(_M32)), shl(192, 8380417), not(0)), laneMask)
                     {
                         let W := add(c6, t)
                         let U := mload(add(tu, 0xc0))
-                        let K := and(U, _DOT_M32)
-                        U := and(shr(32, U), _DOT_M32)
-                        mstore(
-                            add(d, 0x180),
-                            or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417)))
-                        )
-                        W := add(xor(W, _DOT_X13), _DOT_D13)
-                        mstore(
-                            add(d, 0x1a0),
-                            or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417)))
-                        )
+                        let K := and(U, laneMask)
+                        U := and(shr(32, U), laneMask)
+                        mstore(add(d, 0x180), or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
+                        W := sub(_DOT_D13, xor(W, _DOT_X13))
+                        mstore(add(d, 0x1a0), or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
                     }
                     {
-                        let W := sub(add(c6, _Q4_2), t)
+                        let W := sub(c6, t)
                         let U := mload(add(tu, 0xe0))
-                        let K := and(U, _DOT_M32)
-                        U := and(shr(32, U), _DOT_M32)
-                        mstore(
-                            add(d, 0x1c0),
-                            or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417)))
-                        )
-                        W := add(xor(W, _DOT_X13), _DOT_D13)
-                        mstore(
-                            add(d, 0x1e0),
-                            or(mod(shr(192, mul(W, K)), 8380417), shl(64, mod(shr(192, mul(W, U)), 8380417)))
-                        )
+                        let K := and(U, laneMask)
+                        U := and(shr(32, U), laneMask)
+                        mstore(add(d, 0x1c0), or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
+                        W := sub(_DOT_D13, xor(W, _DOT_X13))
+                        mstore(add(d, 0x1e0), or(mod(mul(W, K), modulus), shl(64, mod(mul(W, U), modulus))))
                     }
                 }
                 p := add(p, 0x100)
@@ -361,162 +311,154 @@ function nttFwMontPackedDotTb(uint256[] memory A, uint256 tb, uint256 d) pure {
 
 /// @dev The last six inverse layers for verification. The final octet writes
 ///      four Q0.64 fractions per word, consumed by the phase hint encoders.
+///      For each middle layer, inputs are below L*q (L = 1, 2, 4).
+///      A lift of 2*L*q places every difference in (q, 12q) for exact
+///      phase multiplication. The sixteen twiddle words start at tb-256.
 ///      With B = 2^64 the error from B*r/q is < 2^30 + 1 units modulo B.
-///      Every sum uses at most four operands, totalling < 64q. Rounding each
-///      multiplier upward adds < 64q units. The carry from the previous
-///      lane adds at most 64q more. All four lanes satisfy the same bound.
+///      Sharing one lift of 80q on the first input keeps the total
+///      rounding error nonnegative for each signed sum. model_ntt_dot.py
+///      checks the signed bounds on the exact constants and carries.
 function nttInvPhaseTailTb(uint256[] memory A, uint256 tb) pure {
     assembly ("memory-safe") {
-        {
-            let p := add(A, 32)
-            let m32 := _M32
-            let tw := tb
-            for { let end := add(p, 0x800) } lt(p, end) {} {
-                // the block's seven twiddles (t = 16 at 0, t = 8 at 32 and 64, t = 4 at
-                // 96 .. 192), composed once in the table (one word per block)
-                mstore(0, mload(tw))
-                tw := add(tw, 32)
-                let b0, b1, b2, b3
-                {
-                    let u := mload(p)
-                    let v := mload(add(p, 0x20))
-                    let t := mul(sub(add(u, _Q4_1), v), and(shr(96, mload(0)), 0xffffffff))
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
-                    u := add(u, v)
-                    v := mload(add(p, 0x40))
-                    let w := mload(add(p, 0x60))
-                    let s := mul(sub(add(v, _Q4_1), w), and(shr(128, mload(0)), 0xffffffff))
-                    s := add(s, mul(and(mul(and(s, m32), _QINV), m32), 8380417))
-                    s := shr(32, s)
-                    v := add(v, w)
-                    w := mul(sub(add(u, _Q4_2), v), and(shr(32, mload(0)), 0xffffffff))
-                    w := add(w, mul(and(mul(and(w, m32), _QINV), m32), 8380417))
-                    w := shr(32, w)
-                    b0 := add(u, v)
-                    b2 := w
-                    w := mul(sub(add(t, _Q4_2), s), and(shr(32, mload(0)), 0xffffffff))
-                    w := add(w, mul(and(mul(and(w, m32), _QINV), m32), 8380417))
-                    w := shr(32, w)
-                    b1 := add(t, s)
-                    b3 := w
+        // Keep the inverse in a single subroutine across the six row calls.
+        // Each final iteration advances 32 bytes across a fixed 256-byte span.
+        function inverse(originPtr, tablePtr) {
+            {
+                let p := originPtr
+
+                let tw := sub(tablePtr, 256)
+                for { let end := add(p, 0x800) } 1 {} {
+                    let twiddle := mload(tw)
+                    let base1 := and(shr(64, twiddle), 0xffffffffffffffff)
+                    let tw2 := mload(add(tw, 32))
+
+                    let b0, b1, b2, b3
+                    {
+                        let u := mload(p)
+                        let v := mload(add(p, 0x20))
+                        let t := mul(sub(add(u, _Q4_2), v), and(tw2, 0xffffffffffffffff))
+                        t := and(mulmod(and(t, not(_M32)), shl(192, 8380417), not(0)), _M32)
+                        u := add(u, v)
+                        v := mload(add(p, 0x40))
+                        let w := mload(add(p, 0x60))
+                        let s := mul(sub(add(v, _Q4_2), w), and(shr(64, tw2), 0xffffffffffffffff))
+                        s := and(mulmod(and(s, not(_M32)), shl(192, 8380417), not(0)), _M32)
+                        v := add(v, w)
+                        w := mul(sub(add(u, _Q4_4), v), base1)
+                        w := and(mulmod(and(w, not(_M32)), shl(192, 8380417), not(0)), _M32)
+                        b0 := add(u, v)
+                        b2 := w
+                        w := mul(sub(add(t, _Q4_4), s), base1)
+                        w := and(mulmod(and(w, not(_M32)), shl(192, 8380417), not(0)), _M32)
+                        b1 := add(t, s)
+                        b3 := w
+                    }
+                    {
+                        let u := mload(add(p, 0x80))
+                        let v := mload(add(p, 0xa0))
+                        let t := mul(sub(add(u, _Q4_2), v), and(shr(128, tw2), 0xffffffffffffffff))
+                        t := and(mulmod(and(t, not(_M32)), shl(192, 8380417), not(0)), _M32)
+                        u := add(u, v)
+                        v := mload(add(p, 0xc0))
+                        let w := mload(add(p, 0xe0))
+                        let s := mul(sub(add(v, _Q4_2), w), shr(192, tw2))
+                        s := and(mulmod(and(s, not(_M32)), shl(192, 8380417), not(0)), _M32)
+                        v := add(v, w)
+                        let base2 := shr(128, twiddle)
+                        w := mul(sub(add(u, _Q4_4), v), base2)
+                        w := and(mulmod(and(w, not(_M32)), shl(192, 8380417), not(0)), _M32)
+                        u := add(u, v)
+                        v := mul(sub(add(t, _Q4_4), s), base2)
+                        v := and(mulmod(and(v, not(_M32)), shl(192, 8380417), not(0)), _M32)
+                        t := add(t, s)
+                        s := mul(sub(add(b0, _Q4_8), u), and(twiddle, 0xffffffffffffffff))
+                        s := and(mulmod(and(s, not(_M32)), shl(192, 8380417), not(0)), _M32)
+                        mstore(add(p, 0x80), s)
+                        mstore(p, add(b0, u))
+                        s := mul(sub(add(b1, _Q4_8), t), and(twiddle, 0xffffffffffffffff))
+                        s := and(mulmod(and(s, not(_M32)), shl(192, 8380417), not(0)), _M32)
+                        mstore(add(p, 0xa0), s)
+                        mstore(add(p, 0x20), add(b1, t))
+                        s := mul(sub(add(b2, _Q4_8), w), and(twiddle, 0xffffffffffffffff))
+                        s := and(mulmod(and(s, not(_M32)), shl(192, 8380417), not(0)), _M32)
+                        mstore(add(p, 0xc0), s)
+                        mstore(add(p, 0x40), add(b2, w))
+                        s := mul(sub(add(b3, _Q4_8), v), and(twiddle, 0xffffffffffffffff))
+                        s := and(mulmod(and(s, not(_M32)), shl(192, 8380417), not(0)), _M32)
+                        mstore(add(p, 0xe0), s)
+                        mstore(add(p, 0x60), add(b3, v))
+                    }
+                    tw := add(tw, 64)
+                    p := add(p, 0x100)
+                    if eq(p, end) { break }
                 }
-                {
-                    let u := mload(add(p, 0x80))
-                    let v := mload(add(p, 0xa0))
-                    let t := mul(sub(add(u, _Q4_1), v), and(shr(160, mload(0)), 0xffffffff))
-                    t := add(t, mul(and(mul(and(t, m32), _QINV), m32), 8380417))
-                    t := shr(32, t)
-                    u := add(u, v)
-                    v := mload(add(p, 0xc0))
-                    let w := mload(add(p, 0xe0))
-                    let s := mul(sub(add(v, _Q4_1), w), and(shr(192, mload(0)), 0xffffffff))
-                    s := add(s, mul(and(mul(and(s, m32), _QINV), m32), 8380417))
-                    s := shr(32, s)
-                    v := add(v, w)
-                    w := mul(sub(add(u, _Q4_2), v), and(shr(64, mload(0)), 0xffffffff))
-                    w := add(w, mul(and(mul(and(w, m32), _QINV), m32), 8380417))
-                    w := shr(32, w)
-                    u := add(u, v)
-                    v := mul(sub(add(t, _Q4_2), s), and(shr(64, mload(0)), 0xffffffff))
-                    v := add(v, mul(and(mul(and(v, m32), _QINV), m32), 8380417))
-                    v := shr(32, v)
-                    t := add(t, s)
-                    s := mul(sub(add(b0, _Q4_4), u), and(mload(0), 0xffffffff))
-                    s := add(s, mul(and(mul(and(s, m32), _QINV), m32), 8380417))
-                    s := shr(32, s)
-                    mstore(add(p, 0x80), s)
-                    mstore(p, add(b0, u))
-                    s := mul(sub(add(b1, _Q4_4), t), and(mload(0), 0xffffffff))
-                    s := add(s, mul(and(mul(and(s, m32), _QINV), m32), 8380417))
-                    s := shr(32, s)
-                    mstore(add(p, 0xa0), s)
-                    mstore(add(p, 0x20), add(b1, t))
-                    s := mul(sub(add(b2, _Q4_4), w), and(mload(0), 0xffffffff))
-                    s := add(s, mul(and(mul(and(s, m32), _QINV), m32), 8380417))
-                    s := shr(32, s)
-                    mstore(add(p, 0xc0), s)
-                    mstore(add(p, 0x40), add(b2, w))
-                    s := mul(sub(add(b3, _Q4_4), v), and(mload(0), 0xffffffff))
-                    s := add(s, mul(and(mul(and(s, m32), _QINV), m32), 8380417))
-                    s := shr(32, s)
-                    mstore(add(p, 0xe0), s)
-                    mstore(add(p, 0x60), add(b3, v))
+            }
+            {
+                let p := originPtr
+                // Lift x0 once for all differences. Remove the lift from the all-positive sum.
+                mstore(0, _Q4_80)
+                for { let end := add(p, 0x100) } 1 {} {
+                    let d0, d1, d2, d3
+                    {
+                        let s0
+                        {
+                            let x := add(mload(p), mload(0))
+                            let y := mload(add(p, 0x100))
+                            s0 := add(x, y)
+                            d0 := sub(x, y)
+                        }
+                        let s3
+                        {
+                            let x := mload(add(p, 0x600))
+                            let y := mload(add(p, 0x700))
+                            s3 := add(x, y)
+                            d3 := sub(x, y)
+                        }
+                        let s1
+                        {
+                            let x := mload(add(p, 0x200))
+                            let y := mload(add(p, 0x300))
+                            s1 := add(x, y)
+                            d1 := sub(x, y)
+                        }
+                        let s2
+                        {
+                            let x := mload(add(p, 0x400))
+                            let y := mload(add(p, 0x500))
+                            s2 := add(x, y)
+                            d2 := sub(x, y)
+                        }
+                        let ss1 := add(s2, s3)
+                        s2 := sub(s2, s3)
+                        let ss0 := add(s0, s1)
+                        s0 := sub(s0, s1)
+                        mstore(p, mul(sub(add(ss0, ss1), mload(0)), 0xff00000200801c07))
+                        mstore(add(p, 0x400), mul(sub(ss0, ss1), 0x16d1f44f6ff35e0))
+                        // Share the off-diagonal product between outputs 2 and 6.
+                        let sy := mul(add(s0, s2), 0x668cf871024fb1e8)
+                        mstore(add(p, 0x200), add(sy, mul(s0, 0x200200400c02809)))
+                        mstore(add(p, 0x600), add(sy, mul(s2, 0x200200400c02808)))
+                    }
+                    // Each pair shares two products with the other pair.
+                    let p1 := add(d1, d2)
+                    let p0 := add(d0, d3)
+                    d0 := sub(d0, d3)
+                    d1 := sub(d1, d2)
+                    let pq := mul(add(p0, p1), 0x525c176120194411)
+                    let y0 := sub(pq, mul(p0, 0x7fa4b82ec240328))
+                    let dc := mul(sub(d0, d1), 0x1ffbffbff7fe7fb0)
+                    let y1 := add(dc, mul(d0, 0x3fffff7fdff90))
+                    mstore(add(p, 0x100), add(y0, y1))
+                    mstore(add(p, 0x700), sub(y0, y1))
+                    let z0 := add(pq, mul(p1, 0x63421cc0abf17b07))
+                    let z1 := add(dc, mul(d1, 0x3ffbff7fe7fafef0))
+                    mstore(add(p, 0x500), sub(z0, z1))
+                    mstore(add(p, 0x300), add(z0, z1))
+                    p := add(p, 32)
+                    if eq(p, end) { leave }
                 }
-                p := add(p, 0x100)
             }
         }
-        {
-            let p := add(A, 32)
-            for { let end := add(p, 0x100) } lt(p, end) { p := add(p, 32) } {
-                let d0, d1, d2, d3
-                {
-                    let s0
-                    {
-                        let x := mload(p)
-                        let y := mload(add(p, 0x100))
-                        s0 := add(x, y)
-                        d0 := sub(add(x, _Q4_8), y)
-                    }
-                    let s1
-                    {
-                        let x := mload(add(p, 0x200))
-                        let y := mload(add(p, 0x300))
-                        s1 := add(x, y)
-                        d1 := sub(add(x, _Q4_8), y)
-                    }
-                    let s2
-                    {
-                        let x := mload(add(p, 0x400))
-                        let y := mload(add(p, 0x500))
-                        s2 := add(x, y)
-                        d2 := sub(add(x, _Q4_8), y)
-                    }
-                    let s3
-                    {
-                        let x := mload(add(p, 0x600))
-                        let y := mload(add(p, 0x700))
-                        s3 := add(x, y)
-                        d3 := sub(add(x, _Q4_8), y)
-                    }
-                    let ss0 := add(s0, s1)
-                    let ss1 := add(s2, s3)
-                    s0 := sub(add(s0, _Q4_16), s1)
-                    s2 := sub(add(s2, _Q4_16), s3)
-                    mstore(p, mul(add(ss0, ss1), 0xff00000200801c07))
-                    mstore(add(p, 0x400), mul(sub(add(ss0, _Q4_32), ss1), 0x16d1f44f6ff35e0))
-                    mstore(add(p, 0x200), add(mul(s0, 0x688d1875030fd9f1), mul(s2, 0x668cf871024fb1e8)))
-                    mstore(add(p, 0x600), add(mul(s0, 0x668cf871024fb1e8), mul(s2, 0x688d1875030fd9f1)))
-                }
-                mstore(
-                    add(p, 0x100),
-                    add(
-                        add(mul(d0, 0x6a61cb9e23f1c029), mul(d1, 0x326017a1281ac461)),
-                        add(mul(d2, 0x725817211817c3c1), mul(d3, 0x2a61cc1e43f8c1a9))
-                    )
-                )
-                mstore(
-                    add(p, 0x500),
-                    add(
-                        add(mul(d0, 0x326017a1281ac461), mul(d1, 0x959e3461dc0e3fd8)),
-                        add(mul(d2, 0xd59e33e1bc073e58), mul(d3, 0x725817211817c3c1))
-                    )
-                )
-                mstore(
-                    add(p, 0x300),
-                    add(
-                        add(mul(d0, 0x725817211817c3c1), mul(d1, 0xd59e33e1bc073e58)),
-                        add(mul(d2, 0x959e3461dc0e3fd8), mul(d3, 0x326017a1281ac461))
-                    )
-                )
-                mstore(
-                    add(p, 0x700),
-                    add(
-                        add(mul(d0, 0x2a61cc1e43f8c1a9), mul(d1, 0x725817211817c3c1)),
-                        add(mul(d2, 0x326017a1281ac461), mul(d3, 0x6a61cb9e23f1c029))
-                    )
-                )
-            }
-        }
+        inverse(add(A, 32), tb)
     }
 }

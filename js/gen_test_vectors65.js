@@ -36,7 +36,7 @@ function literalTest(v) {
   s += `// form (A_hat = ExpandA(rho), t1 = NTT(t1 * 2^13), tr = SHAKE256(pk, 64)) by js/mldsa65.js.\n\n`;
   s += 'import {Test, console} from "forge-std/Test.sol";\n';
   s += 'import {ZKNOX_dilithium65} from "../src/ZKNOX_dilithium65.sol";\n';
-  s += 'import {F1600Helper} from "./F1600Helper.sol";\n';
+  s += 'import {F1600Helper} from "./F1600Helper.sol";\n\n';
   s += 'contract KATDilithium65Test is Test {\n';
   s += '    ZKNOX_dilithium65 dilithium;\n\n';
   s += '    function setUp() public {\n';
