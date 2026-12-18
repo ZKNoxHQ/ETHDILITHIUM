@@ -85,10 +85,22 @@ Execution gas of `verify` on the successive experimental branches:
 |`perf/dot-kernels`|8430a13|2026-12-08|933,224|568,851|1,113,813|1,520,873|
 |`perf/dot-kernels`|5490308|2026-12-13|742,154|542,657|893,611|1,245,746|
 |`perf/dot-kernels`|5b9a6b4|2026-12-13|735,126|532,703|885,906|1,235,371|
+|`perf/mldsa-evm-kernels`|4f509be|2026-12-18|579,534|479,675|662,031|916,733|
 
-The last two rows are measured with Forge 1.5.1. For the same code, Forge
-1.10.1 reports 2,500 more on ETHDilithium, ML-DSA-65 and ML-DSA-87 (the
-figures of `VERSION.md` for 5490308).
+The rows for 5490308, 5b9a6b4 and 4f509be use `make bench` with Forge 1.5.1.
+For 5490308, Forge 1.10.1 reports 2,500 more gas on ETHDilithium, ML-DSA-65
+and ML-DSA-87, as recorded in `VERSION.md`.
+
+On [`perf/mldsa-evm-kernels`](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/4f509be262b9d7128ff84fea8dbcdbe7b716d2bc/bench/mldsa),
+each NIST verifier deploys two stateless EVM kernels at construction. One
+unrolls the forward NTT. The other fuses the matrix-vector product with the
+inverse NTT, one row at a time. Each call reads the expanded key from
+calldata. The ABI and signature formats are unchanged. ETHDilithium shares
+the optimized ML-DSA-44 response and hint decoders and keeps its SSTORE2 key.
+
+Compared with 5b9a6b4, `verify` uses 21.17% less gas for ML-DSA-44,
+25.27% less for ML-DSA-65, 25.79% less for ML-DSA-87 and 9.95% less for
+ETHDilithium. These figures exclude deployment and transaction calldata costs.
 
 On `exp/packed-verifier` the ML-DSA-44 key is an SSTORE2 blob; from
 `mldsa65-calldata` on it is passed in the calldata, as for ML-DSA-65 and -87.
