@@ -21,7 +21,7 @@
 #                   five (ML-DSA-65) and seven (ML-DSA-87)
 #   4. z decoder    the swap stage and the rotations of _unpackZRotCalldata
 #                   (18-bit fields) and _unpackZRotCalldata65 / 87 (20-bit
-#                   fields, via one or two loads): no carry can reach a kept bit, for
+#                   fields, via two or three loads): no carry can reach a kept bit, for
 #                   any input, and every input bit lands where BitUnpack
 #                   puts it
 #   5. UseHint      the fixed-point form of useHintFrac (ML-DSA-44) against
@@ -470,12 +470,33 @@ def check_rotation(r, k, keep, modulus):
             assert cov[j] == 1 and not carry[j], (width, j)
 
 
-def decoder_products(source, level, windows):
-    decoder = source.split(f"function _unpackZRotCalldata{level}")[1].split("// Row i starts")[0]
-    groups = re.findall(
+def product_terms(decoder):
+    return re.findall(
         r"and\((mul(?:mod)?)\(and\(w,(0x[0-9a-f]+)\),(0x[0-9a-f]+)(,modulus|,0x[0-9a-f]+)?\),(0x[0-9a-f]+)\)",
         re.sub(r"\s+", "", decoder),
     )
+
+
+def check_products(groups):
+    products = []
+    sources = targets = 0
+    for op, mask, factor, arg, target in groups:
+        assert (op == "mulmod") == bool(arg)
+        modulus = M256 if arg == ",modulus" else int(arg[1:] or "0", 16)
+        r, k, keep = (int(x, 16) for x in (mask, factor, target))
+        assert 0 < r <= M256 and 0 < k <= M256 and 0 < keep <= M256
+        assert 0 <= modulus <= M256 and bool(modulus) == bool(arg)
+        assert not (sources & r or targets & keep)
+        sources |= r
+        targets |= keep
+        check_rotation(r, k, keep, modulus)
+        products.append((modulus, r, k, keep))
+    return products, sources, targets
+
+
+def decoder_products(source, level, windows):
+    decoder = source.split(f"function _unpackZRotCalldata{level}")[1].split("// Row i starts")[0]
+    groups = product_terms(decoder)
     if level == 44:
         # The final two rotations are identical to the validated
         # ETHDilithium tail and use the same -2 and 0 load offsets.
@@ -483,17 +504,7 @@ def decoder_products(source, level, windows):
         assert all(x[0] == "mulmod" and x[3] == ",modulus" for x in groups[-2:])
         groups = groups[:-2]
     assert len(groups) == 5 * windows and groups == groups[:5] * windows
-    products = []
-    sources = targets = 0
-    for op, mask, factor, arg, target in groups[:5]:
-        assert (op == "mulmod") == bool(arg)
-        modulus = M256 if arg == ",modulus" else int(arg[1:] or "0", 16)
-        r, k, keep = (int(x, 16) for x in (mask, factor, target))
-        assert not (sources & r or targets & keep)
-        sources |= r
-        targets |= keep
-        check_rotation(r, k, keep, modulus)
-        products.append((modulus, r, k, keep))
+    products, sources, targets = check_products(groups[:5])
     bits, mask, moduli = (
         (18, M18X4, [202, 220, 240, 0, 0]) if level == 44
         else (20, M20X4, [256, 244, 0, 0, 252])
@@ -531,9 +542,94 @@ for w in [M256, *(1 << i for i in range(256)), *(rng.getrandbits(256) for _ in r
         expected = word([(encoded >> (18 * (4*i+j))) & 0x3FFFF for j in range(4)])
         assert ((group >> d) & M18X4) == expected
 
-products65 = decoder_products(CORE65, 65, 7)
 products87 = decoder_products(CORE87, 87, 7)
-assert products65 == products87
+
+
+def nested(op, terms):
+    return terms[0] if len(terms) == 1 else f"{op}({terms[0]},{nested(op, terms[1:])})"
+
+
+def at(base, n):
+    return base if not n else f"{'add' if n > 0 else 'sub'}({base},{abs(n)})"
+
+
+def window65(block, i):
+    # Read the constants from the emitted Yul. Reconstruct the entire
+    # straight-line block so a changed operator, load or store cannot be
+    # skipped by the operand patterns. src points two bytes before z.
+    tail = i == 7
+    offsets = (-2, 0) if tail else (-4, -2, 0)
+    shifts = (0,) if tail else (40, 20, 0)
+    masks = re.findall(r"and\(calldataload\([^)]*\)\)?,(0x[0-9a-f]+)\)", block)
+    assert len(masks) == len(offsets)
+    loads = [(off, int(m, 16)) for off, m in zip(offsets, masks)]
+    loaded = 0
+    for _, m in loads:
+        assert 0 < m <= M256 and not (m & loaded)
+        loaded |= m
+    groups = product_terms(block)
+    products, sources, targets = check_products(groups)
+    assert [m.bit_length() for m, *_ in products] == ([256, 256] if tail else [244, 0, 184, 232])
+    assert sources & loaded == sources and sources.bit_count() == 80 * len(shifts)
+    assert targets == sum(M20X4 << d for d in shifts)
+    if tail:
+        assert [m for _, m in loads] == [SWL, SWH]
+        assert products == [(M256, Z65["R1"+k], Z65["K1"+k], Z65[t]) for k,t in (("A","TE"),("B","TO"))]
+    else:
+        assert sources == loaded == (1 << 240) - 1
+
+    gather = [f"and(calldataload({at('src', 2 + off + (0 if tail else 30*i))}),{m})"
+              for off,m in zip(offsets, masks)]
+    scatter = [f"and({op}(and(w,{r}),{k}{arg}),{keep})" for op,r,k,arg,keep in groups]
+    expected = "letw:=" + nested("add", gather)
+    expected += "letfieldsZ:=" + nested("or" if tail else "add", scatter)
+    u = 1 << 20
+    hi = (u - 197) * (1 + u + u*u)
+    lo = hi - u - u*u + u**3 + (198 * (u + u*u) if tail else 0)
+    expected += f"bad:=or(bad,xor(add(fieldsZ,{lo*rep:#x}),sub({hi*rep:#x},fieldsZ)))"
+    for j,d in enumerate(shifts):
+        dst = at("dst", 0 if tail else 96*i + 32*j)
+        value = f"shr({d},fieldsZ)" if d else "fieldsZ"
+        expected += f"mstore({dst},sub({(q + u//2)*rep:#x},and({value},{M20X4:#x})))"
+    assert block == expected, ("ML-DSA-65 generated window", i)
+    return loads, products, shifts
+
+
+def decoder65(source):
+    body = source.split("function _unpackZRotCalldata65(")[1].split("\n}")[0]
+    body = re.sub(r"\s+", "", re.sub(r"//[^\n]*", "", body))
+    body = re.sub(r"0x[0-9a-f]+", lambda m: hex(int(m[0], 16)), body)
+    assert "letsrc0:=sub(zBytes.offset,2)" in body
+    for i in range(5):
+        assert f"unpack({at('src0', 640*i)},p{i})" in body
+    assert "letmodulus:=not(0)letend:=add(dst,2016)for{}1{}{" in body
+    assert "src:=add(src,210)dst:=add(dst,672)ifeq(dst,end){break}}" in body
+    blocks = re.findall(r"\{(letw:=[^{}]+)\}", body)
+    assert len(blocks) == 8
+    windows = [window65(block, i) for i, block in enumerate(blocks)]
+    assert windows[:7] == windows[:1] * 7
+    return windows[0], windows[-1]
+
+
+def apply65(frame, window):
+    loads, products, shifts = window
+    start = -loads[0][0]
+    w = sum(int.from_bytes(frame[start+off:start+off+32], "big") & m for off,m in loads)
+    group = sum((((w & r) * k) % (modulus or 2**256)) & keep for modulus,r,k,keep in products)
+    return tuple((group >> d) & M20X4 for d in shifts)
+
+
+full65, tail65 = decoder65(CORE65)
+# Disjoint masks and check_rotation establish a bit map. Its basis
+# includes every surrounding byte read by any of the overlapping loads.
+for window, start, size in ((full65, 4, 30), (tail65, 2, 10)):
+    for bit in range(8 * (32 + start)):
+        frame = (1 << bit).to_bytes(32 + start, "little")
+        raw = int.from_bytes(frame[start:start+size], "little")
+        expected = tuple(word([(raw >> (20*(4*i+j))) & 0xFFFFF for j in range(4)])
+                         for i in range(size // 10))
+        assert apply65(frame, window) == expected, (size, bit)
+print("4. Verity ML-DSA-65: 7 full windows and tail, 288 + 272 single-bit inputs including guard bytes")
 
 
 def fields20(w, products, order):
@@ -551,7 +647,9 @@ def fields20(w, products, order):
 def decode65(w):
     # Both 20-bit decoders read bytes 1..30 of the reference word
     # in the low 240 bits. Surrounding bytes are discarded by the masks.
-    fields = fields20((w >> 8) | (0xFF << 248), products65, (0,20,40))
+    fields = apply65(b"\xff"*3 + w.to_bytes(32, "big") + b"\xff", full65)
+    assert fields == fields20((w >> 8) | (0xFF << 248), products87, (0,20,40))
+    assert fields[:1] == apply65(b"\xff" + w.to_bytes(32, "big") + b"\xff", tail65)
     w = ((w & SWH) >> 8) + ((w & SWL) << 8)
     for j in (1, 2):
         v = (mulmod_ones(w & Z65[f"R{j}A"], Z65[f"K{j}A"]) & Z65["TE"])
@@ -589,7 +687,8 @@ for source, minimum in ((CORE65, 197), (CORE87, 121)):
     rep = sum(1 << (64*j) for j in range(4))
     skip = (minimum + 1) * (unit + unit**2)
     assert int(re.search(r"uint256 mask = (0x[0-9a-f]+);", source)[1], 16) == rep * flags
-    assert all(hex(x*rep) in source for x in (lo, hi, lo + skip))
+    literals = {int(x, 16) for x in re.findall(r"0x[0-9a-f]+", source)}
+    assert all(x*rep in literals for x in (lo, hi, lo + skip))
     for f in range(unit):
         carry = (f + limit) >> 20
         borrow = f > limit

@@ -4,7 +4,7 @@ The three FIPS verifiers share a forward NTT kernel. Each parameter set has its 
 
 ## Measuring this revision
 
-See the [current gas measurements and validation reports](validation/README.md) and [Lean proof scope](../../formal/README.md). Run `bash bench/mldsa/replay_all.sh` to compare against the [last branch commit with independent oracles](https://github.com/ZKNoxHQ/ETHDILITHIUM/commit/7cf3811090c9fd675d10b377860d6c02a32d9340). The script accepts a Git ref or local checkout as its first argument. It checks all four ABIs and storage layouts, then replays identical calldata directly and through an ERC-1967 proxy on Osaka. The detailed CSVs are generated under `out/validation`.
+See the [ML-DSA-65 Verity measurements and reproduction steps](../../verity/README.md), [earlier measurements for all three levels](validation/README.md) and [Lean proof scope](../../formal/README.md). Run `bash bench/mldsa/replay_all.sh` to compare against the [last branch commit with independent oracles](https://github.com/ZKNoxHQ/ETHDILITHIUM/commit/7cf3811090c9fd675d10b377860d6c02a32d9340). The script accepts a Git ref or local checkout as its first argument. It checks all four ABIs and storage layouts, then replays identical calldata directly and through an ERC-1967 proxy on Osaka. The detailed CSVs are generated under `out/validation`.
 
 ### Specialized verification kernels
 
@@ -19,7 +19,7 @@ See the [current gas measurements and validation reports](validation/README.md) 
 | Parameter set | Contract | Expanded key, bytes | Signature, bytes | Matrix runtime, bytes | Initcode with argument, bytes |
 |---|---|---:|---:|---:|---:|
 | ML-DSA-44 | [ZKNOX_dilithium](../../src/ZKNOX_dilithium.sol) | 21,216 | 2,420 | 23,334 | 42,829 |
-| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 24,332 | 44,924 |
+| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 24,218 | 46,202 |
 | ML-DSA-87 | [ZKNOX_dilithium87](../../src/ZKNOX_dilithium87.sol) | 67,680 | 4,627 | 24,516 | 44,709 |
 
 Use the existing Keccak-f[1600] helper address as the only constructor argument. Each verifier deploys its own matrix kernel followed by a 15,983-byte forward kernel. The ML-DSA-87 matrix runtime has 60 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
@@ -94,6 +94,8 @@ python pythonref/ntt_mont/model_ntt_dot.py
 ```
 
 ## Regenerating the Solidity sources
+
+Run `bash verity/rebuild.sh` first to compile the ML-DSA-65 Verity sources. The Python generators below read the committed outputs in `verity/generated/`.
 
 The historical filenames ending in 65 also serve the other parameter sets. Run in a clean checkout and review the diff after regeneration.
 

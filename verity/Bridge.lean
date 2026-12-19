@@ -1,0 +1,65 @@
+-- SPDX-License-Identifier: MIT
+-- Copyright (C) 2026 - ZKNOX
+import Response65
+import Order
+
+namespace MLDSA65
+open Verity.Core
+
+private def word (x : BitVec 256) : Uint256 := ⟨x.toNat, x.isLt⟩
+
+private theorem wsub (x y : BitVec 256) :
+    Uint256.sub (word x) (word y) = word (x-y) := by
+  apply Uint256.ext
+  have hx := x.isLt
+  have hy := y.isLt
+  unfold Uint256.sub
+  split <;> rename_i h <;> simp only [word, Uint256.ofNat, BitVec.toNat_sub,
+    Uint256.modulus, UINT256_MODULUS] at h ⊢
+  · rw [show 2^256 - y.toNat + x.toNat = x.toNat - y.toNat + 2^256 by omega,
+        Nat.add_mod_right]
+  · congr 1
+    omega
+
+private theorem wand (x y : BitVec 256) :
+    bitAnd (word x) (word y) = word (x &&& y) := by
+  apply Uint256.ext
+  change (x.toNat &&& y.toNat) % 2^256 = (x &&& y).toNat
+  rw [← BitVec.toNat_and, Nat.mod_eq_of_lt (x &&& y).isLt]
+
+private theorem wxor (x y : BitVec 256) :
+    bitXor (word x) (word y) = word (x ^^^ y) := by
+  apply Uint256.ext
+  change (x.toNat ^^^ y.toNat) % 2^256 = (x ^^^ y).toNat
+  rw [← BitVec.toNat_xor, Nat.mod_eq_of_lt (x ^^^ y).isLt]
+
+private theorem weq (x y : BitVec 256) : (word x == word y) = (y == x) := by
+  apply Bool.eq_iff_iff.mpr
+  rw [beq_iff_eq, beq_iff_eq]
+  constructor
+  · intro h
+    exact BitVec.eq_of_toNat_eq (congrArg Uint256.val h.symm)
+  · intro h
+    exact congrArg word h.symm
+
+/-- At the arguments constructed by the row dispatcher, the executable
+    Verity predicate accepts exactly the strictly increasing byte prefixes. -/
+theorem ordered_correct (w : BitVec 256) (n : Nat)
+    (hn : n ∈ [5,6,7,8,9,10,11,12,13]) (s : Verity.ContractState) :
+    let x := w >>> (256-8*n)
+    let u := BitVec.ofNat 256 ((256^n - 1) / 255)
+    Response65.ordered (word x) (word (x >>> 8)) (word u) (word (u-1)) s =
+      .success (strict n x) s := by
+  intro x u
+  have h : packedOK n x = strict n x :=
+    beq_iff_eq.mp (List.all_eq_true.mp (validSizes w) n hn)
+  rw [← h]
+  change Verity.ContractResult.success
+    (word (u-1) == bitAnd (word (u-1))
+      (bitXor (word x) (bitXor (word (x >>> 8))
+        (Uint256.sub (Uint256.sub (word x) (word (x >>> 8))) (word u))))) s = _
+  rw [wsub, wsub, wxor, wxor, wand, weq, BitVec.and_comm (u-1)]
+  rfl
+
+#print axioms ordered_correct
+end MLDSA65

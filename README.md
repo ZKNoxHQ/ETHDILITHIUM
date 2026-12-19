@@ -1,6 +1,6 @@
 # ETHDILITHIUM
 
-**ML-DSA-44, 65 and 87 · Noble 0.5.4 verification** — [Tests, compatibility and current gas](bench/mldsa/validation/README.md) · [Lean 4 proofs and assumptions](formal/README.md) · [Benchmark instructions](bench/mldsa/README.md).
+**ML-DSA-44, 65 and 87 · Noble 0.5.4 verification** — [ML-DSA-65 Verity kernels and measurements](verity/README.md) · [Earlier validation for all levels](bench/mldsa/validation/README.md) · [Lean 4 proofs and assumptions](formal/README.md) · [Benchmark instructions](bench/mldsa/README.md).
 
 The final challenge is compared byte for byte. The Lean theorem relates two executable models. A separate differential suite checks the original Noble verifier and the deployed EVM code. The [independent oracle tests](bench/mldsa/README.md#independent-oracle-tests) also compare 312 cases with the Python FIPS 204 implementation. Run `bash formal/check.sh` to check the proofs and built-in fixtures.
 
@@ -48,8 +48,10 @@ Mean cold execution gas for 100 signed 32-byte digests with `verify(bytes,bytes3
 | Verifier | [7cf3811](https://github.com/ZKNoxHQ/ETHDILITHIUM/commit/7cf3811090c9fd675d10b377860d6c02a32d9340) | Current direct | Reduction | Current via ERC-1967 |
 |---|---:|---:|---:|---:|
 | ML-DSA-44 | 564,013.55 | 517,535.98 | 8.24% | 527,841.98 |
-| ML-DSA-65 | 657,362.28 | 618,041.67 | 5.98% | 633,904.67 |
+| ML-DSA-65 | 657,362.28 | 615,634.00 | 6.35% | 631,497.00 |
 | ML-DSA-87 | 908,899.64 | 863,406.57 | 5.01% | 891,782.57 |
+
+Compared with `b530378cbeba`, the [Verity changes](verity/README.md) save 2,407.67 execution gas on ML-DSA-65. The calldata floor leaves all 100 wallet receipts unchanged. Creation costs 253,061 additional gas. Measurements for 44 and 87 are from the preceding revision.
 
 See [the reproduction commands](bench/mldsa/README.md) for paired execution and receipt measurements. `make bench` measures a Solidity caller and individual test inputs.
 
@@ -129,7 +131,7 @@ the scalar references are in `src/ZKNOX_dilithium65_core.sol`.
   NIST vectors), `make bench` includes `MLDSA65`.
 * **Deployment**: `script/deploy_dilithium65.sh` / `DeployDilithium65.s.sol`
   (needs `F1600_HELPER`, the same Keccak-f[1600] helper as ML-DSA-44; checks
-  the NIST KAT on the deployed verifier). The constructor deploys both kernels. No per-key installation is needed. The verifier runtime is 12,907 bytes.
+  the NIST KAT on the deployed verifier). The constructor deploys both kernels. No per-key installation is needed. The verifier runtime is 14,153 bytes.
 
 ## ML-DSA-87
 `src/ZKNOX_dilithium87.sol` verifies ML-DSA-87 (FIPS 204, k = 8, l = 7,

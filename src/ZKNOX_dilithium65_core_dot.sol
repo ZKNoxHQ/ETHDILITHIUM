@@ -316,8 +316,8 @@ function _matvecRowDotCalldata65(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint2
     }
 }
 // The first pair of masks also decodes the final 10-byte window.
-// ML-DSA-87 uses both pairs. Full ML-DSA-65 windows use the five-way
-// grouping generated in gen_core_dot.py and checked by model_ntt_dot.py.
+// ML-DSA-87 uses both pairs. Full ML-DSA-65 windows use the four-product
+// Verity kernel in verity/Response65.lean, checked by model_ntt_dot.py.
 uint256 constant _Z65R1A = 0xff000fff0000ffff000f00000000000000000000000000000000000000000000;
 uint256 constant _Z65K1A = 0x0000000100000001000000000000000000000000000000000000010000000100;
 uint256 constant _Z65R1B = 0x0000f000ffff0000fff000ff0000000000000000000000000000000000000000;
@@ -333,9 +333,9 @@ uint256 constant _Z65TO = 0x00000000000fffff000000000000000000000000000fffff0000
 ///      without the byte reversal of the 32-byte word: same five packed
 ///      polynomials, lazy lanes q + gamma1 - f in (0, 2q), same strict norm
 ///      check (f in [197, 1048379] on every coefficient). Overlapping
-///      loads straddle each 30-byte window at offsets -3 and -1.
+///      loads straddle each 30-byte window at offsets -4, -2 and 0.
 ///      The 10-byte tail keeps its original offsets of -2 and 0.
-///      Five sparse products per twelve coefficients. The caller provides a
+///      Four sparse products per twelve coefficients. The caller provides a
 ///      slice behind the selector. The masks discard all surrounding bytes.
 function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] memory zp, bool normOk) {
     if (zBytes.length != 3200) revert BadLength();
@@ -351,16 +351,11 @@ function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] 
         function unpack(src, ptr) -> bad {
             mstore(ptr, 64)
             let dst := add(ptr, 32)
-            let modulus := mload(0)
+            let modulus := not(0)
             let end := add(dst, 2016)
-            // In each 30-byte window the byte-pair swap splits every
-            // 20-bit field into two pieces. Five sparse products rotate
-            // all 24 pieces directly into a single norm-check word.
-            // Two products only shift left. The other three rotate
-            // modulo 2^k - 1 for k = 256, 244 and 252.
-            // Each lane stores fields i, i+4 and i+8 at bits 0, 20 and
-            // 40 respectively. Products occupy disjoint output masks.
-            // Full-word stores overwrite all destination bytes.
+            // Verity transposes byte triples, then forms four lanes using
+            // MUL and three MULMODs. In each lane, fields i, i+4 and i+8
+            // start at bits 40, 20 and 0. The output masks are disjoint.
             //
             // For f in [197, 1048379], f+(2^20-197) carries and
             // (2^20-197)-f never borrows. Pack three consecutive 20-bit
@@ -374,55 +369,49 @@ function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] 
                 {
                     let w :=
                         add(
-                            and(calldataload(src), 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff),
-                            and(
-                                calldataload(add(src, 2)),
-                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
+                            and(calldataload(sub(src, 2)), 0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff),
+                            add(
+                                and(calldataload(src), 0xff0000ff0000ff0000ff0000ff0000ff0000ff00ffffff00ff0000ff00),
+                                and(
+                                    calldataload(add(src, 2)),
+                                    0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff0000
+                                )
                             )
                         )
-                    let group :=
+                    let fieldsZ :=
                         add(
                             and(
                                 mulmod(
-                                    and(w, 0xffff000000ff0fff000000000000000000000000ffff0000000000000000),
-                                    0x10001000000000000000000100000000000000000000000000100000000,
-                                    modulus
+                                    and(w, 0x0fffff00ffff00000000000000000f000000000000ff0000000000fffff0),
+                                    0x100000010000000000000000000000100000000000000000,
+                                    0x0fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
                                 ),
-                                0xfff0000000000000ff00000ffff000000ffff
+                                0x0fffff00000000000000000ffff000000000000ffffff00000ff00
                             ),
                             add(
                                 and(
-                                    mulmod(
-                                        and(w, 0xffffff00000000000000000000ff000000000000fff0000000000000),
-                                        0x1000000000000010000000000000000001000000000010000000000000,
-                                        0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                    mul(
+                                        and(w, 0xffffff0000ff0000000000000000000000ff0000ff000000),
+                                        0x10000000000010000000100100
                                     ),
-                                    0xff000fffff00000fff00000000000f0000
+                                    0x0fffff00000000000fff00000000000000000000000ffff00000000000000000
                                 ),
                                 add(
                                     and(
-                                        mul(
-                                            and(w, 0xf000000000000000ff00ffff0000000000000000f0000000),
-                                            0x1000000000000000000000000100000000001000000010000010
+                                        mulmod(
+                                            and(w, 0xf00000ff0000000000ffff00fffff00fffff000000000f0000000000000f),
+                                            0x01000000000000000000000010000000000000,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffff
                                         ),
-                                        0xf0000f0000f000000fffff0000000000000000000000000000000000000
+                                        0xffffffff000000000ffffff000000000000fffff0000
                                     ),
-                                    add(
-                                        and(
-                                            mul(
-                                                and(w, 0xffff0000000000000000ffff0000000f00000000ffff),
-                                                0x100000000000000000000000010000000000000000000000001000000100
-                                            ),
-                                            0xffff0ffff0ffff0000000000000000000000000000000000f00000000000000
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf00000ffffff00f000ffff00000000),
+                                            0x01000000000001000000000000000000000010,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
                                         ),
-                                        and(
-                                            mulmod(
-                                                and(w, 0xffffffff00000000000000000000ffff0fff0000),
-                                                0x1000000000010000000100000000001000000000000000000000,
-                                                0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-                                            ),
-                                            0xfffff00000000000ff00000fff00000000000fffff00000
-                                        )
+                                        0xfffff00000000000000000ffff000000000000000f00000000000000ff
                                     )
                                 )
                             )
@@ -430,69 +419,330 @@ function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] 
                     bad := or(
                         bad,
                         xor(
-                            add(group, 0x1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b),
-                            sub(0xfff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, group)
+                            add(fieldsZ, 0x1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b),
+                            sub(0x0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, fieldsZ)
                         )
                     )
-                    mstore(dst, sub(_ZQG1_65, and(group, or(_Z65TE, _Z65TO))))
-                    mstore(add(dst, 32), sub(_ZQG1_65, and(shr(20, group), or(_Z65TE, _Z65TO))))
-                    mstore(add(dst, 64), sub(_ZQG1_65, and(shr(40, group), or(_Z65TE, _Z65TO))))
+                    mstore(
+                        dst,
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(shr(40, fieldsZ), 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
+                    mstore(
+                        add(dst, 32),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(shr(20, fieldsZ), 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
+                    mstore(
+                        add(dst, 64),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(fieldsZ, 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
+                }
+                {
+                    let w :=
+                        add(
+                            and(calldataload(add(src, 28)), 0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff),
+                            add(
+                                and(
+                                    calldataload(add(src, 30)),
+                                    0xff0000ff0000ff0000ff0000ff0000ff0000ff00ffffff00ff0000ff00
+                                ),
+                                and(
+                                    calldataload(add(src, 32)),
+                                    0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff0000
+                                )
+                            )
+                        )
+                    let fieldsZ :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0x0fffff00ffff00000000000000000f000000000000ff0000000000fffff0),
+                                    0x100000010000000000000000000000100000000000000000,
+                                    0x0fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                ),
+                                0x0fffff00000000000000000ffff000000000000ffffff00000ff00
+                            ),
+                            add(
+                                and(
+                                    mul(
+                                        and(w, 0xffffff0000ff0000000000000000000000ff0000ff000000),
+                                        0x10000000000010000000100100
+                                    ),
+                                    0x0fffff00000000000fff00000000000000000000000ffff00000000000000000
+                                ),
+                                add(
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf00000ff0000000000ffff00fffff00fffff000000000f0000000000000f),
+                                            0x01000000000000000000000010000000000000,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffff
+                                        ),
+                                        0xffffffff000000000ffffff000000000000fffff0000
+                                    ),
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf00000ffffff00f000ffff00000000),
+                                            0x01000000000001000000000000000000000010,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                        ),
+                                        0xfffff00000000000000000ffff000000000000000f00000000000000ff
+                                    )
+                                )
+                            )
+                        )
+                    bad := or(
+                        bad,
+                        xor(
+                            add(fieldsZ, 0x1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b),
+                            sub(0x0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, fieldsZ)
+                        )
+                    )
+                    mstore(
+                        add(dst, 96),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(shr(40, fieldsZ), 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
+                    mstore(
+                        add(dst, 128),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(shr(20, fieldsZ), 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
+                    mstore(
+                        add(dst, 160),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(fieldsZ, 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
+                }
+                {
+                    let w :=
+                        add(
+                            and(calldataload(add(src, 58)), 0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff),
+                            add(
+                                and(
+                                    calldataload(add(src, 60)),
+                                    0xff0000ff0000ff0000ff0000ff0000ff0000ff00ffffff00ff0000ff00
+                                ),
+                                and(
+                                    calldataload(add(src, 62)),
+                                    0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff0000
+                                )
+                            )
+                        )
+                    let fieldsZ :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0x0fffff00ffff00000000000000000f000000000000ff0000000000fffff0),
+                                    0x100000010000000000000000000000100000000000000000,
+                                    0x0fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                ),
+                                0x0fffff00000000000000000ffff000000000000ffffff00000ff00
+                            ),
+                            add(
+                                and(
+                                    mul(
+                                        and(w, 0xffffff0000ff0000000000000000000000ff0000ff000000),
+                                        0x10000000000010000000100100
+                                    ),
+                                    0x0fffff00000000000fff00000000000000000000000ffff00000000000000000
+                                ),
+                                add(
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf00000ff0000000000ffff00fffff00fffff000000000f0000000000000f),
+                                            0x01000000000000000000000010000000000000,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffff
+                                        ),
+                                        0xffffffff000000000ffffff000000000000fffff0000
+                                    ),
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf00000ffffff00f000ffff00000000),
+                                            0x01000000000001000000000000000000000010,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                        ),
+                                        0xfffff00000000000000000ffff000000000000000f00000000000000ff
+                                    )
+                                )
+                            )
+                        )
+                    bad := or(
+                        bad,
+                        xor(
+                            add(fieldsZ, 0x1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b),
+                            sub(0x0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, fieldsZ)
+                        )
+                    )
+                    mstore(
+                        add(dst, 192),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(shr(40, fieldsZ), 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
+                    mstore(
+                        add(dst, 224),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(shr(20, fieldsZ), 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
+                    mstore(
+                        add(dst, 256),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(fieldsZ, 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
+                }
+                {
+                    let w :=
+                        add(
+                            and(calldataload(add(src, 88)), 0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff),
+                            add(
+                                and(
+                                    calldataload(add(src, 90)),
+                                    0xff0000ff0000ff0000ff0000ff0000ff0000ff00ffffff00ff0000ff00
+                                ),
+                                and(
+                                    calldataload(add(src, 92)),
+                                    0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff0000
+                                )
+                            )
+                        )
+                    let fieldsZ :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0x0fffff00ffff00000000000000000f000000000000ff0000000000fffff0),
+                                    0x100000010000000000000000000000100000000000000000,
+                                    0x0fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                ),
+                                0x0fffff00000000000000000ffff000000000000ffffff00000ff00
+                            ),
+                            add(
+                                and(
+                                    mul(
+                                        and(w, 0xffffff0000ff0000000000000000000000ff0000ff000000),
+                                        0x10000000000010000000100100
+                                    ),
+                                    0x0fffff00000000000fff00000000000000000000000ffff00000000000000000
+                                ),
+                                add(
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf00000ff0000000000ffff00fffff00fffff000000000f0000000000000f),
+                                            0x01000000000000000000000010000000000000,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffff
+                                        ),
+                                        0xffffffff000000000ffffff000000000000fffff0000
+                                    ),
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf00000ffffff00f000ffff00000000),
+                                            0x01000000000001000000000000000000000010,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                        ),
+                                        0xfffff00000000000000000ffff000000000000000f00000000000000ff
+                                    )
+                                )
+                            )
+                        )
+                    bad := or(
+                        bad,
+                        xor(
+                            add(fieldsZ, 0x1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b),
+                            sub(0x0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, fieldsZ)
+                        )
+                    )
+                    mstore(
+                        add(dst, 288),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(shr(40, fieldsZ), 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
+                    mstore(
+                        add(dst, 320),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(shr(20, fieldsZ), 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
+                    mstore(
+                        add(dst, 352),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(fieldsZ, 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
                 }
                 {
                     let w :=
                         add(
                             and(
-                                calldataload(add(src, 30)),
-                                0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
-                            ),
-                            and(
-                                calldataload(add(src, 32)),
-                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
-                            )
-                        )
-                    let group :=
-                        add(
-                            and(
-                                mulmod(
-                                    and(w, 0xffff000000ff0fff000000000000000000000000ffff0000000000000000),
-                                    0x10001000000000000000000100000000000000000000000000100000000,
-                                    modulus
-                                ),
-                                0xfff0000000000000ff00000ffff000000ffff
+                                calldataload(add(src, 118)),
+                                0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff
                             ),
                             add(
                                 and(
-                                    mulmod(
-                                        and(w, 0xffffff00000000000000000000ff000000000000fff0000000000000),
-                                        0x1000000000000010000000000000000001000000000010000000000000,
-                                        0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                    calldataload(add(src, 120)),
+                                    0xff0000ff0000ff0000ff0000ff0000ff0000ff00ffffff00ff0000ff00
+                                ),
+                                and(
+                                    calldataload(add(src, 122)),
+                                    0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff0000
+                                )
+                            )
+                        )
+                    let fieldsZ :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0x0fffff00ffff00000000000000000f000000000000ff0000000000fffff0),
+                                    0x100000010000000000000000000000100000000000000000,
+                                    0x0fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                ),
+                                0x0fffff00000000000000000ffff000000000000ffffff00000ff00
+                            ),
+                            add(
+                                and(
+                                    mul(
+                                        and(w, 0xffffff0000ff0000000000000000000000ff0000ff000000),
+                                        0x10000000000010000000100100
                                     ),
-                                    0xff000fffff00000fff00000000000f0000
+                                    0x0fffff00000000000fff00000000000000000000000ffff00000000000000000
                                 ),
                                 add(
                                     and(
-                                        mul(
-                                            and(w, 0xf000000000000000ff00ffff0000000000000000f0000000),
-                                            0x1000000000000000000000000100000000001000000010000010
+                                        mulmod(
+                                            and(w, 0xf00000ff0000000000ffff00fffff00fffff000000000f0000000000000f),
+                                            0x01000000000000000000000010000000000000,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffff
                                         ),
-                                        0xf0000f0000f000000fffff0000000000000000000000000000000000000
+                                        0xffffffff000000000ffffff000000000000fffff0000
                                     ),
-                                    add(
-                                        and(
-                                            mul(
-                                                and(w, 0xffff0000000000000000ffff0000000f00000000ffff),
-                                                0x100000000000000000000000010000000000000000000000001000000100
-                                            ),
-                                            0xffff0ffff0ffff0000000000000000000000000000000000f00000000000000
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf00000ffffff00f000ffff00000000),
+                                            0x01000000000001000000000000000000000010,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
                                         ),
-                                        and(
-                                            mulmod(
-                                                and(w, 0xffffffff00000000000000000000ffff0fff0000),
-                                                0x1000000000010000000100000000001000000000000000000000,
-                                                0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-                                            ),
-                                            0xfffff00000000000ff00000fff00000000000fffff00000
-                                        )
+                                        0xfffff00000000000000000ffff000000000000000f00000000000000ff
                                     )
                                 )
                             )
@@ -500,69 +750,84 @@ function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] 
                     bad := or(
                         bad,
                         xor(
-                            add(group, 0x1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b),
-                            sub(0xfff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, group)
+                            add(fieldsZ, 0x1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b),
+                            sub(0x0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, fieldsZ)
                         )
                     )
-                    mstore(add(dst, 96), sub(_ZQG1_65, and(group, or(_Z65TE, _Z65TO))))
-                    mstore(add(dst, 128), sub(_ZQG1_65, and(shr(20, group), or(_Z65TE, _Z65TO))))
-                    mstore(add(dst, 160), sub(_ZQG1_65, and(shr(40, group), or(_Z65TE, _Z65TO))))
+                    mstore(
+                        add(dst, 384),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(shr(40, fieldsZ), 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
+                    mstore(
+                        add(dst, 416),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(shr(20, fieldsZ), 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
+                    mstore(
+                        add(dst, 448),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(fieldsZ, 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
                 }
                 {
                     let w :=
                         add(
                             and(
-                                calldataload(add(src, 60)),
-                                0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
-                            ),
-                            and(
-                                calldataload(add(src, 62)),
-                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
-                            )
-                        )
-                    let group :=
-                        add(
-                            and(
-                                mulmod(
-                                    and(w, 0xffff000000ff0fff000000000000000000000000ffff0000000000000000),
-                                    0x10001000000000000000000100000000000000000000000000100000000,
-                                    modulus
-                                ),
-                                0xfff0000000000000ff00000ffff000000ffff
+                                calldataload(add(src, 148)),
+                                0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff
                             ),
                             add(
                                 and(
-                                    mulmod(
-                                        and(w, 0xffffff00000000000000000000ff000000000000fff0000000000000),
-                                        0x1000000000000010000000000000000001000000000010000000000000,
-                                        0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                    calldataload(add(src, 150)),
+                                    0xff0000ff0000ff0000ff0000ff0000ff0000ff00ffffff00ff0000ff00
+                                ),
+                                and(
+                                    calldataload(add(src, 152)),
+                                    0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff0000
+                                )
+                            )
+                        )
+                    let fieldsZ :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0x0fffff00ffff00000000000000000f000000000000ff0000000000fffff0),
+                                    0x100000010000000000000000000000100000000000000000,
+                                    0x0fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                ),
+                                0x0fffff00000000000000000ffff000000000000ffffff00000ff00
+                            ),
+                            add(
+                                and(
+                                    mul(
+                                        and(w, 0xffffff0000ff0000000000000000000000ff0000ff000000),
+                                        0x10000000000010000000100100
                                     ),
-                                    0xff000fffff00000fff00000000000f0000
+                                    0x0fffff00000000000fff00000000000000000000000ffff00000000000000000
                                 ),
                                 add(
                                     and(
-                                        mul(
-                                            and(w, 0xf000000000000000ff00ffff0000000000000000f0000000),
-                                            0x1000000000000000000000000100000000001000000010000010
+                                        mulmod(
+                                            and(w, 0xf00000ff0000000000ffff00fffff00fffff000000000f0000000000000f),
+                                            0x01000000000000000000000010000000000000,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffff
                                         ),
-                                        0xf0000f0000f000000fffff0000000000000000000000000000000000000
+                                        0xffffffff000000000ffffff000000000000fffff0000
                                     ),
-                                    add(
-                                        and(
-                                            mul(
-                                                and(w, 0xffff0000000000000000ffff0000000f00000000ffff),
-                                                0x100000000000000000000000010000000000000000000000001000000100
-                                            ),
-                                            0xffff0ffff0ffff0000000000000000000000000000000000f00000000000000
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf00000ffffff00f000ffff00000000),
+                                            0x01000000000001000000000000000000000010,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
                                         ),
-                                        and(
-                                            mulmod(
-                                                and(w, 0xffffffff00000000000000000000ffff0fff0000),
-                                                0x1000000000010000000100000000001000000000000000000000,
-                                                0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-                                            ),
-                                            0xfffff00000000000ff00000fff00000000000fffff00000
-                                        )
+                                        0xfffff00000000000000000ffff000000000000000f00000000000000ff
                                     )
                                 )
                             )
@@ -570,69 +835,84 @@ function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] 
                     bad := or(
                         bad,
                         xor(
-                            add(group, 0x1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b),
-                            sub(0xfff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, group)
+                            add(fieldsZ, 0x1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b),
+                            sub(0x0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, fieldsZ)
                         )
                     )
-                    mstore(add(dst, 192), sub(_ZQG1_65, and(group, or(_Z65TE, _Z65TO))))
-                    mstore(add(dst, 224), sub(_ZQG1_65, and(shr(20, group), or(_Z65TE, _Z65TO))))
-                    mstore(add(dst, 256), sub(_ZQG1_65, and(shr(40, group), or(_Z65TE, _Z65TO))))
+                    mstore(
+                        add(dst, 480),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(shr(40, fieldsZ), 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
+                    mstore(
+                        add(dst, 512),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(shr(20, fieldsZ), 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
+                    mstore(
+                        add(dst, 544),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(fieldsZ, 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                        )
+                    )
                 }
                 {
                     let w :=
                         add(
                             and(
-                                calldataload(add(src, 90)),
-                                0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
-                            ),
-                            and(
-                                calldataload(add(src, 92)),
-                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
-                            )
-                        )
-                    let group :=
-                        add(
-                            and(
-                                mulmod(
-                                    and(w, 0xffff000000ff0fff000000000000000000000000ffff0000000000000000),
-                                    0x10001000000000000000000100000000000000000000000000100000000,
-                                    modulus
-                                ),
-                                0xfff0000000000000ff00000ffff000000ffff
+                                calldataload(add(src, 178)),
+                                0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff
                             ),
                             add(
                                 and(
-                                    mulmod(
-                                        and(w, 0xffffff00000000000000000000ff000000000000fff0000000000000),
-                                        0x1000000000000010000000000000000001000000000010000000000000,
-                                        0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                    calldataload(add(src, 180)),
+                                    0xff0000ff0000ff0000ff0000ff0000ff0000ff00ffffff00ff0000ff00
+                                ),
+                                and(
+                                    calldataload(add(src, 182)),
+                                    0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff0000
+                                )
+                            )
+                        )
+                    let fieldsZ :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0x0fffff00ffff00000000000000000f000000000000ff0000000000fffff0),
+                                    0x100000010000000000000000000000100000000000000000,
+                                    0x0fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                ),
+                                0x0fffff00000000000000000ffff000000000000ffffff00000ff00
+                            ),
+                            add(
+                                and(
+                                    mul(
+                                        and(w, 0xffffff0000ff0000000000000000000000ff0000ff000000),
+                                        0x10000000000010000000100100
                                     ),
-                                    0xff000fffff00000fff00000000000f0000
+                                    0x0fffff00000000000fff00000000000000000000000ffff00000000000000000
                                 ),
                                 add(
                                     and(
-                                        mul(
-                                            and(w, 0xf000000000000000ff00ffff0000000000000000f0000000),
-                                            0x1000000000000000000000000100000000001000000010000010
+                                        mulmod(
+                                            and(w, 0xf00000ff0000000000ffff00fffff00fffff000000000f0000000000000f),
+                                            0x01000000000000000000000010000000000000,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffff
                                         ),
-                                        0xf0000f0000f000000fffff0000000000000000000000000000000000000
+                                        0xffffffff000000000ffffff000000000000fffff0000
                                     ),
-                                    add(
-                                        and(
-                                            mul(
-                                                and(w, 0xffff0000000000000000ffff0000000f00000000ffff),
-                                                0x100000000000000000000000010000000000000000000000001000000100
-                                            ),
-                                            0xffff0ffff0ffff0000000000000000000000000000000000f00000000000000
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf00000ffffff00f000ffff00000000),
+                                            0x01000000000001000000000000000000000010,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
                                         ),
-                                        and(
-                                            mulmod(
-                                                and(w, 0xffffffff00000000000000000000ffff0fff0000),
-                                                0x1000000000010000000100000000001000000000000000000000,
-                                                0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-                                            ),
-                                            0xfffff00000000000ff00000fff00000000000fffff00000
-                                        )
+                                        0xfffff00000000000000000ffff000000000000000f00000000000000ff
                                     )
                                 )
                             )
@@ -640,253 +920,84 @@ function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] 
                     bad := or(
                         bad,
                         xor(
-                            add(group, 0x1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b),
-                            sub(0xfff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, group)
+                            add(fieldsZ, 0x1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b),
+                            sub(0x0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, fieldsZ)
                         )
                     )
-                    mstore(add(dst, 288), sub(_ZQG1_65, and(group, or(_Z65TE, _Z65TO))))
-                    mstore(add(dst, 320), sub(_ZQG1_65, and(shr(20, group), or(_Z65TE, _Z65TO))))
-                    mstore(add(dst, 352), sub(_ZQG1_65, and(shr(40, group), or(_Z65TE, _Z65TO))))
-                }
-                {
-                    let w :=
-                        add(
-                            and(
-                                calldataload(add(src, 120)),
-                                0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
-                            ),
-                            and(
-                                calldataload(add(src, 122)),
-                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
-                            )
-                        )
-                    let group :=
-                        add(
-                            and(
-                                mulmod(
-                                    and(w, 0xffff000000ff0fff000000000000000000000000ffff0000000000000000),
-                                    0x10001000000000000000000100000000000000000000000000100000000,
-                                    modulus
-                                ),
-                                0xfff0000000000000ff00000ffff000000ffff
-                            ),
-                            add(
-                                and(
-                                    mulmod(
-                                        and(w, 0xffffff00000000000000000000ff000000000000fff0000000000000),
-                                        0x1000000000000010000000000000000001000000000010000000000000,
-                                        0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-                                    ),
-                                    0xff000fffff00000fff00000000000f0000
-                                ),
-                                add(
-                                    and(
-                                        mul(
-                                            and(w, 0xf000000000000000ff00ffff0000000000000000f0000000),
-                                            0x1000000000000000000000000100000000001000000010000010
-                                        ),
-                                        0xf0000f0000f000000fffff0000000000000000000000000000000000000
-                                    ),
-                                    add(
-                                        and(
-                                            mul(
-                                                and(w, 0xffff0000000000000000ffff0000000f00000000ffff),
-                                                0x100000000000000000000000010000000000000000000000001000000100
-                                            ),
-                                            0xffff0ffff0ffff0000000000000000000000000000000000f00000000000000
-                                        ),
-                                        and(
-                                            mulmod(
-                                                and(w, 0xffffffff00000000000000000000ffff0fff0000),
-                                                0x1000000000010000000100000000001000000000000000000000,
-                                                0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-                                            ),
-                                            0xfffff00000000000ff00000fff00000000000fffff00000
-                                        )
-                                    )
-                                )
-                            )
-                        )
-                    bad := or(
-                        bad,
-                        xor(
-                            add(group, 0x1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b),
-                            sub(0xfff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, group)
+                    mstore(
+                        add(dst, 576),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(shr(40, fieldsZ), 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
                         )
                     )
-                    mstore(add(dst, 384), sub(_ZQG1_65, and(group, or(_Z65TE, _Z65TO))))
-                    mstore(add(dst, 416), sub(_ZQG1_65, and(shr(20, group), or(_Z65TE, _Z65TO))))
-                    mstore(add(dst, 448), sub(_ZQG1_65, and(shr(40, group), or(_Z65TE, _Z65TO))))
-                }
-                {
-                    let w :=
-                        add(
-                            and(
-                                calldataload(add(src, 150)),
-                                0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
-                            ),
-                            and(
-                                calldataload(add(src, 152)),
-                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
-                            )
-                        )
-                    let group :=
-                        add(
-                            and(
-                                mulmod(
-                                    and(w, 0xffff000000ff0fff000000000000000000000000ffff0000000000000000),
-                                    0x10001000000000000000000100000000000000000000000000100000000,
-                                    modulus
-                                ),
-                                0xfff0000000000000ff00000ffff000000ffff
-                            ),
-                            add(
-                                and(
-                                    mulmod(
-                                        and(w, 0xffffff00000000000000000000ff000000000000fff0000000000000),
-                                        0x1000000000000010000000000000000001000000000010000000000000,
-                                        0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-                                    ),
-                                    0xff000fffff00000fff00000000000f0000
-                                ),
-                                add(
-                                    and(
-                                        mul(
-                                            and(w, 0xf000000000000000ff00ffff0000000000000000f0000000),
-                                            0x1000000000000000000000000100000000001000000010000010
-                                        ),
-                                        0xf0000f0000f000000fffff0000000000000000000000000000000000000
-                                    ),
-                                    add(
-                                        and(
-                                            mul(
-                                                and(w, 0xffff0000000000000000ffff0000000f00000000ffff),
-                                                0x100000000000000000000000010000000000000000000000001000000100
-                                            ),
-                                            0xffff0ffff0ffff0000000000000000000000000000000000f00000000000000
-                                        ),
-                                        and(
-                                            mulmod(
-                                                and(w, 0xffffffff00000000000000000000ffff0fff0000),
-                                                0x1000000000010000000100000000001000000000000000000000,
-                                                0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-                                            ),
-                                            0xfffff00000000000ff00000fff00000000000fffff00000
-                                        )
-                                    )
-                                )
-                            )
-                        )
-                    bad := or(
-                        bad,
-                        xor(
-                            add(group, 0x1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b),
-                            sub(0xfff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, group)
+                    mstore(
+                        add(dst, 608),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(shr(20, fieldsZ), 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
                         )
                     )
-                    mstore(add(dst, 480), sub(_ZQG1_65, and(group, or(_Z65TE, _Z65TO))))
-                    mstore(add(dst, 512), sub(_ZQG1_65, and(shr(20, group), or(_Z65TE, _Z65TO))))
-                    mstore(add(dst, 544), sub(_ZQG1_65, and(shr(40, group), or(_Z65TE, _Z65TO))))
-                }
-                {
-                    let w :=
-                        add(
-                            and(
-                                calldataload(add(src, 180)),
-                                0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
-                            ),
-                            and(
-                                calldataload(add(src, 182)),
-                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
-                            )
-                        )
-                    let group :=
-                        add(
-                            and(
-                                mulmod(
-                                    and(w, 0xffff000000ff0fff000000000000000000000000ffff0000000000000000),
-                                    0x10001000000000000000000100000000000000000000000000100000000,
-                                    modulus
-                                ),
-                                0xfff0000000000000ff00000ffff000000ffff
-                            ),
-                            add(
-                                and(
-                                    mulmod(
-                                        and(w, 0xffffff00000000000000000000ff000000000000fff0000000000000),
-                                        0x1000000000000010000000000000000001000000000010000000000000,
-                                        0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-                                    ),
-                                    0xff000fffff00000fff00000000000f0000
-                                ),
-                                add(
-                                    and(
-                                        mul(
-                                            and(w, 0xf000000000000000ff00ffff0000000000000000f0000000),
-                                            0x1000000000000000000000000100000000001000000010000010
-                                        ),
-                                        0xf0000f0000f000000fffff0000000000000000000000000000000000000
-                                    ),
-                                    add(
-                                        and(
-                                            mul(
-                                                and(w, 0xffff0000000000000000ffff0000000f00000000ffff),
-                                                0x100000000000000000000000010000000000000000000000001000000100
-                                            ),
-                                            0xffff0ffff0ffff0000000000000000000000000000000000f00000000000000
-                                        ),
-                                        and(
-                                            mulmod(
-                                                and(w, 0xffffffff00000000000000000000ffff0fff0000),
-                                                0x1000000000010000000100000000001000000000000000000000,
-                                                0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-                                            ),
-                                            0xfffff00000000000ff00000fff00000000000fffff00000
-                                        )
-                                    )
-                                )
-                            )
-                        )
-                    bad := or(
-                        bad,
-                        xor(
-                            add(group, 0x1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b1fff3afff3afff3b),
-                            sub(0xfff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, group)
+                    mstore(
+                        add(dst, 640),
+                        sub(
+                            0x87e001000000000087e001000000000087e001000000000087e001,
+                            and(fieldsZ, 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
                         )
                     )
-                    mstore(add(dst, 576), sub(_ZQG1_65, and(group, or(_Z65TE, _Z65TO))))
-                    mstore(add(dst, 608), sub(_ZQG1_65, and(shr(20, group), or(_Z65TE, _Z65TO))))
-                    mstore(add(dst, 640), sub(_ZQG1_65, and(shr(40, group), or(_Z65TE, _Z65TO))))
                 }
                 src := add(src, 210)
                 dst := add(dst, 672)
                 if eq(dst, end) { break }
             }
             // Only the first 10 bytes from the last window are selected.
-            let w :=
-                add(
-                    and(calldataload(add(src, 1)), 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff),
-                    and(calldataload(add(src, 3)), 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00)
+            {
+                let w :=
+                    add(
+                        and(calldataload(src), 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff),
+                        and(
+                            calldataload(add(src, 2)),
+                            0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
+                        )
+                    )
+                let fieldsZ :=
+                    or(
+                        and(
+                            mulmod(
+                                and(w, 0xff000fff0000ffff000f00000000000000000000000000000000000000000000),
+                                0x0100000001000000000000000000000000000000000000010000000100,
+                                modulus
+                            ),
+                            0x0fffff000000000000000000000000000fffff
+                        ),
+                        and(
+                            mulmod(
+                                and(w, 0xf000ffff0000fff000ff0000000000000000000000000000000000000000),
+                                0x100000001000000000100000001000,
+                                modulus
+                            ),
+                            0x0fffff000000000000000000000000000fffff0000000000000000
+                        )
+                    )
+                bad := or(
+                    bad,
+                    xor(
+                        add(fieldsZ, 0x20000100000fff3b20000100000fff3b20000100000fff3b20000100000fff3b),
+                        sub(0x0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, fieldsZ)
+                    )
                 )
-            let v :=
-                or(
-                    and(mulmod(and(w, _Z65R1A), _Z65K1A, modulus), _Z65TE),
-                    and(mulmod(and(w, _Z65R1B), _Z65K1B, modulus), _Z65TO)
+                mstore(
+                    dst,
+                    sub(
+                        0x87e001000000000087e001000000000087e001000000000087e001,
+                        and(fieldsZ, 0x0fffff00000000000fffff00000000000fffff00000000000fffff)
+                    )
                 )
-            bad := or(
-                bad,
-                xor(
-                    add(v, 0x20000100000fff3b20000100000fff3b20000100000fff3b20000100000fff3b),
-                    sub(0xfff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b, v)
-                )
-            )
-            mstore(dst, sub(_ZQG1_65, v))
+            }
         }
         // Row i starts at zp + 192 + i*4096 + 2048, with its length
         // one word earlier. Keep the sixth slot reserved for the challenge.
-        // Cache the rotation modulus once for all five unpack calls.
-        mstore(0, not(0))
-        let src0 := sub(zBytes.offset, 3)
+        let src0 := sub(zBytes.offset, 2)
         // Include the 6 x 1056 bytes for one public row immediately
         // after the 6 x 4096 bytes of split operands used by _matrixCore65.
         mstore(0x40, add(zp, 0x7980))
@@ -916,12 +1027,9 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
     assembly ("memory-safe") {
         let start := hBytes.offset
         let counts := shr(208, calldataload(add(start, 55)))
-        let high := 0x808080808080
-        // Every count has bit 7 clear. Subtract adjacent counts with a 128
-        // guard per byte. Reject any high bit in the original counts or
-        // any missing guard in the differences (a decreasing pair).
-        let diff := sub(or(counts, high), shr(8, counts))
-        ok := iszero(or(and(or(counts, not(diff)), high), gt(byte(31, counts), 55)))
+        // A missing subtraction guard detects decreasing cumulative counts.
+        let badCounts := and(or(counts, not(sub(or(counts, 0x808080808080), shr(8, counts)))), 0x808080808080)
+        ok := iszero(or(badCounts, gt(byte(31, counts), 55)))
         if ok {
             // Zero padding occupies [weight,55). Check it in two overlapping
             // windows [0,32) and [23,55). Left-shift away every used byte.
@@ -933,12 +1041,10 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
                     shl(shl(3, weight), calldataload(start))
                 )
             )
-            // For a strictly increasing sequence, each new one-hot bit
-            // must exceed the OR of every previous bit of this polynomial.
-            // Full groups of four, then at most one pair and one index.
-            // Keep the row loop out of the hot path by passing explicit
-            // end offsets for each of the six polynomials below.
-            function row(p, j, end, curr) -> valid {
+            // Generic rows include weight 0 and lengths 14..55. In a
+            // strictly increasing row each one-hot bit exceeds the mask
+            // of all previous indices. No first or final index is lost.
+            function slow(j, end, curr) -> validSlow, maskSlow {
                 let m := 0
                 // The first one-hot bit is always greater than the empty mask.
                 // Compare only the three adjacent pairs in the first full group.
@@ -978,6 +1084,265 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
                     m := or(m, x0)
                 }
 
+                validSlow := curr
+                maskSlow := m
+            }
+            // Common rows use a fixed number of bytes and no loop. The
+            // packed order predicate is checked in verity/Order.lean.
+            function row(p, j, end, curr) -> valid {
+                let m := 0
+                let n := sub(end, j)
+                switch lt(n, 7)
+                case 0x00000001 {
+                    switch n
+                    case 0x00000006 {
+                        let w := calldataload(j)
+                        let x0 := shl(byte(0, w), 1)
+                        let x1 := shl(byte(1, w), 1)
+                        let x2 := shl(byte(2, w), 1)
+                        let x3 := shl(byte(3, w), 1)
+                        let x4 := shl(byte(4, w), 1)
+                        let x5 := shl(byte(5, w), 1)
+                        let x := shr(208, w)
+                        let y := shr(8, x)
+                        curr := and(
+                            curr,
+                            eq(0x010101010100, and(0x010101010100, xor(x, xor(y, sub(sub(x, y), 0x010101010101)))))
+                        )
+                        m := or(or(x0, or(x1, x2)), or(x3, or(x4, x5)))
+                    }
+                    case 0x00000005 {
+                        let w := calldataload(j)
+                        let x0 := shl(byte(0, w), 1)
+                        let x1 := shl(byte(1, w), 1)
+                        let x2 := shl(byte(2, w), 1)
+                        let x3 := shl(byte(3, w), 1)
+                        let x4 := shl(byte(4, w), 1)
+                        let x := shr(216, w)
+                        let y := shr(8, x)
+                        curr := and(
+                            curr,
+                            eq(0x0101010100, and(0x0101010100, xor(x, xor(y, sub(sub(x, y), 0x0101010101)))))
+                        )
+                        m := or(or(x0, x1), or(x2, or(x3, x4)))
+                    }
+                    case 0x00000004 {
+                        let w := calldataload(j)
+                        let x0 := shl(byte(0, w), 1)
+                        let x1 := shl(byte(1, w), 1)
+                        let x2 := shl(byte(2, w), 1)
+                        let x3 := shl(byte(3, w), 1)
+                        curr := and(and(curr, gt(x1, x0)), and(gt(x2, x1), gt(x3, x2)))
+                        m := or(or(x0, x1), or(x2, x3))
+                    }
+                    case 0x00000003 {
+                        let w := calldataload(j)
+                        let x0 := shl(byte(0, w), 1)
+                        let x1 := shl(byte(1, w), 1)
+                        let x2 := shl(byte(2, w), 1)
+                        curr := and(curr, and(gt(x1, x0), gt(x2, x1)))
+                        m := or(x0, or(x1, x2))
+                    }
+                    case 0x00000002 {
+                        let w := calldataload(j)
+                        let x0 := shl(byte(0, w), 1)
+                        let x1 := shl(byte(1, w), 1)
+                        curr := and(curr, gt(x1, x0))
+                        m := or(x0, x1)
+                    }
+                    case 0x00000001 {
+                        let w := calldataload(j)
+                        let x0 := shl(byte(0, w), 1)
+                        curr := curr
+                        m := x0
+                    }
+                    default {
+                        let okSlow, maskSlow := slow(j, end, curr)
+                        curr := okSlow
+                        m := maskSlow
+                    }
+                }
+                default {
+                    switch n
+                    case 0x00000007 {
+                        let w := calldataload(j)
+                        let x0 := shl(byte(0, w), 1)
+                        let x1 := shl(byte(1, w), 1)
+                        let x2 := shl(byte(2, w), 1)
+                        let x3 := shl(byte(3, w), 1)
+                        let x4 := shl(byte(4, w), 1)
+                        let x5 := shl(byte(5, w), 1)
+                        let x6 := shl(byte(6, w), 1)
+                        let x := shr(200, w)
+                        let y := shr(8, x)
+                        curr := and(
+                            curr,
+                            eq(
+                                0x01010101010100,
+                                and(0x01010101010100, xor(x, xor(y, sub(sub(x, y), 0x01010101010101))))
+                            )
+                        )
+                        m := or(or(x0, or(x1, x2)), or(or(x3, x4), or(x5, x6)))
+                    }
+                    case 0x00000008 {
+                        let w := calldataload(j)
+                        let x0 := shl(byte(0, w), 1)
+                        let x1 := shl(byte(1, w), 1)
+                        let x2 := shl(byte(2, w), 1)
+                        let x3 := shl(byte(3, w), 1)
+                        let x4 := shl(byte(4, w), 1)
+                        let x5 := shl(byte(5, w), 1)
+                        let x6 := shl(byte(6, w), 1)
+                        let x7 := shl(byte(7, w), 1)
+                        let x := shr(192, w)
+                        let y := shr(8, x)
+                        curr := and(
+                            curr,
+                            eq(
+                                0x0101010101010100,
+                                and(0x0101010101010100, xor(x, xor(y, sub(sub(x, y), 0x0101010101010101))))
+                            )
+                        )
+                        m := or(or(or(x0, x1), or(x2, x3)), or(or(x4, x5), or(x6, x7)))
+                    }
+                    case 0x00000009 {
+                        let w := calldataload(j)
+                        let x0 := shl(byte(0, w), 1)
+                        let x1 := shl(byte(1, w), 1)
+                        let x2 := shl(byte(2, w), 1)
+                        let x3 := shl(byte(3, w), 1)
+                        let x4 := shl(byte(4, w), 1)
+                        let x5 := shl(byte(5, w), 1)
+                        let x6 := shl(byte(6, w), 1)
+                        let x7 := shl(byte(7, w), 1)
+                        let x8 := shl(byte(8, w), 1)
+                        let x := shr(184, w)
+                        let y := shr(8, x)
+                        curr := and(
+                            curr,
+                            eq(
+                                0x010101010101010100,
+                                and(0x010101010101010100, xor(x, xor(y, sub(sub(x, y), 0x010101010101010101))))
+                            )
+                        )
+                        m := or(or(or(x0, x1), or(x2, x3)), or(or(x4, x5), or(x6, or(x7, x8))))
+                    }
+                    case 0x0000000a {
+                        let w := calldataload(j)
+                        let x0 := shl(byte(0, w), 1)
+                        let x1 := shl(byte(1, w), 1)
+                        let x2 := shl(byte(2, w), 1)
+                        let x3 := shl(byte(3, w), 1)
+                        let x4 := shl(byte(4, w), 1)
+                        let x5 := shl(byte(5, w), 1)
+                        let x6 := shl(byte(6, w), 1)
+                        let x7 := shl(byte(7, w), 1)
+                        let x8 := shl(byte(8, w), 1)
+                        let x9 := shl(byte(9, w), 1)
+                        let x := shr(176, w)
+                        let y := shr(8, x)
+                        curr := and(
+                            curr,
+                            eq(
+                                0x01010101010101010100,
+                                and(0x01010101010101010100, xor(x, xor(y, sub(sub(x, y), 0x01010101010101010101))))
+                            )
+                        )
+                        m := or(or(or(x0, x1), or(x2, or(x3, x4))), or(or(x5, x6), or(x7, or(x8, x9))))
+                    }
+                    case 0x0000000b {
+                        let w := calldataload(j)
+                        let x0 := shl(byte(0, w), 1)
+                        let x1 := shl(byte(1, w), 1)
+                        let x2 := shl(byte(2, w), 1)
+                        let x3 := shl(byte(3, w), 1)
+                        let x4 := shl(byte(4, w), 1)
+                        let x5 := shl(byte(5, w), 1)
+                        let x6 := shl(byte(6, w), 1)
+                        let x7 := shl(byte(7, w), 1)
+                        let x8 := shl(byte(8, w), 1)
+                        let x9 := shl(byte(9, w), 1)
+                        let x10 := shl(byte(10, w), 1)
+                        let x := shr(168, w)
+                        let y := shr(8, x)
+                        curr := and(
+                            curr,
+                            eq(
+                                0x0101010101010101010100,
+                                and(0x0101010101010101010100, xor(x, xor(y, sub(sub(x, y), 0x0101010101010101010101))))
+                            )
+                        )
+                        m := or(or(or(x0, x1), or(x2, or(x3, x4))), or(or(x5, or(x6, x7)), or(x8, or(x9, x10))))
+                    }
+                    case 0x0000000c {
+                        let w := calldataload(j)
+                        let x0 := shl(byte(0, w), 1)
+                        let x1 := shl(byte(1, w), 1)
+                        let x2 := shl(byte(2, w), 1)
+                        let x3 := shl(byte(3, w), 1)
+                        let x4 := shl(byte(4, w), 1)
+                        let x5 := shl(byte(5, w), 1)
+                        let x6 := shl(byte(6, w), 1)
+                        let x7 := shl(byte(7, w), 1)
+                        let x8 := shl(byte(8, w), 1)
+                        let x9 := shl(byte(9, w), 1)
+                        let x10 := shl(byte(10, w), 1)
+                        let x11 := shl(byte(11, w), 1)
+                        let x := shr(160, w)
+                        let y := shr(8, x)
+                        curr := and(
+                            curr,
+                            eq(
+                                0x010101010101010101010100,
+                                and(
+                                    0x010101010101010101010100,
+                                    xor(x, xor(y, sub(sub(x, y), 0x010101010101010101010101)))
+                                )
+                            )
+                        )
+                        m := or(
+                            or(or(x0, or(x1, x2)), or(x3, or(x4, x5))),
+                            or(or(x6, or(x7, x8)), or(x9, or(x10, x11)))
+                        )
+                    }
+                    case 0x0000000d {
+                        let w := calldataload(j)
+                        let x0 := shl(byte(0, w), 1)
+                        let x1 := shl(byte(1, w), 1)
+                        let x2 := shl(byte(2, w), 1)
+                        let x3 := shl(byte(3, w), 1)
+                        let x4 := shl(byte(4, w), 1)
+                        let x5 := shl(byte(5, w), 1)
+                        let x6 := shl(byte(6, w), 1)
+                        let x7 := shl(byte(7, w), 1)
+                        let x8 := shl(byte(8, w), 1)
+                        let x9 := shl(byte(9, w), 1)
+                        let x10 := shl(byte(10, w), 1)
+                        let x11 := shl(byte(11, w), 1)
+                        let x12 := shl(byte(12, w), 1)
+                        let x := shr(152, w)
+                        let y := shr(8, x)
+                        curr := and(
+                            curr,
+                            eq(
+                                0x01010101010101010101010100,
+                                and(
+                                    0x01010101010101010101010100,
+                                    xor(x, xor(y, sub(sub(x, y), 0x01010101010101010101010101)))
+                                )
+                            )
+                        )
+                        m := or(
+                            or(or(x0, or(x1, x2)), or(x3, or(x4, x5))),
+                            or(or(x6, or(x7, x8)), or(or(x9, x10), or(x11, x12)))
+                        )
+                    }
+                    default {
+                        let okSlow, maskSlow := slow(j, end, curr)
+                        curr := okSlow
+                        m := maskSlow
+                    }
+                }
                 mstore(p, m)
                 valid := curr
             }
