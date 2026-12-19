@@ -1,42 +1,52 @@
-# ML-DSA-65 kernels in Verity
+# ML-DSA-65 in Verity, second optimization pass
 
-The [Verity source](Response65.lean) contains two stateless `verity_contract` declarations. They implement the response decoder, the specialized hint checks and the matrix kernel's final UseHint and packing step. [Emit.lean](Emit.lean) invokes the LFG Labs compiler on the function bodies and specializes their Yul expressions at fixed positions. The Solidity entry points, the long-row fallback, the NTT schedules and the SHAKE helper remain in the existing codebase.
+The largest gain is at deployment. The constructor reconstructs 56 repeated sections of the matrix program from one template. This frees enough space to include the 15,983-byte forward program literally, eliminating its decompression loop in ML-DSA-65. The matrix and forward helpers remain immutable and stateless.
 
-The reference is [b530378cbeba](https://github.com/ZKNoxHQ/ETHDILITHIUM/commit/b530378cbeba2060f7c3c245199c66771067c4b6). Both `verify` overloads, `setKey`, the constructor argument, the 38,112-byte key and the 3,309-byte signature keep their previous formats. ABI and empty storage layout match byte for byte. The verifier still creates two stateless helpers. The matrix code hash changes, so deploy through the constructor and review any implementation allowlists before upgrading. No network deployment is required to run the tests.
+The [Verity source](Response65.lean) defines four contracts. [Emit.lean](Emit.lean) compiles their word functions with LFG Labs Verity, specializes fixed positions and emits [Yul](generated/). Solidity retains both public verification overloads, `setKey`, the constructor parameter and the helper hash check. The NTT schedules and SHAKE implementation retain their existing generators. The expanded public key is 38,112 bytes and the signature is 3,309 bytes. The ABI and empty storage layout are unchanged.
 
-## Results
+## Measurements
 
-Cold calls on the same inputs, solc 0.8.30, via IR, one million optimizer runs, Osaka. Each mean covers 100 signatures. See [summary](results/summary.csv), [paired execution](results/execution.csv), [receipts](results/receipts.csv) and [upgrade checks](results/upgrade.log).
+The reference is the first Verity revision, `f18d9033b6373093a0ecc2dc5ce1ec8d396fabc0`. Measurements use identical inputs, Solidity 0.8.30 via IR, one million optimizer runs, Anvil 1.7.1 and Osaka. Each mean covers 100 signatures. Cold execution excludes the intrinsic transaction cost and calldata floor. Receipts include both. See the [summary](results/summary.csv), [paired calls](results/execution.csv), [receipts](results/receipts.csv) and [upgrade checks](results/upgrade.log).
 
-| Measurement | Before | Verity | Saved |
+| Gas per call | First pass | Second pass | Saved |
 |---|---:|---:|---:|
-| Wallet execution, direct | 618,041.67 | 615,634.00 | 2,407.67 |
-| Wallet execution, ERC-1967 | 633,904.67 | 631,497.00 | 2,407.67 |
-| FIPS overload, 32-byte messages, direct | 618,435.67 | 616,028.00 | 2,407.67 |
-| FIPS KAT execution, variable messages, direct | 897,020.55 | 894,610.42 | 2,410.13 |
+| Wallet execution, direct | 615,634.00 | 615,224.27 | 409.73 |
+| Wallet execution, ERC-1967 | 631,497.00 | 631,087.27 | 409.73 |
 | Wallet receipt, either route | 1,364,881.20 | 1,364,881.20 | 0.00 |
-| FIPS KAT receipt, direct | 1,518,959.06 | 1,517,487.36 | 1,471.70 |
+| FIPS execution, 32-byte messages, direct | 616,028.00 | 615,618.27 | 409.73 |
+| FIPS execution, variable messages, direct | 894,610.42 | 894,204.94 | 405.48 |
+| FIPS receipt, variable messages, direct | 1,517,487.36 | 1,517,238.71 | 248.65 |
 
-Every signed wallet call saved 1,926 to 2,787 execution gas. The transaction data floor bound all 100 wallet receipts. It bound 39 of 100 variable-length KAT receipts in the direct comparison. The ERC-1967 test changes the implementation slot in a local fixture and checks a sentinel. Wallet-specific access control remains outside this test.
+On the wallet overload, every signed digest saved between 294 and 518 execution gas. The transaction data floor bound all 100 wallet receipts. The ERC-1967 test changes the implementation slot in a local fixture and checks a sentinel. Wallet-specific access control remains outside this test.
 
-| Deployment | Before | Verity |
-|---|---:|---:|
-| Creation gas including the two kernels | 12,067,004 | 12,320,065 |
-| Verifier runtime, bytes | 12,907 | 14,153 |
-| Matrix runtime, bytes | 24,332 | 24,218 |
-| Forward runtime, bytes | 15,983 | 15,983 |
-| Initcode with helper argument, bytes | 44,924 | 46,202 |
-| [Inherited test contract](results/inheritance.log) initcode, bytes | 47,808 | 49,086 |
+| Deployment | First pass | Second pass | Reduction |
+|---|---:|---:|---:|
+| Creation gas including both kernels | 12,320,065 | 11,742,282 | 577,783 |
+| Verifier runtime in bytes | 14,153 | 14,077 | 76 |
+| Matrix runtime in bytes | 24,218 | 24,218 | 0 |
+| Forward runtime in bytes | 15,983 | 15,983 | 0 |
+| Initcode with helper argument in bytes | 46,202 | 42,346 | 3,856 |
+| [Inherited test contract](results/inheritance.log) initcode in bytes | 49,086 | 45,179 | 3,907 |
 
-Specialization adds 253,061 creation gas. Only 66 bytes remain under the 49,152-byte limit for the inherited test fixture. Recheck the exact initcode of downstream derived contracts. The implementation itself has 2,950 bytes of headroom.
+The inherited test fixture has 3,973 bytes left below 49,152. The implementation itself has 6,806 bytes left. The matrix has 358 bytes left below the runtime limit. Its hash changes. Review any implementation allowlists before upgrading. No network deployment is required to reproduce the measurements.
 
-## Implementation and proof scope
+The [additional comparison](results/cumulative.csv) starts at [b530378cbeba](https://github.com/ZKNoxHQ/ETHDILITHIUM/commit/b530378cbeba2060f7c3c245199c66771067c4b6). On that branch the wallet mean was 618,041.67 and creation cost 12,067,004. The two passes together save 2,817.40 execution gas on average and 324,722 gas at creation.
 
-- **Response.** Gather three overlapping calldata words at −4, −2 and 0 bytes. Reverse triples except the eighth triple. One truncated product and three cyclic products place 12 unsigned 20-bit fields in four lanes at bit offsets 40, 20 and 0. The independent [model](../pythonref/ntt_mont/model_ntt_dot.py) reads the generated source and checks all seven windows and the tail, including bit placement, carry bounds and surrounding bytes.
-- **Hints.** Dispatch rows of lengths 1 through 13 to fixed expressions. Lengths 5 through 13 use the low bit of each byte to detect a borrow in a packed subtraction. Lengths 2 through 4 compare adjacent one-hot masks. Empty rows and lengths 14 through 55 use the retained general decoder. Count, weight and padding checks remain active.
-- **Matrix.** Four delta swaps transpose the 256 hint bits once per row. Two shifted loads per pair and a shared shift place 16 cells at the offsets needed for the final multiplication. The matrix row falls from 41,175 to 40,969 gas, saving 1,236 gas over six rows.
-- **Lowering.** Verity emits the expressions through `compileStmtList`. Host blocks use the compiler's Yul AST and pretty printer. The decoder and hint blocks go through solc as inline Yul. The [terminal block](generated/phase.yul) also goes through a small, explicitly restricted local stack emitter in Lean to fit the existing matrix schedule. The Python generator appends the resulting [bytecode](generated/phase.hex). The [three-way check](check_phase.py) compares that exact suffix to solc's independent Yul lowering and a scalar oracle.
-- **Proof.** [Order.lean](Order.lean) proves the packed order predicate for every input word at the nine specialized lengths. [Bridge.lean](Bridge.lean) connects it to `Response65.ordered` on the arguments supplied by the dispatcher. The [axiom report](results/lean.log) records the native evaluation dependency of Lean's `bv_decide`. The intrinsic declaration assumes standard EVM MULMOD semantics. The proof covers the order predicate only. The remaining arithmetic, dispatcher, assembler, compiler and complete deployed verifier rely on separate checks. This is experimental code without an independent audit.
+## What changed
+
+- **Hints.** A subtraction of packed cumulative counts gives the six row lengths. A single high-bit test on both words, followed by the weight check, rejects decreasing counts. The dispatcher checks widths of the same parity together, ordering common widths first. Widths 1 through 13 use dedicated cases. The generic path handles empty rows and widths 14 through 55. Retaining a dedicated case for 13 removed two observed regressions.
+- **SampleInBall.** The [sampler](generated/sample.yul) reuses the unused part of the challenge slot for SHAKE output and guard bytes. It packs both sign constants into a single word, clears 52 input words and writes the remaining coefficients in increasing order. When the initial stream runs out, the fallback clears all 64 words and calls the streaming implementation. The [differential test](../bench/mldsa/sample_compare.py) starts with nonzero memory.
+- **Matrix.** Four delta swaps transpose the 256 hint bits once per row. The terminal store consumes the hint bitset and three live constants directly, removing four stack copies. A row now takes 40,957 gas, down from 40,969. The six rows save 72 gas per verification.
+- **Constructor.** The [generator](../pythonref/ntt_mont/gen_matrix65.py) normalizes four PUSH immediates with leading zeroes, making all 56 regular sections exactly 254 bytes long. A 6,785-byte compressed seed expands to 11,256 bytes. The [constructor Yul](generated/image.yul) copies the 109-byte header, adjusts key, split and output addresses, inserts six 24-bit values per section, then copies the remaining suffix. The constructor checks both the seed hash and the final image hash before CREATE. [An independent check](check_image.py) compiles the expansion with solc, compares all 24,218 bytes against the generated program and exercises four alternate coefficient tables.
+- **Response decoder.** The first Verity pass uses three overlapping loads, a truncated product and three cyclic products to place 12 unsigned 20-bit fields in four lanes. This schedule is unchanged. The [model](../pythonref/ntt_mont/model_ntt_dot.py) checks bit placement, carry bounds and guard bytes.
+
+## Compilation and proof scope
+
+Verity lowers the word functions through `compileStmtList`. Lean builds host statements using Verity’s Yul syntax tree and pretty printer. The decoder, hint dispatcher, sampler and constructor use inline Yul compiled by solc. A restricted Lean stack emitter lowers the [terminal matrix block](generated/phase.yul) to [bytecode](generated/phase.hex) for the existing matrix schedule. A [three-way check](check_phase.py) compares that exact suffix to solc's Yul lowering and a scalar oracle.
+
+[Order.lean](Order.lean) and [Bridge.lean](Bridge.lean) prove the packed order predicate for widths 5 through 13 and the cumulative counter validation, including exact decoded row lengths for accepted counters. The proofs connect to the executable Verity functions at the dispatcher inputs. [SamplePrefix.lean](SamplePrefix.lean) proves that the reduced initial clear preserves the 256 coefficients given accepted draw bounds and sequential scalar updates. The [axiom report](results/lean.log) records the native evaluation dependency of Lean's `bv_decide`.
+
+The proof scope excludes pointer arithmetic, MCOPY behavior, the compiler, the custom stack emitter and full FIPS 204 equivalence. The MULMOD intrinsic assumes standard EVM semantics. The implementation has undergone local differential testing and has no independent audit.
 
 ## Reproduce
 
@@ -54,13 +64,16 @@ bash verity/rebuild.sh
 bash verity/test.sh
 ```
 
-The test script uses the reference commit in local Git history. When running from the ZIP, supply the bundled baseline source directory with `bash verity/test.sh reference`. Output goes to `out/verity-tests`. The [recorded results](results/) use the same test programs. The main validation sets overlap.
+The test script defaults to the first Verity revision in Git history. For the ZIP, replace the last line with `bash verity/test.sh reference`. For the two-pass comparison use `bash verity/test.sh b530378cbeba` from Git or `bash verity/test.sh original` from the ZIP. Output goes to `out/verity-tests`. The [recorded results](results/) use the same test programs. The main validation sets overlap.
 
 | Check | Result |
 |---|---|
 | [Decoder](results/decoder.log) | 5,120 boundary cases on dirty memory |
+| [Hints](results/hints.log) | 21,262 encodings, 7,491 accepted with matching masks and 13,771 rejected |
+| [Sampler](results/sample.log) | 4,096 full outputs in dirty memory, 768 sign projections and 12,288 rejection checks |
+| [Constructor](results/image.log) | All 24,218 bytes matched, plus four synthetic tables and two guard words |
 | [Matrix](results/matrix.log) | 3,336 matching rows, including unrestricted inputs |
 | [Phase](results/phase.log) | 2,752 matching rows across the three implementations |
 | [Noble 0.5.4](results/noble.json) | 5,681 ML-DSA-65 inputs, including 645 accepted, 5,024 rejected and 12 length or context reverts |
-| [Foundry](results/forge.log) | 95 tests passed across 28 suites for ML-DSA-65, Ledger compatibility, oracles, benchmarks and challenge comparison |
+| [Foundry](results/forge.log) | 97 tests passed across 29 suites for ML-DSA-65, Ledger compatibility, oracles, benchmarks, SHAKE refills and challenge comparison |
 | [Osaka](results/upgrade.log) | 335 distinct calls, two versions and two routes, 1,340 transaction receipts and call results |

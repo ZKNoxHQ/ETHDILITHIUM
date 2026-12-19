@@ -1,0 +1,24 @@
+ML-DSA-65
+previous runtime bytes 12907 creation gas 12067004
+initcode bytes with argument 44924
+matrix runtime bytes 24332 stack peak 39 keccak256 774a2300a298e63f01858c1841c9537f2e4c1cbaab4d7ec256c48d6d487b6b9c
+forward runtime bytes 15983 stack peak 26 keccak256 17316b0fc4870fff68c0d114f5ba531c84c8054a6051f3366e1db1849520f356
+current runtime bytes 14077 creation gas 11742282
+initcode bytes with argument 42346
+matrix runtime bytes 24218 stack peak 39 keccak256 cd41886676ffe74c1768e661764fa26e0bde9af2091d3e310f917cd09bd365e7
+forward runtime bytes 15983 stack peak 26 keccak256 17316b0fc4870fff68c0d114f5ba531c84c8054a6051f3366e1db1849520f356
+OK 20000 38 returns and 41 reverts, sentinel intact
+OK 20001 38 returns and 41 reverts, sentinel intact
+setKey direct 20000 raw 515433 execution 10369 with floor 1231160
+setKey direct 20001 raw 515433 execution 10369 with floor 1231160
+setKey proxy 20000 raw 533709 execution 28645 with floor 1231160
+setKey proxy 20001 raw 533709 execution 28645 with floor 1231160
+KAT0 direct 20000 raw 1177311 execution 618179 with floor 1366330
+KAT0 direct 20001 raw 1174552 execution 615420 with floor 1366330
+KAT0 proxy 20000 raw 1193230 execution 634098 with floor 1366330
+KAT0 proxy 20001 raw 1190471 execution 631339 with floor 1366330
+Wallet0 direct 20000 raw 1176749 execution 618197 with floor 1364880
+Wallet0 direct 20001 raw 1173977 execution 615425 with floor 1364880
+Wallet0 proxy 20000 raw 1192612 execution 634060 with floor 1364880
+Wallet0 proxy 20001 raw 1189840 execution 631288 with floor 1364880
+Checked 335 unique calls on two implementations, direct and proxy

@@ -3,7 +3,7 @@
 # Run in a checkout with the baseline commit and initialized submodules.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-base=${1:-b530378cbeba2060f7c3c245199c66771067c4b6}
+base=${1:-f18d9033b6373093a0ecc2dc5ce1ec8d396fabc0}
 export FOUNDRY_PROFILE=default
 unset PYTHONOPTIMIZE
 logs="$PWD/out/verity-tests"
@@ -14,10 +14,13 @@ fi
 python3 pythonref/ntt_mont/model_ntt_dot.py | tee "$logs/model.log"
 python3 bench/mldsa/decoder_compare.py | tee "$logs/decoder.log"
 python3 bench/mldsa/matrix_compare.py --level 65 | tee "$logs/matrix.log"
+python3 verity/check_hints.py | tee "$logs/hints.log"
+python3 bench/mldsa/sample_compare.py | tee "$logs/sample.log"
 python3 verity/check_phase.py | tee "$logs/phase.log"
+python3 verity/check_image.py | tee "$logs/image.log"
 python3 bench/mldsa/inheritance65.py 65 | tee "$logs/inheritance.log"
 python3 bench/mldsa/negative/run.py > "$logs/noble.json"
-forge test --match-path 'test/{dilithium65*,oracle_*,ecml_signer_compat*,noble_challenge*,benchmarks*}.t.sol' -vv | tee "$logs/forge.log"
+forge test --match-path 'test/{dilithium65*,oracle_*,ecml_signer_compat*,noble_challenge*,shake_refill*,benchmarks*}.t.sol' -vv | tee "$logs/forge.log"
 node bench/mldsa/wallet_all.mjs
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT

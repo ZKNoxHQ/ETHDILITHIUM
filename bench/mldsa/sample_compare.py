@@ -20,7 +20,7 @@ contract Check {
         uint256[][] memory z;
         assembly ("memory-safe") {
             z := mload(0x40)
-            calldatacopy(z, calldatasize(), 0x60c0)
+            for { let k := z } lt(k, add(z,0x60c0)) { k := add(k,32) } { mstore(k, not(0)) }
             mstore(0x40, add(z,0x60c0))
         }
         bytes32[2] memory guard;
@@ -92,7 +92,7 @@ assert [n for n, _ in factors] == ["0", "1", "2"]
 mask = int(re.search(r",(0x[0-9a-f]+)\)$", part)[1], 16)
 for lane, (_, mult) in enumerate(factors):
     for b in range(256):
-        expected = sum(((b >> j) & 1) << (253 - 64*lane - 8*j) for j in range(8))
+        expected = sum(((b >> j) & 1) << (251 - 64*lane - 8*j) for j in range(8))
         assert ((b * int(mult, 16)) & mask) == expected
 
 # The tested bytes occupy the 24 most significant bytes of the word.

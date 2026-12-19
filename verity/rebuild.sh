@@ -34,19 +34,32 @@ name = "Compiler"
 LAKE
 lean --version | grep 'version 4.36.0'
 lake build Verity.Macro Verity.Core.Model.DenoteFunctionCalls Compiler.CompilationModel Compiler.Yul.PrettyPrint
-cp "$src"/{Response65,Order,Bridge,Emit}.lean .
+cp "$src"/{Response65,Order,Bridge,Emit,SamplePrefix}.lean .
 export LEAN_PATH="$build/.lake/build/lib/lean:$build"
 lean -o Order.olean Order.lean
 lean -o Response65.olean Response65.lean
-lean Bridge.lean | tee axioms.log
+{ lean SamplePrefix.lean && lean Bridge.lean; } | tee axioms.log
 if grep -q sorryAx axioms.log; then exit 1; fi
 lean --run Emit.lean generated
 cd "$root"
-cp "$build"/generated/{phase.hex,phase.yul,windows.yul,tail.yul,rows.yul,counts.yul} verity/generated/
+cp "$build"/generated/{image.yul,sample.yul,phase.hex,phase.yul,windows.yul,tail.yul,rows.yul,counts.yul} verity/generated/
+python3 - <<'PYTHON'
+from pathlib import Path
+
+target = Path("src/ZKNOX_dilithium65.sol")
+source = target.read_text()
+for key in ("sample", "image"):
+    begin = "// BEGIN VERITY " + key.upper() + "65"
+    end = "// END VERITY " + key.upper() + "65"
+    assert source.count(begin) == source.count(end) == 1
+    body = Path("verity/generated", key + ".yul").read_text().rstrip()
+    source = source[:source.index(begin)+len(begin)]+"\n"+body+"\n        "+source[source.index(end):]
+target.write_text(source)
+PYTHON
 for unit in core_dot matrix65; do
     python3 "pythonref/ntt_mont/gen_$unit.py" 65 > "$build/$unit.sol"
 done
 cp "$build/core_dot.sol" src/ZKNOX_dilithium65_core_dot.sol
 cp "$build/matrix65.sol" src/ZKNOX_matrix65.sol
-forge fmt src/ZKNOX_dilithium65_core_dot.sol src/ZKNOX_matrix65.sol
+forge fmt src/ZKNOX_dilithium65.sol src/ZKNOX_dilithium65_core_dot.sol src/ZKNOX_matrix65.sol
 echo "Regenerated ML-DSA-65 from Verity $pin"

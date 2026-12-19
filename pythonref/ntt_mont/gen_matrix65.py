@@ -56,9 +56,9 @@ def op(*items):
         assert h >= 0
 
 
-def push(x):
+def push(x, min_width=0):
     global h
-    n = (x.bit_length() + 7) // 8
+    n = max(min_width, (x.bit_length() + 7) // 8)
     assert 0 <= n <= 32
     code.append(0x5F + n)
     code.extend(x.to_bytes(n, "big"))
@@ -115,6 +115,9 @@ def product(n, j, odd):
 
 
 def group(n):
+    # The first 56 groups have the same instruction layout. Four
+    # immediates need one leading zero to keep all templates aligned.
+    width = 19 if level == "65" and n >= 8 else 0
     for odd in (0, 1):
         # Reserve the moduli for y3 and y2 under the even and odd
         # products respectively. The last two MODs consume them.
@@ -151,18 +154,18 @@ def group(n):
     op(store)
     dup("q")
     dup(4)
-    push(p1)
+    push(p1, width)
     op(mul)
     push(128)
     op(shr, mod)
     push(32 * n + 16)
     op(store)
-    push(p2)
+    push(p2, width)
     op(mul)
     op(mod)
     push(32 * n + 8)
     op(store)
-    push(p3)
+    push(p3, width)
     op(mul)
     push(128)
     op(shr)
@@ -177,8 +180,11 @@ reg("K0", K0)
 reg("q", Q)
 for k in ("DLN02", "DOFFE", "DME"):
     reg(k, const(k))
+HEADER = len(code)
 for n in reversed(range(64)):
     group(n)
+    if level == "65" and n >= 8:
+        assert HEADER == 109 and len(code) == HEADER + 254 * (64-n)
     assert h == len(fixed)
 # The 64 packed results now live in bytes [24,2072). Transform each block of
 # eight, then each column. Registers from the first stage can stay buried.
@@ -744,3 +750,37 @@ print("bytes32 constant " + name + "_HASH = 0x" + keccak(bytes(code)).hex() + ";
 print("uint256 constant " + name + "_SIZE = " + str(len(code)) + ";")
 
 print(f"uint256 constant {name}_PHASE_END = {phase_end};")
+
+
+def matrix_seed(code):
+    # Byte-for-byte reconstruction of the image from the same four
+    # position lists used by the Verity constructor. Keep the final
+    # eight irregular groups and the rest of the schedule verbatim.
+    keys = [2,15,27,39,51,63,78,91,103,115,127,139]
+    splits = [8,21,33,45,57,69,84,97,109,121,133,145]
+    outputs = [165,196,222,251]
+    roots = [171,187,200,216,226,242]
+    template = bytearray(code[109:363])
+    for off in roots:
+        template[off:off+3] = bytes(3)
+    factors = bytearray()
+    for i in range(56):
+        block = code[109+254*i:363+254*i]
+        check = bytearray(template)
+        for offsets, step in [(keys, 16*i-32*(i % 2)), (splits, 64*i), (outputs, 32*i)]:
+            for off in offsets:
+                assert check[off-1] == 0x61
+                v = int.from_bytes(check[off:off+2], "big") - step
+                check[off:off+2] = v.to_bytes(2, "big")
+        for off in roots:
+            factors.extend(block[off:off+3])
+            check[off:off+3] = block[off:off+3]
+        assert check == block, i
+    return code[:109] + template + factors + code[109+254*56:]
+
+
+if level == "65":
+    seed = matrix_seed(code)
+    print('bytes constant MATRIX65_SEED = hex"' + pack(seed, 9).hex() + '";')
+    print("bytes32 constant MATRIX65_SEED_HASH = 0x" + keccak(bytes(seed)).hex() + ";")
+    print(f"uint256 constant MATRIX65_SEED_SIZE = {len(seed)};")

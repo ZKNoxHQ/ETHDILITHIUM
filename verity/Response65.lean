@@ -85,10 +85,14 @@ verity_contract Response65 where
     return (sub 0x000000000087e001000000000087e001000000000087e001000000000087e001
                 (bitAnd v 0x00000000000fffff00000000000fffff00000000000fffff00000000000fffff))
 
-  function countsInvalid (counts : Uint256) : Uint256 := do
-    let high := 0x808080808080
-    let diff := sub (bitOr counts high) (shr 8 counts)
-    return (bitAnd (bitOr counts (bitNot diff)) high)
+  -- Six right-aligned cumulative lengths. A decreasing adjacent pair
+  -- forces bit 7 in the first negative lane encountered from the right.
+  -- Validate the counters themselves and the differences together.
+  function widths (counts : Uint256) : Uint256 := do
+    return (sub counts (shr 8 counts))
+
+  function countsInvalid (counts : Uint256, d : Uint256) : Uint256 := do
+    return (bitAnd (bitOr counts d) 0x808080808080)
 
   -- Here x holds exactly n bytes, y = x >> 8, ones is n copies of
   -- 0x01 and mask = ones - 1. See Order.lean for the bit-vector proof.
@@ -137,4 +141,72 @@ verity_contract Phase65 where
     let flags := 0x8000800080008000800080008000800080008000800080008000800080008
     let fixed := add (bitXor cells (bitAnd selected flags)) flags
     return (mul (bitAnd fixed 0xf000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f0) 0x10000000000000010000000000000000001000000000000001)
+end MLDSA65
+
+namespace MLDSA65
+open Verity hiding pure bind
+open Verity.EVM.Uint256
+
+/-! Two batches of 24 accepted draws, then an unrestricted final draw.
+    The unused lower half of split input 5 holds the 48-byte challenge and
+    temporary stream. None of the live inputs overlaps [0x57a0,0x58a0). -/
+verity_contract Sample65 where
+  storage
+
+  function scratch (cPtr : Uint256) : Uint256 := do
+    return (sub cPtr 256)
+
+  -- The lowest flagged byte has no carry in, even when multiple
+  -- adjacent bytes exceed their thresholds.
+  function rejected (stream : Uint256, carry : Uint256) : Uint256 := do
+    let mask := 0x8080808080808080808080808080808080808080808080800000000000000000
+    return (bitAnd (bitAnd stream mask) (bitNot (add stream carry)))
+
+  function suffix (bad : Uint256) : Uint256 := do
+    return (bitXor bad (sub bad 1))
+
+  function dropDraw (stream : Uint256, mask : Uint256, fresh : Uint256) : Uint256 := do
+    let nextWord := bitOr (shl 8 stream) (byte 31 fresh)
+    return (bitXor stream (bitAnd (bitXor stream nextWord) mask))
+
+  -- Term j of each multiplier projects sign bit j into the byte
+  -- used as the MCOPY source address of that draw.
+  function scatterSigns (word : Uint256) : Uint256 := do
+    let a := mul (byte 0 word) 0x804020100804020100000000000000000000000000000000000000000000000
+    let b := mul (byte 1 word) 0x80402010080402010000000000000000000000000000000
+    let c := mul (byte 2 word) 0x8040201008040201000000000000000
+    return (bitAnd (bitOr (bitOr a b) c) 0x808080808080808080808080808080808080808080808080000000000000000)
+
+  function advance (carry : Uint256) : Uint256 := do
+    return (sub carry 0x1818181818181818181818181818181818181818181818180000000000000000)
+
+  function reverseLanes (stream : Uint256) : Uint256 := do
+    return (bitXor stream 0x0303030303030303030303030303030303030303030303030000000000000000)
+
+  function atLane (base : Uint256, index : Uint256) : Uint256 := do
+    return (add base (shl 3 index))
+
+  function lastSign (word : Uint256) : Uint256 := do
+    return (bitAnd (shr 197 word) 8)
+end MLDSA65
+
+namespace MLDSA65
+open Verity hiding pure bind
+open Verity.EVM.Uint256
+
+/-! Constructor only. The first 56 quartet programs are 254 bytes each.
+    Group i evaluates quartet 63-i. Key loads alternate between the two
+    halves of a 32-byte key word. Each program has six 24-bit constants. -/
+verity_contract Image65 where
+  storage
+
+  function relocate (baseWord : Uint256, i : Uint256, stride : Uint256,
+                     alternating : Uint256) : Uint256 := do
+    let shift := mul stride i
+    let correct := mul alternating (bitAnd i 1)
+    return (add (sub baseWord shift) correct)
+
+  function insertRoot (instruction : Uint256, loaded : Uint256, mask : Uint256) : Uint256 := do
+    return (bitOr instruction (bitAnd loaded mask))
+
 end MLDSA65

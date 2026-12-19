@@ -27,4 +27,26 @@ theorem validSizes (w : BitVec 256) :
       packedOK n x == strict n x) = true := by
   simp [packedOK, strict, List.range_succ, adjacent]
   all_goals bv_decide
+
+/-! Each byte of the right-aligned cumulative counters gives the end of
+    one row. Byte zero here is the low byte, the final cumulative weight.
+    Decode all widths at once and check that all original and decoded
+    bytes have their top bit clear. -/
+def counter (x : BitVec 256) (i : Nat) := x.extractLsb' (8*i) 8
+
+def validCounts (x : BitVec 256) : Bool :=
+  BitVec.ule (counter x 0) 55 &&
+    (List.range 5).all fun i => BitVec.ule (counter x (i+1)) (counter x i)
+
+def exactWidths (x d : BitVec 256) : Bool :=
+  (List.range 6).all fun i => counter d i == counter x i - counter x (i+1)
+
+set_option maxHeartbeats 3000000
+theorem widths_ok (w : BitVec 256) :
+    let x := w >>> 208
+    let d := x - (x >>> 8)
+    (((((x ||| d) &&& 0x808080808080) == 0) && BitVec.ule (counter x 0) 55) = validCounts x) ∧
+      (validCounts x = true → exactWidths x d = true) := by
+  simp [counter, validCounts, exactWidths, List.range_succ]
+  bv_decide
 end MLDSA65

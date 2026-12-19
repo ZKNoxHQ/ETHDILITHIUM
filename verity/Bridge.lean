@@ -61,5 +61,36 @@ theorem ordered_correct (w : BitVec 256) (n : Nat)
   rw [wsub, wsub, wxor, wxor, wand, weq, BitVec.and_comm (u-1)]
   rfl
 
+private theorem wor (x y : BitVec 256) :
+    bitOr (word x) (word y) = word (x ||| y) := by
+  apply Uint256.ext
+  change (x.toNat ||| y.toNat) % 2^256 = (x ||| y).toNat
+  rw [← BitVec.toNat_or, Nat.mod_eq_of_lt (x ||| y).isLt]
+
+private theorem wshr (x : BitVec 256) :
+    Uint256.shr 8 (word x) = word (x >>> 8) := by
+  apply Uint256.ext
+  change (x.toNat >>> 8) % 2^256 = (x >>> 8).toNat
+  rw [← BitVec.toNat_ushiftRight, Nat.mod_eq_of_lt (x >>> 8).isLt]
+
+/-- At the calldata load and mask used in the dispatcher, both executable
+    functions implement the cumulative check and all six decoded widths. -/
+theorem counts_correct (w : BitVec 256) (s : Verity.ContractState) :
+    let x := w >>> 208
+    let d := x - (x >>> 8)
+    let bad := (x ||| d) &&& 0x808080808080
+    Response65.widths (word x) s = .success (word d) s ∧
+    Response65.countsInvalid (word x) (word d) s = .success (word bad) s ∧
+    (((bad == 0) && BitVec.ule (counter x 0) 55) = validCounts x) ∧
+    (validCounts x = true → exactWidths x d = true) := by
+  intro x d bad
+  refine ⟨?_, ?_, widths_ok w⟩
+  · change Verity.ContractResult.success (Uint256.sub (word x) (Uint256.shr 8 (word x))) s = _
+    rw [wshr, wsub]
+  · change Verity.ContractResult.success
+      (bitAnd (bitOr (word x) (word d)) (word 0x808080808080)) s = _
+    rw [wor, wand]
+
+#print axioms counts_correct
 #print axioms ordered_correct
 end MLDSA65

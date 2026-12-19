@@ -89,7 +89,7 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
     assembly ("memory-safe") {
         let start := hBytes.offset
         let counts := shr(208, calldataload(add(start, 55)))
-        // A missing subtraction guard detects decreasing cumulative counts.
+        // Check the six cumulative counts and packed widths before dispatch.
         // COUNT_CHECK
         ok := iszero(or(badCounts, gt(byte(31, counts), 55)))
         if ok {
@@ -97,13 +97,11 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
             // windows [0,32) and [23,55). Left-shift away every used byte.
             // EVM shifts >= 256 yield zero, so a fully used window vanishes.
             let weight := byte(31, counts)
+            let bits := shl(3, weight)
             ok := iszero(
-                or(
-                    shl(shl(3, mul(gt(weight, 23), sub(weight, 23))), calldataload(add(start, 23))),
-                    shl(shl(3, weight), calldataload(start))
-                )
+                or(shl(bits, calldataload(start)), shl(mul(gt(bits, 184), sub(bits, 184)), calldataload(add(start, 23))))
             )
-            // Generic rows include weight 0 and lengths 14..55. In a
+            // Generic rows include lengths 0 and 14..55. In a
             // strictly increasing row each one-hot bit exceeds the mask
             // of all previous indices. No first or final index is lost.
             function slow(j, end, curr) -> validSlow, maskSlow {
@@ -151,24 +149,29 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
             }
             // Common rows use a fixed number of bytes and no loop. The
             // packed order predicate is checked in verity/Order.lean.
-            function row(p, j, end, curr) -> valid {
+            function row(j, n, curr) -> valid, m {
                 // ROW_DISPATCH
-                mstore(p, m)
                 valid := curr
             }
             // The previous end is the next start, including for empty rows.
+            let m
+            ok, m := row(start, byte(26, d), ok)
+            mstore(masks, m)
             let e0 := add(start, byte(26, counts))
-            ok := row(add(masks, 0), start, e0, ok)
+            ok, m := row(e0, byte(27, d), ok)
+            mstore(add(masks, 32), m)
             let e1 := add(start, byte(27, counts))
-            ok := row(add(masks, 32), e0, e1, ok)
+            ok, m := row(e1, byte(28, d), ok)
+            mstore(add(masks, 64), m)
             let e2 := add(start, byte(28, counts))
-            ok := row(add(masks, 64), e1, e2, ok)
+            ok, m := row(e2, byte(29, d), ok)
+            mstore(add(masks, 96), m)
             let e3 := add(start, byte(29, counts))
-            ok := row(add(masks, 96), e2, e3, ok)
+            ok, m := row(e3, byte(30, d), ok)
+            mstore(add(masks, 128), m)
             let e4 := add(start, byte(30, counts))
-            ok := row(add(masks, 128), e3, e4, ok)
-            let e5 := add(start, byte(31, counts))
-            ok := row(add(masks, 160), e4, e5, ok)
+            ok, m := row(e4, byte(31, d), ok)
+            mstore(add(masks, 160), m)
         }
     }
 }

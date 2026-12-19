@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Compile the constructor Yul in isolation and compare it with the generated matrix."""
+from pathlib import Path
+import re
+from subprocess import check_output
+from tempfile import TemporaryDirectory
+
+from eth_utils import keccak
+import pyrevm
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SOL = (ROOT / "src/ZKNOX_matrix65.sol").read_text()
+
+
+def const(name):
+    value = re.search(rf'\bMATRIX65_{name}\s*=\s*(?:hex"([a-f0-9]+)"|0x([a-f0-9]+)|(\d+));', SOL)
+    if value[3] is not None:
+        return int(value[3])
+    return bytes.fromhex(value[1] or value[2])
+
+
+def decode(data):
+    out = bytearray()
+    p = 0
+    while p < len(data):
+        tag = data[p]
+        assert tag
+        p += 1
+        if tag < 128:
+            out.extend(data[p:p+tag])
+            p += tag
+        else:
+            pos = int.from_bytes(data[p:p+2], "big")
+            p += 2
+            assert pos + tag - 124 <= len(out)
+            out.extend(out[pos:pos+tag-124])
+    assert p == len(data)
+    return bytes(out)
+
+
+def program():
+    body = (ROOT / "verity/generated/image.yul").read_text()
+    # Deliberately use non-word-aligned, disjoint buffers. Return both
+    # adjacent guard words to catch stores outside the runtime image.
+    source = """{
+        let seed := 97
+        let image := 12347
+        mstore(seed, calldatasize())
+        calldatacopy(add(seed,32),0,calldatasize())
+        mstore(image,24218)
+        mstore(add(image,24250),not(0))
+    """ + body + """
+        return(image,24282)
+    }"""
+    with TemporaryDirectory() as work:
+        path = Path(work) / "Image.yul"
+        path.write_text(source)
+        result = check_output(["solc", "--strict-assembly", "--optimize", "--evm-version",
+                               "osaka", "--bin", str(path)], text=True)
+    return bytes.fromhex(result.split("Binary representation:")[-1].strip())
+
+
+def main():
+    if not __debug__:
+        raise RuntimeError("Run without -O so assertions are enabled")
+    seed = decode(const("SEED"))
+    expected = const("CODE")
+    assert len(seed) == const("SEED_SIZE") == 11256 and keccak(seed) == const("SEED_HASH")
+    assert len(expected) == const("SIZE") == 24218 and keccak(expected) == const("HASH")
+    assert decode(const("PACKED")) == expected
+    evm = pyrevm.EVM(spec_id="CANCUN")
+    target = "0x" + "22"*20
+    evm.insert_account_info(target, pyrevm.AccountInfo(code=program()))
+
+    def run(data, want):
+        out = evm.message_call("0x"+"11"*20, target, bytes(data), gas=5_000_000, is_static=True)
+        assert out == len(want).to_bytes(32, "big") + bytes(want) + b"\xff"*32
+
+    run(seed, expected)
+    print(f"OK: {len(const('SEED'))} packed bytes, {len(seed)} seed bytes, "
+          f"{len(expected)} runtime bytes, 0x{keccak(expected).hex()}")
+    # Locate every large immediate by parsing PUSH instructions instead
+    # of borrowing the six field offsets from the constructor.
+    p = 109
+    positions = []
+    while p < 109+254*56:
+        op = expected[p]
+        p += 1
+        if op == 0x72:
+            positions.extend((p, p+16))
+        if 0x60 <= op <= 0x7f:
+            p += op-95
+    assert len(positions) == 56*6 and p == 14333
+    for value in (0x000000, 0xffffff, 0x555555, 0xaaaaaa):
+        changed, want = bytearray(seed), bytearray(expected)
+        for j, off in enumerate(positions):
+            v = ((value + j) & 0xffffff).to_bytes(3, "big")
+            changed[363+3*j:366+3*j] = v
+            want[off:off+3] = v
+        run(changed, want)
+    print("OK: 56 programs, 336 root fragments, four alternate tables and guard words")
+
+
+if __name__ == "__main__":
+    main()

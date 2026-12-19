@@ -129,10 +129,25 @@ partial def stackExpr (names : List String) (depth : Nat) : E → Except String 
     return (← stackExpr names depth x) ++ (← stackExpr names (depth+1) y) ++ opcode
   | _ => throw "invalid matrix expression"
 
+-- In the final store the hint bitset no longer needs a copy. Consume it
+-- first, leaving flags, keep and pack under the result in evaluation order.
+-- The four operands will have no later uses. The only reordered operation
+-- is a commutative XOR on pure words.
+def finalWord (names : List String) (word : E) : Except String String := do
+  let "bits" :: "flags" :: "keep" :: "pack" :: _ := names
+    | throw "unexpected final register layout"
+  let .call "mul" [.call "and" [.call "add" [.call "xor"
+      [cells, .call "and" [.ident "bits", .ident "flags"]], .ident "flags"],
+      .ident "keep"], .ident "pack"] := word
+    | throw "unexpected final packing expression"
+  -- DUP2 AND, evaluate cells with the selected hints above the constants,
+  -- XOR ADD AND MUL. The removed bitset is inaccessible to cells.
+  return "8116" ++ (← stackExpr names.tail 1 cells) ++ "18011602"
+
 def stackCode (code : List S) : Except String String := do
   let mut names : List String := []
   let mut out := ""
-  for stmt in code.dropLast do
+  for (stmt,i) in code.dropLast.zipIdx do
     match stmt with
     | .let_ name v =>
       if names.contains name then throw "duplicate register"
@@ -142,13 +157,14 @@ def stackCode (code : List S) : Except String String := do
       unless name == lhs && names.head? == some name do throw "expected accumulator at TOS"
       out := out ++ (← stackExpr names 0 rhs) ++ "18"
     | .exprStmt (.call "mstore" [.lit dst,v]) =>
-      out := out ++ (← stackExpr names 0 v) ++ (← push dst) ++ "52"
+      let value ← if i + 2 == code.length then finalWord names v else stackExpr names 0 v
+      out := out ++ value ++ (← push dst) ++ "52"
     | _ => throw "invalid matrix statement"
   unless code.getLast? == some (.exprStmt (.call "return" [.lit 0, .lit 128])) do
     throw "invalid matrix output"
   return out ++ "60805ff3"
 
-/-! Each common length has a fixed tree of ORs. For long or empty rows,
+/-! Each common length has a fixed tree of ORs. For other lengths,
     the generic four-at-a-time host routine remains the fallback. -/
 partial def reduceTree (op : String) (xs : List E) : Except String E := do
   match xs with
@@ -178,12 +194,13 @@ def rowCase (n : Nat) : Except String (Nat × List S) := do
   return (n, code ++ [.assign "curr" (← reduceTree "and" order), .assign "m" (← reduceTree "or" xs)])
 
 def dispatchRows : Except String (List S) := do
-  let slowPath := [YulStmt.letMany ["okSlow","maskSlow"] (.call "slow" [.ident "j",.ident "end",.ident "curr"]),
+  let slowEnd := YulExpr.call "add" [.ident "j", .ident "n"]
+  let slowPath := [YulStmt.letMany ["okSlow","maskSlow"] (.call "slow" [.ident "j",slowEnd,.ident "curr"]),
                    .assign "curr" (.ident "okSlow"), .assign "m" (.ident "maskSlow")]
-  let small := YulStmt.switch (.ident "n") (← [6,5,4,3,2,1].mapM rowCase) (some slowPath)
-  let large := YulStmt.switch (.ident "n") (← [7,8,9,10,11,12,13].mapM rowCase) (some slowPath)
-  return [.let_ "m" (.lit 0), .let_ "n" (.call "sub" [.ident "end",.ident "j"]),
-          .switch (.call "lt" [.ident "n",.lit 7]) [(1,[small])] (some [large])]
+  -- Split by parity so both tables try their common widths first.
+  let even := YulStmt.switch (.ident "n") (← [6,4,8,10,2,12].mapM rowCase) (some slowPath)
+  let odd := YulStmt.switch (.ident "n") (← [5,7,9,3,11,1,13].mapM rowCase) (some slowPath)
+  return [.switch (.call "and" [.ident "n",.lit 1]) [(0,[even])] (some [odd])]
 
 def emit (dir name : String) (code : List S) : IO Unit := do
   IO.FS.writeFile (dir ++ "/" ++ name ++ ".yul") (String.intercalate "\n" (ppStmts 0 code) ++ "\n")
@@ -191,6 +208,110 @@ def emit (dir name : String) (code : List S) : IO Unit := do
 def unwrap {α} : Except String α → IO α
   | .ok x => pure x
   | .error msg => throw (IO.userError msg)
+
+open MLDSA65.Sample65
+/-! Stream sampling of 49 challenge coefficients into the sixth forward
+    input. Byte removal always uses the rightmost rejected draw, which
+    would still fail at every earlier threshold. -/
+def sample : Except String (List S) := do
+  let src := YulExpr.ident "samples"
+  let p := YulExpr.ident "p"
+  let cb := YulExpr.ident "cb"
+  let c := YulExpr.ident "cNtt"
+  let carry := YulExpr.ident "carry"
+  let pos := YulExpr.ident "pos"
+  let ptr ← inlineWord scratch_model [c]
+  let bad ← inlineWord rejected_model [src,carry]
+  let sel ← inlineWord suffix_model [.ident "rejected"]
+  let moved ← inlineWord dropDraw_model [src,.ident "mask",.call "mload" [pos]]
+  let signs ← inlineWord scatterSigns_model [.ident "signWord"]
+  let step ← inlineWord advance_model [carry]
+  let rev ← inlineWord reverseLanes_model [src]
+  let lane ← inlineWord atLane_model [cb,.ident "j"]
+  let finalLane ← inlineWord atLane_model [cb,.call "xor" [.ident "j",.lit 3]]
+  let finalSign ← inlineWord lastSign_model [.ident "signsLast"]
+  let mut draws : List S := []
+  for i in List.range 24 do
+    let d := 8 * ((207+i) ^^^ 3) - 1632
+    draws := draws ++ [.block [
+      .let_ "j" (.call "byte" [.lit i,src]), .let_ "pj" lane,
+      .exprStmt (.call "mcopy" [.call "add" [.ident "dst",.lit d],.ident "pj",.lit 8]),
+      .exprStmt (.call "mcopy" [.ident "pj",.call "byte" [.lit i,.ident "signs"],.lit 8])]]
+  let batch : List S := [
+    .let_ "signWord" (.call "mload" [.ident "signPtr"]),
+    .assign "signPtr" (offset "signPtr" 3),
+    .let_ "samples" (.call "mload" [pos]),
+    .for_ [] (.lit 1) [] [
+      .let_ "rejected" bad, .if_ (.call "iszero" [.ident "rejected"]) [.exprStmt (.ident "break")],
+      .let_ "mask" sel, .assign "pos" (offset "pos" 1), .assign "samples" moved],
+    .let_ "signs" signs, .assign "carry" step, .assign "samples" rev]
+  return [
+    .assign "cNtt" (.call "add" [.ident "z",.hex 0x58a0]),
+    .exprStmt (.call "mstore" [c,.lit 64]),
+    .comment "i = 207..255 is overwritten in order. With j = i the old coefficient is immediately replaced.",
+    .exprStmt (.call "calldatacopy" [offset "cNtt" 32,.call "calldatasize" [],.lit 1664]),
+    .let_ "p" ptr,
+    .assign "ok" (.call "staticcall" [.call "gas" [],.ident "helper",offset "challenge" 32,.lit 48,p,.lit 136]),
+    .assign "ok" (.call "and" [.ident "ok",.call "eq" [.call "returndatasize" [],.lit 136]]),
+    .if_ (.ident "ok") [
+      .let_ "cb" (offset "cNtt" 32),
+      .exprStmt (.call "mstore" [.lit 0,.hex (2^192 + 8380416 * 2^128)]),
+      .comment "Zero guard terminates both batches even if the 128 available stream bytes are rejected.",
+      .exprStmt (.call "calldatacopy" [offset "p" 136,.call "calldatasize" [],.lit 64]),
+      .let_ "pos" (offset "p" 8),
+      .let_ "carry" (.hex 0x302f2e2d2c2b2a292827262524232221201f1e1d1c1b1a190000000000000000),
+      .let_ "signPtr" p, .let_ "dst" (offset "cb" 1632),
+      .for_ [] (.call "lt" [.ident "dst",offset "cb" 2016]) [.assign "dst" (offset "dst" 192)]
+        (batch ++ draws ++ [.assign "pos" (offset "pos" 24)]),
+      .assign "refill" (.call "gt" [pos,offset "p" 135]),
+      .let_ "signsLast" (.call "mload" [p]), .block [
+        .let_ "j" (.call "byte" [.lit 0,.call "mload" [pos]]), .let_ "pj" finalLane,
+        .exprStmt (.call "mcopy" [offset "cb" 2016,.ident "pj",.lit 8]),
+        .exprStmt (.call "mcopy" [.ident "pj",finalSign,.lit 8])]]]
+
+
+/-! Each two-byte immediate is fully contained in a store. Offsets 32
+    and 62 overlap in two invariant bytes. The last three stores insert
+    inverse roots from the 18-byte records following the template. -/
+def imageConstructor : Except String (List S) := do
+  let keys := [2,15,27,39,51,63,78,91,103,115,127,139]
+  let splits := [8,21,33,45,57,69,84,97,109,121,133,145]
+  let outputs := [165,196,222,251]
+  let roots := [171,187,200,216,226,242]
+  let stores := [0,32,62,94,126,158,190,222]
+  let mut body : List S := []
+  for off in stores do
+    let inside := fun p => decide (off ≤ p ∧ p < off+32)
+    let weight := fun (ps : List Nat) => (ps.filter inside).foldl
+      (fun w p => w + 2^(8*(off+30-p))) 0
+    let stride := 16 * weight keys + 64 * weight splits + 32 * weight outputs
+    let alternate := 32 * weight keys
+    let base := YulExpr.call "mload" [offset "templatePtr" off]
+    let mut word ← inlineWord MLDSA65.Image65.relocate_model
+      [base, .ident "i", .hex stride, .hex alternate]
+    for (p,j) in roots.zipIdx do
+      if inside p then
+        unless p+3 ≤ off+32 do throw "root straddles a store"
+        let dist := p - off
+        -- Load the root already aligned in its three-byte destination.
+        let ptr := if 3*j < dist then YulExpr.call "sub" [.ident "recordPtr", .lit (dist-3*j)]
+                   else offset "recordPtr" (3*j-dist)
+        word ← inlineWord MLDSA65.Image65.insertRoot_model
+          [word,.call "mload" [ptr],.hex (0xffffff <<< (8*(29-dist)))]
+    body := body ++ [.exprStmt (.call "mstore" [offset "dst" off,word])]
+  return [
+    .let_ "dst" (offset "image" 32),
+    .let_ "src" (offset "seed" 32),
+    .exprStmt (.call "mcopy" [.ident "dst",.ident "src",.lit 109]),
+    .assign "dst" (offset "dst" 109),
+    .let_ "templatePtr" (offset "src" 109),
+    .let_ "recordPtr" (offset "src" 363),
+    .for_ [.let_ "i" (.lit 0)] (.call "lt" [.ident "i",.lit 56])
+      [.assign "i" (offset "i" 1),.assign "dst" (offset "dst" 254),
+       .assign "recordPtr" (offset "recordPtr" 18)] body,
+    .exprStmt (.call "mcopy" [.ident "dst",.ident "recordPtr",
+      .call "sub" [.call "mload" [.ident "image"],.lit 14333]])]
+
 end Emit
 
 open Emit
@@ -203,5 +324,8 @@ def main (args : List String) : IO Unit := do
   emit dir "phase" phase
   IO.FS.writeFile (dir ++ "/phase.hex") ((← unwrap (stackCode phase)) ++ "\n")
   emit dir "rows" (← unwrap dispatchRows)
-  let diff ← unwrap (inlineWord MLDSA65.Response65.countsInvalid_model [.ident "counts"])
-  emit dir "counts" [.let_ "badCounts" diff]
+  let widths ← unwrap (inlineWord MLDSA65.Response65.widths_model [.ident "counts"])
+  let diff ← unwrap (inlineWord MLDSA65.Response65.countsInvalid_model [.ident "counts", .ident "d"])
+  emit dir "counts" [.let_ "d" widths, .let_ "badCounts" diff]
+  emit dir "sample" (← unwrap sample)
+  emit dir "image" (← unwrap imageConstructor)

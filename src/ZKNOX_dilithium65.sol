@@ -6,8 +6,14 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.25;
 
-import {MATRIX65_PACKED, MATRIX65_SIZE, MATRIX65_HASH} from "./ZKNOX_matrix65.sol";
-import {FORWARD65_PACKED, FORWARD65_SIZE, FORWARD65_HASH} from "./ZKNOX_forward65.sol";
+import {
+    MATRIX65_SEED,
+    MATRIX65_SEED_SIZE,
+    MATRIX65_SEED_HASH,
+    MATRIX65_SIZE,
+    MATRIX65_HASH
+} from "./ZKNOX_matrix65.sol";
+import {FORWARD65_PACKED, FORWARD65_SIZE, FORWARD65_HASH, FORWARD65_BOUNDED_CODE} from "./ZKNOX_forward65.sol";
 import {_kernelImage, _equalLongChallenge} from "./ZKNOX_kernels.sol";
 import {
     dilithiumCore1Packed65,
@@ -68,7 +74,11 @@ contract ZKNOX_dilithium65 is ISigVerifier {
         if (helper.codehash != F1600_CODEHASH) revert BadHelper();
         f1600Helper = helper;
         matrix65 = _deployKernel65(_matrixImage65());
-        forward65 = _deployKernel65(_forwardImage65());
+        // This constructor can afford the literal forward image. Levels
+        // 44 and 87 keep their original compressed helper.
+        bytes memory fw = FORWARD65_BOUNDED_CODE;
+        if (keccak256(fw) != FORWARD65_HASH) revert HelperCallFailed();
+        forward65 = _deployKernel65(fw);
     }
 
     /**
@@ -279,41 +289,32 @@ function _sampleChallengeInPlace65(uint256[][] memory z, bytes memory challenge,
     view
     returns (uint256[] memory cNtt)
 {
+    bool ok;
+    bool refill;
+    // The stream and its guard occupy [z+0x57a0, z+0x58a0) in the sixth slot.
+    // Two batches of 24 draws precede a final unrestricted draw. Fall back
+    // to the full sampler if the first SHAKE block cannot supply all 49.
     assembly ("memory-safe") {
+        // BEGIN VERITY SAMPLE65
         cNtt := add(z, 0x58a0)
         mstore(cNtt, 64)
-        // The reserved region can contain stale data. Zero all lanes.
-        calldatacopy(add(cNtt, 32), calldatasize(), 2048)
-    }
-
-    bool ok;
-    // A block provides 128 draws after its eight sign bytes. Read the
-    // first 48 accepted draws in two batches of 24. The 49th index is
-    // 255 so it accepts any byte. If the block ran out, discard the
-    // tentative polynomial and restart with the full streaming sampler.
-    bool refill;
-    assembly ("memory-safe") {
-        let p := mload(0x40)
+        /* i = 207..255 is overwritten in order. With j = i the old coefficient is immediately replaced. */
+        calldatacopy(add(cNtt, 32), calldatasize(), 1664)
+        let p := sub(cNtt, 256)
         ok := staticcall(gas(), helper, add(challenge, 32), 48, p, 136)
         ok := and(ok, eq(returndatasize(), 136))
         if ok {
             let cb := add(cNtt, 32)
-            mstore(0, shl(192, 1))
-            mstore(32, shl(192, 8380416))
-            // Guard bytes guarantee termination even if all 128 bytes
-            // were rejected. The final draw is at most p + 184.
-            // All speculative loads use temporary memory beyond the free pointer.
-            mstore(add(p, 136), 0)
-            mstore(add(p, 168), 0)
+            mstore(0, 0x0100000000007fe00000000000000000000000000000000000)
+            /* Zero guard terminates both batches even if the 128 available stream bytes are rejected. */
+            calldatacopy(add(p, 136), calldatasize(), 64)
             let pos := add(p, 8)
-
-            // x > i iff adding 255 - i wraps the high bit from 1 to 0.
-            // A carry into the next byte can affect only earlier lanes:
-            // the rightmost rejection always has a zero incoming carry.
             let carry := 0x302f2e2d2c2b2a292827262524232221201f1e1d1c1b1a190000000000000000
             let signPtr := p
             let dst := add(cb, 1632)
-            for {} lt(dst, add(cb, 2016)) { dst := add(dst, 192) } {
+            for {} lt(dst, add(cb, 2016)) {
+                dst := add(dst, 192)
+            } {
                 let signWord := mload(signPtr)
                 signPtr := add(signPtr, 3)
                 let samples := mload(pos)
@@ -323,40 +324,30 @@ function _sampleChallengeInPlace65(uint256[][] memory z, bytes memory challenge,
                             and(samples, 0x8080808080808080808080808080808080808080808080800000000000000000),
                             not(add(samples, carry))
                         )
-                    if iszero(rejected) { break }
-                    // Lowest set bit identifies the rightmost failing byte.
-                    // It must also fail if any earlier rejection moves it
-                    // to a lower index, so it is safe to remove immediately.
-                    // Shift only its suffix and append the next stream byte.
+                    if iszero(rejected) {
+                        break
+                    }
                     let mask := xor(rejected, sub(rejected, 1))
                     pos := add(pos, 1)
                     samples := xor(samples, and(xor(samples, or(shl(8, samples), byte(31, mload(pos)))), mask))
                 }
-                // Each input byte supplies eight sign bits. Multiplying by
-                // terms spaced nine bits apart puts bit j at bit 5 of
-                // output byte j, selecting scratch memory offset 0 or 32.
-                // The three sets of selected positions are disjoint.
                 let signs :=
                     and(
                         or(
                             or(
                                 mul(
                                     byte(0, signWord),
-                                    0x2010080402010080400000000000000000000000000000000000000000000000
+                                    0x0804020100804020100000000000000000000000000000000000000000000000
                                 ),
-                                mul(byte(1, signWord), 0x201008040201008040000000000000000000000000000000)
+                                mul(byte(1, signWord), 0x080402010080402010000000000000000000000000000000)
                             ),
-                            mul(byte(2, signWord), 0x20100804020100804000000000000000)
+                            mul(byte(2, signWord), 0x08040201008040201000000000000000)
                         ),
-                        0x2020202020202020202020202020202020202020202020200000000000000000
+                        0x0808080808080808080808080808080808080808080808080000000000000000
                     )
                 carry := sub(carry, 0x1818181818181818181818181818181818181818181818180000000000000000)
-                // Reverse the coefficient index within every 4-lane word.
                 samples := xor(samples, 0x0303030303030303030303030303030303030303030303030000000000000000)
                 {
-                    // From i=207, lane i is at byte offset 8 * (i XOR 3).
-                    // Copy old c[j] to c[i] before writing the selected sign,
-                    // including the cases j=i and both lanes in the same word.
                     let j := byte(0, samples)
                     let pj := add(cb, shl(3, j))
                     mcopy(add(dst, 0), pj, 8)
@@ -502,17 +493,16 @@ function _sampleChallengeInPlace65(uint256[][] memory z, bytes memory challenge,
                 }
                 pos := add(pos, 24)
             }
-
             refill := gt(pos, add(p, 135))
-
             let signsLast := mload(p)
             {
                 let j := byte(0, mload(pos))
                 let pj := add(cb, shl(3, xor(j, 3)))
                 mcopy(add(cb, 2016), pj, 8)
-                mcopy(pj, and(shr(195, signsLast), 32), 8)
+                mcopy(pj, and(shr(197, signsLast), 8), 8)
             }
         }
+        // END VERITY SAMPLE65
     }
     if (!ok) revert HelperCallFailed();
     if (refill) {
@@ -610,10 +600,127 @@ function _matrixCore65(
     if (!ok) revert HelperCallFailed();
 }
 
-/// @dev The constructor decompresses the two images and verifies each
-/// digest before CREATE. The deployed kernels contain only executable code.
-function _matrixImage65() pure returns (bytes memory) {
-    return _kernelImage(MATRIX65_PACKED, MATRIX65_SIZE, MATRIX65_HASH);
+/// @dev Rebuild the 56 uniform quartet programs from a single template.
+/// The seed and final image are both checked before CREATE. The deployed
+/// matrix has no decompressor and reads no verifier-specific state.
+function _matrixImage65() pure returns (bytes memory image) {
+    bytes memory seed = _kernelImage(MATRIX65_SEED, MATRIX65_SEED_SIZE, MATRIX65_SEED_HASH);
+    image = new bytes(MATRIX65_SIZE);
+    assembly ("memory-safe") {
+        // BEGIN VERITY IMAGE65
+        let dst := add(image, 32)
+        let src := add(seed, 32)
+        mcopy(dst, src, 109)
+        dst := add(dst, 109)
+        let templatePtr := add(src, 109)
+        let recordPtr := add(src, 363)
+        for {
+            let i := 0
+        } lt(i, 56) {
+            i := add(i, 1)
+            dst := add(dst, 254)
+            recordPtr := add(recordPtr, 18)
+        } {
+            mstore(
+                dst,
+                add(
+                    sub(mload(templatePtr), mul(0x1000000000004000000000000010000000000040000000000010000000, i)),
+                    mul(0x2000000000000000000000000020000000000000000000000020000000, and(i, 1))
+                )
+            )
+            mstore(
+                add(dst, 32),
+                add(
+                    sub(
+                        mload(add(templatePtr, 32)),
+                        mul(0x400000000000100000000000400000000000100000000000400000000010, i)
+                    ),
+                    mul(0x200000000000000000000000200000000000000000000020, and(i, 1))
+                )
+            )
+            mstore(
+                add(dst, 62),
+                add(
+                    sub(
+                        mload(add(templatePtr, 62)),
+                        mul(0x100000000000400000000000000000100000000000400000000000001000, i)
+                    ),
+                    mul(0x200000000000000000000000000000200000000000000000000000002000, and(i, 1))
+                )
+            )
+            mstore(
+                add(dst, 94),
+                add(
+                    sub(
+                        mload(add(templatePtr, 94)),
+                        mul(0x40000000000010000000000040000000000010000000000040000000, i)
+                    ),
+                    mul(0x20000000000000000000000020000000000000000000, and(i, 1))
+                )
+            )
+            mstore(
+                add(dst, 126),
+                add(
+                    sub(
+                        mload(add(templatePtr, 126)),
+                        mul(0x100000000000400000000000100000000000400000000000000000000000, i)
+                    ),
+                    mul(0x200000000000000000000000200000000000000000000000000000000000, and(i, 1))
+                )
+            )
+            mstore(
+                add(dst, 158),
+                or(
+                    or(
+                        add(
+                            sub(
+                                mload(add(templatePtr, 158)),
+                                mul(0x200000000000000000000000000000000000000000000000, i)
+                            ),
+                            mul(0x00, and(i, 1))
+                        ),
+                        and(mload(sub(recordPtr, 13)), 0xffffff00000000000000000000000000000000)
+                    ),
+                    and(mload(sub(recordPtr, 26)), 0xffffff)
+                )
+            )
+            mstore(
+                add(dst, 190),
+                or(
+                    or(
+                        add(
+                            sub(
+                                mload(add(templatePtr, 190)),
+                                mul(0x20000000000000000000000000000000000000000000000000, i)
+                            ),
+                            mul(0x00, and(i, 1))
+                        ),
+                        and(mload(sub(recordPtr, 4)), 0xffffff00000000000000000000000000000000000000)
+                    ),
+                    and(mload(sub(recordPtr, 17)), 0xffffff000000)
+                )
+            )
+            mstore(
+                add(dst, 222),
+                or(
+                    or(
+                        add(
+                            sub(
+                                mload(add(templatePtr, 222)),
+                                mul(0x20000000000000000000000000000000000000000000000000000000002000, i)
+                            ),
+                            mul(0x00, and(i, 1))
+                        ),
+                        and(mload(add(recordPtr, 8)), 0xffffff00000000000000000000000000000000000000000000000000)
+                    ),
+                    and(mload(sub(recordPtr, 5)), 0xffffff000000000000000000)
+                )
+            )
+        }
+        mcopy(dst, recordPtr, sub(mload(image), 14333))
+        // END VERITY IMAGE65
+    }
+    if (keccak256(image) != MATRIX65_HASH) revert HelperCallFailed();
 }
 
 function _forwardImage65() pure returns (bytes memory) {
