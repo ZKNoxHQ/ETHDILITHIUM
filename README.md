@@ -30,6 +30,36 @@ The repo contains a solidity verifier and a python signer.
 
 ## BENCHMARKS
 
+### Experimental wallet verification on [`perf/mldsa-evm-kernels`](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/b530378cbeba2060f7c3c245199c66771067c4b6)
+
+Mean execution gas for `verify(bytes,bytes32,bytes)` over 100 signed 32-byte
+digests per level. Each pair uses the same calldata and starts with cold
+accounts. The contracts were compiled with solc 0.8.30 via IR for Osaka
+with 1,000,000 optimizer runs. Savings compare direct calls. The last
+column includes the cost of a minimal ERC-1967 proxy.
+
+| Verifier | 7cf3811 direct | b530378 direct | Saved | b530378 via proxy |
+|---|---:|---:|---:|---:|
+| ML-DSA-44 | 564,013.55 | **517,535.98** | 8.24% | 527,841.98 |
+| ML-DSA-65 | 657,362.28 | **618,041.67** | 5.98% | 633,904.67 |
+| ML-DSA-87 | 908,899.64 | **863,406.57** | 5.01% | 891,782.57 |
+
+All 300 direct calls used less gas. The figures exclude deployment, the
+transaction base cost and calldata charges. In the [Osaka replay](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/b530378cbeba2060f7c3c245199c66771067c4b6/bench/mldsa/validation),
+the EIP-7623 calldata floor kept standalone wallet receipts unchanged for
+ML-DSA-65 and ML-DSA-87. ML-DSA-44 saved 46,477.57 gas per transaction on average.
+
+The three verifiers keep the same ABI, signature format and expanded keys.
+They read the key from calldata on every call and store no per-key data.
+The [validation suite](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/b530378cbeba2060f7c3c245199c66771067c4b6/bench/mldsa/validation/README.md) passed 266 Foundry
+tests. Noble 0.5.4, the compiled EVM code and both executable Lean models
+agreed on 1,632 inputs, including 312 checked by an independent Python
+implementation of FIPS 204. The [Lean proof](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/b530378cbeba2060f7c3c245199c66771067c4b6/formal) establishes equivalence
+between the models under the documented assumptions. The comparison with
+JavaScript and EVM bytecode is differential testing.
+
+### Main branch
+
 ```bash
 make bench
 ```
@@ -75,7 +105,13 @@ It is deployed once per chain with `script/DeployF1600Helper.s.sol` and its
 address is passed to the constructor of each NIST verifier. Verifiers deployed
 before this helper remain bound to the previous one.
 
-Execution gas of `verify` on the successive experimental branches:
+### Execution gas history
+
+`make bench` measures a single `verify` call from a Solidity test contract,
+including caller overhead. The two `perf/mldsa-evm-kernels` rows use a
+32-byte message for ML-DSA-44 and ETHDilithium and KAT 0 (33 bytes) for
+ML-DSA-65 and ML-DSA-87.
+The wallet table above measures a different entry point over 100 inputs.
 
 |Branch|Commit|Date|ML-DSA-44|ETHDilithium|ML-DSA-65|ML-DSA-87|
 |-|-|-|-|-|-|-|
@@ -86,21 +122,30 @@ Execution gas of `verify` on the successive experimental branches:
 |`perf/dot-kernels`|5490308|2026-12-13|742,154|542,657|893,611|1,245,746|
 |`perf/dot-kernels`|5b9a6b4|2026-12-13|735,126|532,703|885,906|1,235,371|
 |`perf/mldsa-evm-kernels`|4f509be|2026-12-18|579,534|479,675|662,031|916,733|
+|`perf/mldsa-evm-kernels`|[b530378](https://github.com/ZKNoxHQ/ETHDILITHIUM/commit/b530378cbeba2060f7c3c245199c66771067c4b6)|2026-12-19|533,341|479,675|623,031|871,329|
 
-The rows for 5490308, 5b9a6b4 and 4f509be use `make bench` with Forge 1.5.1.
+The rows for 5490308, 5b9a6b4, 4f509be and b530378 use Forge 1.5.1.
 For 5490308, Forge 1.10.1 reports 2,500 more gas on ETHDilithium, ML-DSA-65
 and ML-DSA-87, as recorded in `VERSION.md`.
 
-On [`perf/mldsa-evm-kernels`](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/4f509be262b9d7128ff84fea8dbcdbe7b716d2bc/bench/mldsa),
+At [4f509be](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/4f509be262b9d7128ff84fea8dbcdbe7b716d2bc/bench/mldsa),
 each NIST verifier deploys two stateless EVM kernels at construction. One
 unrolls the forward NTT. The other fuses the matrix-vector product with the
 inverse NTT, one row at a time. Each call reads the expanded key from
 calldata. The ABI and signature formats are unchanged. ETHDilithium shares
 the optimized ML-DSA-44 response and hint decoders and keeps its SSTORE2 key.
 
-Compared with 5b9a6b4, `verify` uses 21.17% less gas for ML-DSA-44,
+Compared with 5b9a6b4, `verify` at 4f509be uses 21.17% less gas for ML-DSA-44,
 25.27% less for ML-DSA-65, 25.79% less for ML-DSA-87 and 9.95% less for
 ETHDilithium. These figures exclude deployment and transaction calldata costs.
+
+Commit [7cf3811](https://github.com/ZKNoxHQ/ETHDILITHIUM/commit/7cf3811090c9fd675d10b377860d6c02a32d9340) added independent oracle tests
+without changing the verifiers. Commit [b530378](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/b530378cbeba2060f7c3c245199c66771067c4b6/bench/mldsa) specializes
+response decoding, samples the challenge in place and packs each matrix
+row directly into the final SHAKE input. The final comparison checks every
+challenge byte. Relative to 4f509be, `make bench` reports savings of
+7.97% for ML-DSA-44, 5.89% for ML-DSA-65 and 4.95% for ML-DSA-87.
+ETHDilithium remains at 479,675 gas.
 
 On `exp/packed-verifier` the ML-DSA-44 key is an SSTORE2 blob; from
 `mldsa65-calldata` on it is passed in the calldata, as for ML-DSA-65 and -87.
