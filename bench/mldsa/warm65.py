@@ -1,4 +1,4 @@
-"""Measure two successful ML-DSA-65 verifies in one EVM message.
+"""Measure two successful ML-DSA verifications in one EVM message.
 
 From the project root, after upgrade65.py, run
     python3 bench/mldsa/warm65.py COMPILED execution.csv warm.csv
@@ -34,19 +34,24 @@ PROXY_CODE = (bytes.fromhex("365f5f375f5f365f7f") + SLOT.to_bytes(32, "big")
               + bytes.fromhex("545af43d5f5f3e6036573d5ffd5b3d5ff3"))
 
 
-def contracts(compiled, *, previous=False):
+# Probes are reported alongside measured limits. They are not imposed as budgets.
+PROBES = {44: (499999,), 65: (599999,), 87: (799999, 839999)}
+
+
+def contracts(compiled, level=65, *, previous=False):
+    suffix = {44: "", 65: "65", 87: "87"}[level]
     new = not previous and os.getenv("MLDSA65_PACKED") == "1"
     fixture = "test/f1600_65.hex" if new else "test/f1600_170.hex"
-    if ((previous and os.getenv("MLDSA65_BASE_V6") == "1")
+    if level == 65 and ((previous and os.getenv("MLDSA65_BASE_V6") == "1")
             or (not previous and os.getenv("MLDSA65_PACKED") == "v6")):
         fixture = "test/f1600_65_v6.hex"
     code = {HELPER: unhex(Path(fixture).read_text()), PROXY: PROXY_CODE}
     machine = pyrevm.EVM(spec_id="CANCUN")
     machine.insert_account_info(address(HELPER), pyrevm.AccountInfo(code=code[HELPER]))
-    creation = unhex((compiled / "ZKNOX_dilithium65.bin").read_text())
+    creation = unhex((compiled / f"ZKNOX_dilithium{suffix}.bin").read_text())
     deployed = machine.deploy(address(IMPL + 100000), creation + encode(["address"], [address(HELPER)]),
                               gas=15000000)
-    size = len(unhex((compiled / "ZKNOX_dilithium65.bin-runtime").read_text()))
+    size = len(unhex((compiled / f"ZKNOX_dilithium{suffix}.bin-runtime").read_text()))
     code[IMPL] = machine.get_code(deployed)[:size]
     for nonce in (1, 2):
         child = keccak(b"\xd6\x94" + unhex(deployed) + bytes([nonce]))[-20:]
@@ -87,10 +92,10 @@ def pair(code, data, expected, target):
     return result
 
 
-def payloads():
-    root = Path("out/inputs/65")
-    kat = json.loads((root / "mldsa65_vectors.json").read_text())["vectors"]
-    wallet = json.loads((root / "wallet65.json").read_text())
+def payloads(level=65):
+    root = Path(f"out/inputs/{level}")
+    kat = json.loads((root / f"mldsa{level}_vectors.json").read_text())["vectors"]
+    wallet = json.loads((root / f"wallet{level}.json").read_text())
     assert len(kat) == len(wallet) == 100
     for i, (v, w) in enumerate(zip(kat, wallet)):
         key, digest, sig = unhex(v["blob"]), unhex(w["hash"]), unhex(w["sig"])
@@ -107,13 +112,14 @@ def main():
     for name in ("compiled", "execution", "output"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--previous", action="store_true", help="match the reference implementation")
+    parser.add_argument("--level", type=int, choices=[44,65,87], default=65)
     args = parser.parse_args()
     version = "previous_" if args.previous else "current_"
-    code = contracts(args.compiled, previous=args.previous)
+    code = contracts(args.compiled, args.level, previous=args.previous)
     with args.execution.open() as f:
         baseline = {row["input"]: row for row in csv.DictReader(f)}
     rows = []
-    for name, data, expected in payloads():
+    for name, data, expected in payloads(args.level):
         row = {"input": name}
         for target, route in ((IMPL, "direct"), (PROXY, "proxy")):
             cold, warm = pair(code, data, expected, target)
@@ -130,8 +136,10 @@ def main():
             warm = [r["warm_" + route] for r in group]
             print(kind, route, "cold mean", mean(r["cold_" + route] for r in group),
                   "warm mean", mean(warm), "warm range", min(warm), max(warm),
-                  "warm below 600000", sum(x < 600000 for x in warm), "/", len(group))
+                  *(f"warm below {p+1} {sum(x <= p for x in warm)} / {len(group)}" for p in PROBES[args.level]))
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Run without -O so assertions are enabled")
     main()

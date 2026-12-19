@@ -11,85 +11,159 @@ function _parseHintRows(uint256 start, uint256 masks, uint256 omega) pure return
         // Zero-extend four counts to eight. All counts must fit in seven bits.
         let counts := shr(add(192, shl(5, eq(omega, 80))), calldataload(add(start, omega)))
         let high := 0x8080808080808080
-        // Guard bits prevent inter-byte borrows. Any cleared guard in the
-        // differences signals a decreasing pair. The last count is the weight.
-        let diff := sub(or(counts, high), shr(8, counts))
+
+        // For seven-bit counts the first decreasing pair, read from
+        // the low byte, sets its high bit in d. Otherwise d holds the
+        // exact widths. The final count bounds all preceding counts.
+        let d := sub(counts, shr(8, counts))
         let weight := byte(31, counts)
-        ok := iszero(or(and(or(counts, not(diff)), high), gt(weight, omega)))
+        ok := iszero(or(and(or(counts, d), high), gt(weight, omega)))
         if ok {
-            // Cover [0,omega) with three 32-byte windows at 0, 32, omega-32.
-            // Shift away exactly the used prefix in each, saturating at 256.
-            // No count or byte after the hint enters the padding check.
-            let last := sub(omega, 32)
-            let firstWord := shl(shl(3, weight), calldataload(start))
-            let middleWord := shl(shl(3, mul(gt(weight, 32), sub(weight, 32))), calldataload(add(start, 32)))
-            let lastWord := shl(shl(3, mul(gt(weight, last), sub(weight, last))), calldataload(add(start, last)))
-            ok := iszero(or(firstWord, or(middleWord, lastWord)))
-            // A new one-hot bit must exceed the OR of the preceding bits
-            // in the same row. Process groups of four, then a pair and a tail.
-            function row(p, j, end, curr) -> valid {
-                let m := 0
-                // The first one-hot bit is always greater than the empty mask.
-                // Compare only the three adjacent pairs in the first full group.
-                if lt(add(j, 3), end) {
-                    {
-                        let w := calldataload(j)
-                        let x0 := shl(byte(0, w), 1)
-                        let x1 := shl(byte(1, w), 1)
-                        let x2 := shl(byte(2, w), 1)
-                        let x3 := shl(byte(3, w), 1)
-                        curr := and(curr, and(gt(x1, x0), and(gt(x2, x1), gt(x3, x2))))
-                        m := or(or(x0, x1), or(x2, x3))
-                    }
-                    j := add(j, 4)
-                    for {} lt(add(j, 3), end) { j := add(j, 4) } {
-                        let w := calldataload(j)
-                        let x0 := shl(byte(0, w), 1)
-                        let x1 := shl(byte(1, w), 1)
-                        let x2 := shl(byte(2, w), 1)
-                        let x3 := shl(byte(3, w), 1)
-                        curr := and(curr, and(and(gt(x0, m), gt(x1, x0)), and(gt(x2, x1), gt(x3, x2))))
-                        m := or(m, or(or(x0, x1), or(x2, x3)))
-                    }
+            // Check [weight, omega) in windows at 0, 32 and omega-32.
+            // Any padding or order error sets a bit in bad.
+            let b := shl(3, weight)
+            let first := shl(b, calldataload(start))
+            let middle := shl(shl(3, mul(gt(weight, 32), sub(weight, 32))), calldataload(add(start, 32)))
+            let last := and(not(shl(sub(shl(3, omega), b), not(0))), calldataload(add(start, sub(omega, 32))))
+            let bad := or(first, or(middle, last))
+
+            // Empty and unusually wide rows. Each new bit must be
+            // strictly larger than the OR of all preceding bits.
+            function slow(j, n, prior) -> err, m {
+                let end := add(j, 32)
+                for { let a := sub(end, n) } lt(a, end) { a := add(a, 1) } {
+                    let one := shl(byte(0, calldataload(a)), 1)
+                    prior := or(prior, iszero(gt(one, m)))
+                    m := or(m, one)
                 }
-                if lt(add(j, 1), end) {
-                    let w := calldataload(j)
-                    let x0 := shl(byte(0, w), 1)
-                    let x1 := shl(byte(1, w), 1)
-                    curr := and(curr, and(gt(x0, m), gt(x1, x0)))
-                    m := or(m, or(x0, x1))
-                    j := add(j, 2)
-                }
-                if lt(j, end) {
-                    let w := calldataload(j)
-                    let x0 := shl(byte(0, w), 1)
-                    curr := and(curr, gt(x0, m))
-                    m := or(m, x0)
+                err := prior
+            }
+
+            // The low n bytes of x are exactly the row. For each adjacent
+            // pair subtract the preceding index plus one. The first failed
+            // comparison from the right borrows into the next byte. XOR
+            // recovers that borrow at its low bit (Order.lean predicate).
+            // Ignore the pair crossing the row boundary.
+            function row(j, n, prior, hi) -> err, m {
+                if or(iszero(n), gt(n, hi)) {
+                    err, m := slow(j, n, prior)
+                    leave
                 }
 
-                mstore(p, m)
-                valid := curr
+                let x := calldataload(j)
+                let y := shr(8, x)
+                let len := shl(3, n)
+                let mask := not(shl(len, not(0)))
+                let ones := 0x0101010101010101010101010101010101010101010101010101010101010101
+                let borrows := not(xor(x, xor(y, sub(sub(x, y), ones))))
+                err := or(
+                    prior,
+                    and(and(borrows, mask), 0x0101010101010101010101010101010101010101010101010101010101010100)
+                )
+
+                // Repeat the last live index to fill unused bytes.
+                // Its duplicates disappear under bitwise OR. For n=32,
+                // SHL by 256 yields zero and all input bytes survive.
+                x := or(and(x, mask), shl(len, mul(and(255, x), ones)))
+                switch hi
+                case 32 {
+                    m := or(
+                        or(
+                            or(
+                                or(shl(byte(15, x), 1), shl(byte(16, x), 1)),
+                                or(shl(byte(17, x), 1), shl(byte(18, x), 1))
+                            ),
+                            or(
+                                or(shl(byte(19, x), 1), shl(byte(20, x), 1)),
+                                or(shl(byte(21, x), 1), shl(byte(22, x), 1))
+                            )
+                        ),
+                        or(
+                            or(
+                                or(shl(byte(23, x), 1), shl(byte(24, x), 1)),
+                                or(shl(byte(25, x), 1), shl(byte(26, x), 1))
+                            ),
+                            or(
+                                or(shl(byte(27, x), 1), shl(byte(28, x), 1)),
+                                or(shl(byte(29, x), 1), or(shl(byte(30, x), 1), shl(byte(31, x), 1)))
+                            )
+                        )
+                    )
+                    if gt(n, 17) {
+                        m := or(
+                            m,
+                            or(
+                                or(shl(byte(8, x), 1), or(shl(byte(9, x), 1), shl(byte(10, x), 1))),
+                                or(
+                                    or(shl(byte(11, x), 1), shl(byte(12, x), 1)),
+                                    or(shl(byte(13, x), 1), shl(byte(14, x), 1))
+                                )
+                            )
+                        )
+                        if gt(n, 24) {
+                            m := or(
+                                m,
+                                or(
+                                    or(
+                                        or(shl(byte(0, x), 1), shl(byte(1, x), 1)),
+                                        or(shl(byte(2, x), 1), shl(byte(3, x), 1))
+                                    ),
+                                    or(
+                                        or(shl(byte(4, x), 1), shl(byte(5, x), 1)),
+                                        or(shl(byte(6, x), 1), shl(byte(7, x), 1))
+                                    )
+                                )
+                            )
+                        }
+                    }
+                }
+                default {
+                    m := or(
+                        or(or(shl(byte(24, x), 1), shl(byte(25, x), 1)), or(shl(byte(26, x), 1), shl(byte(27, x), 1))),
+                        or(or(shl(byte(28, x), 1), shl(byte(29, x), 1)), or(shl(byte(30, x), 1), shl(byte(31, x), 1)))
+                    )
+                    if gt(n, 8) {
+                        m := or(
+                            m,
+                            or(
+                                or(
+                                    or(shl(byte(16, x), 1), shl(byte(17, x), 1)),
+                                    or(shl(byte(18, x), 1), shl(byte(19, x), 1))
+                                ),
+                                or(
+                                    or(shl(byte(20, x), 1), shl(byte(21, x), 1)),
+                                    or(shl(byte(22, x), 1), shl(byte(23, x), 1))
+                                )
+                            )
+                        )
+                    }
+                }
             }
-            // Each previous end is the next start, including for empty rows.
-            let j := start
+            // Right-align each row using the cumulative end count.
+            // The preceding bytes are masked, even for the first row.
+            let limit := add(16, mul(eq(omega, 80), 16))
+            let m
+            let a := sub(start, 32)
             if eq(omega, 75) {
-                let e0 := add(start, byte(24, counts))
-                ok := row(masks, start, e0, ok)
-                let e1 := add(start, byte(25, counts))
-                ok := row(add(masks, 32), e0, e1, ok)
-                let e2 := add(start, byte(26, counts))
-                ok := row(add(masks, 64), e1, e2, ok)
-                j := add(start, byte(27, counts))
-                ok := row(add(masks, 96), e2, j, ok)
+                bad, m := row(add(a, byte(24, counts)), byte(24, d), bad, limit)
+                mstore(add(masks, 0), m)
+                bad, m := row(add(a, byte(25, counts)), byte(25, d), bad, limit)
+                mstore(add(masks, 32), m)
+                bad, m := row(add(a, byte(26, counts)), byte(26, d), bad, limit)
+                mstore(add(masks, 64), m)
+                bad, m := row(add(a, byte(27, counts)), byte(27, d), bad, limit)
+                mstore(add(masks, 96), m)
                 masks := add(masks, 128)
             }
-            let e4 := add(start, byte(28, counts))
-            ok := row(masks, j, e4, ok)
-            let e5 := add(start, byte(29, counts))
-            ok := row(add(masks, 32), e4, e5, ok)
-            let e6 := add(start, byte(30, counts))
-            ok := row(add(masks, 64), e5, e6, ok)
-            ok := row(add(masks, 96), e6, add(start, weight), ok)
+            bad, m := row(add(a, byte(28, counts)), byte(28, d), bad, limit)
+            mstore(add(masks, 0), m)
+            bad, m := row(add(a, byte(29, counts)), byte(29, d), bad, limit)
+            mstore(add(masks, 32), m)
+            bad, m := row(add(a, byte(30, counts)), byte(30, d), bad, limit)
+            mstore(add(masks, 64), m)
+            bad, m := row(add(a, byte(31, counts)), byte(31, d), bad, limit)
+            mstore(add(masks, 96), m)
+            ok := iszero(bad)
         }
     }
 }

@@ -1,0 +1,110 @@
+-- SPDX-License-Identifier: MIT
+-- Copyright (C) 2026 - ZKNOX
+import Response44
+import Emit
+
+/-! Specialize the Verity word functions for 21 triples of four coefficients
+    followed by four remaining coefficients. Use the same stack-expression
+    compiler, lifted first transform, and output convention as ML-DSA-65.
+    Build Emit.olean and Response44.olean, then run lean Emit44.lean. -/
+namespace Emit44
+open Compiler.Yul MLDSA44.Response44 Emit
+
+def modWord := 2^256-1
+def u := 2^18
+def hi := (u-79)*(1+u+u^2)
+def bias := (hi-u-u^2+u^3)*lanes
+def normBits := (u+u^2+u^3)*lanes
+def liftAt (index : Nat) : Nat :=
+  let multiple := if index < 8 then 7 else if index < 24 then 2048 else 0
+  ((multiple+1)*8380417 + 2^17)*lanes +
+    (if 32 ≤ index && index < 34 then row4Offset else 0)
+
+def blockAt (i : Nat) : Except String S := do
+  let tail := i == 21
+  let read := fun j => YulExpr.call "calldataload" [.lit (27*i+j)]
+  let w ← inlineWord gather_model [read 0,read 2]
+  let g ← inlineWord (if tail then tail4_model else scatter_model) [.ident "w",.hex modWord]
+  let b := bias + (if tail then 80*(u+u^2)*lanes else 0)
+  let check ← inlineWord normFlags_model [.ident "fieldsZ",.hex b,.ident "bad"]
+  let mut body := [YulStmt.let_ "w" w,.let_ "fieldsZ" g]
+  for (shift,j) in ((if tail then [0] else [18,0,36] : List Nat).zipIdx) do
+    let x := if shift == 0 then YulExpr.ident "fieldsZ" else .call "shr" [.lit shift,.ident "fieldsZ"]
+    let index := 3*i+j
+    let lifted := liftAt index
+    let out ← if tail then pure (YulExpr.call "sub" [.hex lifted,x])
+              else inlineWord unpackForward4_model [x, .hex lifted]
+    body := body ++ [.exprStmt (.call "mstore" [.lit (16+32*index),out])]
+  return .block (body ++ [.assign "bad" check])
+
+def standalone (blocks : List S) : List S :=
+  [.let_ "bad" (.lit 0)] ++ blocks ++
+  [.if_ (.call "and" [.ident "bad",.hex normBits]) [
+      .exprStmt (.call "mstore" [.lit 0,.lit 1]),
+      .exprStmt (.call "return" [.lit 0,.lit 32])],
+   .exprStmt (.call "return" [.lit 16,.lit 2048])]
+
+-- The registers for the gather and norm checks are accessible under three
+-- temporaries. Keep the product constants that require the longest PUSH
+-- instructions near the top, within reach of the EVM's DUP16.
+def registerPool (blocks : List S) : Except String Pool := do
+  let some (.block [.let_ "w" w, .let_ "fieldsZ" g, _,_,_,_]) := blocks.head?
+    | throw "no packed 44 window"
+  let some swap := (constantsOf w).head? | throw "missing triple permutation"
+  let coeff := (u-1)*lanes
+  let products := ((constantsOf g).eraseDups.erase modWord).mergeSort
+    (fun a b => decide (a.log2 ≥ b.log2))
+  return [liftAt 0,coeff,modWord] ++ products.take 8 ++ [swap, (hi*lanes+bias)%2^256, bias]
+
+def emitBlock (pool : Pool) (stmt : S) : Except String String := do
+  let .block (.let_ "w" w :: .let_ "fieldsZ" g :: rest) := stmt
+    | throw "unexpected packed 44 window"
+  let .call "xor" [mid,.call "mul" [.call "and" [.call "xor" [left,other],mask],k]] := w
+    | throw "unexpected gather expression"
+  unless mid == other do throw "unexpected gather loads"
+  let mut out := (← zExpr pool 1 mid) ++ "80" ++ (← zExpr pool 3 left) ++ "18" ++
+      (← zExpr pool 3 mask) ++ "16" ++ (← zExpr pool 3 k) ++ "0218"
+  -- Accumulate terms left to right, then consume the input word in the
+  -- final product. DUP(modulus) SWAP1 SWAP2 leaves [sum,modulus,w].
+  let .call "add" [first,others] := g | throw "empty scatter"
+  out := out ++ (← zExpr pool 2 first)
+  let last ← match others with
+    | .call "add" [a,.call "add" [b,c]] => do
+      out := out ++ (← zExpr pool 3 a) ++ "01" ++ (← zExpr pool 3 b) ++ "01"
+      pure c
+    | t => pure t
+  let .call "and" [.call "mulmod" [.call "and" [.ident "w",r],factor,m],keep] := last
+    | throw "unexpected last product"
+  -- [w,sum,m] -> [sum,m,w] via SWAP1 SWAP2.
+  out := out ++ (← zExpr pool 3 m) ++ "9091" ++ (← zExpr pool 4 r) ++ "16" ++
+    (← zExpr pool 4 factor) ++ "09" ++ (← zExpr pool 3 keep) ++ "1601"
+  for st in rest.dropLast do
+    let .exprStmt (.call "mstore" [.lit p,v]) := st | throw "unexpected store"
+    out := out ++ (← zExpr pool 2 v) ++ (← push p) ++ "52"
+  let some (.assign "bad" (.call "or" [.ident "bad", .call "xor"
+      [.call "add" [.ident "fieldsZ",.hex b], .call "sub" [.hex h,.ident "fieldsZ"]]])) := rest.getLast?
+    | throw "unexpected norm expression"
+  return out ++ (← zConst pool 2 b) ++ "0180" ++ (← zConst pool 3 ((h+b) % 2^256)) ++ "031817"
+
+def packedPrefix (blocks : List S) : Except String String := do
+  unless blocks.length == 22 do throw "invalid window count"
+  let mut pool ← registerPool blocks
+  let mut out := ""
+  for n in pool.reverse do out := out ++ (← push n)
+  out := out ++ "5f"
+  for (stmt,i) in blocks.zipIdx do
+    if i == 3 || i == 8 then
+      let k := liftAt (3*i)
+      out := out ++ (← push k) ++ "9150"
+      pool := pool.set 0 k
+    out := out ++ (← emitBlock pool stmt)
+  return out ++ (← push normBits) ++ "16"
+
+def generate44 (dir : String) : IO Unit := do
+  IO.FS.createDirAll dir
+  let packed ← unwrap ((List.range 22).mapM blockAt)
+  emit dir "packed44" (standalone packed)
+  IO.FS.writeFile (dir ++ "/packed44.hex") ((← unwrap (packedPrefix packed)) ++ "\n")
+
+#eval generate44 "generated"
+end Emit44

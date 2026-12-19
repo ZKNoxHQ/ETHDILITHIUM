@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Check all 21 twelve-field windows in the generated ML-DSA-65 decoder."""
+"""Check the generated ML-DSA-65 and ML-DSA-87 scatter and norm constants."""
 from pathlib import Path
 import re
 
@@ -52,8 +52,8 @@ def scatter(expression, swap):
         assert actual[dest] == src
 
 
-def check():
-    lines = (Path(__file__).parent / 'generated/packed.yul').read_text().splitlines()
+def check(name, lower):
+    lines = (Path(__file__).parent / f'generated/{name}.yul').read_text().splitlines()
     starts = [i for i, line in enumerate(lines) if 'let w := xor(' in line]
     assert len(starts) == 21
     for row, i in enumerate(starts):
@@ -62,10 +62,24 @@ def check():
         swap, delta = [int(x, 16) for x in re.findall(r'0x[0-9a-f]+', lines[i])]
         assert delta == 65537 and not (swap & (swap << 16))
         scatter(lines[i + 1], swap)
-    print('OK: 21 full windows, 240 bit positions each, single sources and no incoming carries')
+    # All four lanes use the same bounds. The tail has one field per
+    # lane and retains the full mask, including its unused positions.
+    lanes = sum(1 << (64 * j) for j in range(4))
+    flags = [line.strip() for line in lines if 'bad := or' in line]
+    assert len(flags) == 22
+    for i, line in enumerate(flags):
+        places = lanes if i == 21 else lanes * (1 + 2**20 + 2**44)
+        bias, high = re.findall(r'0x[0-9a-f]+', line)
+        assert int(bias, 16) == 2**256 - lower * places
+        assert int(high, 16) == (2**20 - lower) * places
+        assert line == f'bad := or(bad, and(add(fieldsZ, {bias}), sub({high}, fieldsZ)))'
+    mask = lanes * (2**19 + 2**39 + 2**63)
+    assert lines[-5] == f'if and(bad, {mask:#x}) {{'
+    print(f'OK {name}: 21 full windows, 240 bits each without carries, 22 bounds and mask')
 
 
 if __name__ == '__main__':
     if not __debug__:
         raise RuntimeError('Run without -O so assertions are enabled')
-    check()
+    check('packed', 197)
+    check('packed87', 121)

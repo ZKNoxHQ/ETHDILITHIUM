@@ -4,6 +4,8 @@ Run from the repository root. Optionally pass the path to a reference tree
 as a positional argument. The default uses the retained Solidity kernels.
 The reference returns all 64 phase words. Check both the raw phase prefix
 and the complete row using independent scalar hint oracles for all levels.
+Pass --wide original to compare each packed result and its execution
+gas directly against a second tree using 4096-byte matrix input slots.
 """
 
 from argparse import ArgumentParser
@@ -89,8 +91,8 @@ def reference(source, level):
         return bytes.fromhex((path / "out/RowReference.bin-runtime").read_text())
 
 
-def generated(level):
-    source = Path(f"src/ZKNOX_matrix{level}.sol").read_text()
+def generated(level, root=Path(".")):
+    source = (root / f"src/ZKNOX_matrix{level}.sol").read_text()
     match = re.search(
         rf'bytes\s+constant\s+MATRIX{level}_CODE\s*=\s*((?:hex"[0-9a-fA-F]+"\s*)+);', source
     )
@@ -148,7 +150,7 @@ def phase_code(level, code, *, unbias=True):
     text = Path(f"src/ZKNOX_matrix{level}.sol").read_text()
     end = int(re.search(rf"MATRIX{level}_PHASE_END\s*=\s*(\d+)", text)[1])
     prefix = bytearray(code[:end])
-    if level == 65 and unbias:
+    if unbias:
         # Only the test probe converts the biased words back to the
         # pre-bias representation of the retained Solidity oracle.
         bias = ((1 << 64) - (1 << 33)) * sum(1 << (64*i) for i in range(4))
@@ -219,7 +221,7 @@ def pack65(phase, mask):
     return bytes(result)
 
 
-def compare(source, level):
+def compare(source, level, wide=None):
     if level == 44:
         check_bias44()
     slots = COLUMNS[level] + 1
@@ -237,18 +239,24 @@ def compare(source, level):
         keccak(text="eval(bytes)")[:4] + (32).to_bytes(32, "big") + input_bytes.to_bytes(32, "big")
     )
     costs = set()
+    prior_costs = set()
+    if wide is not None:
+        baseline = address(20003)
+        evm.insert_account_info(baseline, pyrevm.AccountInfo(code=generated(level, wide)))
 
     def check(mode, i, raw):
         assert len(raw) == input_bytes
-        frame = raw
-        if level == 65:
-            # Keep disjoint reference words for the oracle. The matrix
-            # receives overlapping words with arbitrary prefix bytes.
-            frame = b"".join(raw[p:p+8] + b"".join(raw[i+8:i+32]
-                             for i in range(p, p+4096, 32)) for p in range(0, start, 4096)) + raw[start:]
-            assert len(frame) == 6 * (3080 + 1056)
+        # Keep disjoint reference words for the oracle. The matrix
+        # receives overlapping words with arbitrary prefix bytes.
+        frame = b"".join(raw[p:p+8] + b"".join(raw[i+8:i+32]
+                         for i in range(p, p+4096, 32)) for p in range(0, start, 4096)) + raw[start:]
+        assert len(frame) == slots * (3080 + 1056)
         got = evm.message_call(caller, target, frame, gas=5000000)
         costs.add(evm.result.gas_used - 21000 - 16 * len(frame) + 12 * frame.count(0))
+        if wide is not None:
+            prior = evm.message_call(caller, baseline, raw, gas=5000000)
+            prior_costs.add(evm.result.gas_used - 21000 - 16 * len(raw) + 12 * raw.count(0))
+            assert prior == got, (level, mode, i, "wide kernel")
         want = evm.message_call(caller, oracle, prefix + raw, gas=5000000)
         mask = int.from_bytes(raw[start : start + 32], "big")
         assert got == pack(want, mask), (level, mode, i, "packed row")
@@ -272,6 +280,9 @@ def compare(source, level):
     for i in range(256):
         check("single hint", i, row[:start] + (1 << i).to_bytes(32, "big") + row[start + 32 :])
     print("OK: 256 isolated hint bits, 3336 matching packed and full rows")
+    if wide is not None:
+        assert len(prior_costs) == 1, prior_costs
+        print("Wide kernel: all 3336 outputs match, previous row execution gas", prior_costs.pop())
     assert len(costs) == 1, costs
     print("Row kernel execution gas, excluding intrinsic and caller overhead", costs.pop())
 
@@ -280,6 +291,7 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("reference", nargs="?", type=Path, default=Path.cwd())
     parser.add_argument("--level", type=int, choices=COLUMNS)
+    parser.add_argument("--wide", type=Path, help="reference tree with 4096-byte split slots")
     args = parser.parse_args()
     for level in [args.level] if args.level else COLUMNS:
-        compare(args.reference, level)
+        compare(args.reference, level, args.wide)

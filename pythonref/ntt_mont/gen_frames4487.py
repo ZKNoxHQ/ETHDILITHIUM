@@ -7,7 +7,7 @@ from pathlib import Path
 from subprocess import run
 
 POLY = 1056  # header followed by 32 packed words
-SPLIT = 4096
+SPLIT = 3080
 
 
 def check_headers(polys, suffix):
@@ -30,41 +30,95 @@ def check_headers(polys, suffix):
 
 
 def frame(rows, slots, width):
-    def checked(i, target, ptr, length, out, size):
-        call = f"staticcall(gas(), {target}, {ptr}, {length}, {out}, {size})"
-        if i:
-            call = f"and(ok, {call})"
-        return f"""ok := {call}
-        ok := and(ok, eq(returndatasize(), {size}))"""
-
-    lines = [
-        "// The response decoder and challenge sampler guarantee 64-bit lanes below 2q.",
-        f"zs := add(zp, {slots * 32})",
-    ]
-    for i in range(slots):
-        pos = SPLIT * i
-        lines.append(checked(i, "forward", f"add(zs, {pos + 2048})", 2048, f"add(zs, {pos})", SPLIT))
+    """Emit straight-line calls for the hot path and the raw oracle adapter."""
+    level = str(rows * 10 + slots - 1)
+    prefix, row_bytes = (6, 576) if level == "44" else (4, 640)
     step = (slots - 1) * POLY
-    # Allocate exactly the mu prefix, a length word and all packed rows.
-    lines.append(f"""}}
-    if (!ok) revert HelperCallFailed();
-
-    // Replace the first unused polynomial header with this row's hint mask.
-    // The packed result goes directly into w1. Reserve space for mu before it.
+    # Until a call returns, p holds that call's input. STATICCALL copies
+    # the argument bytes before writing the 3,080-byte result over them.
+    size = prefix + row_bytes
+    text = f"""/// @dev The response starts after c-tilde. Its first {prefix} ignored input
+/// bytes are taken from the end of c-tilde. A norm failure returns a
+/// single word equal to one. Any other unexpected return is a helper error.
+function _responses{level}(bytes calldata response, uint256 zs, address forward) view returns (bool ok) {{
+    if (response.length != {row_bytes*(slots-1)}) revert BadLength();
     assembly ("memory-safe") {{
+        function verifyMarker(success, p) {{
+            if iszero(and(success, and(eq(returndatasize(), 32), eq(mload(p), 1)))) {{
+                mstore(0, 0x914d75c0) // HelperCallFailed()
+                revert(28, 4)
+            }}
+        }}
+        function decode(first, src, kernel) -> valid {{
+"""
+    for i in range(slots-1):
+        text += f"""            {{
+                let p := add(first, {SPLIT*i})
+                calldatacopy(p, add(src, {row_bytes*i}), {size})
+                let success := staticcall(gas(), kernel, p, {size}, p, {SPLIT})
+                if iszero(and(success, eq(returndatasize(), {SPLIT}))) {{
+                    verifyMarker(success, p)
+                    leave
+                }}
+            }}
+"""
+    text += f"""            valid := 1
+        }}
+        ok := decode(zs, sub(response.offset, {prefix}), forward)
+    }}
+}}
+
+/// @dev The oracle supplies 4 KiB scratch slots with untransformed rows
+/// in their upper halves. Compact outputs only overwrite consumed inputs.
+function _matrixCore{level}(
+    bytes calldata key, uint256[][] memory zp, uint256[{rows}] memory hintMasks, address matrix, address forward
+) view returns (bytes memory wPrimeBytes) {{
+    uint256 zs;
+    uint256 masks;
+    bool ok;
+    assembly ("memory-safe") {{
+        masks := hintMasks
+        zs := add(zp, {slots*32})
+        ok := 1
+        let dst := zs
+        for {{ let p := add(zs, 2048) }} lt(p, add(zs, {slots*4096})) {{ p := add(p, 4096) }} {{
+            ok := and(ok, staticcall(gas(), forward, p, 2048, dst, {SPLIT}))
+            ok := and(ok, eq(returndatasize(), {SPLIT}))
+            dst := add(dst, {SPLIT})
+        }}
         wPrimeBytes := add(mload(0x40), 32)
         mstore(wPrimeBytes, {width * rows})
         mstore(0x40, add(wPrimeBytes, {width * rows + 32}))
+    }}
+    if (!ok) revert HelperCallFailed();
+    uint256 out;
+    assembly ("memory-safe") {{ out := sub(wPrimeBytes, 32) }}
+    _matrixRowsAt{level}(key, zs, masks, matrix, out);
+}}
+
+/// @dev The first header in the copied key row is available for UseHint.
+/// Read mask i before writing row i. Later masks are outside this write.
+function _matrixRowsAt{level}(
+    bytes calldata key, uint256 zs, uint256 hintMasks, address matrix, uint256 preimage
+) view {{
+    bool ok;
+    assembly ("memory-safe") {{
         let k := key.offset
-        let base := add(zs, {slots * SPLIT:#x})""")
+        let base := add(zs, {slots*SPLIT})
+"""
     for i in range(rows):
-        lines.extend([
-            f"mstore(base, mload(add(hintMasks, {32 * i})))",
-            f"calldatacopy(add(base, 32), add(k, {step * i + 32}), {step - 32})",
-            f"calldatacopy(add(base, {step}), add(k, {step * rows + POLY * i}), {POLY})",
-            checked(i, "matrix", "zs", hex(slots * (SPLIT + POLY)), f"add(wPrimeBytes, {32 + width * i})", width),
-        ])
-    return "\n        ".join(lines)
+        call = f"staticcall(gas(), matrix, zs, {slots*(SPLIT+POLY)}, add(preimage, {64+width*i}), {width})"
+        if i:
+            call = f"and(ok, {call})"
+        text += f"""        mstore(base, mload(add(hintMasks, {32*i})))
+        calldatacopy(add(base, 32), add(k, {step*i+32}), {step-32})
+        calldatacopy(add(base, {step}), add(k, {step*rows+POLY*i}), {POLY})
+        ok := {call}
+        ok := and(ok, eq(returndatasize(), {width}))
+"""
+    return text + """    }
+    if (!ok) revert HelperCallFailed();
+}"""
 
 
 def update(path, body):

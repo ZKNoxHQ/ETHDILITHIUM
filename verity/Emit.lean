@@ -443,12 +443,12 @@ def imageConstructor : Except String (List S) := do
       .call "sub" [.call "mload" [.ident "image"],.lit 14333]])]
 
 
-/-! Packed front end for the level-65 forward transform. A 644-byte
+/-! Packed front end for the level-65 and level-87 forward transforms. A 644-byte
     call consists of four discarded bytes followed by a response row.
     The extra bytes let every overlapping load start at a nonnegative
     constant. Expand each 30-byte window directly into its final words.
     Start at byte 16, just like the unrolled draws. This reserves both
-    8-byte sign literals until all 49 draws are complete. -/
+    8-byte sign literals until the draws are complete. -/
 def row4Offset : Nat := 0xc70639716326060cf3b00b13df378eca4cda4e10220992abf1094a6e00000000
 
 -- Bias the full 256-bit word before multiplication by the first
@@ -456,7 +456,7 @@ def row4Offset : Nat := 0xc70639716326060cf3b00b13df378eca4cda4e10220992abf1094a
 theorem row4Bias : (row4Offset * 0x92e0bb0900ca2087) % (2^256) = (2^33)*lanes := by
   decide
 
-def packedWindow (i : Nat) : Except String S := do
+def packedWindow20 (lower i : Nat) : Except String S := do
   let tail := i == 21
   let read := fun j => YulExpr.call "calldataload" [.lit (30*i+j)]
   let w ← if tail then inlineWord swapPairs_model [read 2, read 4]
@@ -464,8 +464,8 @@ def packedWindow (i : Nat) : Except String S := do
   let group ← if tail then inlineWord tail4_model [.ident "w",.hex (2^256-1)]
               else inlineWord scatterWindow_model [.ident "w"]
   let positions := (if tail then 1 else 1 + 2^20 + 2^44)*lanes
-  let hi := (2^20-197)*positions
-  let bias := 2^256-197*positions
+  let hi := (2^20-lower)*positions
+  let bias := 2^256-lower*positions
   let check ← inlineWord rangeFlags_model [.ident "fieldsZ",.hex bias,.hex hi,.ident "bad"]
   let mut body := [YulStmt.let_ "w" w,.let_ "fieldsZ" group]
   for (shift,j) in ((if tail then [0] else [20,0,44] : List Nat).zipIdx) do
@@ -616,6 +616,7 @@ def main (args : List String) : IO Unit := do
   IO.FS.writeFile (dir ++ "/draw.hex") ((← unwrap (drawCode draw)) ++ "\n")
   emit dir "inflate" inflate
   emit dir "image" (← unwrap imageConstructor)
-  let packed ← unwrap ((List.range 22).mapM packedWindow)
-  emit dir "packed" (packedYul packed)
-  IO.FS.writeFile (dir ++ "/packed.hex") ((← unwrap (packedCode packed)) ++ "\n")
+  for (name,lower) in [("packed",197),("packed87",121)] do
+    let packed ← unwrap ((List.range 22).mapM (packedWindow20 lower))
+    emit dir name (packedYul packed)
+    IO.FS.writeFile (dir ++ "/" ++ name ++ ".hex") ((← unwrap (packedCode packed)) ++ "\n")

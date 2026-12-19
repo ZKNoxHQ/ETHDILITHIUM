@@ -1,8 +1,11 @@
-"""Compare the inverse stages of two generated ML-DSA-65 matrix images.
+"""Compare the inverse stages of two generated ML-DSA matrix images of the same level.
 
-Usage: python bench/mldsa/matrix_equivalence.py <reference>/src/ZKNOX_matrix65.sol
+Run python bench/mldsa/matrix_equivalence.py original/src/ZKNOX_matrix44.sol
+for ML-DSA-44. Replace 44 with 65 or 87 to check those levels.
 
-Compare all instructions in the dot stage up to calldata relocation.
+Compare all dot instructions up to calldata relocation and reuse of the
+constant 128. This check assumes overlapping split loads have the same low
+192 bits and that the masked product ignores the upper 64 bits.
 Then assume 64 arbitrary words after its 256 overlapping stores. Check
 that the phase bias is included once for both legacy and compact inputs.
 Normalize affine expressions
@@ -53,16 +56,24 @@ def node(op, x, y, *rest):
     return atom(op, x, y, *rest)
 
 
-def dot_stage(code, compact):
+def dot_stage(code, compact, slots, cached_shift):
     """Normalize literal calldata addresses to the original 4096-byte slots.
 
     Each split load preserves its low 192 bits (Compact65.dot_eq).
+    Replace a DUP of the cached shift by the matching literal.
     Include every other literal and opcode in the comparison.
     """
     stride = 3080 if compact else 4096
     step = 24 if compact else 32
     pc, stores, keys = 0, 0, 0
     ops, splits = [], set()
+    # Record the constants that survive into the inverse stage. None
+    # represents an arbitrary intermediate, which must be consumed.
+    stack = []
+    if cached_shift:
+        assert code[:2] == b"\x60\x80"
+        stack.append(128)
+        pc = 2
     while stores < 256:
         op = code[pc]
         pc += 1
@@ -70,8 +81,9 @@ def dot_stage(code, compact):
             size = op - 0x5F
             value = int.from_bytes(code[pc:pc+size], "big")
             pc += size
+            stack.append(value)
             if code[pc] == 0x35:
-                if value < 6*stride:
+                if value < slots*stride:
                     slot, start = divmod(value, stride)
                     pair, extra = divmod(start, step)
                     assert not extra and pair < 128
@@ -79,33 +91,56 @@ def dot_stage(code, compact):
                     assert value not in splits
                     splits.add(value)
                 else:
-                    value += 6 * (4096 - stride)
+                    value += slots * (4096 - stride)
                     keys += 1
             ops.append(("push", value))
         else:
             if op == 0x35:
                 assert ops[-1][0] == "push"
-            stores += op == 0x52
+                stack[-1] = None
+            elif 0x80 <= op <= 0x8F:
+                depth = op - 0x7F
+                from_cache = cached_shift and depth == len(stack)
+                stack.append(stack[-depth])
+                if from_cache:
+                    assert stack[-1] == 128
+                    ops.append(("push", 128))
+                    continue
+            elif 0x90 <= op <= 0x9F:
+                idx = 0x8E - op
+                assert not cached_shift or idx > -len(stack)
+                stack[idx], stack[-1] = stack[-1], stack[idx]
+            elif op == 0x52:
+                stack.pop()
+                stack.pop()
+                stores += 1
+            else:
+                assert op in (1, 2, 3, 6, 0x16, 0x1C)
+                stack.pop()
+                stack[-1] = None
             ops.append((op,))
-    assert len(splits) == keys == 768
-    return pc, ops
+    assert len(splits) == keys == slots * 128
+    assert len(stack) == 6 + int(cached_shift) and None not in stack
+    return pc, ops, [(value, ()) for value in stack]
 
 
-def evaluate(path):
+def evaluate(path, level):
+    slots = level % 10 + 1
     source = path.read_text()
-    image = re.search(r'MATRIX65_CODE\s*=\s*((?:hex"[0-9a-fA-F]+"\s*)+);', source)[1]
+    image = re.search(rf'MATRIX{level}_CODE\s*=\s*((?:hex"[0-9a-fA-F]+"\s*)+);', source)[1]
     code = bytes.fromhex("".join(re.findall(r'hex"([0-9a-fA-F]+)"', image)))
-    end = int(re.search(r"MATRIX65_PHASE_END\s*=\s*(\d+);", source)[1])
+    end = int(re.search(rf"MATRIX{level}_PHASE_END\s*=\s*(\d+);", source)[1])
     assert 0 < end < len(code)
-    # The first key word follows six input slots, at offset 6288.
-    # Older, 4096-byte slots also predate folding the phase bias into the inverse.
-    assert code[110] == 0x61 and code[113] == 0x35
-    first = int.from_bytes(code[111:113], "big")
-    compact = {6*3080 + 6288: True, 6*4096 + 6288: False}[first]
-    pc, dot = dot_stage(code, compact)
+    # The first product uses the final key polynomial, group 63.
+    cached_shift = level == 87 and code[:2] == b"\x60\x80"
+    start = 110 + 2 * cached_shift
+    assert code[start] == 0x61 and code[start + 3] == 0x35
+    first = int.from_bytes(code[start + 1:start + 3], "big")
+    key_offset = 1056 * (slots - 1) + 1008
+    compact = {slots * 3080: True, slots * 4096: False}[first - key_offset]
+    pc, dot, stack = dot_stage(code, compact, slots, cached_shift)
     assert pc < end
     memory = {24 + 32*i: atom("input", i) for i in range(64)}
-    stack = []
     writes = set()
     while pc < end:
         op = code[pc]
@@ -119,6 +154,18 @@ def evaluate(path):
         elif 0x90 <= op <= 0x9F:
             i = 0x8E-op
             stack[i], stack[-1] = stack[-1], stack[i]
+        elif op == 0x50:
+            stack.pop()
+        elif op == 0x19:
+            stack.append((MASK ^ literal(stack.pop()), ()))
+        elif op in (0x1B, 0x1C, 0x17):
+            x, y = literal(stack.pop()), literal(stack.pop())
+            if op == 0x17:
+                result = x | y
+            else:
+                assert x < 256
+                result = y << x if op == 0x1B else y >> x
+            stack.append((result & MASK, ()))
         elif op == 0x51:
             stack.append(memory[literal(stack.pop())])
         elif op == 0x52:
@@ -126,6 +173,8 @@ def evaluate(path):
             assert offset in memory
             writes.add(offset)
             memory[offset] = stack.pop()
+        elif op == 0x16 and not stack[-1][1] and not stack[-2][1]:
+            stack.append((literal(stack.pop()) & literal(stack.pop()), ()))
         else:
             assert op in (1, 2, 3, 9, 0x16), (pc, op)
             stack.append(node(op, *(stack.pop() for _ in range(3 if op == 9 else 2))))
@@ -135,12 +184,15 @@ def evaluate(path):
 
 
 if __name__ == "__main__":
-    prior_dot, previous, prior_compact = evaluate(Path(sys.argv[1]))
-    new_dot, current, compact = evaluate(Path("src/ZKNOX_matrix65.sol"))
+    previous_path = Path(sys.argv[1])
+    level = int(re.search(r"MATRIX(44|65|87)_CODE", previous_path.read_text())[1])
+    prior_dot, previous, prior_compact = evaluate(previous_path, level)
+    new_dot, current, compact = evaluate(Path(f"src/ZKNOX_matrix{level}.sol"), level)
     assert compact
     expected_bias = 0 if prior_compact else BIAS
     assert prior_dot == new_dot, "unexpected change to dot-stage arithmetic"
-    print("OK: identical dot instructions after relocating 768 split and 768 key loads")
+    count = (level % 10 + 1) * 128
+    print(f"OK: ML-DSA-{level} normalized dot instructions ({count} splits, {count} key loads)")
     for offset, (before, terms) in previous.items():
         after, new_terms = current[offset]
         assert new_terms == terms, (offset, "changed symbolic terms")

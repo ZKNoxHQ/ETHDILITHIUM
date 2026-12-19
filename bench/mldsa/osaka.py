@@ -12,7 +12,7 @@ import socket
 from eth_abi import encode
 
 
-def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted):
+def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted, level=65):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -57,14 +57,16 @@ def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted
     def check_proxy_limits(impl):
         # Exercise the actual CREATE addresses with a cold implementation
         # and slot. The first calldata word is the requested STATICCALL gas.
-        from limit65 import forwarding_limit
+        from limit65 import checked_limit
+        from warm65 import PROBES
 
         meter = "0x" + "65" * 20
         wrapper = ("602036038060206060376020604082606073" + target[2:]
                    + "5f35fa5f523d60205260605ff3")
         rpc("anvil_setCode", meter, "0x" + wrapper)
         for family in ("Wallet32", "Digest32"):
-            peak = passed = count = 0
+            peak = count = 0
+            passed = {p: 0 for p in PROBES[level]}
             hint = None
             for label, data, expected in payloads:
                 if not label.startswith(family + " "):
@@ -80,13 +82,15 @@ def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted
                     return bool(ok)
 
                 used = predicted(impl, data, expected, True)[1]
-                cap, below = forwarding_limit(used, succeeds, hint)
+                cap, probes = checked_limit(used, succeeds, hint, level)
                 hint = cap - used - used//63
                 peak = max(peak, cap)
-                passed += int(below)
+                for p, ok in probes.items():
+                    passed[p] += ok
                 count += 1
             assert count == 100
-            print("Osaka fresh proxy", family, "max forwarded", peak, "success at 599999", passed, "/", count)
+            for p, hits in passed.items():
+                print("Osaka fresh proxy", family, "max forwarded", peak, f"success at {p}", hits, "/", count)
 
     try:
         for _ in range(250):

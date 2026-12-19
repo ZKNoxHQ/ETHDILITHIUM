@@ -21,9 +21,9 @@ The Python driver uses pyrevm with Cancun semantics on the Solidity 0.8.30 via-I
 | Key expansion | Unpack the front-end blob and compare every A and transformed t1 coefficient and tr with Noble. |
 | Parsing | Call the Solidity response and hint decoders. Compare each lazy z lane and each bit of all hint masks. |
 | Challenge | Call the in-place sampler and compare all coefficients modulo q. |
-| Forward transform | Compare all 4,096 split output bytes for every z and c polynomial with Noble's NTT. |
+| Forward transform | Compare all 128 packed 192-bit words per polynomial with Noble’s NTT. Check both the fused signature path and the raw 2,048-byte entry. The 8-byte overlap prefix in each 3,080-byte result is ignored. |
 | Matrix product | Capture even and odd accumulators before the first inverse butterflies and compare each lane modulo q with the Noble residual. |
-| Inverse | Compare each raw fixed-point phase with the Noble inverse coefficient. Check the phase error bound and recover the same residue by rounding. |
+| Inverse | Subtract the full-width phase bias, then compare each raw fixed-point phase with the Noble inverse coefficient. Check the phase error bound and recover the same residue by rounding. |
 | Hint and w1 | Compare each unpacked high part and the concatenated bytes returned by the complete matrix kernels. |
 | SHAKE and verdict | Compare tr concatenated with the encoded message, mu and the final challenge. Call the unmodified public verifier and also check the wallet selector on the dedicated 32-byte cases. |
 

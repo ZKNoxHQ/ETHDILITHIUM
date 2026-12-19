@@ -1,5 +1,15 @@
 # VERSION.md — changelog
 
+## [unreleased] — 2026-12-19 — Verity V7 pour ML-DSA-44 et ML-DSA-87
+
+Par rapport à `e450a08`, la vérification à froid via ERC-1967 passe de 508 092 à 487 743 gas pour le 44 et de 860 039 à 833 258 pour le 87. Les moyennes portent sur 100 signatures de condensats de 32 octets avec le helper SHAKE V7. Le déploiement du vérifieur et de ses deux noyaux économise respectivement 540 926 et 657 352 gas. Les deux vérifieurs acceptent aussi le helper d’origine et conservent le code choisi à la création par contrôle de son empreinte. Les [mesures](verity/MLDSA4487.md) distinguent les deux configurations.
+
+## [unreleased] — 2026-12-19 — Portage Verity sur ML-DSA-44 et ML-DSA-87
+
+Sur 100 signatures de condensats de 32 octets, le coût moyen à froid en appel direct passe de 517 536 à 497 786 gas pour le 44 et de 863 407 à 831 663 gas pour le 87. Les déploiements économisent respectivement 648 402 et 951 564 gas. Le format des clés, les ABI et les emplacements de stockage sont inchangés.
+
+Le [rapport de mesures](verity/MLDSA4487.md) précise les coûts via ERC-1967, les effets du plancher de calldata, la consommation en cas de rejet tardif et la portée des preuves Lean.
+
 ## [unreleased] — 2026-12-19 — flux fabriqués pour SampleInBall, ADR-017
 
 Relecture de `b530378` avant la PR, puis ajouts de tests et de documentation.

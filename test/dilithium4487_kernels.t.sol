@@ -4,7 +4,8 @@ pragma solidity ^0.8.25;
 
 import {Test} from "forge-std/Test.sol";
 import {F1600Helper} from "./F1600Helper.sol";
-import {FORWARD65_BOUNDED_CODE} from "../src/ZKNOX_forward65.sol";
+import {FUSED44_HASH} from "../src/ZKNOX_fused44.sol";
+import {FUSED87_HASH} from "../src/ZKNOX_fused87.sol";
 import {MATRIX44_HASH} from "../src/ZKNOX_matrix44.sol";
 import {MATRIX87_HASH} from "../src/ZKNOX_matrix87.sol";
 import {ZKNOX_dilithium, _matrixCore44, _sampleChallengeInPlace44} from "../src/ZKNOX_dilithium.sol";
@@ -32,11 +33,11 @@ abstract contract ArithmeticFixture is Test {
         forward = vm.computeCreateAddress(implementation, 2);
     }
 
-    function _checkDeployment(uint256 initLength, bytes32 matrixHash) internal view {
+    function _checkDeployment(uint256 initLength, bytes32 matrixHash, bytes32 forwardHash) internal view {
         assertLe(initLength + 32, 49152); // Include the encoded helper address.
         assertLe(verifier.code.length, 24576);
         assertEq(matrix.codehash, matrixHash);
-        assertEq(forward.codehash, keccak256(FORWARD65_BOUNDED_CODE));
+        assertEq(forward.codehash, forwardHash);
         assertLe(matrix.code.length, 24576);
         assertLe(forward.code.length, 24576);
     }
@@ -62,9 +63,43 @@ abstract contract ArithmeticFixture is Test {
             vm.etch(kernel, "");
             vm.expectRevert(HelperCallFailed.selector);
             target.verify(key, "", sig, "");
-            vm.etch(kernel, hex"610c005ff3"); // RETURN(0, 3072) instead of 4096 or 192/128
+            vm.etch(kernel, hex"610c005ff3"); // RETURN(0, 3072) instead of 3080 or 192/128
             vm.expectRevert(HelperCallFailed.selector);
             target.verify(key, "", sig, "");
+            // Only the hint and response calls may return the invalid marker 1.
+            vm.etch(kernel, hex"60205ff3");
+            vm.expectRevert(HelperCallFailed.selector);
+            target.verify(key, "", sig, "");
+            vm.etch(kernel, hex"60025f5260205ff3");
+            vm.expectRevert(HelperCallFailed.selector);
+            target.verify(key, "", sig, "");
+            vm.etch(kernel, hex"60015f5260205ff3");
+            if (i == 0) {
+                assertFalse(target.verify(key, "", sig, ""));
+                // A failed call carrying the same marker must revert.
+                vm.etch(kernel, hex"60015f5260205ffd");
+                vm.expectRevert(HelperCallFailed.selector);
+                target.verify(key, "", sig, "");
+                // Return empty masks for hints, then reject the first response.
+                // The two frame lengths are 116 (44) and 115 (87).
+                bytes memory hint = sigSize == 2420 ? bytes(hex"74") : bytes(hex"73");
+                bytes memory output = sigSize == 2420 ? bytes(hex"0080") : bytes(hex"0100");
+                vm.etch(kernel, bytes.concat(hex"3660", hint, hex"14600f5760015f5260205ff35b61", output, hex"5ff3"));
+                assertFalse(target.verify(key, "", sig, ""));
+                // A 128-byte draw must reject that same marker. Simulate
+                // valid mask and 3080-byte response outputs to reach it.
+                vm.etch(
+                    kernel,
+                    bytes.concat(
+                        hex"3660", hint, hex"1460135736608014601957610c085ff35b61", output, hex"5ff35b60015f5260205ff3"
+                    )
+                );
+                vm.expectRevert(HelperCallFailed.selector);
+                target.verify(key, "", sig, "");
+            } else {
+                vm.expectRevert(HelperCallFailed.selector);
+                target.verify(key, "", sig, "");
+            }
             vm.etch(kernel, saved);
         }
     }
@@ -120,13 +155,38 @@ abstract contract ArithmeticFixture is Test {
 }
 
 contract ArithmeticKernels44Test is ArithmeticFixture {
+    function test_selectedHelperPinned() public {
+        string[] memory cmd = new string[](2);
+        cmd[0] = "cat";
+        cmd[1] = "test/f1600_65.hex";
+        address rotated = address(0x4407);
+        vm.etch(rotated, vm.ffi(cmd));
+        ZKNOX_dilithium latest = new ZKNOX_dilithium(rotated);
+        assertEq(latest.f1600Helper(), rotated);
+        // Both SHAKE runtimes are supported at creation. Each verifier
+        // rejects switching to the other runtime on either overload.
+        bytes memory fastCode = rotated.code;
+        vm.etch(rotated, helper.code);
+        vm.etch(helper, fastCode);
+        bytes memory sig = new bytes(2420);
+        ZKNOX_dilithium legacy = ZKNOX_dilithium(verifier);
+        vm.expectRevert(ZKNOX_dilithium.BadHelper.selector);
+        latest.verify("", bytes32(0), sig);
+        vm.expectRevert(ZKNOX_dilithium.BadHelper.selector);
+        latest.verify("", "", sig, "");
+        vm.expectRevert(ZKNOX_dilithium.BadHelper.selector);
+        legacy.verify("", bytes32(0), sig);
+        vm.expectRevert(ZKNOX_dilithium.BadHelper.selector);
+        legacy.verify("", "", sig, "");
+    }
+
     function setUp() public {
         helper = F1600Helper.deploy(vm);
         _locate(address(new ZKNOX_dilithium(helper)));
     }
 
     function test_kernelDeployment() public view {
-        _checkDeployment(type(ZKNOX_dilithium).creationCode.length, MATRIX44_HASH);
+        _checkDeployment(type(ZKNOX_dilithium).creationCode.length, MATRIX44_HASH, FUSED44_HASH);
     }
 
     function compare(bytes calldata key, bytes calldata raw, bytes32 seed, uint256[4] memory masks) external view {
@@ -153,13 +213,38 @@ contract ArithmeticKernels44Test is ArithmeticFixture {
 }
 
 contract ArithmeticKernels87Test is ArithmeticFixture {
+    function test_selectedHelperPinned() public {
+        string[] memory cmd = new string[](2);
+        cmd[0] = "cat";
+        cmd[1] = "test/f1600_65.hex";
+        address rotated = address(0x8707);
+        vm.etch(rotated, vm.ffi(cmd));
+        ZKNOX_dilithium87 latest = new ZKNOX_dilithium87(rotated);
+        assertEq(latest.f1600Helper(), rotated);
+        // Both SHAKE runtimes are supported at creation. Each verifier
+        // rejects switching to the other runtime on either overload.
+        bytes memory fastCode = rotated.code;
+        vm.etch(rotated, helper.code);
+        vm.etch(helper, fastCode);
+        bytes memory sig = new bytes(4627);
+        ZKNOX_dilithium87 legacy = ZKNOX_dilithium87(verifier);
+        vm.expectRevert(ZKNOX_dilithium87.BadHelper.selector);
+        latest.verify("", bytes32(0), sig);
+        vm.expectRevert(ZKNOX_dilithium87.BadHelper.selector);
+        latest.verify("", "", sig, "");
+        vm.expectRevert(ZKNOX_dilithium87.BadHelper.selector);
+        legacy.verify("", bytes32(0), sig);
+        vm.expectRevert(ZKNOX_dilithium87.BadHelper.selector);
+        legacy.verify("", "", sig, "");
+    }
+
     function setUp() public {
         helper = F1600Helper.deploy(vm);
         _locate(address(new ZKNOX_dilithium87(helper)));
     }
 
     function test_kernelDeployment() public view {
-        _checkDeployment(type(ZKNOX_dilithium87).creationCode.length, MATRIX87_HASH);
+        _checkDeployment(type(ZKNOX_dilithium87).creationCode.length, MATRIX87_HASH, FUSED87_HASH);
     }
 
     function compare(bytes calldata key, bytes calldata raw, bytes32 seed, uint256[8] memory masks) external view {

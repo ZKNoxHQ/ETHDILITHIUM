@@ -34,7 +34,7 @@ name = "Compiler"
 LAKE
 lean --version | grep 'version 4.36.0'
 lake build Verity.Macro Verity.Core.Model.DenoteFunctionCalls Compiler.CompilationModel Compiler.Yul.PrettyPrint
-cp "$src"/{Response65,Order,Bridge,Emit,SamplePrefix,Compact65}.lean .
+cp "$src"/{Response65,Response44,Order,Order4487,Norm44,Norm87,Bridge,Emit,Emit44,Image4487,Draw4487,SamplePrefix,Compact65}.lean .
 export LEAN_PATH="$build/.lake/build/lib/lean:$build"
 {
     lean -o Order.olean Order.lean
@@ -42,11 +42,21 @@ export LEAN_PATH="$build/.lake/build/lib/lean:$build"
     lean SamplePrefix.lean
     lean Compact65.lean
     lean Bridge.lean
-    lean --run Emit.lean generated
+    lean Norm44.lean
+    lean Norm87.lean
+    lean Order4487.lean
+    lean -o Emit.olean --run Emit.lean generated
+    lean -o Response44.olean Response44.lean
+    lean Emit44.lean
+    lean Draw4487.lean
+    lean Image4487.lean
 } | tee axioms.log
 if grep -q sorryAx axioms.log; then exit 1; fi
 cd "$root"
 cp "$build"/generated/{packed.hex,packed.yul,image.yul,inflate.yul,sample.yul,draws.yul,draw.yul,draw.hex,phase.hex,phase.yul,windows.yul,tail.yul,rows.yul,counts.yul} verity/generated/
+for level in 44 87; do
+    cp "$build/generated/"{packed,draw}"$level".{hex,yul} "$build/generated/"{draws,image}"$level.yul" verity/generated/
+done
 python3 - <<'PYTHON'
 from pathlib import Path
 
@@ -78,4 +88,15 @@ python3 pythonref/gen_f1600_65.py > "$build/helper.hex"
 python3 pythonref/gen_f1600_65.py --init > "$build/helper-init.hex"
 cp "$build/helper.hex" test/f1600_65.hex
 cp "$build/helper-init.hex" test/f1600_65_init.hex
-echo "Regenerated ML-DSA-65 from Verity $pin"
+for level in 44 87; do
+    python3 pythonref/ntt_mont/gen_matrix65.py "$level" > "$build/matrix$level.sol"
+    python3 pythonref/ntt_mont/gen_fused65.py "$level" > "$build/fused$level.sol"
+    for unit in matrix fused; do
+        cp "$build/$unit$level.sol" "src/ZKNOX_$unit$level.sol"
+        forge fmt "src/ZKNOX_$unit$level.sol"
+    done
+done
+python3 verity/renderDraw4487.py
+python3 verity/renderImages4487.py
+python3 pythonref/ntt_mont/gen_frames4487.py
+echo "Regenerated ML-DSA-44, 65 and 87 from Verity $pin"

@@ -13,21 +13,11 @@ import { basename } from 'node:path';
 import { parseRsp } from '../../js/kat_rsp.js';
 import { bytesToHex, expandPublicKey65, encodePublicKey65 } from '../../js/mldsa65.js';
 import { expandPublicKey87, encodePublicKey87 } from '../../js/mldsa87.js';
-import { ntt, polyShiftD } from '../../js/ntt_mldsa.js';
-import { decodePublicKey, recoverAhat, compact_poly_256 } from '../../js/utils_mldsa.js';
+import { blob44 } from './blob44.mjs';
 
 const require = createRequire(new URL('../../js/package.json', import.meta.url));
 const { keccak_256 } = require('@noble/hashes/sha3.js');
 const { ml_dsa44, ml_dsa65, ml_dsa87 } = require('@noble/post-quantum/ml-dsa.js');
-
-// Match the on-chain encoding used in js/gen_test_vectors44.js.
-function blob44(pk) {
-  const { rho, t1, tr } = decodePublicKey(pk);
-  const polys = [...recoverAhat(rho, 4, 4).flat(), ...t1.map((p) => ntt(polyShiftD(p)))];
-  const word = (x) => BigInt(x).toString(16).padStart(64, '0');
-  const body = polys.map((p) => word(32) + compact_poly_256(p, 32).map(word).join('')).join('');
-  return '0x' + body + word(64) + bytesToHex(tr).slice(2);
-}
 
 // Reuse KAT 0 for each level, as in js/gen_boundaries4487.js. The 66-byte
 // prefix before ctx and msg brings these inputs to the SHAKE256 rate (136)

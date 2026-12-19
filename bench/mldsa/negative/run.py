@@ -165,7 +165,7 @@ def exercise(level, work):
     keylen, siglen, omega, beta = LEVELS[level]
     k = level // 10
     machine = pyrevm.EVM(spec_id="CANCUN")
-    packed = level == 65 and os.getenv("MLDSA65_PACKED") == "1"
+    packed = os.getenv("MLDSA65_PACKED") == "1"
     fixture = "test/f1600_65.hex" if packed else "test/f1600_170.hex"
     helper_code = bytes.fromhex((ROOT / fixture).read_text())
     machine.insert_account_info(HELPER, pyrevm.AccountInfo(code=helper_code))

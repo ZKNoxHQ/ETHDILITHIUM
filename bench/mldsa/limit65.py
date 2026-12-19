@@ -13,7 +13,7 @@ from collections import Counter
 from eth_utils import keccak
 import pyrevm
 
-from warm65 import CALLER, IMPL, METER, PROXY, SLOT, address, contracts, payloads
+from warm65 import CALLER, IMPL, METER, PROBES, PROXY, SLOT, address, contracts, payloads
 
 
 def call(code, data, expected, limit, target):
@@ -37,16 +37,16 @@ def call(code, data, expected, limit, target):
     return False
 
 
-def forwarding_limit(used, succeeds, hint=None, proxy=True):
+def forwarding_limit(used, succeeds, hint=None, proxy=True, probe=PROBES[65][0]):
     """Measure the first passing amount and its lower neighbour on fresh VMs."""
-    at_target = succeeds(599999)
+    at_target = succeeds(probe)
     # Estimate the next proxy margin from the last measurement. EIP-150
     # rounds to whole gas. The estimate only avoids redundant bisections.
     if hint is not None:
         cap = used + (used//63 if proxy else 0) + hint
         for guess in (cap, cap + 1, cap - 1):
             if succeeds(guess) and not succeeds(guess-1):
-                assert at_target == (guess < 600000)
+                assert at_target == (guess <= probe)
                 return guess, at_target
     lo, hi = used - 1, used + 25000
     assert succeeds(hi)
@@ -57,29 +57,42 @@ def forwarding_limit(used, succeeds, hint=None, proxy=True):
         else:
             lo = mid
     assert succeeds(hi) and not succeeds(hi-1)
-    assert at_target == (hi < 600000)
+    assert at_target == (hi <= probe)
     return hi, at_target
 
 
-def main(compiled, execution, output):
-    code = contracts(compiled)
+def checked_limit(used, succeeds, hint, level, proxy=True):
+    """Test every fixed probe in addition to the measured forwarding boundary."""
+    primary, *others = PROBES[level]
+    cap, passed = forwarding_limit(used, succeeds, hint, proxy, primary)
+    results = {primary: int(passed)}
+    for probe in others:
+        passed = succeeds(probe)
+        assert passed == (cap <= probe)
+        results[probe] = int(passed)
+    return cap, results
+
+
+def main(compiled, execution, output, level=65):
+    code = contracts(compiled, level)
     with execution.open() as f:
         costs = {r["input"]: r for r in csv.DictReader(f)}
     rows = []
     margin = {}
-    for name, data, expected in payloads():
+    for name, data, expected in payloads(level):
         for route, target in (("direct", IMPL), ("proxy", PROXY)):
             kind = (name.split()[0], route)
             used = int(costs[name]["current_" + route])
-            assert used < 600000, (name, route, used)
+            if level == 65:
+                assert used < 600000, (name, route, used)
 
             def succeeds(limit):
                 return call(code, data, expected, limit, target)
 
-            cap, at_target = forwarding_limit(used, succeeds, margin.get(kind), route == "proxy")
+            cap, probes = checked_limit(used, succeeds, margin.get(kind), level, route == "proxy")
             margin[kind] = cap - used - (used//63 if route == "proxy" else 0)
             rows.append(dict(input=name, route=route, cold_execution=used, forwarded=cap,
-                             margin=cap-used, success_599999=int(at_target)))
+                             margin=cap-used, **{f"success_{p}": ok for p, ok in probes.items()}))
     with output.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=rows[0].keys(), lineterminator="\n")
         w.writeheader()
@@ -89,12 +102,13 @@ def main(compiled, execution, output):
             group = [r for r in rows if r["input"].startswith(kind) and r["route"] == route]
             assert len(group) == 100
             print(kind, route, "max cold execution", max(r["cold_execution"] for r in group),
-                  "success at 599999", sum(r["success_599999"] for r in group),
                   "max forwarded", max(r["forwarded"] for r in group),
                   "margin counts", dict(Counter(r["margin"] for r in group)))
+            for p in PROBES[level]:
+                print(kind, route, f"success at {p}", sum(r[f"success_{p}"] for r in group), "/", len(group))
 
 
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
-    main(*map(Path, sys.argv[1:]))
+    main(*map(Path, sys.argv[1:4]), level=int(sys.argv[4]) if len(sys.argv) > 4 else 65)
