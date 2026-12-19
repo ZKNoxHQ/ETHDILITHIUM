@@ -102,7 +102,7 @@ verity_contract Response65 where
   -- 0x01 and mask = ones - 1. See Order.lean for the bit-vector proof.
   function ordered (x : Uint256, y : Uint256, ones : Uint256, mask : Uint256) : Bool := do
     let d := sub (sub x y) ones
-    return (mask == bitAnd mask (bitXor x (bitXor y d)))
+    return (0 == bitAnd mask (bitNot (bitXor x (bitXor y d))))
 
   function oneHot (w : Uint256, k : Uint256) : Uint256 := do
     return (shl (byte k w) 1)
@@ -132,16 +132,14 @@ verity_contract Phase65 where
     let changed := bitAnd (bitXor bits (shr distance bits)) selection
     return (bitXor bits (mul changed duplicate))
 
-  -- Read the first and third word one byte early, the others three
-  -- bytes early. Each constant bias is a multiple of 2^33. Consequently
-  -- truncating 8 or 24 low bits commutes with the biased addition.
-  function phasePair (x : Uint256, y : Uint256) : Uint256 := do
-    let d := bitAnd (add x 0xfffffffe00000000fffffffe00000000fffffffe00000000fffffffe000000) 0xf800000000000000f800000000000000f800000000000000f8000000000000
-    let c := bitAnd (add y 0xfffffffe00000000fffffffe00000000fffffffe00000000fffffffe00) 0xf800000000000000f800000000000000f800000000000000f800000000
-    return (add d c)
+  -- Each inverse result already includes the full-width phase bias.
+  -- Loads start 1, 3, 5 and 7 bytes early to place the four 5-bit cells
+  -- at their final positions. The masks discard all preceding bytes.
+  function phasePair (x : Uint256, y : Uint256, mx : Uint256, my : Uint256) : Uint256 := do
+    return (add (bitAnd x mx) (bitAnd y my))
 
   function encode16 (pair0 : Uint256, pair1 : Uint256, selected : Uint256) : Uint256 := do
-    let cells := add pair0 (shr 32 pair1)
+    let cells := add pair0 pair1
     let flags := 0x8000800080008000800080008000800080008000800080008000800080008
     let fixed := add (bitXor cells (bitAnd selected flags)) flags
     return (mul (bitAnd fixed 0xf000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f0) 0x10000000000000010000000000000000001000000000000001)
@@ -153,12 +151,13 @@ open Verity.EVM.Uint256
 
 /-! Two batches of 24 accepted draws, then an unrestricted final draw.
     The unused lower half of split input 5 holds the 48-byte challenge and
-    temporary stream. None of the live inputs overlaps [0x57a0,0x58a0). -/
+    temporary stream. The guard occupies [1984,2048) in the slot, including the
+    future length word, which is written after the final draw. -/
 verity_contract Sample65 where
   storage
 
   function scratch (cPtr : Uint256) : Uint256 := do
-    return (sub cPtr 256)
+    return (sub cPtr 168)
 
   -- The lowest flagged byte has no carry in, even when multiple
   -- adjacent bytes exceed their thresholds.
@@ -169,8 +168,9 @@ verity_contract Sample65 where
   function suffix (bad : Uint256) : Uint256 := do
     return (bitXor bad (sub bad 1))
 
-  function dropDraw (stream : Uint256, mask : Uint256, fresh : Uint256) : Uint256 := do
-    let nextWord := bitOr (shl 8 stream) (byte 31 fresh)
+  -- After storing stream at pos, mload(pos + 1) gives its last 31
+  -- bytes followed by a fresh byte. Keep the prefix above the mask.
+  function dropDraw (stream : Uint256, mask : Uint256, nextWord : Uint256) : Uint256 := do
     return (bitXor stream (bitAnd (bitXor stream nextWord) mask))
 
   -- Term j of each multiplier projects sign bit j into the byte

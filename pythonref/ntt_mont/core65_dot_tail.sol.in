@@ -86,6 +86,15 @@ function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] 
 /// @dev Caller always supplies the 61 bytes of signature[3248:3309].
 ///      Ignore the masks if validation fails.
 function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint256[6] memory masks) {
+    uint256 base;
+    assembly ("memory-safe") {
+        base := masks
+    }
+    ok = _parseHintCalldataInto65(hBytes, base);
+}
+
+/// @dev The caller reserves 192 bytes at masks. Success writes all six masks.
+function _parseHintCalldataInto65(bytes calldata hBytes, uint256 masks) pure returns (bool ok) {
     assembly ("memory-safe") {
         let start := hBytes.offset
         let counts := shr(208, calldataload(add(start, 55)))

@@ -3,7 +3,7 @@
 # Run in a checkout with the baseline commit and initialized submodules.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-base=${1:-6a5aec6984b6ae952dd03ceda486bab8ec6150d9}
+base=${1:-fe7ffbecd3f802f246da8bbb87b26ba3e5773231}
 export FOUNDRY_PROFILE=default
 unset PYTHONOPTIMIZE
 logs="$PWD/out/verity-tests"
@@ -33,6 +33,7 @@ else
     git archive "$base" src | tar -xf - -C "$tmp/old"
 fi
 cp -R src "$tmp/new/"
+python3 bench/mldsa/matrix_equivalence.py "$tmp/old/src/ZKNOX_matrix65.sol" | tee "$logs/inverse.log"
 for version in old new; do
     cp -R lib "$tmp/$version/"
     (
@@ -45,4 +46,6 @@ for version in old new; do
 done
 python3 bench/mldsa/upgrade65.py --level 65 "$tmp/old/compiled" "$tmp/new/compiled" \
     "$logs/execution.csv" "$logs/receipts.csv" | tee "$logs/upgrade.log"
+python3 bench/mldsa/warm65.py --previous "$tmp/old/compiled" "$logs/execution.csv" "$logs/warm_previous.csv" | tee "$logs/warm_previous.log"
+python3 bench/mldsa/warm65.py "$tmp/new/compiled" "$logs/execution.csv" "$logs/warm.csv" | tee "$logs/warm.log"
 python3 verity/report.py "$logs" | tee "$logs/summary.csv"

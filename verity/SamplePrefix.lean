@@ -44,5 +44,51 @@ theorem clear52 (a idx sign : Nat → Nat)
   | succ n ih =>
     exact draw_agrees _ _ _ _ _ (hj n (by omega)) (ih (by omega))
 
+/-! Byte model of the sliding input window. The caller supplies the rejected
+    index r. This lemma covers the overlapping store and load independently
+    of the packed detection of that index. -/
+abbrev Bytes := Nat → UInt8
+
+def storeWindow (m w : Bytes) (p i : Nat) : UInt8 :=
+  if p ≤ i ∧ i < p + 32 then w (i-p) else m i
+
+def dropAt (m w : Bytes) (p r i : Nat) : UInt8 :=
+  if i < r then w i else storeWindow m w p (p+1+i)
+
+/-- Initially the entire window comes from memory. Each rejection preserves
+    the final eight bytes at the new pointer and all unread bytes in memory.
+    Reading one byte later implements a shift with one fresh trailing byte. -/
+theorem slide (m w : Bytes) (p r : Nat) (hr : r < 24)
+    (tail : ∀ i, 24 ≤ i → i < 32 → w i = m (p+i)) :
+    (∀ i, i < 32 → dropAt m w p r i =
+      (if i < r then w i else if i < 31 then w (i+1) else m (p+32))) ∧
+    (∀ i, p+24 ≤ i → storeWindow m w p i = m i) ∧
+    (∀ i, 24 ≤ i → i < 32 → dropAt m w p r i = m (p+1+i)) := by
+  have unread : ∀ i, p+24 ≤ i → storeWindow m w p i = m i := by
+    intro i hi
+    unfold storeWindow
+    split
+    · rw [tail (i-p) (by omega) (by omega)]
+      congr 1
+      omega
+    · rfl
+  refine ⟨?_, unread, ?_⟩
+  · intro i hi
+    unfold dropAt storeWindow
+    split
+    · rfl
+    · split
+      · rw [ite_eq_left (show i < 31 by omega)]
+        congr 1
+        omega
+      · rw [ite_eq_right (show ¬i < 31 by omega)]
+        congr 1
+        omega
+  · intro i hi _
+    unfold dropAt
+    rw [ite_eq_right (show ¬i < r by omega)]
+    exact unread _ (by omega)
+
 end MLDSA65.SamplePrefix
 #print axioms MLDSA65.SamplePrefix.clear52
+#print axioms MLDSA65.SamplePrefix.slide

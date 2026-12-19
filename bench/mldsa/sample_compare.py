@@ -38,7 +38,10 @@ def address(n):
 
 
 def sample(message, weight):
-    stream = shake_256(message).digest(272)
+    return from_stream(shake_256(message).digest(272), weight)
+
+
+def from_stream(stream, weight):
     signs = int.from_bytes(stream[:8], 'little')
     a = [0] * 256
     pos = 8
@@ -69,15 +72,34 @@ evm.insert_account_info(address(12345), pyrevm.AccountInfo(code=helper))
 evm.insert_account_info(address(12346), pyrevm.AccountInfo(code=code))
 rng = Random(65100)
 selector = keccak(text='eval(bytes,uint256)')[:4]
-for k in range(4096):
-    weight = 49
-    message = rng.randbytes(48)
+
+
+def eval_sampler(message, weight):
     call = selector + encode(['bytes', 'uint256'], [message, weight])
     out = evm.message_call(address(12347), address(12346), call, gas=5000000)
     words = decode(['uint256[]'], out)[0]
     lanes = [(words[i // 4] >> (64 * (i % 4))) & ((1 << 64) - 1) for i in range(256)]
-    assert lanes == sample(message, weight), (k, weight)
+    return lanes
+
+
+for k in range(4096):
+    weight = 49
+    message = rng.randbytes(48)
+    assert eval_sampler(message, weight) == sample(message, weight), (k, weight)
 print('OK: 4096 SampleInBall outputs compared with scalar SHAKE256, weight 49 and guard words verified')
+
+# Drive the in-place rejection loop with long runs at every bounded
+# position. At 79 rejections, the last draw uses the last available byte.
+# Return the selected 136-byte stream using CODECOPY and RETURN.
+prefix = bytes.fromhex("6088600a5f3960885ff3")
+for index in range(48):
+    draws = bytes(rng.randrange(i+1) for i in range(207, 256))
+    for count in (1, 8, 9, 24, 32, 55, 79):
+        rejected = bytes([208 + index]) * count
+        stream = (rng.randbytes(8) + draws[:index] + rejected + draws[index:]).ljust(136, b"\xff")
+        evm.insert_account_info(address(12345), pyrevm.AccountInfo(code=prefix + stream))
+        assert eval_sampler(bytes(48), 49) == from_stream(stream, 49), (index, count)
+print('OK: 336 rejection runs up to 79 bytes across all 48 bounded positions')
 
 # Check the actual spread constants for all 256 values of each byte.
 # Sign words combine the three terms with OR, so disjoint projected
@@ -104,7 +126,7 @@ for batch, part in enumerate(parts):
 # failing byte is detected exactly, regardless of earlier bytes.
 carries = re.findall(r"letcarry:=(0x[0-9a-f]+)", packed)
 assert len(carries) == 2
-assert packed.count("not(add(carry,samples))") == 2
+assert packed.count("not(add(carry,samples))") == 4
 for batch, carry in enumerate(carries):
     values = int(carry, 16).to_bytes(32, "big")
     assert values[24:] == bytes(8)

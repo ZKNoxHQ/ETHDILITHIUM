@@ -19,9 +19,15 @@ contract Fused65Test is Test {
         uint256 zs;
         assembly ("memory-safe") {
             zs := mload(0x40)
-            mstore(0x40, add(zs, 20480))
+            // The sixth slot must still be free for the challenge.
+            mstore(0x40, add(zs, 15456))
+            mstore(add(zs, 15400), not(0))
         }
-        return _responses65(data, zs, kernel);
+        bool accepted = _responses65(data, zs, kernel);
+        assembly ("memory-safe") {
+            if iszero(eq(mload(add(zs, 15400)), not(0))) { revert(0, 0) }
+        }
+        return accepted;
     }
 
     function test_fusedRowsAndLastCoefficient() public view {
@@ -58,6 +64,13 @@ contract Fused65Test is Test {
         vm.expectRevert(HelperCallFailed.selector);
         this.decode(data, target);
         vm.etch(target, hex"60025f5260205ff3");
+        vm.expectRevert(HelperCallFailed.selector);
+        this.decode(data, target);
+        // Reject both an off-by-one result and the old 4096-byte format.
+        vm.etch(target, hex"610c075ff3");
+        vm.expectRevert(HelperCallFailed.selector);
+        this.decode(data, target);
+        vm.etch(target, hex"6110005ff3");
         vm.expectRevert(HelperCallFailed.selector);
         this.decode(data, target);
         vm.etch(target, hex"60015f5260205ff3");

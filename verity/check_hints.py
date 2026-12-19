@@ -48,7 +48,8 @@ def cases():
 def compile_decoder():
     path = Path(__file__).resolve().parents[1] / "src/ZKNOX_dilithium65_core_dot.sol"
     source = path.read_text()
-    core = source[source.index("function _parseHintCalldata65("):].split("\n}\n")[0] + "\n}"
+    core = source[source.index("function _parseHintCalldata65("):].split("\n}\n", 2)
+    core = "\n}\n".join(core[:2]) + "\n}"
     src = "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.25;\n" + core + """
 contract T {
     function hint(bytes calldata h) external pure returns(bool, uint256[6] memory) {

@@ -86,7 +86,7 @@ def evaluate(code, *, lifted=False):
                 words[tuple(data)] = value
         elif op == 0xF3:
             ptr, size = immediate(stack.pop()), immediate(stack.pop())
-            assert pc == len(code) and size == 4096 and 0 <= ptr <= len(memory) - size
+            assert pc == len(code) and size == (3080 if lifted else 4096) and 0 <= ptr <= len(memory) - size
             return memory[ptr:ptr + size]
         else:
             assert op in (1, 2, 3, 6, 9, 0x16, 0x17, 0x18, 0x1B), (pc, op)
@@ -204,5 +204,9 @@ print("OK: 4096 deployed output bytes for input lanes below 2q, including 128 ne
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "pythonref/ntt_mont"))
 from gen_forward65 import build
-assert evaluate(bytes.fromhex(build(3, lifted=True)), lifted=True) == bounded
-print("OK: 4096 identical output bytes for the level-65 stack schedule")
+compact = evaluate(bytes.fromhex(build(3, lifted=True)), lifted=True)
+assert len(compact) == 3080
+for i in range(128):
+    assert bounded[32*i:32*i+8] == [None]*8
+    assert compact[24*i+8:24*i+32] == bounded[32*i+8:32*i+32]
+print("OK: 128 identical low 192-bit words for the level-65 stack schedule")

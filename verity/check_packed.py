@@ -75,6 +75,11 @@ def cases(rng):
         yield fields
 
 
+def unpack(compact):
+    assert len(compact) == 3080
+    return b"".join(bytes(8) + compact[i+8:i+32] for i in range(0, 3072, 24))
+
+
 def main():
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -108,15 +113,15 @@ def main():
             raw = reference(data)
             transformed = original(raw)
             assert len(transformed) == 4096
-            assert fused(data) == transformed, ("fused response", k)
-            assert fused(raw) == transformed, ("raw response", k)
+            assert unpack(fused(data)) == transformed, ("fused response", k)
+            assert unpack(fused(raw)) == transformed, ("raw response", k)
     for i in range(256):
         challenge = [0] * 256
         for j in rng.sample(range(256), 49):
             challenge[j] = rng.choice((1, Q - 1))
         raw = lanes(challenge)
         expected = original(raw)
-        assert len(expected) == 4096 and fused(raw) == expected, ("raw challenge", i)
+        assert len(expected) == 4096 and unpack(fused(raw)) == expected, ("raw challenge", i)
     print(f"OK: {k} packed rows ({valid} valid, {k-valid} invalid), all 256 positions and dirty prefixes")
     print(f"OK: {valid} packed and raw forward responses plus 256 raw challenges match FORWARD65_BOUNDED_CODE")
 

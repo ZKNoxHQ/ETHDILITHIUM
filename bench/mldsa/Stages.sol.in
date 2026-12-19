@@ -70,6 +70,18 @@ contract Stages {
             mstore(add(out, sub(mul(ROWS, 2080), 32)), 0)
             calldatacopy(zs, raw.offset, SPLIT_BYTES)
             key := add(raw.offset, SPLIT_BYTES)
+            // The oracle input is full-width. Pack before timing, just
+            // as the fused forward transform does in the verifier.
+            if and(modern, eq(SLOTS, 6)) {
+                let dst := zs
+                for { let src := zs } lt(src, add(zs, SPLIT_BYTES)) { src := add(src, 4096) } {
+                    dst := add(dst, 8)
+                    for { let p := src } lt(p, add(src, 4096)) { p := add(p, 32) } {
+                        mcopy(dst, add(p, 8), 24)
+                        dst := add(dst, 24)
+                    }
+                }
+            }
             for { let p := out } lt(p, mload(0x40)) { p := add(p, 2080) } {
                 mstore(p, 64)
             }
@@ -82,10 +94,10 @@ contract Stages {
                 if (modern) {
                     bool ok;
                     assembly ("memory-safe") {
-                        let base := add(zs, SPLIT_BYTES)
+                        let base := add(zs, INPUT_SIZE)
                         calldatacopy(base, add(key, mul(i, A_ROW)), A_ROW)
                         calldatacopy(add(base, A_ROW), add(add(key, A_BYTES), mul(i, 1056)), 1056)
-                        ok := staticcall(gas(), MATRIX, zs, FRAME_BYTES, add(row, 32), 2048)
+                        ok := staticcall(gas(), MATRIX, zs, CALL_SIZE, add(row, 32), 2048)
                         ok := and(ok, eq(returndatasize(), 2048))
                     }
                     require(ok);
@@ -98,6 +110,18 @@ contract Stages {
             }
         }
         used = beforeGas - gasleft();
-        assembly ("memory-safe") { digest := keccak256(out, mul(ROWS, 2080)) }
+        // The level-65 matrix has already added the phase bias. Compare
+        // raw phases after reversing this step outside the timed region.
+        assembly ("memory-safe") {
+            if and(modern, eq(SLOTS, 6)) {
+                for { let i := 0 } lt(i, ROWS) { i := add(i, 1) } {
+                    let p := add(add(out, mul(i, 2080)), 32)
+                    for { let end := add(p, 2048) } lt(p, end) { p := add(p, 32) } {
+                        mstore(p, sub(mload(p), WORD_BIAS))
+                    }
+                }
+            }
+            digest := keccak256(out, mul(ROWS, 2080))
+        }
     }
 }

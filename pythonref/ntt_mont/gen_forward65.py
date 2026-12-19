@@ -29,9 +29,10 @@ def const(k):
 
 
 # Mode 3 keeps sums from scratch row zero until middle(0).
-# Emit these columns last, in read order, so the latest reads still
-# fit in DUP16 despite the growing stack. They are dead after return.
-KEPT = (0, 4, 2, 6, 1, 5, 3)
+# Produce the earliest reads last and exchange them with the phase
+# constants. The other sums stay near enough to use DUP16. They are dead after return.
+KEPT = (6, 1, 5, 3, 0, 4, 2)
+ROTATE = {0: "scale", 4: "low", 2: "high"}
 Q = 8380417
 M = const("DOT_M32")
 ALL = (1 << 256) - 1
@@ -217,7 +218,8 @@ def first(j, fast, lifted):
         op(add)
         swap(3)
         op(sub)
-        name("s0", "base", "s1")
+        # Tag the surviving modulus so mode 3 can reuse it via DUP.
+        name("s0", "all" if fast == 3 else "base", "s1")
     else:
         pair()
         name("s0", "s1")
@@ -265,18 +267,25 @@ def first(j, fast, lifted):
     if fast:
         dup("all")
     # The reflected odd rows have two common weighted sums.
-    x(3)
-    x(5)
-    pair()
-    x(1)
-    x(7)
-    pair()
-    name("p1", "x3", "p0", "x1")
     H, K = 0x40100380C029, 0x400400801805011
     U, V, W = 0x9E3421CC0ABF17B1, 0xA3E89EDFE6BBEF2F, 0x61CBDE33F540E850
     if fast == 3:
-        # Keep z1 in p1's slot. The last two weighted sums then
-        # consume adjacent operands after a single exchange each.
+        # Keep x1 below p0 and p1 below x3. Start z0 on copies
+        # and place z1 and y0 in the vacated p0 and p1 slots.
+        x(1)
+        x(7)
+        dup(1)
+        dup(3)
+        op(sub)
+        swap(2)
+        op(add)
+        x(3)
+        x(5)
+        pair()
+        name("x1", "p0", "p1", "x3")
+        dup("p0")
+        push(V)
+        op(mul)
         dup("x3")
         push(H)
         op(mul)
@@ -284,29 +293,32 @@ def first(j, fast, lifted):
         push(K)
         op(mul, sub)
         name("z1")
-        swap("p1")
-        dup("p0")
+        swap("p0")
         push(U)
         op(mul)
         dup("p1")
         push(V)
         op(mul, add)
         name("y0")
-        swap("p0")
-        push(V)
-        op(mul)
-        swap(1)
+        swap("p1")
         push(W)
         op(mul, add)
         name("z0")
-        swap("x3")
-        push(K)
+        swap("x1")
+        push(H)
         op(mul)
         swap(1)
-        push(H)
+        push(K)
         op(mul, add)
         name("y1")
     else:
+        x(3)
+        x(5)
+        pair()
+        x(1)
+        x(7)
+        pair()
+        name("p1", "x3", "p0", "x1")
         dup("x1")
         push(H)
         op(mul)
@@ -348,7 +360,8 @@ def first(j, fast, lifted):
         if fast:
             swap(2)
     if fast:
-        # [v0, m, v2, v3, v1, m, z1, z0, y0, y1]. The first
+        # [v0, m, v2, v3, v1, m, z0, z1, y0, y1] in mode 3.
+        # The adjacent z pair is reversed in modes 1 and 2. The first
         # two writes leave the final pairs adjacent for their sum
         # or difference and the corresponding phase.
         for u, v, operation, i in (("z0", "z1", sub, 2), ("y0", "y1", add, 3)):
@@ -358,8 +371,9 @@ def first(j, fast, lifted):
             op(operation)
             phase(True)
             write("v" + str(i), i)
-        for u, v, operation, i in (("z0", "z1", add, 1), ("y0", "y1", sub, 0)):
-            assert stack[-4] == "v" + str(i) and stack[-2:] == [v, u]
+        z = ("z0", "z1") if fast == 3 else ("z1", "z0")
+        for operands, operation, i in ((z, add, 1), (("y1", "y0"), sub, 0)):
+            assert stack[-4] == "v" + str(i) and tuple(stack[-2:]) == operands
             op(operation)
             phase(True)
             write("v" + str(i), i)
@@ -471,14 +485,18 @@ def opposite(k):
     return out
 
 
-def dot_roots(n, prepared=False):
+def dot_roots(n, prepared=False, compact=False):
     # W has four lanes below 16q. Evaluate both signs directly, using
     # copies of W for the first three products. The final MOD consumes
     # the spare q already below W on the prepared path.
     k = words[16 + n]
     b, c = k & M, (k >> 32) & M
-    base = 8 + n * 64
-    for key, offset in ((opposite(b), 32), (opposite(c), 24), (b, 0)):
+    # At level 65 only the low 192 bits of each split word are
+    # consumed by the dot stage. Store pairs 24 bytes apart, keeping
+    # the 8-byte overlap in the discarded high part of each load.
+    stride = 24 if compact else 32
+    base = 8 + n * (2 * stride)
+    for key, offset in ((opposite(b), stride), (opposite(c), stride - 8), (b, 0)):
         dup("q")
         dup(2)
         push(key)
@@ -496,7 +514,7 @@ def dot_roots(n, prepared=False):
 def middle(j, fast):
     # Finish all eight reads before writing the first output. In the
     # descending schedule reads cover [256j,256(j+1)) and writes start
-    # at 512j, preserving [0,256j). In the ascending schedule reads
+    # at 512j (384j in mode 3), preserving [0,256j). Ascending reads
     # start at 2048+256j and writes end at 512(j+1) <= 2304+256j.
     scratch = 0 if fast else 2048
     roots = [
@@ -591,8 +609,11 @@ def middle(j, fast):
             pair()
             name((k, 2), (k, 3))
     # Descending stores reserve 8 scratch bytes on the left of the
-    # 4096-byte result, avoiding a special case for the lowest word.
+    # output buffer, avoiding a special case for the lowest word.
     emit = dot_roots if fast >= 2 else dot_descending if fast else dot
+    if fast == 3:
+        def emit(n, prepared):
+            dot_roots(n, prepared, compact=True)
     order = (3, 2, 1, 0) if fast else (3, 1, 2, 0)
     for k in order:
         if fast:
@@ -651,29 +672,34 @@ def build(fast, *, lifted=False):
         reg("scale", Q << 192)
         reg("all", ALL)
         reg("low", M)
-    held = []
     order = range(8)
     if fast == 3:
         order = [j for j in order if j not in KEPT] + list(KEPT)
+    live = list(regs)
     for j in order:
         first(j, fast, lifted)
         if fast == 3 and j in KEPT:
-            held.append(("kept", j))
-        assert list(regs) + held == stack
-    if fast == 3:
-        # Bring frequently used masks back within DUP16 range.
-        for label in ("low", "scale", "high"):
-            reserve(label)
-            held.append(label)
+            slot = ("kept", j)
+            if j in ROTATE:
+                # Swap each constant up as soon as its slot can hold a
+                # sum. This avoids spilling it as a large PUSH literal.
+                label = ROTATE[j]
+                swap(label)
+                live[live.index(label)] = slot
+                slot = label
+            live.append(slot)
+        assert live == stack
     if not fast:
         reg("q", Q)
     if fast < 2:
         reg("flip", const("DOT_X13"))
         reg("delta", const("DOT_D13"))
+    if fast != 3:
+        live = list(regs)
     for j in (reversed(range(8)) if fast else range(8)):
         middle(j, fast)
-        assert list(regs) + held == stack
-    push(4096)
+        assert live == stack
+    push(3080 if fast == 3 else 4096)
     push(8 if fast else 0)
     op(ret)
     assert len(code) <= (18000 if fast else 12000), len(code)

@@ -22,7 +22,7 @@ import {
     KEY_BYTES65
 } from "./ZKNOX_dilithium65_core_packed.sol";
 import {FUSED65_PACKED, FUSED65_SIZE, FUSED65_HASH} from "./ZKNOX_fused65.sol";
-import {_parseHintCalldata65} from "./ZKNOX_dilithium65_core_dot.sol";
+import {_parseHintCalldataInto65} from "./ZKNOX_dilithium65_core_dot.sol";
 import {BadLength, BadPubKeyBlob} from "./ZKNOX_dilithium_core_packed.sol";
 import {
     _shake256Prefix64Compact,
@@ -201,40 +201,57 @@ contract ZKNOX_dilithium65 is ISigVerifier {
         view
         returns (bool)
     {
-        (bool ok, uint256[6] memory hintMasks) = _parseHintCalldata65(signature[3248:3309]);
-        if (!ok) return false;
-
-        // Reserve six transform slots followed by one matrix row, as in
-        // _unpackZRotCalldata65. The helper expands z directly in its own
-        // scratch space, so no unpacked responses cross the call boundary.
-        uint256[][] memory z;
+        // Reserve the 832-byte hash preimage (mu || w1) followed by the six
+        // transform slots. Its last 192 bytes hold all six masks until used.
+        // Six 3080-byte slots and one 6336-byte row follow the masks.
+        // Round 192 + 18480 + 6336 up to 25024 for the free memory pointer.
+        uint256 z;
         uint256 zs;
         assembly ("memory-safe") {
-            z := mload(0x40)
-            mstore(0x40, add(z, 0x7980))
-            mstore(z, 0)
+            z := add(mload(0x40), 640)
             zs := add(z, 192)
+            mstore(0x40, zs)
         }
-        if (!_responses65(signature[48:3248], zs, forward65)) return false;
+        bool ok = _parseHintCalldataInto65(signature[3248:3309], z);
+        if (!ok) return false;
+        // The hint slice above already established the end of the response.
+        bytes calldata responses;
+        assembly ("memory-safe") {
+            mstore(0x40, add(z, 25024))
+            responses.offset := add(signature.offset, 48)
+            responses.length := 3200
+        }
+        if (!_responses65(responses, zs, forward65)) return false;
 
         // The first 96 bytes of the sixth split slot are free until the
         // forward transform. The original challenge stays in calldata.
         bytes memory challenge;
+        uint256 slot;
         assembly ("memory-safe") {
-            challenge := add(z, 0x50c0)
+            slot := add(zs, 15400)
+            challenge := slot
             mstore(challenge, 48)
             calldatacopy(add(challenge, 32), signature.offset, 48)
         }
-        // This call writes the input of the sixth transform into its slot.
-        _sampleChallengeInPlace65(z, challenge, f1600Helper);
+        // The last 1016 bytes of this 4096-byte scratch region overlap
+        // the unused key row. STATICCALL consumes the input before writing
+        // its compact output. Only then do we copy the first key row.
+        _sampleChallengeAt65(slot, challenge, f1600Helper);
 
         address fw = forward65;
         assembly ("memory-safe") {
-            ok := staticcall(gas(), fw, add(zs, 22528), 2048, add(zs, 20480), 4096)
-            ok := and(ok, eq(returndatasize(), 4096))
+            ok := staticcall(gas(), fw, add(zs, 17448), 2048, add(zs, 15400), 3080)
+            ok := and(ok, eq(returndatasize(), 3080))
         }
         if (!ok) revert HelperCallFailed();
-        bytes memory wPrimeBytes = _matrixRows65(pk, zs, hintMasks, matrix65);
+        // Put w1 in the 768 bytes immediately before the transform slots.
+        // Rows 0..3 finish before the masks, row 4 replaces masks 0 and 1,
+        // and row 5 reads its own mask before replacing masks 2..5.
+        uint256 preimage;
+        assembly ("memory-safe") {
+            preimage := sub(z, 640)
+        }
+        _matrixRowsAt65(pk, zs, z, matrix65, preimage);
 
         // Both external overloads have validated all headers. Retain the
         // slice bound for inheriting contracts calling verifyInternal.
@@ -246,21 +263,18 @@ contract ZKNOX_dilithium65 is ISigVerifier {
         // The helper interprets 800 input bytes as a raw permutation.
         // Fall back to the full sponge on exactly that transcript length.
         if (transcript.length == 800) {
-            uint256 dst;
-            assembly ("memory-safe") { dst := sub(wPrimeBytes, 32) }
-            _shake256Prefix64Compact(transcript, helper, dst);
+            _shake256Prefix64Compact(transcript, helper, preimage);
         } else {
             // Write the first 64 output bytes directly in front of w1.
             assembly ("memory-safe") {
-                ok := staticcall(gas(), helper, add(transcript, 32), mload(transcript), sub(wPrimeBytes, 32), 64)
+                ok := staticcall(gas(), helper, add(transcript, 32), mload(transcript), preimage, 64)
                 ok := and(ok, eq(returndatasize(), 136))
             }
             if (!ok) revert HelperCallFailed();
         }
         bool matchHash;
         assembly ("memory-safe") {
-            wPrimeBytes := sub(wPrimeBytes, 32)
-            ok := staticcall(gas(), helper, wPrimeBytes, 832, 0, 48)
+            ok := staticcall(gas(), helper, preimage, 832, 0, 48)
             ok := and(ok, eq(returndatasize(), 136))
             // The final 16 bytes of scratch and the first bytes of z
             // are outside the 48-byte challenge and must be ignored.
@@ -305,42 +319,56 @@ function _sampleChallengeInPlace65(uint256[][] memory z, bytes memory challenge,
     view
     returns (uint256[] memory cNtt)
 {
+    uint256 base;
+    assembly ("memory-safe") {
+        base := add(z, 0x50c0)
+    }
+    return _sampleChallengeAt65(base, challenge, helper);
+}
+
+/// @dev The caller reserves 4096 bytes from slot for sampling and the raw transform.
+function _sampleChallengeAt65(uint256 slot, bytes memory challenge, address helper)
+    view
+    returns (uint256[] memory cNtt)
+{
     bool ok;
     bool refill;
-    // The stream and its guard occupy [z+0x57a0, z+0x58a0) in the sixth slot.
+    // The stream and its guard occupy [slot+1848, slot+2048).
     // Two batches of 24 draws precede a final unrestricted draw. Fall back
     // to the full sampler if the first SHAKE block cannot supply all 49.
     assembly ("memory-safe") {
         // BEGIN VERITY SAMPLE65
-        cNtt := add(z, 0x58a0)
-        mstore(cNtt, 64)
-        /* i = 207..255 is overwritten in order. With j = i the old coefficient is immediately replaced. */
-        calldatacopy(add(cNtt, 32), calldatasize(), 1664)
-        let p := sub(cNtt, 256)
+        cNtt := add(slot, 2016)
+        /* Cache the coefficient base across STATICCALL so each indexed draw needs only one addition. */
+        mstore(0, add(cNtt, 32))
+        let p := sub(cNtt, 168)
         ok := staticcall(gas(), helper, add(challenge, 32), 48, p, 136)
         ok := and(ok, eq(returndatasize(), 136))
         if ok {
-            let cb := add(cNtt, 32)
+            let cb := mload(0)
+            /* Clear the 64-byte guard and 52 coefficient words together. Draws overwrite i = 207..255 in order. */
+            calldatacopy(add(p, 136), calldatasize(), 1728)
             mstore(0, 0x0100000000007fe00000000000000000000000000000000000)
-            /* Zero guard terminates both batches even if the 128 available stream bytes are rejected. */
-            calldatacopy(add(p, 136), calldatasize(), 64)
             let pos := add(p, 8)
             let signWord := mload(p)
             {
                 let carry := 0x302f2e2d2c2b2a292827262524232221201f1e1d1c1b1a190000000000000000
                 let samples := mload(pos)
-                for {} 1 {} {
+                for {
                     let rejected :=
                         and(
                             0x8080808080808080808080808080808080808080808080800000000000000000,
                             and(samples, not(add(carry, samples)))
                         )
-                    if iszero(rejected) {
-                        break
-                    }
+                } rejected {} {
+                    mstore(pos, samples)
                     let mask := xor(rejected, sub(rejected, 1))
                     pos := add(pos, 1)
-                    samples := xor(samples, and(xor(samples, or(shl(8, samples), byte(31, mload(pos)))), mask))
+                    samples := xor(samples, and(xor(samples, mload(pos)), mask))
+                    rejected := and(
+                        0x8080808080808080808080808080808080808080808080800000000000000000,
+                        and(samples, not(add(carry, samples)))
+                    )
                 }
                 let signs :=
                     and(
@@ -506,18 +534,21 @@ function _sampleChallengeInPlace65(uint256[][] memory z, bytes memory challenge,
             {
                 let carry := 0x1817161514131211100f0e0d0c0b0a0908070605040302010000000000000000
                 let samples := mload(pos)
-                for {} 1 {} {
+                for {
                     let rejected :=
                         and(
                             0x8080808080808080808080808080808080808080808080800000000000000000,
                             and(samples, not(add(carry, samples)))
                         )
-                    if iszero(rejected) {
-                        break
-                    }
+                } rejected {} {
+                    mstore(pos, samples)
                     let mask := xor(rejected, sub(rejected, 1))
                     pos := add(pos, 1)
-                    samples := xor(samples, and(xor(samples, or(shl(8, samples), byte(31, mload(pos)))), mask))
+                    samples := xor(samples, and(xor(samples, mload(pos)), mask))
+                    rejected := and(
+                        0x8080808080808080808080808080808080808080808080800000000000000000,
+                        and(samples, not(add(carry, samples)))
+                    )
                 }
                 let signs :=
                     and(
@@ -689,6 +720,7 @@ function _sampleChallengeInPlace65(uint256[][] memory z, bytes memory challenge,
                 mcopy(pj, and(shr(197, signsLast), 8), 8)
             }
         }
+        mstore(cNtt, 64)
         // END VERITY SAMPLE65
     }
     if (!ok) revert HelperCallFailed();
@@ -753,8 +785,8 @@ function _responses65(bytes calldata response, uint256 zs, address forward) view
     assembly ("memory-safe") {
         function decode(p, src, kernel) -> valid {
             calldatacopy(p, src, 644)
-            let success := staticcall(gas(), kernel, p, 644, p, 4096)
-            valid := and(success, eq(returndatasize(), 4096))
+            let success := staticcall(gas(), kernel, p, 644, p, 3080)
+            valid := and(success, eq(returndatasize(), 3080))
             if iszero(valid) {
                 if iszero(and(success, and(eq(returndatasize(), 32), eq(mload(p), 1)))) {
                     mstore(0, 0x914d75c0) // HelperCallFailed()
@@ -764,10 +796,10 @@ function _responses65(bytes calldata response, uint256 zs, address forward) view
         }
         let src := sub(response.offset, 4)
         ok := decode(zs, src, forward)
-        if ok { ok := decode(add(zs, 4096), add(src, 640), forward) }
-        if ok { ok := decode(add(zs, 8192), add(src, 1280), forward) }
-        if ok { ok := decode(add(zs, 12288), add(src, 1920), forward) }
-        if ok { ok := decode(add(zs, 16384), add(src, 2560), forward) }
+        if ok { ok := decode(add(zs, 3080), add(src, 640), forward) }
+        if ok { ok := decode(add(zs, 6160), add(src, 1280), forward) }
+        if ok { ok := decode(add(zs, 9240), add(src, 1920), forward) }
+        if ok { ok := decode(add(zs, 12320), add(src, 2560), forward) }
     }
 }
 
@@ -775,47 +807,66 @@ function _matrixRows65(bytes calldata key, uint256 zs, uint256[6] memory hintMas
     view
     returns (bytes memory wPrimeBytes)
 {
-    bool ok = true;
-    // The kernel consumes one hint mask in the first unused length word
-    // of A and emits 128 packed bytes directly into the hash preimage.
-    // The 32 bytes preceding the length word are reserved for mu.
+    uint256 base;
+    uint256 out;
     assembly ("memory-safe") {
-        wPrimeBytes := add(mload(0x40), 32)
+        // Adapt the standalone, full-width forward oracle. Production
+        // transforms write compact slots directly, without this copy.
+        let dst := zs
+        for { let src := zs } lt(src, add(zs, 24576)) { src := add(src, 4096) } {
+            dst := add(dst, 8)
+            for { let p := src } lt(p, add(src, 4096)) { p := add(p, 32) } {
+                mcopy(dst, add(p, 8), 24)
+                dst := add(dst, 24)
+            }
+        }
+        base := hintMasks
+        out := mload(0x40)
+        wPrimeBytes := add(out, 32)
         mstore(wPrimeBytes, 768)
-        mstore(0x40, add(wPrimeBytes, 800))
+        mstore(0x40, add(out, 832))
+    }
+    _matrixRowsAt65(key, zs, base, matrix, out);
+}
+
+/// @dev hintMasks points to six consecutive words produced by the parser.
+/// The kernel reads each mask before overwriting its row of w1.
+function _matrixRowsAt65(bytes calldata key, uint256 zs, uint256 hintMasks, address matrix, uint256 preimage) view {
+    bool ok = true;
+    assembly ("memory-safe") {
         // Row i uses A at 5280*i + 32, t at 31680 + 1056*i and hint word i.
         // Accumulate both success and length for all six static calls.
         let k := key.offset
-        let base := add(zs, 0x6000)
+        let base := add(zs, 18480)
         mstore(base, mload(add(hintMasks, 0)))
         calldatacopy(add(base, 32), add(k, 32), 5248)
         calldatacopy(add(base, 5280), add(k, 31680), 1056)
-        ok := staticcall(gas(), matrix, zs, 0x78c0, add(wPrimeBytes, 32), 128)
+        ok := staticcall(gas(), matrix, zs, 24816, add(preimage, 64), 128)
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 32)))
         calldatacopy(add(base, 32), add(k, 5312), 5248)
         calldatacopy(add(base, 5280), add(k, 32736), 1056)
-        ok := and(ok, staticcall(gas(), matrix, zs, 0x78c0, add(wPrimeBytes, 160), 128))
+        ok := and(ok, staticcall(gas(), matrix, zs, 24816, add(preimage, 192), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 64)))
         calldatacopy(add(base, 32), add(k, 10592), 5248)
         calldatacopy(add(base, 5280), add(k, 33792), 1056)
-        ok := and(ok, staticcall(gas(), matrix, zs, 0x78c0, add(wPrimeBytes, 288), 128))
+        ok := and(ok, staticcall(gas(), matrix, zs, 24816, add(preimage, 320), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 96)))
         calldatacopy(add(base, 32), add(k, 15872), 5248)
         calldatacopy(add(base, 5280), add(k, 34848), 1056)
-        ok := and(ok, staticcall(gas(), matrix, zs, 0x78c0, add(wPrimeBytes, 416), 128))
+        ok := and(ok, staticcall(gas(), matrix, zs, 24816, add(preimage, 448), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 128)))
         calldatacopy(add(base, 32), add(k, 21152), 5248)
         calldatacopy(add(base, 5280), add(k, 35904), 1056)
-        ok := and(ok, staticcall(gas(), matrix, zs, 0x78c0, add(wPrimeBytes, 544), 128))
+        ok := and(ok, staticcall(gas(), matrix, zs, 24816, add(preimage, 576), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 160)))
         calldatacopy(add(base, 32), add(k, 26432), 5248)
         calldatacopy(add(base, 5280), add(k, 36960), 1056)
-        ok := and(ok, staticcall(gas(), matrix, zs, 0x78c0, add(wPrimeBytes, 672), 128))
+        ok := and(ok, staticcall(gas(), matrix, zs, 24816, add(preimage, 704), 128))
         ok := and(ok, eq(returndatasize(), 128))
     }
     if (!ok) revert HelperCallFailed();
@@ -845,7 +896,7 @@ function _matrixImage65() pure returns (bytes memory image) {
             mstore(
                 dst,
                 add(
-                    sub(mload(templatePtr), mul(0x1000000000004000000000000010000000000040000000000010000000, i)),
+                    sub(mload(templatePtr), mul(0x1000000000003000000000000010000000000030000000000010000000, i)),
                     mul(0x2000000000000000000000000020000000000000000000000020000000, and(i, 1))
                 )
             )
@@ -854,7 +905,7 @@ function _matrixImage65() pure returns (bytes memory image) {
                 add(
                     sub(
                         mload(add(templatePtr, 32)),
-                        mul(0x400000000000100000000000400000000000100000000000400000000010, i)
+                        mul(0x300000000000100000000000300000000000100000000000300000000010, i)
                     ),
                     mul(0x200000000000000000000000200000000000000000000020, and(i, 1))
                 )
@@ -864,7 +915,7 @@ function _matrixImage65() pure returns (bytes memory image) {
                 add(
                     sub(
                         mload(add(templatePtr, 62)),
-                        mul(0x100000000000400000000000000000100000000000400000000000001000, i)
+                        mul(0x100000000000300000000000000000100000000000300000000000001000, i)
                     ),
                     mul(0x200000000000000000000000000000200000000000000000000000002000, and(i, 1))
                 )
@@ -874,7 +925,7 @@ function _matrixImage65() pure returns (bytes memory image) {
                 add(
                     sub(
                         mload(add(templatePtr, 94)),
-                        mul(0x40000000000010000000000040000000000010000000000040000000, i)
+                        mul(0x30000000000010000000000030000000000010000000000030000000, i)
                     ),
                     mul(0x20000000000000000000000020000000000000000000, and(i, 1))
                 )
@@ -884,7 +935,7 @@ function _matrixImage65() pure returns (bytes memory image) {
                 add(
                     sub(
                         mload(add(templatePtr, 126)),
-                        mul(0x100000000000400000000000100000000000400000000000000000000000, i)
+                        mul(0x100000000000300000000000100000000000300000000000000000000000, i)
                     ),
                     mul(0x200000000000000000000000200000000000000000000000000000000000, and(i, 1))
                 )

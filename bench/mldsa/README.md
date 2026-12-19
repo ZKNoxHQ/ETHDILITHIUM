@@ -19,10 +19,10 @@ See the [ML-DSA-65 Verity measurements and reproduction steps](../../verity/READ
 | Parameter set | Contract | Expanded key, bytes | Signature, bytes | Matrix runtime, bytes | Initcode with argument, bytes |
 |---|---|---:|---:|---:|---:|
 | ML-DSA-44 | [ZKNOX_dilithium](../../src/ZKNOX_dilithium.sol) | 21,216 | 2,420 | 23,334 | 42,829 |
-| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 24,062 | 41,567 |
+| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 24,339 | 40,229 |
 | ML-DSA-87 | [ZKNOX_dilithium87](../../src/ZKNOX_dilithium87.sol) | 67,680 | 4,627 | 24,516 | 44,709 |
 
-Use the existing Keccak-f[1600] helper address as the only constructor argument. Each verifier deploys its matrix kernel followed by a forward kernel of 15,983 bytes for levels 44 and 87 or 23,722 bytes for level 65. ML-DSA-65 reconstructs the matrix from a compressed template and expands the fused kernel once during creation. The ML-DSA-87 matrix runtime has 60 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
+Use the existing Keccak-f[1600] helper address as the only constructor argument. Each verifier deploys its matrix kernel followed by a forward kernel of 15,983 bytes for levels 44 and 87 or 22,718 bytes for level 65. ML-DSA-65 reconstructs the matrix from a compressed template and expands the fused kernel once during creation. The ML-DSA-87 matrix runtime has 60 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
 
 Both verify overloads, setKey and the storage layout are unchanged. Deploy the new implementation through its constructor to populate the immutable addresses. Check any implementation codehash allowlist and test the wallet's own upgrade authorization. ETHDilithium retains its original response decoder. The gas comparison covers the three FIPS verifiers.
 
@@ -75,7 +75,7 @@ forge test --match-path 'test/oracle_*' -vv
 
 ## Differential checks and batch costs
 
-The standalone forward microbenchmark in `stages.py` takes expanded inputs. Use the complete [Verity replay](../../verity/README.md) to measure the fused ML-DSA-65 path.
+The standalone forward microbenchmark in `stages.py` takes expanded inputs. For ML-DSA-65 the matrix benchmark prepares six 3,080-byte slots before timing and removes the folded phase bias after timing to compare all raw words with the reference. Use the complete [Verity replay](../../verity/README.md) to measure the fused ML-DSA-65 path.
 
 Use Python 3.12 and put solc 0.8.30 on PATH. The following scripts operate locally. They compare full kernel outputs with the retained Solidity routines. The batch benchmark checks matching output hashes, measures both cold and warm starts and includes per-row copies. For each level it ends at the phase output to keep the arithmetic stages comparable. The matrix differential check additionally tests the complete deployed kernel against a scalar hint oracle. Caller memory is pre-expanded. Its results have a different scope from the validation execution table.
 

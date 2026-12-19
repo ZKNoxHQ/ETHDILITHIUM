@@ -3,10 +3,10 @@ previous runtime bytes 12907 creation gas 12067004
 initcode bytes with argument 44924
 matrix runtime bytes 24332 stack peak 39 keccak256 774a2300a298e63f01858c1841c9537f2e4c1cbaab4d7ec256c48d6d487b6b9c
 forward runtime bytes 15983 stack peak 26 keccak256 17316b0fc4870fff68c0d114f5ba531c84c8054a6051f3366e1db1849520f356
-current runtime bytes 9724 creation gas 12388589
-initcode bytes with argument 41567
-matrix runtime bytes 24062 stack peak 39 keccak256 4c9ec92a769d53422c16e5706f8197f40d922e6e15042ff8939bdff312670770
-forward runtime bytes 23722 stack peak 48 keccak256 8a868a5e6215655935ee7bb4e12fcee00b440060888d73e9f7d4b5766b004db8
+current runtime bytes 9159 creation gas 12115202
+initcode bytes with argument 40229
+matrix runtime bytes 24339 stack peak 43 keccak256 0a9ef5720e1debe542ab3f002fd4ef9bf500f4e1260197305775f564eaa738f6
+forward runtime bytes 22718 stack peak 45 keccak256 c9fc7dd608182caf056f51e3ae1dac01447bf8622b57b947a7b813e87098391e
 OK 20000 38 returns and 41 reverts, sentinel intact
 OK 20001 38 returns and 41 reverts, sentinel intact
 setKey direct 20000 raw 515433 execution 10369 with floor 1231160
@@ -14,31 +14,31 @@ setKey direct 20001 raw 515433 execution 10369 with floor 1231160
 setKey proxy 20000 raw 533709 execution 28645 with floor 1231160
 setKey proxy 20001 raw 533709 execution 28645 with floor 1231160
 KAT0 direct 20000 raw 1177311 execution 618179 with floor 1366330
-KAT0 direct 20001 raw 1168126 execution 608994 with floor 1366330
+KAT0 direct 20001 raw 1161988 execution 602856 with floor 1366330
 KAT0 proxy 20000 raw 1193230 execution 634098 with floor 1366330
-KAT0 proxy 20001 raw 1184045 execution 624913 with floor 1366330
+KAT0 proxy 20001 raw 1177907 execution 618775 with floor 1366330
 Wallet0 direct 20000 raw 1176749 execution 618197 with floor 1364880
-Wallet0 direct 20001 raw 1167558 execution 609006 with floor 1364880
+Wallet0 direct 20001 raw 1161537 execution 602985 with floor 1364880
 Wallet0 proxy 20000 raw 1192612 execution 634060 with floor 1364880
-Wallet0 proxy 20001 raw 1183421 execution 624869 with floor 1364880
-Norm 1 wallet direct 46239 20086 saved 26153
-Norm 1 wallet proxy 62102 35949 saved 26153
-Norm 1 FIPS direct 46634 20481 saved 26153
-Norm 1 FIPS proxy 62542 36389 saved 26153
-Norm 2 wallet direct 46239 42547 saved 3692
-Norm 2 wallet proxy 62102 58410 saved 3692
-Norm 2 FIPS direct 46634 42942 saved 3692
-Norm 2 FIPS proxy 62542 58850 saved 3692
-Norm 3 wallet direct 46239 65008 saved -18769
-Norm 3 wallet proxy 62102 80871 saved -18769
-Norm 3 FIPS direct 46634 65403 saved -18769
-Norm 3 FIPS proxy 62542 81311 saved -18769
-Norm 4 wallet direct 46239 87469 saved -41230
-Norm 4 wallet proxy 62102 103332 saved -41230
-Norm 4 FIPS direct 46634 87864 saved -41230
-Norm 4 FIPS proxy 62542 103772 saved -41230
-Norm 5 wallet direct 46239 109930 saved -63691
-Norm 5 wallet proxy 62102 125793 saved -63691
-Norm 5 FIPS direct 46634 110325 saved -63691
-Norm 5 FIPS proxy 62542 126233 saved -63691
+Wallet0 proxy 20001 raw 1177400 execution 618848 with floor 1364880
+Norm 1 wallet direct 46239 18817 saved 27422
+Norm 1 wallet proxy 62102 34680 saved 27422
+Norm 1 FIPS direct 46634 19212 saved 27422
+Norm 1 FIPS proxy 62542 35120 saved 27422
+Norm 2 wallet direct 46239 41166 saved 5073
+Norm 2 wallet proxy 62102 57029 saved 5073
+Norm 2 FIPS direct 46634 41561 saved 5073
+Norm 2 FIPS proxy 62542 57469 saved 5073
+Norm 3 wallet direct 46239 63515 saved -17276
+Norm 3 wallet proxy 62102 79378 saved -17276
+Norm 3 FIPS direct 46634 63910 saved -17276
+Norm 3 FIPS proxy 62542 79818 saved -17276
+Norm 4 wallet direct 46239 85864 saved -39625
+Norm 4 wallet proxy 62102 101727 saved -39625
+Norm 4 FIPS direct 46634 86259 saved -39625
+Norm 4 FIPS proxy 62542 102167 saved -39625
+Norm 5 wallet direct 46239 108213 saved -61974
+Norm 5 wallet proxy 62102 124076 saved -61974
+Norm 5 FIPS direct 46634 108608 saved -61974
+Norm 5 FIPS proxy 62542 124516 saved -61974
 Checked 335 unique calls on two implementations, direct and proxy

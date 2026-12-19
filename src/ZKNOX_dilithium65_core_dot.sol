@@ -1024,6 +1024,15 @@ function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] 
 /// @dev Caller always supplies the 61 bytes of signature[3248:3309].
 ///      Ignore the masks if validation fails.
 function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint256[6] memory masks) {
+    uint256 base;
+    assembly ("memory-safe") {
+        base := masks
+    }
+    ok = _parseHintCalldataInto65(hBytes, base);
+}
+
+/// @dev The caller reserves 192 bytes at masks. Success writes all six masks.
+function _parseHintCalldataInto65(bytes calldata hBytes, uint256 masks) pure returns (bool ok) {
     assembly ("memory-safe") {
         let start := hBytes.offset
         let counts := shr(208, calldataload(add(start, 55)))
@@ -1098,10 +1107,7 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
                         let x3 := shl(byte(30, w), 1)
                         let x4 := shl(byte(31, w), 1)
                         let y := shr(8, w)
-                        curr := and(
-                            curr,
-                            eq(0x0101010100, and(0x0101010100, xor(w, xor(y, sub(sub(w, y), 0x0101010101)))))
-                        )
+                        curr := and(curr, eq(0, and(0x0101010100, not(xor(w, xor(y, sub(sub(w, y), 0x0101010101)))))))
                         m := or(or(x0, x1), or(x2, or(x3, x4)))
                         valid := curr
                         leave
@@ -1118,10 +1124,7 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
                         let y := shr(8, w)
                         curr := and(
                             curr,
-                            eq(
-                                0x01010101010100,
-                                and(0x01010101010100, xor(w, xor(y, sub(sub(w, y), 0x01010101010101))))
-                            )
+                            eq(0, and(0x01010101010100, not(xor(w, xor(y, sub(sub(w, y), 0x01010101010101))))))
                         )
                         m := or(or(x0, or(x1, x2)), or(or(x3, x4), or(x5, x6)))
                         valid := curr
@@ -1141,10 +1144,7 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
                         let y := shr(8, w)
                         curr := and(
                             curr,
-                            eq(
-                                0x010101010101010100,
-                                and(0x010101010101010100, xor(w, xor(y, sub(sub(w, y), 0x010101010101010101))))
-                            )
+                            eq(0, and(0x010101010101010100, not(xor(w, xor(y, sub(sub(w, y), 0x010101010101010101))))))
                         )
                         m := or(or(or(x0, x1), or(x2, x3)), or(or(x4, x5), or(x6, or(x7, x8))))
                         valid := curr
@@ -1177,8 +1177,11 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
                         curr := and(
                             curr,
                             eq(
-                                0x0101010101010101010100,
-                                and(0x0101010101010101010100, xor(w, xor(y, sub(sub(w, y), 0x0101010101010101010101))))
+                                0,
+                                and(
+                                    0x0101010101010101010100,
+                                    not(xor(w, xor(y, sub(sub(w, y), 0x0101010101010101010101))))
+                                )
                             )
                         )
                         m := or(or(or(x0, x1), or(x2, or(x3, x4))), or(or(x5, or(x6, x7)), or(x8, or(x9, x10))))
@@ -1212,10 +1215,10 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
                         curr := and(
                             curr,
                             eq(
-                                0x01010101010101010101010100,
+                                0,
                                 and(
                                     0x01010101010101010101010100,
-                                    xor(w, xor(y, sub(sub(w, y), 0x01010101010101010101010101)))
+                                    not(xor(w, xor(y, sub(sub(w, y), 0x01010101010101010101010101))))
                                 )
                             )
                         )
@@ -1241,10 +1244,7 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
                     let x4 := shl(byte(30, w), 1)
                     let x5 := shl(byte(31, w), 1)
                     let y := shr(8, w)
-                    curr := and(
-                        curr,
-                        eq(0x010101010100, and(0x010101010100, xor(w, xor(y, sub(sub(w, y), 0x010101010101)))))
-                    )
+                    curr := and(curr, eq(0, and(0x010101010100, not(xor(w, xor(y, sub(sub(w, y), 0x010101010101)))))))
                     m := or(or(x0, or(x1, x2)), or(x3, or(x4, x5)))
                     valid := curr
                     leave
@@ -1273,10 +1273,7 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
                     let y := shr(8, w)
                     curr := and(
                         curr,
-                        eq(
-                            0x0101010101010100,
-                            and(0x0101010101010100, xor(w, xor(y, sub(sub(w, y), 0x0101010101010101))))
-                        )
+                        eq(0, and(0x0101010101010100, not(xor(w, xor(y, sub(sub(w, y), 0x0101010101010101))))))
                     )
                     m := or(or(or(x0, x1), or(x2, x3)), or(or(x4, x5), or(x6, x7)))
                     valid := curr
@@ -1297,10 +1294,7 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
                     let y := shr(8, w)
                     curr := and(
                         curr,
-                        eq(
-                            0x01010101010101010100,
-                            and(0x01010101010101010100, xor(w, xor(y, sub(sub(w, y), 0x01010101010101010101))))
-                        )
+                        eq(0, and(0x01010101010101010100, not(xor(w, xor(y, sub(sub(w, y), 0x01010101010101010101))))))
                     )
                     m := or(or(or(x0, x1), or(x2, or(x3, x4))), or(or(x5, x6), or(x7, or(x8, x9))))
                     valid := curr
@@ -1333,8 +1327,11 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
                     curr := and(
                         curr,
                         eq(
-                            0x010101010101010101010100,
-                            and(0x010101010101010101010100, xor(w, xor(y, sub(sub(w, y), 0x010101010101010101010101))))
+                            0,
+                            and(
+                                0x010101010101010101010100,
+                                not(xor(w, xor(y, sub(sub(w, y), 0x010101010101010101010101))))
+                            )
                         )
                     )
                     m := or(or(or(x0, or(x1, x2)), or(x3, or(x4, x5))), or(or(x6, or(x7, x8)), or(x9, or(x10, x11))))

@@ -12,7 +12,7 @@ def packedOK (n : Nat) (x : BitVec 256) : Bool :=
   let m := u - 1
   let y := x >>> 8
   let d := x - y - u
-  ((x ^^^ (y ^^^ d)) &&& m) == m
+  ((~~~(x ^^^ (y ^^^ d))) &&& m) == 0
 
 def adjacent (x : BitVec 256) (i : Nat) : Bool :=
   BitVec.ult (x.extractLsb' (8*(i+1)) 8) (x.extractLsb' (8*i) 8)

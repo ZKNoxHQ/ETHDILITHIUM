@@ -48,10 +48,10 @@ Mean cold execution gas for 100 signed 32-byte digests with `verify(bytes,bytes3
 | Verifier | [7cf3811](https://github.com/ZKNoxHQ/ETHDILITHIUM/commit/7cf3811090c9fd675d10b377860d6c02a32d9340) | Current direct | Reduction | Current via ERC-1967 |
 |---|---:|---:|---:|---:|
 | ML-DSA-44 | 564,013.55 | 517,535.98 | 8.24% | 527,841.98 |
-| ML-DSA-65 | 657,362.28 | 608,770.83 | 7.39% | 624,633.83 |
+| ML-DSA-65 | 657,362.28 | 602,665.47 | 8.32% | 618,528.47 |
 | ML-DSA-87 | 908,899.64 | 863,406.57 | 5.01% | 891,782.57 |
 
-The [third Verity pass](verity/README.md) saves 6,453.44 execution gas compared with `6a5aec6984b6` and 9,270.84 compared with `b530378cbeba` on ML-DSA-65. All 100 standalone wallet receipts remain at the calldata floor. Relative to the second pass, deployment costs 646,307 gas more and a norm failure in a late response row costs more to reject. Measurements for 44 and 87 are from the original branch.
+The [fourth Verity pass](verity/README.md) saves 6,105.36 execution gas per ML-DSA-65 wallet verification and 273,387 gas at deployment compared with V3 (`fe7ffbecd3f8`). The direct average is 602,665.47 gas on first use and 595,165.47 on a repeated call in the same transaction. The 100 standalone wallet receipts still average 1,364,881.20 gas at the calldata floor. Measurements for 44 and 87 are from the original branch.
 
 See [the reproduction commands](bench/mldsa/README.md) for paired execution and receipt measurements. `make bench` measures a Solidity caller and individual test inputs.
 

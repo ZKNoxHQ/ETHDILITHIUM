@@ -143,11 +143,20 @@ def address(n):
     return "0x" + format(n, "040x")
 
 
-def phase_code(level, code):
+def phase_code(level, code, *, unbias=True):
     # Attach RETURN(24, 2048) to the exact prefix preceding hint processing.
     text = Path(f"src/ZKNOX_matrix{level}.sol").read_text()
     end = int(re.search(rf"MATRIX{level}_PHASE_END\s*=\s*(\d+)", text)[1])
-    return code[:end] + bytes.fromhex("6108006018f3")
+    prefix = bytearray(code[:end])
+    if level == 65 and unbias:
+        # Only the test probe converts the biased words back to the
+        # pre-bias representation of the retained Solidity oracle.
+        bias = ((1 << 64) - (1 << 33)) * sum(1 << (64*i) for i in range(4))
+        prefix.extend(b"\x7f" + ((-bias) % 2**256).to_bytes(32, "big"))
+        for i in range(64):
+            addr = b"\x61" + (24 + i*32).to_bytes(2, "big")
+            prefix.extend(addr + b"\x51\x81\x01" + addr + b"\x52")
+    return bytes(prefix) + bytes.fromhex("6108006018f3")
 
 
 def check_bias44():
@@ -231,12 +240,19 @@ def compare(source, level):
 
     def check(mode, i, raw):
         assert len(raw) == input_bytes
-        got = evm.message_call(caller, target, raw, gas=5000000)
-        costs.add(evm.result.gas_used - 21000 - 16 * len(raw) + 12 * raw.count(0))
+        frame = raw
+        if level == 65:
+            # Keep disjoint reference words for the oracle. The matrix
+            # receives overlapping words with arbitrary prefix bytes.
+            frame = b"".join(raw[p:p+8] + b"".join(raw[i+8:i+32]
+                             for i in range(p, p+4096, 32)) for p in range(0, start, 4096)) + raw[start:]
+            assert len(frame) == 6 * (3080 + 1056)
+        got = evm.message_call(caller, target, frame, gas=5000000)
+        costs.add(evm.result.gas_used - 21000 - 16 * len(frame) + 12 * frame.count(0))
         want = evm.message_call(caller, oracle, prefix + raw, gas=5000000)
         mask = int.from_bytes(raw[start : start + 32], "big")
         assert got == pack(want, mask), (level, mode, i, "packed row")
-        got = evm.message_call(caller, probe, raw, gas=5000000)
+        got = evm.message_call(caller, probe, frame, gas=5000000)
         assert len(got) == len(want) == OUT_BYTES, (level, mode, i, len(got), len(want))
         if got != want:
             pos = next(k for k in range(OUT_BYTES) if got[k] != want[k]) // 32

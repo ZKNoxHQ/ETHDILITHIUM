@@ -34,7 +34,7 @@ if len(sys.argv) > 2:
     raise SystemExit("usage: gen_matrix65.py [44|65|87]")
 level = sys.argv[1] if len(sys.argv) == 2 else "65"
 cols = {"44": 5, "65": 6, "87": 8}[level]
-base = cols * 4096
+base = cols * (3080 if level == "65" else 4096)
 # EIP-170 limits the number of constants we can materialize with PUSH.
 # Keeping block 1 forces spills during block 0. At level 87 we reserve
 # stack slots for shared multiplication constants instead of live blocks.
@@ -110,7 +110,13 @@ def product(n, j, odd):
     op(load)
     dup("DME")
     op(band)
-    push(j * 4096 + n * 64 + 32 * odd)
+    # The upper 64 bits may overlap the preceding pair. Multiplication,
+    # addition and subtraction preserve congruence modulo 2**192.
+    # DLN02 discards the entire overlap after accumulation.
+    if level == "65":
+        push(j * 3080 + n * 48 + 24 * odd)
+    else:
+        push(j * 4096 + n * 64 + 32 * odd)
     op(load, mul)
 
 
@@ -190,13 +196,32 @@ for n in reversed(range(64)):
 # eight, then each column. Registers from the first stage can stay buried.
 U = 2**256 - 1
 lanes = sum(1 << (64 * i) for i in range(4))
-reg("lift12", 12 * Q * lanes)
-reg("lift6", 6 * Q * lanes)
-reg("lo", lanes * 0xFFFFFFFF)
-reg("Qshift", Q << 192)
-reg("hi", U ^ (lanes * 0xFFFFFFFF))
-reg("lift2", 2 * Q * lanes)
-reg("max", U)
+phase_bias = ((1 << 64) - (1 << 33)) * lanes
+# Move the bias for output 0 through its odd multiplier. This equality
+# in the EVM word ring covers arbitrary inputs, including lane carries.
+phase_zero = (phase_bias * pow(0xFF00000200801C07, -1, 1 << 256)) & U
+assert (phase_zero * 0xFF00000200801C07) & U == phase_bias
+if level == "65":
+    # The last block sits above eight kept words. Keep the constants
+    # most frequently used at high stack depth within DUP16 range.
+    reg("lift80", 80 * Q * lanes)
+    reg("lift6", 6 * Q * lanes)
+    reg("lift12", 12 * Q * lanes)
+    reg("unlift80", (phase_zero - 80 * Q * lanes) & U)
+    reg("max", U)
+    reg("lift2", 2 * Q * lanes)
+    reg("Qshift", Q << 192)
+    reg("lo", lanes * 0xFFFFFFFF)
+    reg("phase_bias", phase_bias)
+    reg("hi", U ^ (lanes * 0xFFFFFFFF))
+else:
+    reg("lift12", 12 * Q * lanes)
+    reg("lift6", 6 * Q * lanes)
+    reg("lo", lanes * 0xFFFFFFFF)
+    reg("Qshift", Q << 192)
+    reg("hi", U ^ (lanes * 0xFFFFFFFF))
+    reg("lift2", 2 * Q * lanes)
+    reg("max", U)
 stack = []
 
 
@@ -304,10 +329,122 @@ for block in reversed(range(8)):
     # uses ceil(2**64 * root / q) + 2048. Carry < 93q and rounding
     # leave phase error in (2**32, 2**64 / q), hence exact reduction.
     assert 2048 * Q > 2**32 and 2050 * 93 * Q < 2**64 // Q
-    if block == 1:
+    if block == 1 and level != "65":
         reg("lift80", 80 * Q * lanes)
         if level != "87":
             reg("unlift80", (-80 * Q * lanes) & U)
+    if level == "65":
+        def left(i):
+            fetch(f"x{i}", offset + 64 * i)
+            if i == 0 and block == 0:
+                push(92 * Q * lanes)
+            else:
+                dup(("lift12", "lift2", "lift6", "lift2")[i])
+            op(add)
+
+        def right(i):
+            fetch(f"y{i}", offset + 64 * i + 32)
+
+        def difference(x, y, result, k, *, lift=False, next_lift=False):
+            # Leave both operands on the stack for a later ADD.
+            dup("max")
+            dup(1 + len(stack) - stack.index(y))
+            dup(2 + len(stack) - stack.index(x))
+            if lift:
+                dup("lift2")
+                op(add)
+            op(sub)
+            twiddle(k)
+            if next_lift:
+                dup("lift2")
+                op(add)
+            stack.append(result)
+
+        def sum_pair(x, y, result):
+            take(x)
+            assert stack[-1] == y
+            op(add)
+            stack[-1] = result
+
+        def write(i):
+            assert stack[-1] == i
+            stack.pop()
+            put(offset + 32 * i)
+
+        if block < kept:
+            # Fold the last twiddles into the second layer. The kept
+            # row exits in descending order, using one swap per sum.
+            def keep(i):
+                butterfly(i, i + 4, f"kept{block}{i}", f"kept{block}{i + 4}",
+                          tw[0], 2 if block and i >= 2 else 0)
+
+            left(0)
+            right(0)
+            butterfly("x0", "y0", "s0", "d0", tw[3], next_lift=6 if block else 86)
+            left(1)
+            right(1)
+            difference("x1", "y1", "d1", tw[4])
+            butterfly("d0", "d1", 1, 3, tw[1], next_lift=0 if block else 80)
+            sum_pair("x1", "y1", "s1")
+            butterfly("s0", "s1", 0, 2, tw[1], next_lift=0 if block else 80)
+            left(2)
+            right(2)
+            butterfly("x2", "y2", "s2", "d2", tw[5], next_lift=2)
+            left(3)
+            right(3)
+            difference("x3", "y3", "d3", tw[6])
+            difference("d2", "d3", 7, tw[2])
+            keep(3)
+            sum_pair("d2", "d3", 5)
+            keep(1)
+            sum_pair("x3", "y3", "s3")
+            difference("s2", "s3", 6, tw[2])
+            keep(2)
+            sum_pair("s2", "s3", 4)
+            keep(0)
+            assert stack[-8:] == [f"kept{block}{i}" for i in reversed(range(8))]
+            assert h == len(fixed) + len(stack)
+            continue
+
+        # Keep the inner pairs live until after both outer differences.
+        # This leaves each final sum adjacent to its other operand, apart
+        # from output 3, and halves the swaps in a stored block (12 to 6).
+        left(0)
+        right(0)
+        butterfly("x0", "y0", "s0", "d0", tw[3], next_lift=6)
+        right(2)
+        left(3)
+        right(3)
+        butterfly("x3", "y3", "s3", "d3", tw[6])
+        left(2)
+        left(1)
+        right(1)
+        difference("x1", "y1", "d1", tw[4])
+        butterfly("d0", "d1", 1, 3, tw[1])
+        difference("x2", "y2", "d2", tw[5], next_lift=True)
+        difference("d2", "d3", 7, tw[2])
+        sum_pair("d3", "d2", 5)
+        butterfly(1, 5, "s", "d", tw[0], dst=(offset + 32, offset + 160))
+        sum_pair("y1", "x1", "s1")
+        difference(3, 7, 7, tw[0], lift=True)
+        write(7)
+        sum_pair("y2", "x2", "s2")
+        difference("s2", "s3", 6, tw[2])
+        difference("s0", "s1", 2, tw[1])
+        difference(2, 6, 6, tw[0], lift=True)
+        write(6)
+        sum_pair(2, 6, 2)
+        write(2)
+        sum_pair("s2", "s3", 4)
+        sum_pair(3, 7, 3)
+        write(3)
+        sum_pair("s1", "s0", 0)
+        difference(0, 4, 4, tw[0])
+        write(4)
+        sum_pair(0, 4, 0)
+        write(0)
+        assert not stack and h == len(fixed)
+        continue
     for j in range(4):
         fetch("u", offset + 64 * j)
         if j == 0 and block == 0:
@@ -324,30 +461,6 @@ for block in reversed(range(8)):
                 r = z + 4 * i
                 butterfly(name + str(j - 1), name + str(j), r, r + 2, tw[1 + i],
                           next_lift=80 if block == i == 0 else 0)
-    if level == "65" and block >= kept:
-        # Send each difference to memory while leaving all original
-        # operands in place. Two swaps then suffice for the four sums.
-        assert stack == [3, 2, 0, 1, 7, 6, 4, 5]
-        for i in range(4):
-            dup("max")
-            dup(1 + len(stack) - stack.index(i + 4))
-            dup(2 + len(stack) - stack.index(i))
-            if i >= 2:
-                dup("lift2")
-                op(add)
-            op(sub)
-            twiddle(tw[0])
-            put(offset + 32 * (i + 4))
-        for i in (0, 3, 1, 2):
-            if i in (0, 3):
-                swap(5)
-                stack[-1], stack[-6] = stack[-6], stack[-1]
-            assert set(stack[-2:]) == {i, i + 4}
-            del stack[-2:]
-            op(add)
-            put(offset + 32 * i)
-        assert not stack and h == len(fixed)
-        continue
     for i in (1, 2, 0, 3):
         lift = 0 if i < 2 or not block else 2
         if block >= kept and stack[-2:] == [i, i + 4]:
@@ -370,8 +483,8 @@ for block in reversed(range(8)):
 
 # Exact signed products in the same order as the last octet of the
 # Solidity inverse. Each y goes to its own Q0.64 output slot.
-# This order needs just eight swaps to assemble both blocks at level 65.
-columns = (2, 0, 5, 6, 3, 1, 4, 7)
+# This order needs just six swaps to assemble both blocks at level 65.
+columns = (1, 3, 4, 6, 0, 2, 5, 7) if level == "65" else (2, 0, 5, 6, 3, 1, 4, 7)
 a, b = 0x525C176120194411, 0x1FFBFFBFF7FE7FB0
 c, d = 0x7FA4B82EC240328, 0x3FFFFF7FDFF90
 e, f = 0x63421CC0ABF17B07, 0x3FFBFF7FE7FAFEF0
@@ -401,23 +514,159 @@ for col in columns:
     def offset(i):
         return 24 + 32 * col + 256 * i
 
-    for i in (0, 1, 2, 3):
-        if kept == 2 and not i:
-            y = f"kept1{col}"
-            x = f"kept0{col}"
-            if col >= 4 or stack[-2] != x:
-                take(x)
-                stack.append(x)
-                if col >= 4:
-                    dup("lift80")
-                    op(add)
+    if level == "65":
+        assert kept == 2
+        def left_on_top(i, right):
+            # The right input is already on the stack. The difference
+            # replaces it, and ADD consumes the two original inputs.
+            j = stack.index(right)
+            depth = len(stack) - j
+            dup(depth)
+            dup(2)
+            op(sub)
+            swap(depth)
+            op(add)
+            stack[j] = f"d{i}"
+            stack[-1] = f"s{i}"
+
+        def copy_pair(left, right, operation, name):
+            pick(right)
+            dup(len(stack) - stack.index(left) + 1)
+            op(operation)
+            stack.append(name)
+
+        # In columns 5 and 7 the kept operands are adjacent with x on
+        # top. Consume them directly without another SWAP1.
+        y = f"kept1{col}"
+        x = f"kept0{col}"
+        if col >= 4:
+            assert stack[-1] == x
+            dup("lift80")
+            op(add)
+            if stack[-2] != y:
                 swap(1)
                 stack[-2], stack[-1] = stack[-1], stack[-2]
+        if stack[-1] == x:
+            assert stack[-2] == y
+            left_on_top(0, y)
+        else:
             assert stack[-2] == x
-            stack[-2] = "x"
-            take(y)
-            stack.append("y")
-        elif kept == 1 and not i:
+            butterfly(x, y, "s0", "d0", diff_first=True)
+
+        # Feed the column in the order 0,1,3,5,6,2,7,4. Preserve both
+        # operands of the fourth butterfly until the two r terms have
+        # been consumed. This schedule saves five swaps per column.
+        fetch("y1", offset(3))
+        fetch("y2", offset(5))
+        fetch("x3", offset(6))
+        fetch("x1", offset(2))
+        left_on_top(1, "y1")
+        fetch("y3", offset(7))
+        fetch("x2", offset(4))
+        left_on_top(2, "y2")
+        copy_pair("x3", "y3", add, "s3")
+        copy_pair("s0", "s1", sub, "r0")
+        copy_pair("s2", "s3", sub, "r1")
+        # R = (r0 + r1) * k. Consume r0 first so R and r1 are adjacent.
+        copy_pair("r0", "r1", add, "R")
+        # Outputs 2 and 6 have R in common. Add the entire 256-bit
+        # terminal bias here, preserving carries between packed lanes.
+        push(0x668CF871024FB1E8)
+        op(mul)
+        dup("phase_bias")
+        op(add)
+        take("r0")
+        push(0x200200400C02809)
+        op(mul)
+        dup(3)
+        op(add)
+        put(offset(2))
+        assert stack[-2:] == ["R", "r1"]
+        push(0x200200400C02808)
+        op(mul, add)
+        put(offset(6))
+        del stack[-2:]
+        # ss1 = s2 + s3. Use the still live x3 and y3 for d3.
+        assert stack[-2:] == ["s2", "s3"]
+        op(add)
+        stack[-2:] = ["ss1"]
+        take("x3")
+        assert stack[-1] == "y3"
+        op(sub)
+        stack[-1] = "d3"
+        butterfly("d0", "d3", "p0", "b0")
+        take("s0")
+        assert stack[-1] == "s1"
+        op(add)
+        stack[-1] = "ss0"
+        assert stack[-6:] == ["p0", "b0", "d1", "d2", "ss1", "ss0"]
+        # The all-positive sum alone needs removal of the shared lifts.
+        copy_pair("ss0", "ss1", add, "sum")
+        take("sum")
+        if col < 2:
+            push((phase_zero - (80 + 8 * (22, 8)[col]) * Q * lanes) & U)
+        else:
+            dup("unlift80")
+        op(add)
+        push(0xFF00000200801C07)
+        op(mul)
+        put(offset(0))
+        op(sub)
+        push(0x16D1F44F6FF35E0)
+        op(mul)
+        dup("phase_bias")
+        op(add)
+        put(offset(4))
+        del stack[-2:]
+
+        # Factor both pairs of odd outputs, with arithmetic modulo 2**256.
+        butterfly("d1", "d2", "p1", "b1")
+        copy_pair("b0", "b1", sub, "V")
+        push(b)
+        op(mul)
+        copy_pair("p0", "p1", add, "U")
+        # U enters all four odd outputs with coefficient +1.
+        push(a)
+        op(mul)
+        dup("phase_bias")
+        op(add)
+        assert stack[-6:] == ["p0", "b0", "p1", "b1", "V", "U"]
+        # y1 = d * b0 + V, z1 = f * b1 + V.
+        swap(4)
+        push(d)
+        op(mul)
+        dup(2)
+        op(add)
+        swap(2)
+        push(f)
+        op(mul, add)
+        # [p0, U, p1, y1, z1]. Form y0 = U - c * p0.
+        swap(4)
+        push(c)
+        op(mul)
+        dup(4)
+        op(sub)
+        dup(1)
+        dup(3)
+        op(add)
+        put(offset(1))
+        op(sub)
+        put(offset(7))
+        # [z1, U, p1]. Form z0 = U + e * p1.
+        push(e)
+        op(mul, add)
+        dup(1)
+        dup(3)
+        op(add)
+        put(offset(3))
+        op(sub)
+        put(offset(5))
+        del stack[-6:]
+        assert h == len(fixed) + len(stack)
+        continue
+
+    for i in (0, 1, 2, 3):
+        if kept == 1 and not i:
             take(f"kept0{col}")
             stack.append("x")
             if col >= 4:
@@ -491,63 +740,6 @@ for col in columns:
     merge("r0", 0x200200400C02809, "sy", "res")
     take("res")
     put(offset(2))
-    if level == "65":
-        # Factor both pairs of odd outputs, with arithmetic modulo 2**256.
-        # Save two MULs per column, keeping both common products on stack.
-        assert stack[-4:] == ["d3", "d0", "d1", "d2"]
-        butterfly("d1", "d2", "p1", "b1")
-        # p0 = d0 + d3. Move p0 to the bottom, leaving d3 on top.
-        dup(3)
-        dup(5)
-        op(add)
-        swap(4)
-        # U = a * (p0 + p1). Replace d0 with U and form b0 = d0 - d3.
-        dup(5)
-        dup(4)
-        op(add)
-        push(a)
-        op(mul)
-        swap(4)
-        op(sub)
-        # [p0, U, p1, b1, b0]. V = b * (b0 - b1).
-        dup(2)
-        dup(2)
-        op(sub)
-        push(b)
-        op(mul)
-        # y1 = d * b0 + V, z1 = f * b1 + V.
-        swap(1)
-        push(d)
-        op(mul)
-        dup(2)
-        op(add)
-        swap(2)
-        push(f)
-        op(mul, add)
-        # [p0, U, p1, y1, z1]. Form y0 = U - c * p0.
-        swap(4)
-        push(c)
-        op(mul)
-        dup(4)
-        op(sub)
-        dup(1)
-        dup(3)
-        op(add)
-        put(offset(1))
-        op(sub)
-        put(offset(7))
-        # [z1, U, p1]. Form z0 = U + e * p1.
-        push(e)
-        op(mul, add)
-        dup(1)
-        dup(3)
-        op(add)
-        put(offset(3))
-        op(sub)
-        put(offset(5))
-        del stack[-4:]
-        assert h == len(fixed) + len(stack)
-        continue
     butterfly("d1", "d2", "p1", "d1")
     butterfly("d0", "d3", "p0", "d0")
     # Expand the final shared products by distributivity modulo 2**256.
@@ -589,7 +781,6 @@ def literal(name):
 # Read (f-1) mod cells by dropping the positive one-cell shift from the
 # phase bias, with cells=88 or 32. The new lane bias introduces at most
 # one carry, within the phase margin checked in model_ntt_dot.py §6.
-phase_bias = ((1 << 64) - (1 << 33)) * lanes
 if level == "44":
     # The 32-bit truncation and a possible carry still leave strict
     # separation from all nonzero boundaries. Residue 0 maps to cell 87.
@@ -684,7 +875,7 @@ elif level == "65":
     # Verity generates the complete terminal block from the phase words
     # already in [24,2072) and the mask in the first unused key header.
     tail = bytes.fromhex((SRC.parent / "verity/generated/phase.hex").read_text())
-    assert base == 24576 and phase_end == len(code) and tail.endswith(bytes.fromhex("60805ff3"))
+    assert base == 18480 and phase_end == len(code) and tail.endswith(bytes.fromhex("60805ff3"))
     code.extend(tail)
 else:
     # For 16 high bits values, the two biased loads with 16-bit and
@@ -852,7 +1043,7 @@ def matrix_seed(code):
     for i in range(56):
         block = code[109+254*i:363+254*i]
         check = bytearray(template)
-        for offsets, step in [(keys, 16*i-32*(i % 2)), (splits, 64*i), (outputs, 32*i)]:
+        for offsets, step in [(keys, 16*i-32*(i % 2)), (splits, 48*i), (outputs, 32*i)]:
             for off in offsets:
                 assert check[off-1] == 0x61
                 v = int.from_bytes(check[off:off+2], "big") - step

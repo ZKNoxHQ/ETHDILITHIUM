@@ -33,6 +33,12 @@ private theorem wxor (x y : BitVec 256) :
   change (x.toNat ^^^ y.toNat) % 2^256 = (x ^^^ y).toNat
   rw [← BitVec.toNat_xor, Nat.mod_eq_of_lt (x ^^^ y).isLt]
 
+private theorem wnot (x : BitVec 256) :
+    bitNot (word x) = word (~~~x) := by
+  apply Uint256.ext
+  change (2^256 - 1 - x.toNat) % 2^256 = (~~~x).toNat
+  rw [← BitVec.toNat_not, Nat.mod_eq_of_lt (~~~x).isLt]
+
 private theorem weq (x y : BitVec 256) : (word x == word y) = (y == x) := by
   apply Bool.eq_iff_iff.mpr
   rw [beq_iff_eq, beq_iff_eq]
@@ -55,10 +61,10 @@ theorem ordered_correct (w : BitVec 256) (n : Nat)
     beq_iff_eq.mp (List.all_eq_true.mp (validSizes w) n hn)
   rw [← h]
   change Verity.ContractResult.success
-    (word (u-1) == bitAnd (word (u-1))
+    (word 0 == bitAnd (word (u-1)) (bitNot
       (bitXor (word x) (bitXor (word (x >>> 8))
-        (Uint256.sub (Uint256.sub (word x) (word (x >>> 8))) (word u))))) s = _
-  rw [wsub, wsub, wxor, wxor, wand, weq, BitVec.and_comm (u-1)]
+        (Uint256.sub (Uint256.sub (word x) (word (x >>> 8))) (word u)))))) s = _
+  rw [wsub, wsub, wxor, wxor, wnot, wand, weq, BitVec.and_comm (u-1)]
   rfl
 
 private theorem wor (x y : BitVec 256) :
