@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Run from any directory. Rebuild with the upstream Verity frontend.
+set -euo pipefail
+cd "$(dirname "$0")"
+src=$PWD
+root=$(cd .. && pwd)
+build="$root/out/verity65"
+pin=ab64f5c457402b63f499b6b3a3fe78a5b9098239
+checkout=${VERITY_DIR:-"$build/lfglabs"}
+mkdir -p "$build"
+if [[ ! -d "$checkout" ]]; then
+    git init -q "$checkout"
+    git -C "$checkout" remote add origin https://github.com/lfglabs-dev/verity.git
+    git -C "$checkout" fetch --depth 1 origin "$pin"
+    git -C "$checkout" checkout --detach FETCH_HEAD
+fi
+checkout=$(cd "$checkout" && pwd)
+test "$(git -C "$checkout" rev-parse HEAD)" = "$pin"
+git -C "$checkout" diff --exit-code HEAD -- Compiler Verity
+cmp lean-toolchain "$checkout/lean-toolchain"
+cp lean-toolchain "$build/"
+cd "$build"
+# The four imports and the Verity DSL use Lean/Std only. A narrow project
+# avoids compiling unrelated EVMYulLean and Mathlib proofs in upstream CI.
+ln -sfn "$checkout/Compiler" Compiler
+ln -sfn "$checkout/Verity" Verity
+cat > lakefile.toml <<'LAKE'
+name = "mldsa65"
+[[lean_lib]]
+name = "Verity"
+[[lean_lib]]
+name = "Compiler"
+LAKE
+lean --version | grep 'version 4.36.0'
+lake build Verity.Macro Verity.Core.Model.DenoteFunctionCalls Compiler.CompilationModel Compiler.Yul.PrettyPrint
+cp "$src"/{Response65,Order,Bridge,Emit,SamplePrefix,Compact65}.lean .
+export LEAN_PATH="$build/.lake/build/lib/lean:$build"
+{
+    lean -o Order.olean Order.lean
+    lean -o Response65.olean Response65.lean
+    lean SamplePrefix.lean
+    lean Compact65.lean
+    lean Bridge.lean
+    lean --run Emit.lean generated
+} | tee axioms.log
+if grep -q sorryAx axioms.log; then exit 1; fi
+cd "$root"
+cp "$build"/generated/{packed.hex,packed.yul,image.yul,sample.yul,draws.yul,draw.yul,draw.hex,phase.hex,phase.yul,windows.yul,tail.yul,rows.yul,counts.yul} verity/generated/
+python3 - <<'PYTHON'
+from pathlib import Path
+
+target = Path("src/ZKNOX_dilithium65.sol")
+source = target.read_text()
+for key in ("sample", "draws", "image"):
+    begin = "// BEGIN VERITY " + key.upper() + "65"
+    end = "// END VERITY " + key.upper() + "65"
+    assert source.count(begin) == source.count(end) == 1
+    body = Path("verity/generated", key + ".yul").read_text().rstrip()
+    source = source[:source.index(begin)+len(begin)]+"\n"+body+"\n        "+source[source.index(end):]
+target.write_text(source)
+PYTHON
+for unit in core_dot matrix65 fused65; do
+    python3 "pythonref/ntt_mont/gen_$unit.py" 65 > "$build/$unit.sol"
+done
+cp "$build/core_dot.sol" src/ZKNOX_dilithium65_core_dot.sol
+cp "$build/matrix65.sol" src/ZKNOX_matrix65.sol
+cp "$build/fused65.sol" src/ZKNOX_fused65.sol
+forge fmt src/ZKNOX_fused65.sol src/ZKNOX_dilithium65.sol src/ZKNOX_dilithium65_core_dot.sol src/ZKNOX_matrix65.sol
+echo "Regenerated ML-DSA-65 from Verity $pin"

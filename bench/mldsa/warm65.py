@@ -1,0 +1,131 @@
+"""Measure two successful ML-DSA-65 verifies in one EVM message.
+
+From the project root, after upgrade65.py, run
+    python3 bench/mldsa/warm65.py COMPILED execution.csv warm.csv
+
+Each pair starts on a fresh machine. We time only the callee frame (including
+its children), checking every first call against the cold execution CSV.
+Neither transaction calldata nor fees for the measuring wrapper are included.
+"""
+import argparse
+import csv
+import json
+from pathlib import Path
+from statistics import mean
+
+from eth_abi import encode
+from eth_utils import keccak
+import pyrevm
+
+
+def address(n):
+    return "0x" + format(n, "040x")
+
+
+def unhex(x):
+    return bytes.fromhex(x.removeprefix("0x"))
+
+
+HELPER, CALLER, PROXY, METER, IMPL = 12345, 12347, 12349, 12350, 20001
+SLOT = int.from_bytes(keccak(text="eip1967.proxy.implementation"), "big") - 1
+# Same minimal ERC-1967 forwarding fixture as upgrade65.py.
+PROXY_CODE = (bytes.fromhex("365f5f375f5f365f7f") + SLOT.to_bytes(32, "big")
+              + bytes.fromhex("545af43d5f5f3e6036573d5ffd5b3d5ff3"))
+
+
+def contracts(compiled):
+    code = {HELPER: unhex(Path("test/f1600_170.hex").read_text()), PROXY: PROXY_CODE}
+    machine = pyrevm.EVM(spec_id="CANCUN")
+    machine.insert_account_info(address(HELPER), pyrevm.AccountInfo(code=code[HELPER]))
+    creation = unhex((compiled / "ZKNOX_dilithium65.bin").read_text())
+    deployed = machine.deploy(address(IMPL + 100000), creation + encode(["address"], [address(HELPER)]),
+                              gas=15000000)
+    size = len(unhex((compiled / "ZKNOX_dilithium65.bin-runtime").read_text()))
+    code[IMPL] = machine.get_code(deployed)[:size]
+    for nonce in (1, 2):
+        child = keccak(b"\xd6\x94" + unhex(deployed) + bytes([nonce]))[-20:]
+        code[int.from_bytes(child, "big")] = machine.get_code("0x" + child.hex()).rstrip(b"\x00")
+    return code
+
+
+def meter(target):
+    # EXTCODESIZE warms only the outer recipient, as in a transaction.
+    # No implementation slot, delegate or child is touched by the wrapper.
+    # Pre-expand memory with calldata at 0x100. Each 128-byte result holds
+    # gas after, STATICCALL success, gas before and the returned word.
+    code = bytearray([0x61]) + target.to_bytes(2, "big") + bytes.fromhex("3b50365f61010037")
+    for start in (0, 128):
+        code.extend([0x5a, 0x60, 32, 0x60, start + 96, 0x36, 0x61, 1, 0, 0x61])
+        code.extend(target.to_bytes(2, "big"))
+        code.extend([0x5a, 0xfa, 0x5a])
+        for offset in (0, 32, 64):
+            code.extend([0x60, start + offset, 0x52])
+        # Revert if a call did not return precisely 32 bytes.
+        code.extend([0x3d, 0x60, 32, 0x14, 0x60, len(code) + 10, 0x57, 0x5f, 0x5f, 0xfd, 0x5b])
+    return bytes(code) + bytes.fromhex("6101005ff3")
+
+
+def pair(code, data, expected, target):
+    machine = pyrevm.EVM(spec_id="CANCUN")
+    for n, runtime in {**code, METER: meter(target)}.items():
+        machine.insert_account_info(address(n), pyrevm.AccountInfo(code=runtime))
+    machine.insert_account_storage(address(PROXY), SLOT, IMPL)
+    raw = machine.message_call(address(CALLER), address(METER), data, gas=7000000)
+    assert len(raw) == 256
+    result = []
+    for start in (0, 128):
+        after, success, before = (int.from_bytes(raw[i:i+32], "big") for i in range(start, start+96, 32))
+        assert success == 1 and raw[start+96:start+128] == expected
+        # Four PUSHes, CALLDATASIZE, GAS twice and the warm external access.
+        result.append(before - after - 18 - 100)
+    return result
+
+
+def payloads():
+    root = Path("out/inputs/65")
+    kat = json.loads((root / "mldsa65_vectors.json").read_text())["vectors"]
+    wallet = json.loads((root / "wallet65.json").read_text())
+    assert len(kat) == len(wallet) == 100
+    for i, (v, w) in enumerate(zip(kat, wallet)):
+        key, digest, sig = unhex(v["blob"]), unhex(w["hash"]), unhex(w["sig"])
+        assert w["count"] == int(v["name"].split()[-1]) == i and keccak(unhex(v["msg"])) == digest
+        for kind, types, args in (("Wallet32", ["bytes", "bytes32", "bytes"], [key, digest, sig]),
+                                  ("Digest32", ["bytes"] * 4, [key, digest, sig, b""])):
+            selector = keccak(text="verify(" + ",".join(types) + ")")[:4]
+            expected = selector + bytes(28) if kind == "Wallet32" else (1).to_bytes(32, "big")
+            yield f"{kind} {i}", selector + encode(types, args), expected
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("compiled", "execution", "output"):
+        parser.add_argument(name, type=Path)
+    parser.add_argument("--previous", action="store_true", help="match the reference implementation")
+    args = parser.parse_args()
+    version = "previous_" if args.previous else "current_"
+    code = contracts(args.compiled)
+    with args.execution.open() as f:
+        baseline = {row["input"]: row for row in csv.DictReader(f)}
+    rows = []
+    for name, data, expected in payloads():
+        row = {"input": name}
+        for target, route in ((IMPL, "direct"), (PROXY, "proxy")):
+            cold, warm = pair(code, data, expected, target)
+            assert cold == int(baseline[name][version + route]), (name, route, cold, baseline[name])
+            row["cold_" + route], row["warm_" + route] = cold, warm
+        rows.append(row)
+    with args.output.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=rows[0].keys(), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    for kind in ("Wallet32", "Digest32"):
+        for route in ("direct", "proxy"):
+            group = [r for r in rows if r["input"].startswith(kind)]
+            warm = [r["warm_" + route] for r in group]
+            print(kind, route, "cold mean", mean(r["cold_" + route] for r in group),
+                  "warm mean", mean(warm), "warm range", min(warm), max(warm),
+                  "warm below 600000", sum(x < 600000 for x in warm), "/", len(group))
+
+
+if __name__ == "__main__":
+    main()

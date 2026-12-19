@@ -468,6 +468,16 @@ if __name__ == "__main__":
         eth_windows, eth_last = z_windows(mode, legacy=True)
         assert tail.count("// ZETH_WINDOWS") == tail.count("// ZETH_TAIL") == 1
         tail = tail.replace("// ZETH_WINDOWS", eth_windows).replace("// ZETH_TAIL", eth_last)
-    windows, last = z_windows(mode)
+    if mode == "65":
+        from pathlib import Path
+        generated = Path(HERE).parents[1] / "verity" / "generated"
+        for label, name in (("COUNT_CHECK", "counts"), ("ROW_DISPATCH", "rows")):
+            marker = "// " + label
+            assert tail.count(marker) == 1
+            tail = tail.replace(marker, (generated / (name + ".yul")).read_text().rstrip())
+        windows = (generated / "windows.yul").read_text().rstrip()
+        last = (generated / "tail.yul").read_text().rstrip()
+    else:
+        windows, last = z_windows(mode)
     tail = tail.replace(full, windows).replace(final, last)
     sys.stdout.write(part(f"{prefix}_dot_head.sol.in") + kernel + tail)

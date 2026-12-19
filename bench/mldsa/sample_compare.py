@@ -12,15 +12,25 @@ import pyrevm
 
 HARNESS = """// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.25;
-import {_sampleChallengeInPlace65} from "./src/ZKNOX_dilithium65.sol";
+import {_sampleChallengeInPlace65, _prepareChallenge65} from "./src/ZKNOX_dilithium65.sol";
 
 contract Check {
+    function draws(bytes memory m) external view {
+        uint256 slot;
+        assembly ("memory-safe") {
+            slot := mload(0x40)
+            for { let j := slot } lt(j, add(slot,4096)) { j := add(j,32) } { mstore(j,not(0)) }
+            mstore(0x40,add(slot,4096))
+        }
+        uint256 n = _prepareChallenge65(slot,m,address(12345));
+        assembly ("memory-safe") { return(add(slot,2048),n) }
+    }
     function eval(bytes memory m, uint256 t) external view returns (uint256[] memory c) {
         require(t==49 && m.length==48);
         uint256[][] memory z;
         assembly ("memory-safe") {
             z := mload(0x40)
-            calldatacopy(z, calldatasize(), 0x60c0)
+            for { let k := z } lt(k, add(z,0x60c0)) { k := add(k,32) } { mstore(k, not(0)) }
             mstore(0x40, add(z,0x60c0))
         }
         bytes32[2] memory guard;
@@ -38,7 +48,10 @@ def address(n):
 
 
 def sample(message, weight):
-    stream = shake_256(message).digest(272)
+    return from_stream(shake_256(message).digest(272), weight)
+
+
+def from_stream(stream, weight):
     signs = int.from_bytes(stream[:8], 'little')
     a = [0] * 256
     pos = 8
@@ -67,43 +80,96 @@ evm = pyrevm.EVM(spec_id='CANCUN')
 helper = bytes.fromhex(Path('test/f1600_170.hex').read_text())
 evm.insert_account_info(address(12345), pyrevm.AccountInfo(code=helper))
 evm.insert_account_info(address(12346), pyrevm.AccountInfo(code=code))
+# Execute the exact Verity draw block separately, returning all 256
+# coefficients before the shared lifts and forward transform.
+draw = bytes.fromhex(Path("verity/generated/draw.hex").read_text())
+import re
+fused = Path("src/ZKNOX_fused65.sol").read_text()
+assert draw in bytes.fromhex(re.search(r'FUSED65_CODE\s*=\s*hex"([0-9a-f]+)"', fused)[1])
+evm.insert_account_info(address(12348), pyrevm.AccountInfo(code=draw + bytes.fromhex("6108006010f3")))
 rng = Random(65100)
 selector = keccak(text='eval(bytes,uint256)')[:4]
+
+
+def eval_sampler(message, weight, *, refill=False):
+    call = selector + encode(['bytes', 'uint256'], [message, weight])
+    out = evm.message_call(address(12347), address(12346), call, gas=5000000)
+    payload = keccak(text='draws(bytes)')[:4] + encode(['bytes'], [message])
+    packed = evm.message_call(address(12347), address(12346), payload, gas=5000000)
+    if refill:
+        assert len(packed) == 2048
+        raw = packed
+    else:
+        assert len(packed) == 128
+        raw = evm.message_call(address(12347), address(12348), packed, gas=5000000)
+    assert raw == out[64:]
+    words = decode(['uint256[]'], out)[0]
+    lanes = [(words[i // 4] >> (64 * (i % 4))) & ((1 << 64) - 1) for i in range(256)]
+    return lanes
+
+
 for k in range(4096):
     weight = 49
     message = rng.randbytes(48)
-    call = selector + encode(['bytes', 'uint256'], [message, weight])
-    out = evm.message_call(address(12347), address(12346), call, gas=5000000)
-    words = decode(['uint256[]'], out)[0]
-    lanes = [(words[i // 4] >> (64 * (i % 4))) & ((1 << 64) - 1) for i in range(256)]
-    assert lanes == sample(message, weight), (k, weight)
+    assert eval_sampler(message, weight) == sample(message, weight), (k, weight)
 print('OK: 4096 SampleInBall outputs compared with scalar SHAKE256, weight 49 and guard words verified')
+
+# Drive the in-place rejection loop with long runs at every bounded
+# position. At 79 rejections, the last draw uses the last available byte.
+# Return the selected 136-byte stream using CODECOPY and RETURN.
+prefix = bytes.fromhex("6088600a5f3960885ff3")
+for index in range(48):
+    draws = bytes(rng.randrange(i+1) for i in range(207, 256))
+    for count in (1, 8, 9, 24, 32, 55, 79):
+        rejected = bytes([208 + index]) * count
+        stream = (rng.randbytes(8) + draws[:index] + rejected + draws[index:]).ljust(136, b"\xff")
+        evm.insert_account_info(address(12345), pyrevm.AccountInfo(code=prefix + stream))
+        assert eval_sampler(bytes(48), 49) == from_stream(stream, 49), (index, count)
+print('OK: 336 rejection runs up to 79 bytes across all 48 bounded positions')
+for j in range(256):
+    stream = rng.randbytes(8) + bytes(min(j,i) for i in range(207,256)) + bytes(79)
+    evm.insert_account_info(address(12345), pyrevm.AccountInfo(code=prefix + stream))
+    assert eval_sampler(bytes(48), 49) == from_stream(stream, 49), j
+print('OK: 256 forced collisions and self-copies, including all final indices')
+
+# Force a refill. The fixture returns a programmed first SHAKE block
+# and an all-zero state for every 800-byte permutation call.
+refill_prefix = bytes.fromhex("6103203614601257608860185f3960885ff35b6103205ff3")
+assert len(refill_prefix) == 24
+for count in range(80, 129):
+    stream = rng.randbytes(8) + bytes([255]) * count + rng.randbytes(128-count)
+    evm.insert_account_info(address(12345), pyrevm.AccountInfo(code=refill_prefix + stream))
+    assert eval_sampler(bytes(48), 49, refill=True) == from_stream(stream + bytes(136), 49), count
+print('OK: 49 forced SHAKE refills with raw 2048-byte results')
 
 # Check the actual spread constants for all 256 values of each byte.
 # Sign words combine the three terms with OR, so disjoint projected
 # outputs prove the identity also for all 2^24 combinations.
 import re
 
-sampler = Path("src/ZKNOX_dilithium65.sol").read_text().split("function _sampleChallengeInPlace65")[1]
+sampler = Path("src/ZKNOX_dilithium65.sol").read_text().split("function _prepareChallenge65")[1]
 packed = re.sub(r"\s+", "", sampler)
-part = packed.split("letsigns:=and(")[1].split("carry:=sub(")[0]
-factors = re.findall(r"mul\(byte\(([012]),signWord\),(0x[0-9a-f]+)\)", part)
-assert [n for n, _ in factors] == ["0", "1", "2"]
-mask = int(re.search(r",(0x[0-9a-f]+)\)$", part)[1], 16)
-for lane, (_, mult) in enumerate(factors):
-    for b in range(256):
-        expected = sum(((b >> j) & 1) << (253 - 64*lane - 8*j) for j in range(8))
-        assert ((b * int(mult, 16)) & mask) == expected
+parts = packed.split("letsigns:=and(")[1:]
+assert len(parts) == 2
+for batch, part in enumerate(parts):
+    part = part.split("samples:=xor(")[0]
+    factors = re.findall(r"mul\(byte\(([0-5]),signWord\),(0x[0-9a-f]+)\)", part)
+    assert [int(n) for n, _ in factors] == [3*batch+i for i in range(3)]
+    mask = int(re.search(r",(0x[0-9a-f]+)\)$", part)[1], 16)
+    for lane, (_, mult) in enumerate(factors):
+        for b in range(256):
+            expected = sum(((b >> j) & 1) << (251 - 64*lane - 8*j) for j in range(8))
+            assert ((b * int(mult, 16)) & mask) == expected
 
 # The tested bytes occupy the 24 most significant bytes of the word.
 # The least significant eight have a zero addend. Working from right
 # to left, each passing byte propagates zero carry. Thus the first
 # failing byte is detected exactly, regardless of earlier bytes.
-start = int(re.search(r"letcarry:=(0x[0-9a-f]+)", packed)[1], 16)
-step = int(re.search(r"carry:=sub\(carry,(0x[0-9a-f]+)\)", packed)[1], 16)
-assert "not(add(samples,carry))" in packed
-for batch in (0, 1):
-    values = (start - batch*step).to_bytes(32, "big")
+carries = re.findall(r"letcarry:=(0x[0-9a-f]+)", packed)
+assert len(carries) == 2
+assert packed.count("not(add(carry,samples))") == 4
+for batch, carry in enumerate(carries):
+    values = int(carry, 16).to_bytes(32, "big")
     assert values[24:] == bytes(8)
     for lane, addend in enumerate(values[:24]):
         bound = 207 + 24*batch + lane
@@ -111,4 +177,4 @@ for batch in (0, 1):
         for b in range(256):
             rejected = b & ~(b + addend) & 128
             assert bool(rejected) == (b > bound) == (b + addend >= 256)
-print("OK: 768 sign-byte projections and 12288 rejection/zero-carry cases")
+print("OK: 1536 sign-byte projections and 12288 rejection/zero-carry cases")

@@ -1,0 +1,11 @@
+1. table: 144 words recomputed from psirev and _TW_MONT
+2. forward in-word pass: 64 words x 203 cases, lanes < 16q, no carry
+3. matvec + inverse in-word pass: 4, 5 and 7 columns, 64 words x 105 cases, no borrow, no carry
+4. ML-DSA-44: full and tail rotations, all 262144 encoded coefficients, 1458 boundary triples
+4. Verity ML-DSA-65: 7 full windows and tail, 288 + 272 single-bit inputs including guard bytes
+4. norm (beta=196): all 1048576 encoded coefficients, 1458 boundary triples and shifted targets
+4. norm (beta=120): all 1048576 encoded coefficients, 1458 boundary triples and shifted targets
+4. z decoders (18 and 20 bits): kept bits carry-free, 256 single-bit inputs, 20000 random words each
+5. UseHint (ML-DSA-44): all 8380417 values of r, h = 0 and h = 1
+6. inverse phase error and hint thresholds: both parameter sets, both hints
+OK

@@ -35,6 +35,9 @@ def compile_harness(source, level, rows, slots):
         "SLOTS": slots,
         "SPLIT_BYTES": slots * 4096,
         "FRAME_BYTES": slots * (4096 + 1056),
+        "INPUT_SIZE": slots * (3080 if level == 65 else 4096),
+        "WORD_BIAS": hex((2**64 - 2**33) * sum(1 << (64*i) for i in range(4))),
+        "CALL_SIZE": slots * ((3080 if level == 65 else 4096) + 1056),
         "A_ROW": (slots - 1) * 1056,
         "A_BYTES": rows * (slots - 1) * 1056,
     }
@@ -90,7 +93,7 @@ def report(source, level):
     symbol = 'FORWARD65_BOUNDED_CODE'
     forward = bytes.fromhex(re.search(symbol + r'\s*=\s*hex"([0-9a-f]+)"', fw)[1])
     # For every level, stop the kernel before hints to keep the phase-only comparison.
-    row = phase_code(level, generated(level))
+    row = phase_code(level, generated(level), unbias=False)
     rng = Random(level * 10000 + 13)
 
     def evaluate(stage, raw, modern, warm):

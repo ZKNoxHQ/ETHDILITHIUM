@@ -1,0 +1,24 @@
+'MLDSA65.fallbackOrder' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fallbackOrder._native.bv_decide.ax_1_8]
+'MLDSA65.fallbackPad' depends on axioms: [propext, Classical.choice, Quot.sound, fallbackPad._native.bv_decide.ax_1_6]
+'MLDSA65.SamplePrefix.drawOffset' depends on axioms: [propext]
+'MLDSA65.SamplePrefix.clear52' depends on axioms: [propext, Quot.sound]
+'MLDSA65.SamplePrefix.slide' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA65.Compact.overlap' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA65.Compact.dot_eq' depends on axioms: [propext, Classical.choice, Quot.sound, mask_eq._native.bv_decide.ax_1_5]
+'MLDSA65.Compact.phase_offsets' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ phase_offsets._native.bv_decide.ax_1_6]
+'MLDSA65.Decoder.delta' depends on axioms: [propext, Classical.choice, Quot.sound, delta._native.bv_decide.ax_1_5]
+'MLDSA65.Decoder.reuse' depends on axioms: [propext, Quot.sound]
+'MLDSA65.packedLifts' does not depend on any axioms
+'MLDSA65.unpackForward4_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA65.counts_correct' depends on axioms: [propext, Classical.choice, Quot.sound, widths_ok._native.bv_decide.ax_1_8]
+'MLDSA65.ordered_correct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ validSizes._native.bv_decide.ax_1_8]
+'Emit.row4Bias' does not depend on any axioms

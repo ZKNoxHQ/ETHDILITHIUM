@@ -77,7 +77,67 @@ def install(machine, n):
         machine.insert_account_info(addr, pyrevm.AccountInfo(code=code))
 
 
-def audit_kernel(code):
+def audit_kernel(code, *, prefix=False):
+    if level == 65 and code.startswith(bytes.fromhex("366102841861")):
+        # Check all static jump targets. The 644-byte route decodes one
+        # response. The challenge entry takes raw words or packed draws.
+        raw = int.from_bytes(code[6:8], "big")
+        shared = int.from_bytes(code[raw-11:raw-9], "big")
+        assert code[8] == 0x57
+        decoder = code[9:raw-13]
+        assert code[raw-13:raw-11] == b"\x15\x61"
+        assert code[raw-9:raw+1] == bytes.fromhex("5760015f5260205ff35b")
+        lanes = sum(1 << (64*i) for i in range(4))
+        expected = bytearray()
+        packed_draws = code[raw+1:raw+5] == bytes.fromhex("36608014")
+        if packed_draws:
+            def literal(n):
+                size = (n.bit_length() + 7) // 8
+                return bytes([0x5f + size]) + n.to_bytes(size, "big")
+
+            # Fresh memory: signs at offsets 0, 8 and 256 zero lanes at 16.
+            draws = bytearray(literal((1 << 192) + (8380416 << 128)) + bytes.fromhex("5f526008"))
+            for k in range(2):
+                if k:
+                    draws.extend(bytes.fromhex("5050"))
+                draws.extend(literal(64*k) + b"\x35" + literal(64*k+32) + b"\x35")
+                for i in range(24+k):
+                    n = 24*k+i
+                    draws.extend(bytes.fromhex("8281") + literal(i) + bytes.fromhex("1a83")
+                                 + literal(i) + bytes.fromhex("1a60031b"))
+                    if n >= 45:
+                        draws.extend(bytes.fromhex("601001"))
+                    draws.extend(bytes.fromhex("8281") + literal(16 + 8*((207+n) ^ 3)) + bytes.fromhex("5e5e"))
+            expected += bytes.fromhex("3660801461") + (raw+20).to_bytes(2, "big")
+            expected += bytes.fromhex("576108005f60103761") + (raw+21+len(draws)).to_bytes(2, "big")
+            expected += bytes.fromhex("565b") + draws + b"\x5b"
+        for i in range(24):
+            if i in (0, 8):
+                expected += b"\x7f" + (lanes * 8380417 * (7 if i == 0 else 2048)).to_bytes(32, "big")
+            off = b"\x61" + (32*i).to_bytes(2, "big")
+            if packed_draws:
+                expected += b"\x61" + (32*i+16).to_bytes(2, "big") + bytes.fromhex("518101") + off + b"\x52"
+            else:
+                expected += off + bytes.fromhex("358101") + off + b"\x52"
+        if packed_draws:
+            bias4 = ((lanes << 33) * pow(0x92E0BB0900CA2087, -1, 1 << 256)) % (1 << 256)
+            expected += bytes.fromhex("6101006103106103005e7f") + bias4.to_bytes(32, "big")
+            for i in range(32, 40):
+                expected += (b"\x61" + (32*i+16).to_bytes(2, "big") + bytes.fromhex("51810161")
+                             + (32*i).to_bytes(2, "big") + b"\x52")
+        tail = "6103006105106105005e5b" if packed_draws else "610500610300610300375b"
+        assert code[raw+1:shared+1] == expected + bytes.fromhex(tail)
+        # A success leaves constant registers below the NTT stack. On
+        # rejection we return 1. The raw entry has two live bias words.
+        # Packed draws also leave the lane width, two batch words and row-4 bias.
+        peak, height = audit_kernel(decoder, prefix=True)
+        assert height >= 1
+        live = 6 if packed_draws else 2
+        peak = max(peak, height + 1, 9 if packed_draws else 5,
+                   max(live, height - 1) + audit_kernel(code[shared+1:]))
+        assert peak <= 1024
+        return peak
+
     # Skip PUSH immediates. No external calls, storage operations or
     # indirect branches. The 87 hint writer reuses one four-iteration loop.
     destination = None
@@ -119,6 +179,9 @@ def audit_kernel(code):
         else:
             raise AssertionError((pos, op))
         peak = max(height, peak)
+    if prefix:
+        assert pos == len(code) and op == 0x16 and destination is None
+        return peak, height
     assert pos == len(code) and op == 0xF3 and peak <= 1024
     assert (destination is not None) == loop_end
     return peak
@@ -154,6 +217,9 @@ def deploy(d, n):
             which = level if i == 1 else 65
             source = (Path(__file__).resolve().parents[2] / "src" / f"ZKNOX_{name}{which}.sol").read_text()
             symbol = f"MATRIX{level}_CODE" if i == 1 else "FORWARD65_BOUNDED_CODE"
+            if level == 65 and i == 2:
+                source = (Path(__file__).resolve().parents[2] / "src/ZKNOX_fused65.sol").read_text()
+                symbol = "FUSED65_CODE"
             expected = unhex(re.search(symbol + r'\s*=\s*hex"([a-f0-9]+)"', source)[1])
             assert actual == expected
         print(name, "runtime bytes", len(actual), "stack peak", audit_kernel(actual),
@@ -268,6 +334,24 @@ for label, index in [("setKey", 1), ("KAT0", 2), ("Wallet0" if all_levels else "
                 "with floor",
                 costs[2],
             )
+
+
+# Supplement the common receipt corpus with the five possible early
+# exits of the fused decoder. Zero the final unsigned field of one row
+# of the same valid wallet signature. Check both external APIs.
+if level == 65:
+    for row in range(5):
+        end = 48 + 640*(row+1)
+        altered = bytearray(signature)
+        altered[end-3] &= 0x0f
+        altered[end-2:end] = bytes(2)
+        for label, data, result in [
+            ("wallet", eip(pk, digest, bytes(altered)), b"\xff"*4 + bytes(28)),
+            ("FIPS", fips(pk, digest, bytes(altered)), bytes(32)),
+        ]:
+            for via_proxy in (False, True):
+                old, new = (cold_call(n, data, result, via_proxy)[1] for n in (20000, 20001))
+                print("Norm", row+1, label, "proxy" if via_proxy else "direct", old, new, "saved", old-new)
 
 
 payloads = [("setKey", *cases[1])]
