@@ -101,7 +101,12 @@ def pk_expand(pk, level):
 
 def sample_in_ball(ctilde, tau):
     """Returns c (entries 0, 1, q-1) and the number of SHAKE256 bytes read."""
-    stream = hashlib.shake_256(ctilde).digest(8 + 4096)
+    return sample_in_ball_stream(hashlib.shake_256(ctilde).digest(8 + 4096), tau)
+
+
+def sample_in_ball_stream(stream, tau):
+    """SampleInBall (Alg. 29) on an explicit byte stream: eight sign bytes,
+    then one byte per draw. Used with crafted streams by the tests."""
     signs = int.from_bytes(stream[:8], "little")
     c = [0] * 256
     pos = 8

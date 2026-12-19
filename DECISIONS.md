@@ -1059,3 +1059,41 @@ taille sont faibles pour le 87 (86 octets sous EIP-170 pour son noyau,
 garde sept constantes répétées sur la pile (DUP au lieu de PUSH8) pour tenir
 sous la limite. Les fichiers des noyaux et des décodeurs sont générés : on
 modifie les générateurs, puis on vérifie que la sortie est identique.
+
+## ADR-017 — Comparaison exacte du défi, w1 rendu par les noyaux matriciels, tirage du défi sur un bloc
+
+Décisions de `b530378`, qui étend aux trois niveaux les choix de la passe 15
+du 65.
+
+La comparaison finale porte sur les 32, 48 ou 64 octets recalculés et le c~
+lu dans le calldata. Le 65 ignore des deux côtés les 16 octets qui suivent
+le 48e. Les comparaisons de condensats keccak du 65 et du 87 sont retirées :
+leur égalité ne donnait l'égalité des défis que sous une hypothèse de
+résistance aux collisions.
+
+Chaque noyau matriciel reçoit le masque de hints de sa ligne, applique
+UseHint et rend les octets de w1 de la ligne : 192 pour le 44, 128 pour le
+65 et le 87. Le noyau du 87 empaquette sa sortie dans une boucle de quatre
+tours, avec une cible de saut constante, pour tenir dans 24 516 octets.
+La propriété « sans saut » de l'ADR-016 ne vaut donc plus pour ce noyau ; les
+noyaux du 44 et du 65 restent en ligne droite. Une seule NTT directe, bornée,
+de 15 983 octets, sert aux trois niveaux ; son image est compressée dans
+l'initcode et contrôlée par keccak.
+
+SampleInBall travaille en place sur le premier bloc SHAKE256 pour les trois
+niveaux, par lots de 20 tirages pour le 44 et le 87 (le 44 commence par un
+tirage nul), par lots de 24 pour le 65. Quand le bloc ne suffit pas, le
+polynôme provisoire est effacé et l'échantillonneur en flux recommence. Ce
+chemin se teste avec des blocs fabriqués
+(`test/oracle_sampleinball_stream.t.sol`).
+
+Le projet `formal/` donne des modèles Lean exécutables et l'égalité, sous
+hypothèses explicites, entre le modèle compact et le modèle empaqueté. Le
+lien avec Noble et avec le code EVM reste différentiel.
+
+Conséquences. ABI et stockage inchangés, codehash différent. La création
+d'une implémentation coûte de 11,1 à 12,0 M gas. Marges EIP-170 des noyaux
+matriciels : 1 242, 244 et 60 octets. ETHDilithium garde l'ancien décodeur du
+44, inchangé depuis `7cf3811` et sorti du harnais oracle, qui teste le
+décodeur du 44 NIST.
+
