@@ -4,4 +4,4 @@ set -euo pipefail
 
 export FOUNDRY_PROFILE=default
 forge fmt --check
-forge test --match-contract '^(KATDilithium(65|87)?Test|ArithmeticKernels(44|65|87)Test|CalldataHint(44|65|87)Test|ZDecoderDiffTest|NobleChallenge(44|65|87)Test|Oracle(W1Boundary|ZDecoder|Hints|SampleInBall|E2E)(44|65|87)Test)$' -vv
+forge test --match-contract '^(KATDilithium(65|87)?Test|ArithmeticKernels(44|65|87)Test|CalldataHint(44|65|87)Test|ZDecoderDiffTest|NobleChallenge(44|65|87)Test|Oracle(W1Boundary|ZDecoder|Hints|SampleInBall|SampleInBallStream|E2E)(44|65|87)Test)$' -vv

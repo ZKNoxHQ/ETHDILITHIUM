@@ -15,6 +15,13 @@ hints<L>.json  Hint encodings, valid and mutated, with the HintBitUnpack verdict
 sib<L>.json  Challenge seeds and the first 8 bytes of SHA-256 of SampleInBall's
     output in the verifiers' layout (coefficient 4w+l in the 64-bit lane l of
     word w, entries 0, 1, q-1).
+sib_stream<L>.json  Crafted first SHAKE256 blocks (136 bytes) for a stub helper
+    that returns the block for any input and 0x01 bytes for the 800-byte
+    permutation entry, so that the stream is block || 01*. The rejection
+    counts surround the point where 128 index bytes no longer suffice, which
+    forces the refill and the fallback paths; a continuation of 0x01 differs
+    from the zero guard bytes of the one-block sampler, so reading past the
+    block without falling back changes the result. Same digest as sib<L>.json.
 """
 
 import hashlib
@@ -32,6 +39,7 @@ LEVELS = (44, 65, 87)
 BOUNDARY_CASES = 10
 HINT_CASES = 600
 SIB_CASES = 1000
+SIB_STREAM_CASES = 400
 KEY_TAG = b"ZKNOX oracle key"
 
 
@@ -282,10 +290,64 @@ def sib_file(level, rng):
     return out, dict(max_squeezed_bytes=longest)
 
 
+def c_digest(c):
+    return h8(b"".join(sum(c[4 * w + l] << (64 * l) for l in range(4)).to_bytes(32, "big") for w in range(64)))
+
+
+def craft_block(rng, tau, rejections):
+    """Eight sign bytes, then for each draw i its rejected bytes (> i) and one
+    accepted byte (<= i), with self-swaps, moves of earlier positions and 0."""
+    kind = rng.randrange(4)
+    signs = bytes([0] * 8) if kind == 0 else bytes([255] * 8) if kind == 1 else bytes(rng.randrange(256) for _ in range(8))
+    lo = 256 - tau
+    before = [0] * 256
+    for _ in range(rejections):
+        before[rng.randrange(lo, 255)] += 1  # i = 255 accepts every byte
+    filled, draws = [], []
+    for i in range(lo, 256):
+        draws += [rng.randrange(i + 1, 256) for _ in range(before[i])]
+        u = rng.random()
+        if u < 0.12:
+            j = i
+        elif u < 0.30 and filled:
+            j = rng.choice(filled)
+        elif u < 0.36:
+            j = 0
+        else:
+            j = rng.randrange(i + 1)
+        draws.append(j)
+        filled += [i, j]
+    block = signs + bytes(draws) + bytes(rng.randrange(256) for _ in range(136))
+    return block[:136]
+
+
+def sib_stream_file(level, rng):
+    p = F.PARAMS[level]
+    tau = p["tau"]
+    edge = 128 - tau  # largest rejection count that fits in the first block
+    blocks, ds = bytearray(), bytearray()
+    refills = 0
+    for n in range(SIB_STREAM_CASES):
+        r = rng.choice([rng.randrange(12), edge - 1, edge, edge, edge + 1, edge + 1, edge + 2,
+                        rng.randrange(edge - 12, edge + 13), rng.randrange(edge + 20, 200)])
+        block = craft_block(rng, tau, max(0, r))
+        c, pos = F.sample_in_ball_stream(block + b"\x01" * 4096, tau)
+        refills += pos > 136
+        blocks += block
+        ds += c_digest(c)
+    out = dict(level=level, cases=SIB_STREAM_CASES, block="0x" + blocks.hex(), digest="0x" + ds.hex())
+    return out, dict(beyond_first_block=refills, within=SIB_STREAM_CASES - refills)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for level in LEVELS:
-        for name, fn, seed in (("w1_boundary", boundary_file, 1), ("hints", hints_file, 2), ("sib", sib_file, 3)):
+        for name, fn, seed in (
+            ("w1_boundary", boundary_file, 1),
+            ("hints", hints_file, 2),
+            ("sib", sib_file, 3),
+            ("sib_stream", sib_stream_file, 4),
+        ):
             data, stats = fn(level, random.Random(f"ZKNOX oracle {name} {level} {seed}"))
             with open(os.path.join(OUT, f"{name}{level}.json"), "w") as fh:
                 json.dump(data, fh, separators=(",", ":"))

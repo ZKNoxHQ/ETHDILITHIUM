@@ -54,6 +54,7 @@ The suites of `test/oracle_*.t.sol` compare the three levels with references tha
 | `OracleZDecoder` | FIPS 204 norm bound | seven invalid values and seven valid limits at every field position, planted groups, inputs made of limits; verdict and every lane |
 | `OracleHints` | `fips204.py`, Alg. 21 in Solidity | 600 encodings per level from the model, structured fuzzing against the transcription |
 | `OracleSampleInBall` | `fips204.py` | 1,000 challenges per level |
+| `OracleSampleInBallStream` | `fips204.py` (`sample_in_ball_stream`) | the in-place samplers on 400 crafted first blocks per level, served by a stub helper (`OracleStreamHelper`) and followed by 0x01 bytes, around the point where 128 index bytes no longer suffice; about half need the streaming restart, which a real challenge practically never reaches |
 | `OracleE2E` | noble, cross-checked by `fips204.py` | 104 signature, message and context variants per level, both `verify` entries, SHAKE256 rate and 800-byte transcripts |
 
 The oracle harness deploys the standalone forward transform used by levels 44 and 87. The [fused level-65 checks](../../verity/check_packed.py) compare both entries against this transform. It uses the specialized FIPS decoder on level 44. SampleInBall checks the in-place sampler and the retained compact routine against the same independent vectors. The four-way Lean replay includes all 312 oracle variants.

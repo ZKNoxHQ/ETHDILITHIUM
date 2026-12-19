@@ -1,5 +1,39 @@
 # VERSION.md — changelog
 
+## [unreleased] — 2026-12-19 — flux fabriqués pour SampleInBall, ADR-017
+
+Relecture de `b530378` avant la PR, puis ajouts de tests et de documentation.
+Aucun fichier de `src/` ne change.
+
+| Vérification (`make bench`, Forge 1.5.1) | `3c8a728` | `b530378` |
+|---|---:|---:|
+| ML-DSA-44 | 735 126 | 533 341 |
+| ML-DSA-65 | 885 906 | 623 031 |
+| ML-DSA-87 | 1 235 371 | 871 329 |
+| ETH | 532 703 | 479 675 |
+
+Runtime des vérifieurs : 12 486, 12 907 et 13 416 octets. Noyaux : NTT
+directe bornée commune de 15 983 octets, noyaux matriciels de 23 334, 24 332
+et 24 516 octets (60 octets sous EIP-170 pour le 87). Initcode avec
+l'argument : 42 829, 44 924 et 44 709 octets. Création depuis un contrat :
+11 117 547, 11 386 991 et 12 007 374 gas.
+
+### Tests
+- `test/oracle_sampleinball_stream.t.sol` (nouveau, trois suites) : les
+  tirages en place des vérifieurs sur 400 premiers blocs fabriqués par niveau,
+  servis par un helper factice puis complétés d'octets 0x01, autour du point
+  où 128 octets d'indices ne suffisent plus (189, 212 et 196 blocs au-delà du
+  premier pour le 44, le 65 et le 87). Attendu : FIPS 204 Alg. 29 sur le même
+  flux (`fips204.sample_in_ball_stream`). Couvre la reprise par
+  l'échantillonneur en flux, qu'un c~ réel n'atteint pratiquement jamais.
+- `pythonref/oracle/gen_vectors.py` écrit aussi `sib_stream<L>.json` ; les
+  douze fichiers existants sont régénérés à l'identique.
+- `b530378` : 266/266 sur `default`, plus les trois nouvelles suites ;
+  KAT100 pour les trois niveaux ; génération des sources reproduite à
+  l'identique ; ABI et stockage identiques à `3c8a728`. Lean 4.19.0 : build
+  propre, 26 théorèmes sans autre axiome que `propext`, `Classical.choice` et
+  `Quot.sound`, 778 sorties SHAKE égales à hashlib.
+
 ## [unreleased] — 2026-12-19 — ML-DSA-44, 65 et 87, modèles Lean et oracles
 
 - Intégration sur `7cf3811`. Les profils ML-DSA conservent leurs deux entrées
