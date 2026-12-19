@@ -89,6 +89,16 @@ theorem slide (m w : Bytes) (p r : Nat) (hr : r < 24)
     rw [ite_eq_right (show ¬i < r by omega)]
     exact unread _ (by omega)
 
+/-- For draws 0..44 each accepted index is at most 251. Adding two
+    to its physical index does not carry into its neighbour and points
+    past the 16-byte sign table. The other four draws add 16 after scaling. -/
+theorem drawOffset :
+    (List.range 252).all (fun j =>
+      let ix := Nat.xor j 3
+      decide (ix + 2 < 256) && 8 * ((ix + 2) % 256) == 16 + 8 * ix) = true := by
+  decide +kernel
+
+#print axioms drawOffset
 end MLDSA65.SamplePrefix
 #print axioms MLDSA65.SamplePrefix.clear52
 #print axioms MLDSA65.SamplePrefix.slide

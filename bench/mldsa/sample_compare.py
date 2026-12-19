@@ -12,9 +12,19 @@ import pyrevm
 
 HARNESS = """// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.25;
-import {_sampleChallengeInPlace65} from "./src/ZKNOX_dilithium65.sol";
+import {_sampleChallengeInPlace65, _prepareChallenge65} from "./src/ZKNOX_dilithium65.sol";
 
 contract Check {
+    function draws(bytes memory m) external view {
+        uint256 slot;
+        assembly ("memory-safe") {
+            slot := mload(0x40)
+            for { let j := slot } lt(j, add(slot,4096)) { j := add(j,32) } { mstore(j,not(0)) }
+            mstore(0x40,add(slot,4096))
+        }
+        uint256 n = _prepareChallenge65(slot,m,address(12345));
+        assembly ("memory-safe") { return(add(slot,2048),n) }
+    }
     function eval(bytes memory m, uint256 t) external view returns (uint256[] memory c) {
         require(t==49 && m.length==48);
         uint256[][] memory z;
@@ -70,13 +80,29 @@ evm = pyrevm.EVM(spec_id='CANCUN')
 helper = bytes.fromhex(Path('test/f1600_170.hex').read_text())
 evm.insert_account_info(address(12345), pyrevm.AccountInfo(code=helper))
 evm.insert_account_info(address(12346), pyrevm.AccountInfo(code=code))
+# Execute the exact Verity draw block separately, returning all 256
+# coefficients before the shared lifts and forward transform.
+draw = bytes.fromhex(Path("verity/generated/draw.hex").read_text())
+import re
+fused = Path("src/ZKNOX_fused65.sol").read_text()
+assert draw in bytes.fromhex(re.search(r'FUSED65_CODE\s*=\s*hex"([0-9a-f]+)"', fused)[1])
+evm.insert_account_info(address(12348), pyrevm.AccountInfo(code=draw + bytes.fromhex("6108006010f3")))
 rng = Random(65100)
 selector = keccak(text='eval(bytes,uint256)')[:4]
 
 
-def eval_sampler(message, weight):
+def eval_sampler(message, weight, *, refill=False):
     call = selector + encode(['bytes', 'uint256'], [message, weight])
     out = evm.message_call(address(12347), address(12346), call, gas=5000000)
+    payload = keccak(text='draws(bytes)')[:4] + encode(['bytes'], [message])
+    packed = evm.message_call(address(12347), address(12346), payload, gas=5000000)
+    if refill:
+        assert len(packed) == 2048
+        raw = packed
+    else:
+        assert len(packed) == 128
+        raw = evm.message_call(address(12347), address(12348), packed, gas=5000000)
+    assert raw == out[64:]
     words = decode(['uint256[]'], out)[0]
     lanes = [(words[i // 4] >> (64 * (i % 4))) & ((1 << 64) - 1) for i in range(256)]
     return lanes
@@ -100,13 +126,28 @@ for index in range(48):
         evm.insert_account_info(address(12345), pyrevm.AccountInfo(code=prefix + stream))
         assert eval_sampler(bytes(48), 49) == from_stream(stream, 49), (index, count)
 print('OK: 336 rejection runs up to 79 bytes across all 48 bounded positions')
+for j in range(256):
+    stream = rng.randbytes(8) + bytes(min(j,i) for i in range(207,256)) + bytes(79)
+    evm.insert_account_info(address(12345), pyrevm.AccountInfo(code=prefix + stream))
+    assert eval_sampler(bytes(48), 49) == from_stream(stream, 49), j
+print('OK: 256 forced collisions and self-copies, including all final indices')
+
+# Force a refill. The fixture returns a programmed first SHAKE block
+# and an all-zero state for every 800-byte permutation call.
+refill_prefix = bytes.fromhex("6103203614601257608860185f3960885ff35b6103205ff3")
+assert len(refill_prefix) == 24
+for count in range(80, 129):
+    stream = rng.randbytes(8) + bytes([255]) * count + rng.randbytes(128-count)
+    evm.insert_account_info(address(12345), pyrevm.AccountInfo(code=refill_prefix + stream))
+    assert eval_sampler(bytes(48), 49, refill=True) == from_stream(stream + bytes(136), 49), count
+print('OK: 49 forced SHAKE refills with raw 2048-byte results')
 
 # Check the actual spread constants for all 256 values of each byte.
 # Sign words combine the three terms with OR, so disjoint projected
 # outputs prove the identity also for all 2^24 combinations.
 import re
 
-sampler = Path("src/ZKNOX_dilithium65.sol").read_text().split("function _sampleChallengeInPlace65")[1]
+sampler = Path("src/ZKNOX_dilithium65.sol").read_text().split("function _prepareChallenge65")[1]
 packed = re.sub(r"\s+", "", sampler)
 parts = packed.split("letsigns:=and(")[1:]
 assert len(parts) == 2

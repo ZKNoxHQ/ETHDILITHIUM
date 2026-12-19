@@ -1,3 +1,3 @@
 OK: 4096 equivalent symbolic output bytes for both forward schedules
 OK: 4096 deployed output bytes for input lanes below 2q, including 128 negative-root identities
-OK: 128 identical low 192-bit words for the level-65 stack schedule
+OK: 128 equivalent low 192-bit words after exact two-term phase recovery

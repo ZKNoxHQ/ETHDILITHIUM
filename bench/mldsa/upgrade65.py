@@ -79,8 +79,8 @@ def install(machine, n):
 
 def audit_kernel(code, *, prefix=False):
     if level == 65 and code.startswith(bytes.fromhex("366102841861")):
-        # Only two static jump targets. The 644-byte route decodes one
-        # response. Otherwise the raw challenge is copied to memory.
+        # Check all static jump targets. The 644-byte route decodes one
+        # response. The challenge entry takes raw words or packed draws.
         raw = int.from_bytes(code[6:8], "big")
         shared = int.from_bytes(code[raw-11:raw-9], "big")
         assert code[8] == 0x57
@@ -89,17 +89,52 @@ def audit_kernel(code, *, prefix=False):
         assert code[raw-9:raw+1] == bytes.fromhex("5760015f5260205ff35b")
         lanes = sum(1 << (64*i) for i in range(4))
         expected = bytearray()
+        packed_draws = code[raw+1:raw+5] == bytes.fromhex("36608014")
+        if packed_draws:
+            def literal(n):
+                size = (n.bit_length() + 7) // 8
+                return bytes([0x5f + size]) + n.to_bytes(size, "big")
+
+            # Fresh memory: signs at offsets 0, 8 and 256 zero lanes at 16.
+            draws = bytearray(literal((1 << 192) + (8380416 << 128)) + bytes.fromhex("5f526008"))
+            for k in range(2):
+                if k:
+                    draws.extend(bytes.fromhex("5050"))
+                draws.extend(literal(64*k) + b"\x35" + literal(64*k+32) + b"\x35")
+                for i in range(24+k):
+                    n = 24*k+i
+                    draws.extend(bytes.fromhex("8281") + literal(i) + bytes.fromhex("1a83")
+                                 + literal(i) + bytes.fromhex("1a60031b"))
+                    if n >= 45:
+                        draws.extend(bytes.fromhex("601001"))
+                    draws.extend(bytes.fromhex("8281") + literal(16 + 8*((207+n) ^ 3)) + bytes.fromhex("5e5e"))
+            expected += bytes.fromhex("3660801461") + (raw+20).to_bytes(2, "big")
+            expected += bytes.fromhex("576108005f60103761") + (raw+21+len(draws)).to_bytes(2, "big")
+            expected += bytes.fromhex("565b") + draws + b"\x5b"
         for i in range(24):
             if i in (0, 8):
                 expected += b"\x7f" + (lanes * 8380417 * (7 if i == 0 else 2048)).to_bytes(32, "big")
             off = b"\x61" + (32*i).to_bytes(2, "big")
-            expected += off + bytes.fromhex("358101") + off + b"\x52"
-        assert code[raw+1:shared+1] == expected + bytes.fromhex("610500610300610300375b")
+            if packed_draws:
+                expected += b"\x61" + (32*i+16).to_bytes(2, "big") + bytes.fromhex("518101") + off + b"\x52"
+            else:
+                expected += off + bytes.fromhex("358101") + off + b"\x52"
+        if packed_draws:
+            bias4 = ((lanes << 33) * pow(0x92E0BB0900CA2087, -1, 1 << 256)) % (1 << 256)
+            expected += bytes.fromhex("6101006103106103005e7f") + bias4.to_bytes(32, "big")
+            for i in range(32, 40):
+                expected += (b"\x61" + (32*i+16).to_bytes(2, "big") + bytes.fromhex("51810161")
+                             + (32*i).to_bytes(2, "big") + b"\x52")
+        tail = "6103006105106105005e5b" if packed_draws else "610500610300610300375b"
+        assert code[raw+1:shared+1] == expected + bytes.fromhex(tail)
         # A success leaves constant registers below the NTT stack. On
         # rejection we return 1. The raw entry has two live bias words.
+        # Packed draws also leave the lane width, two batch words and row-4 bias.
         peak, height = audit_kernel(decoder, prefix=True)
         assert height >= 1
-        peak = max(peak, height + 1, 5, max(2, height - 1) + audit_kernel(code[shared+1:]))
+        live = 6 if packed_draws else 2
+        peak = max(peak, height + 1, 9 if packed_draws else 5,
+                   max(live, height - 1) + audit_kernel(code[shared+1:]))
         assert peak <= 1024
         return peak
 

@@ -56,3 +56,31 @@ theorem phase_offsets (v prefixWord : Word) :
 #print axioms dot_eq
 #print axioms phase_offsets
 end MLDSA65.Compact
+
+/-! Local bit-vector checks for the two packed decoder rewrites. -/
+namespace MLDSA65.Decoder
+abbrev Word := BitVec 256
+
+-- Rewrite the sparse multiplier before bit-blasting the word identity.
+private theorem shifted (w : Word) : w * (65537 : Word) = (w <<< 16) + w := by
+  rw [show (65537 : Word) = BitVec.twoPow 256 16 + 1#256 by decide, BitVec.mul_add,
+      BitVec.mul_twoPow_eq_shiftLeft, BitVec.mul_one]
+
+theorem delta (mid dirtyHi dirtyLo : Word) :
+    let a : Word := 0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff
+    let b : Word := 0xff0000ff0000ff0000ff0000ff0000ff0000ff00ffffff00ff0000ff00
+    let left := (mid >>> 16) ||| (dirtyHi <<< 240)
+    let right := (mid <<< 16) ||| (dirtyLo >>> 240)
+    let swap := ((mid ^^^ left) &&& a) * (65537 : Word)
+    (((mid ^^^ swap).setWidth 240) =
+      ((left &&& a) + ((mid &&& b) + (right &&& (a <<< 16)))).setWidth 240) := by
+  simp only [shifted]
+  bv_decide
+
+theorem reuse (fields bias hi : Word) :
+    hi+bias-(fields+bias) = hi-fields := by
+  rw [BitVec.add_comm fields bias, ← BitVec.sub_sub, BitVec.add_sub_cancel]
+
+#print axioms delta
+#print axioms reuse
+end MLDSA65.Decoder

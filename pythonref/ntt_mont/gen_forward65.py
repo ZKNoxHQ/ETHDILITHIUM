@@ -209,8 +209,9 @@ def first(j, fast, lifted):
     x(4)
     push(0x92E0BB0900CA2087)
     op(mul)
-    dup("bias")
-    op(add)
+    if fast != 3 or not lifted:
+        dup("bias")
+        op(add)
     phase(True)
     if fast:
         dup(3)
@@ -270,47 +271,44 @@ def first(j, fast, lifted):
     H, K = 0x40100380C029, 0x400400801805011
     U, V, W = 0x9E3421CC0ABF17B1, 0xA3E89EDFE6BBEF2F, 0x61CBDE33F540E850
     if fast == 3:
-        # Keep x1 below p0 and p1 below x3. Start z0 on copies
-        # and place z1 and y0 in the vacated p0 and p1 slots.
-        x(1)
-        x(7)
-        dup(1)
-        dup(3)
-        op(sub)
-        swap(2)
-        op(add)
-        x(3)
-        x(5)
-        pair()
-        name("x1", "p0", "p1", "x3")
-        dup("p0")
-        push(V)
-        op(mul)
-        dup("x3")
-        push(H)
-        op(mul)
-        dup("x1")
-        push(K)
-        op(mul, sub)
-        name("z1")
-        swap("p0")
-        push(U)
-        op(mul)
+        # Share the V and H products across the reflected rows. The
+        # reconstruction is exact modulo 2**256, even if a product wraps.
+        for i in (1, 3):
+            x(i)
+            x(8-i)
+            dup(1)
+            dup(3)
+            op(sub)
+            swap(2)
+            op(add)
+        name("x1", "p0", "x3", "p1")
         dup("p1")
+        dup("p0")
+        op(sub)
         push(V)
-        op(mul, add)
-        name("y0")
-        swap("p1")
-        push(W)
-        op(mul, add)
-        name("z0")
-        swap("x1")
+        op(mul)
+        name("S")
+        dup("x3")
+        dup("x1")
+        op(sub)
         push(H)
         op(mul)
-        swap(1)
-        push(K)
+        name("T")
+        dup("S")
+        dup("T")
+        swap("p1")
+        push(V + W)
         op(mul, add)
-        name("y1")
+        swap("x1")
+        push(K - H)
+        op(mul, add)
+        swap("p0")
+        push(U + V)
+        op(mul, sub)
+        swap("x3")
+        push(K + H)
+        op(mul, add)
+        name("z0", "z1", "y0", "y1")
     else:
         x(3)
         x(5)
@@ -561,39 +559,57 @@ def middle(j, fast):
             reserve("all")
             # The second phase will find this modulus below the sum.
             reserve("all")
-        reserve("all")
-        x(k + 6)
-        push(roots[0])
-        op(mul)
-        phase(True)
-        if fast:
-            # Mode 3 phases the sum on copies first.
-            # Swapping the result into x2's slot puts the originals in
-            # subtraction order. This puts B3 on top and lets the first
-            # descending write move B1 into A3's slot, avoiding two swaps.
-            sum_first = fast == 3
-            r, s = (1, 2) if sum_first else (2, 1)
+        if fast == 3:
+            # Fuse the inner phase of x6 into both outer twiddles. Each
+            # term is positive and below 12q. The 2048 rounding margin
+            # still recovers the exact residue of the two-term sum.
+            r, u, v = [(c * Q) >> 64 for c in roots[:3]]
+            def factor(a):
+                return ((a % Q) * (1 << 64) + Q - 1) // Q + 2048
+            assert roots[:3] == [factor(x) for x in (r, u, v)]
+            assert 2048 * 4 * Q > 2**32 and 2050 * 24 * Q < 2**64 // Q
+            # Evaluate u*x2 + (u*r)*x6 on copies and emit the first
+            # butterfly. Reuse the two originals for v*x2 + (-v*r)*x6.
+            x(k + 6)
+            reserve("all")
+            dup(2)
+            push(factor(u*r))
+            op(mul)
+            dup(6)
+            push(roots[1])
+            op(mul, add)
+            phase(True)
+            split("a0", (k, 0), (k, 1), fast)
+            swap(4)
+            push(roots[2])
+            op(mul)
+            swap(1)
+            push(factor(-v*r))
+            op(mul, add)
+            phase(True)
+            split("b0", (k, 2), (k, 3), fast)
+        else:
+            reserve("all")
+            x(k + 6)
+            push(roots[0])
+            op(mul)
+            phase(True)
+        if fast in (1, 2):
             reserve("all")
             dup(2)
             dup(6)
-            op(add if sum_first else sub)
-            push(roots[r])
+            op(sub)
+            push(roots[2])
             op(mul)
             phase(True)
-            if sum_first:
-                split("a0", (k, 0), (k, 1), fast)
-            else:
-                split("b0", (k, 2), (k, 3), fast)
+            split("b0", (k, 2), (k, 3), fast)
             swap(4)
-            op(sub if sum_first else add)
-            push(roots[s])
+            op(add)
+            push(roots[1])
             op(mul)
             phase(True)
-            if sum_first:
-                split("b0", (k, 2), (k, 3), fast)
-            else:
-                split("a0", (k, 0), (k, 1), fast)
-        else:
+            split("a0", (k, 0), (k, 1), fast)
+        elif not fast:
             pair()
             # [a0,b0,a2,b2]
             push(roots[2])
@@ -658,7 +674,8 @@ def build(fast, *, lifted=False):
     if not lifted:
         reg("lift", const("Q4_7"))
         reg("pre", const("FW_PRE"))
-    reg("bias", const("FW_BIAS"))
+    if fast != 3 or not lifted:
+        reg("bias", const("FW_BIAS"))
     if fast:
         # Keep the masks near the top. Deeply nested phases fall
         # back to immediate constants when DUP16 cannot reach them.

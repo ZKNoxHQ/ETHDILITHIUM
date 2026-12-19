@@ -1,4 +1,4 @@
-Wallet32 direct cold mean 608770.83 warm mean 601270.83 warm range 600628 602615 warm below 600000 0 / 100
-Wallet32 proxy cold mean 624633.83 warm mean 612633.83 warm range 611991 613978 warm below 600000 0 / 100
-Digest32 direct cold mean 609164.83 warm mean 601664.83 warm range 601022 603009 warm below 600000 0 / 100
-Digest32 proxy cold mean 625072.83 warm mean 613072.83 warm range 612430 614417 warm below 600000 0 / 100
+Wallet32 direct cold mean 602665.47 warm mean 595165.47 warm range 594378 596630 warm below 600000 100 / 100
+Wallet32 proxy cold mean 618528.47 warm mean 606528.47 warm range 605741 607993 warm below 600000 0 / 100
+Digest32 direct cold mean 603059.47 warm mean 595559.47 warm range 594772 597024 warm below 600000 100 / 100
+Digest32 proxy cold mean 618967.47 warm mean 606967.47 warm range 606180 608432 warm below 600000 0 / 100

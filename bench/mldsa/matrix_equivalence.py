@@ -3,8 +3,9 @@
 Usage: python bench/mldsa/matrix_equivalence.py <reference>/src/ZKNOX_matrix65.sol
 
 Compare all instructions in the dot stage up to calldata relocation.
-Then assume 64 arbitrary words after its 256 overlapping stores. Each word before the hint stage must now include the
-bias previously added by the hint code. Normalize affine expressions
+Then assume 64 arbitrary words after its 256 overlapping stores. Check
+that the phase bias is included once for both legacy and compact inputs.
+Normalize affine expressions
 modulo 2**256, treating AND, MULMOD and variable products as opaque.
 """
 from pathlib import Path
@@ -42,7 +43,7 @@ def combine(x, y, scale):
 def node(op, x, y, *rest):
     if op == 1 or op == 3:
         return combine(x, y, 1 if op == 1 else -1)
-    if op in (2, 0x16) and y < x:
+    if op in (2, 9, 0x16) and y < x:
         x, y = y, x
     if op == 2:
         if not x[1]:
@@ -90,12 +91,17 @@ def dot_stage(code, compact):
     return pc, ops
 
 
-def evaluate(path, *, compact=False):
+def evaluate(path):
     source = path.read_text()
     image = re.search(r'MATRIX65_CODE\s*=\s*((?:hex"[0-9a-fA-F]+"\s*)+);', source)[1]
     code = bytes.fromhex("".join(re.findall(r'hex"([0-9a-fA-F]+)"', image)))
     end = int(re.search(r"MATRIX65_PHASE_END\s*=\s*(\d+);", source)[1])
     assert 0 < end < len(code)
+    # The first key word follows six input slots, at offset 6288.
+    # Older, 4096-byte slots also predate folding the phase bias into the inverse.
+    assert code[110] == 0x61 and code[113] == 0x35
+    first = int.from_bytes(code[111:113], "big")
+    compact = {6*3080 + 6288: True, 6*4096 + 6288: False}[first]
     pc, dot = dot_stage(code, compact)
     assert pc < end
     memory = {24 + 32*i: atom("input", i) for i in range(64)}
@@ -125,16 +131,21 @@ def evaluate(path, *, compact=False):
             stack.append(node(op, *(stack.pop() for _ in range(3 if op == 9 else 2))))
         assert len(stack) <= 1024
     assert pc == end and writes == memory.keys()
-    return dot, memory
+    return dot, memory, compact
 
 
 if __name__ == "__main__":
-    prior_dot, previous = evaluate(Path(sys.argv[1]))
-    new_dot, current = evaluate(Path("src/ZKNOX_matrix65.sol"), compact=True)
+    prior_dot, previous, prior_compact = evaluate(Path(sys.argv[1]))
+    new_dot, current, compact = evaluate(Path("src/ZKNOX_matrix65.sol"))
+    assert compact
+    expected_bias = 0 if prior_compact else BIAS
     assert prior_dot == new_dot, "unexpected change to dot-stage arithmetic"
     print("OK: identical dot instructions after relocating 768 split and 768 key loads")
     for offset, (before, terms) in previous.items():
         after, new_terms = current[offset]
         assert new_terms == terms, (offset, "changed symbolic terms")
-        assert (after - before) & MASK == BIAS, (offset, "incorrect phase bias")
-    print("OK: all 64 symbolic inverse outputs include exactly one additional phase bias")
+        assert (after - before) & MASK == expected_bias, (offset, "incorrect phase bias")
+    if prior_compact:
+        print("OK: all 64 symbolic inverse outputs are unchanged")
+    else:
+        print("OK: all 64 symbolic inverse outputs include exactly one additional phase bias")

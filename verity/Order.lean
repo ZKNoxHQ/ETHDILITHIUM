@@ -50,3 +50,39 @@ theorem widths_ok (w : BitVec 256) :
   simp [counter, validCounts, exactWidths, List.range_succ]
   bv_decide
 end MLDSA65
+
+namespace MLDSA65
+/-- The fallback uses seventeen copies of 1 in the subtraction. Restrict
+    the observed carry bits to the live row before testing for zero. -/
+def maskedOrder (n : Nat) (x : BitVec 256) : Bool :=
+  let u := (0x101010101010101010101010101010101 : BitVec 256)
+  let m := ~~~((~~~(0 : BitVec 256)) <<< (8*n))
+  let y := x >>> 8
+  let d := x - y - u
+  ((~~~(x ^^^ (y ^^^ d))) &&& (m &&& (u-1))) == 0
+
+def pad17 (n : Nat) (x : BitVec 256) : BitVec 256 :=
+  let u := (0x101010101010101010101010101010101 : BitVec 256)
+  let m := ~~~((~~~(0 : BitVec 256)) <<< (8*n))
+  (x &&& m) ||| (((x &&& 255) * u) <<< (8*n))
+
+set_option maxHeartbeats 6000000 in
+theorem fallbackOrder (w : BitVec 256) :
+    ([12,13,14,15,16,17] : List Nat).all (fun n =>
+      maskedOrder n w == strict n w) = true := by
+  simp [maskedOrder, strict, List.range_succ, adjacent]
+  all_goals bv_decide
+
+/- Each extra byte selected by the fallback is the last live index,
+    and all original bytes are preserved. Repeated bits are idempotent under OR. -/
+set_option maxHeartbeats 6000000 in
+theorem fallbackPad (w : BitVec 256) :
+    ([12,13,14,15,16,17] : List Nat).all (fun n =>
+      (List.range 17).all (fun i =>
+        (pad17 n w).extractLsb' (8*i) 8 == w.extractLsb' (if i < n then 8*i else 0) 8)) = true := by
+  simp [pad17, List.range_succ]
+  all_goals bv_decide
+
+#print axioms fallbackOrder
+#print axioms fallbackPad
+end MLDSA65

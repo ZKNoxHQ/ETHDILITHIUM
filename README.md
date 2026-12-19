@@ -48,10 +48,10 @@ Mean cold execution gas for 100 signed 32-byte digests with `verify(bytes,bytes3
 | Verifier | [7cf3811](https://github.com/ZKNoxHQ/ETHDILITHIUM/commit/7cf3811090c9fd675d10b377860d6c02a32d9340) | Current direct | Reduction | Current via ERC-1967 |
 |---|---:|---:|---:|---:|
 | ML-DSA-44 | 564,013.55 | 517,535.98 | 8.24% | 527,841.98 |
-| ML-DSA-65 | 657,362.28 | 602,665.47 | 8.32% | 618,528.47 |
+| ML-DSA-65 | 657,362.28 | 598,510.23 | 8.95% | 614,373.23 |
 | ML-DSA-87 | 908,899.64 | 863,406.57 | 5.01% | 891,782.57 |
 
-The [fourth Verity pass](verity/README.md) saves 6,105.36 execution gas per ML-DSA-65 wallet verification and 273,387 gas at deployment compared with V3 (`fe7ffbecd3f8`). The direct average is 602,665.47 gas on first use and 595,165.47 on a repeated call in the same transaction. The 100 standalone wallet receipts still average 1,364,881.20 gas at the calldata floor. Measurements for 44 and 87 are from the original branch.
+The [fifth Verity pass](verity/README.md) saves 4,155.24 execution gas per ML-DSA-65 wallet verification and 515,296 gas at deployment compared with V4 (`6af700c4432d`). All 100 cold direct calls use less than 600,000 gas, with a maximum of 599,521. The second call in the same transaction averages 591,010.23. Nested calls require a gas forwarding margin. The highest direct wallet limit needed in the [sample](verity/results/limit.csv) is 601,917 gas. Standalone wallet receipts still average 1,364,881.20 gas at the calldata floor. Deployment costs 11,599,906 gas including both kernels with an existing Keccak helper. Measurements for 44 and 87 are from the original branch.
 
 See [the reproduction commands](bench/mldsa/README.md) for paired execution and receipt measurements. `make bench` measures a Solidity caller and individual test inputs.
 

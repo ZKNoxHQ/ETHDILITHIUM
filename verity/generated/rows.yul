@@ -81,28 +81,7 @@ if and(n, 1) {
         valid := curr
         leave
     }
-    if eq(n, 13) {
-        let w := calldataload(j)
-        let x0 := shl(byte(19, w), 1)
-        let x1 := shl(byte(20, w), 1)
-        let x2 := shl(byte(21, w), 1)
-        let x3 := shl(byte(22, w), 1)
-        let x4 := shl(byte(23, w), 1)
-        let x5 := shl(byte(24, w), 1)
-        let x6 := shl(byte(25, w), 1)
-        let x7 := shl(byte(26, w), 1)
-        let x8 := shl(byte(27, w), 1)
-        let x9 := shl(byte(28, w), 1)
-        let x10 := shl(byte(29, w), 1)
-        let x11 := shl(byte(30, w), 1)
-        let x12 := shl(byte(31, w), 1)
-        let y := shr(8, w)
-        curr := and(curr, eq(0, and(0x01010101010101010101010100, not(xor(w, xor(y, sub(sub(w, y), 0x01010101010101010101010101)))))))
-        m := or(or(or(x0, or(x1, x2)), or(x3, or(x4, x5))), or(or(x6, or(x7, x8)), or(or(x9, x10), or(x11, x12))))
-        valid := curr
-        leave
-    }
-    let okSlow, maskSlow := slow(sub(add(j, 32), n), add(j, 32), curr)
+    let okSlow, maskSlow := fallbackRow(j, n, curr)
     curr := okSlow
     m := maskSlow
     valid := curr
@@ -176,26 +155,6 @@ if eq(n, 2) {
     valid := curr
     leave
 }
-if eq(n, 12) {
-    let w := calldataload(j)
-    let x0 := shl(byte(20, w), 1)
-    let x1 := shl(byte(21, w), 1)
-    let x2 := shl(byte(22, w), 1)
-    let x3 := shl(byte(23, w), 1)
-    let x4 := shl(byte(24, w), 1)
-    let x5 := shl(byte(25, w), 1)
-    let x6 := shl(byte(26, w), 1)
-    let x7 := shl(byte(27, w), 1)
-    let x8 := shl(byte(28, w), 1)
-    let x9 := shl(byte(29, w), 1)
-    let x10 := shl(byte(30, w), 1)
-    let x11 := shl(byte(31, w), 1)
-    let y := shr(8, w)
-    curr := and(curr, eq(0, and(0x010101010101010101010100, not(xor(w, xor(y, sub(sub(w, y), 0x010101010101010101010101)))))))
-    m := or(or(or(x0, or(x1, x2)), or(x3, or(x4, x5))), or(or(x6, or(x7, x8)), or(x9, or(x10, x11))))
-    valid := curr
-    leave
-}
-let okSlow, maskSlow := slow(sub(add(j, 32), n), add(j, 32), curr)
+let okSlow, maskSlow := fallbackRow(j, n, curr)
 curr := okSlow
 m := maskSlow

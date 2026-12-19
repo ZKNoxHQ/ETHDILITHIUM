@@ -71,6 +71,8 @@ def evaluate(code, *, lifted=False):
             if lifted and off < 768:
                 bias = (7 if off < 256 else 2048)*Q*sum(1 << (64*i) for i in range(4))
                 x = node(1, x, node("const", bias))
+            if lifted and 1024 <= off < 1280:
+                x = node("row4", x)
             stack.append(x)
         elif op == 0x51:
             ptr = immediate(stack.pop())
@@ -90,7 +92,16 @@ def evaluate(code, *, lifted=False):
             return memory[ptr:ptr + size]
         else:
             assert op in (1, 2, 3, 6, 9, 0x16, 0x17, 0x18, 0x1B), (pc, op)
-            stack.append(node(op, *(stack.pop() for _ in range(3 if op == 9 else 2))))
+            operands = [stack.pop() for _ in range(3 if op == 9 else 2)]
+            if op == 2 and expr[operands[1]][0] == "row4":
+                # Distribute the folded decoder offset through the
+                # actual twiddle under the EVM's 256-bit truncation.
+                k = immediate(operands[0])
+                bias = (k * 0xc70639716326060cf3b00b13df378eca4cda4e10220992abf1094a6e00000000) % (1 << 256)
+                prod = node(2, operands[0], expr[operands[1]][1][0])
+                stack.append(node(1, prod, node("const", bias)))
+            else:
+                stack.append(node(op, *operands))
         assert len(stack) <= 1024
     raise AssertionError("no RETURN")
 
@@ -204,9 +215,94 @@ print("OK: 4096 deployed output bytes for input lanes below 2q, including 128 ne
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "pythonref/ntt_mont"))
 from gen_forward65 import build
+# Normalize only a phase whose input consists of one or two positive
+# products with exact table multipliers. Keep earlier stages opaque.
+# If B=2**64 and c=ceil(B*r/q)+2048, the error from n input lanes
+# of total weight X is >= 2048*X. The carry from the previous lane
+# is bounded by the maximum total weight (induction, since c < B).
+# Thus error > 2**32 survives truncation and error < B/q cannot
+# reach the next cell. The recovered coefficient equals sum(x*r) mod q.
+def phase_input(i):
+    term, keep = separate(i, 0x16)
+    assert keep == mask
+    op, (scale, upper, modulus) = expr[term]
+    assert op == 9 and immediate(scale) == Q << 192 and immediate(modulus) == ALL
+    raw, keep = separate(upper, 0x16)
+    assert keep == (ALL ^ mask)
+    return raw
+
+
+def exact_terms(i):
+    raw = phase_input(i)
+    op, args = expr[raw]
+    products = args if op == 1 else [raw]
+    if any(expr[x][0] != 2 for x in products):
+        return None
+    terms = []
+    for x in products:
+        word, c = separate(x, 2)
+        r = (c * Q) >> 64
+        if not (c < 2**64 and c == (2**64*r + Q-1)//Q + 2048):
+            return None
+        terms.append((word, r))
+    lo, hi = map(sum, zip(*(bounds(x) for x, _ in terms)))
+    assert 2048 * lo > 2**32 and 2050 * hi < 2**64//Q
+    return terms
+
+
+@lru_cache(None)
+def affine(i):
+    # Shared odd-row products are signed linear forms. Normalize them
+    # only up to the phase barrier, using the full EVM word ring.
+    op, args = expr[i]
+    if op in (1, 3):
+        terms = [(args[0], 1), (args[1], 1 if op == 1 else -1)]
+    elif op == 2:
+        terms = [separate(i, 2)]
+    else:
+        return ((i, 1),)
+    out = {}
+    for value, factor in terms:
+        for atom, c in affine(value):
+            out[atom] = (out.get(atom, 0) + factor*c) & ALL
+    return tuple(sorted((k, v) for k, v in out.items() if v))
+
+
+@lru_cache(None)
+def linear(i):
+    # bounds checks each lane sum or difference for wrap or borrow.
+    bounds(i)
+    op, args = expr[i]
+    if op in (1, 3):
+        terms = [(args[0], 1), (args[1], 1 if op == 1 else -1)]
+    elif op == 0x16:
+        terms = exact_terms(i)
+    else:
+        terms = None
+    if terms is None:
+        if op == 0x16:
+            return {affine(phase_input(i)): 1}
+        return {i: 1}
+    out = {}
+    for value, factor in terms:
+        for atom, c in linear(value).items():
+            out[atom] = (out.get(atom, 0) + factor*c) % Q
+    return {k: v for k, v in out.items() if v}
+
+
+def reduced_byte(x):
+    if x is None:
+        return None
+    residue, pos = x
+    w, k = dot(residue)
+    assert bounds(w)[1] < 16*Q and 4*16*Q*(Q - 1) < 2**64
+    return linear(w), k, pos
+
+
 compact = evaluate(bytes.fromhex(build(3, lifted=True)), lifted=True)
 assert len(compact) == 3080
 for i in range(128):
     assert bounded[32*i:32*i+8] == [None]*8
-    assert compact[24*i+8:24*i+32] == bounded[32*i+8:32*i+32]
-print("OK: 128 identical low 192-bit words for the level-65 stack schedule")
+    for j in range(8, 32):
+        assert reduced_byte(compact[24*i+j]) == reduced_byte(bounded[32*i+j]), (i, j)
+print("OK: 128 equivalent low 192-bit words after exact two-term phase recovery")

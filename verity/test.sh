@@ -3,7 +3,7 @@
 # Run in a checkout with the baseline commit and initialized submodules.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-base=${1:-fe7ffbecd3f802f246da8bbb87b26ba3e5773231}
+base=${1:-6af700c4432d28c0fd05eaaaeb0eb88ef7d63d99}
 export FOUNDRY_PROFILE=default
 unset PYTHONOPTIMIZE
 logs="$PWD/out/verity-tests"
@@ -48,4 +48,7 @@ python3 bench/mldsa/upgrade65.py --level 65 "$tmp/old/compiled" "$tmp/new/compil
     "$logs/execution.csv" "$logs/receipts.csv" | tee "$logs/upgrade.log"
 python3 bench/mldsa/warm65.py --previous "$tmp/old/compiled" "$logs/execution.csv" "$logs/warm_previous.csv" | tee "$logs/warm_previous.log"
 python3 bench/mldsa/warm65.py "$tmp/new/compiled" "$logs/execution.csv" "$logs/warm.csv" | tee "$logs/warm.log"
+python3 bench/mldsa/limit65.py "$tmp/new/compiled" "$logs/execution.csv" "$logs/limit.csv" | tee "$logs/limit.log"
+node bench/mldsa/digests65.mjs | python3 bench/mldsa/digests65.py "$tmp/old/compiled" "$tmp/new/compiled" \
+    "$logs/digests.csv" | tee "$logs/digests.log"
 python3 verity/report.py "$logs" | tee "$logs/summary.csv"

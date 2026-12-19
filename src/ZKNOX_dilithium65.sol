@@ -236,11 +236,11 @@ contract ZKNOX_dilithium65 is ISigVerifier {
         // The last 1016 bytes of this 4096-byte scratch region overlap
         // the unused key row. STATICCALL consumes the input before writing
         // its compact output. Only then do we copy the first key row.
-        _sampleChallengeAt65(slot, challenge, f1600Helper);
+        uint256 size = _prepareChallenge65(slot, challenge, f1600Helper);
 
         address fw = forward65;
         assembly ("memory-safe") {
-            ok := staticcall(gas(), fw, add(zs, 17448), 2048, add(zs, 15400), 3080)
+            ok := staticcall(gas(), fw, add(zs, 17448), size, add(zs, 15400), 3080)
             ok := and(ok, eq(returndatasize(), 3080))
         }
         if (!ok) revert HelperCallFailed();
@@ -278,7 +278,7 @@ contract ZKNOX_dilithium65 is ISigVerifier {
             ok := and(ok, eq(returndatasize(), 136))
             // The final 16 bytes of scratch and the first bytes of z
             // are outside the 48-byte challenge and must be ignored.
-            let tail := shr(128, xor(mload(32), calldataload(add(signature.offset, 32))))
+            let tail := xor(mload(16), calldataload(add(signature.offset, 16)))
             matchHash := iszero(or(xor(mload(0), calldataload(signature.offset)), tail))
         }
         if (!ok) revert HelperCallFailed();
@@ -730,6 +730,120 @@ function _sampleChallengeAt65(uint256 slot, bytes memory challenge, address help
     }
 }
 
+/// @dev Returns a 128-byte draw record for the fused helper or a raw 2048-byte
+/// challenge after refill. Both variants start at slot + 2048.
+function _prepareChallenge65(uint256 slot, bytes memory challenge, address helper) view returns (uint256 size) {
+    uint256[] memory cNtt;
+    size = 128;
+    bool ok;
+    bool refill;
+    // The stream and its guard occupy [slot+1848, slot+2048).
+    // Two batches of 24 draws precede a final unrestricted draw. Fall back
+    // to the full sampler if the first SHAKE block cannot supply all 49.
+    assembly ("memory-safe") {
+        // BEGIN VERITY DRAWS65
+        cNtt := add(slot, 2016)
+        let p := sub(cNtt, 168)
+        ok := staticcall(gas(), helper, add(challenge, 32), 48, p, 136)
+        ok := and(ok, eq(returndatasize(), 136))
+        if ok {
+            let cb := add(cNtt, 32)
+            /* Keep a zero guard at the end of the first SHAKE rate block. */
+            calldatacopy(add(p, 136), calldatasize(), 64)
+            let pos := add(p, 8)
+            let signWord := mload(p)
+            {
+                let carry := 0x302f2e2d2c2b2a292827262524232221201f1e1d1c1b1a190000000000000000
+                let samples := mload(pos)
+                for {
+                    let rejected :=
+                        and(
+                            0x8080808080808080808080808080808080808080808080800000000000000000,
+                            and(samples, not(add(carry, samples)))
+                        )
+                } rejected {} {
+                    mstore(pos, samples)
+                    let mask := xor(rejected, sub(rejected, 1))
+                    pos := add(pos, 1)
+                    samples := xor(samples, and(xor(samples, mload(pos)), mask))
+                    rejected := and(
+                        0x8080808080808080808080808080808080808080808080800000000000000000,
+                        and(samples, not(add(carry, samples)))
+                    )
+                }
+                let signs :=
+                    and(
+                        or(
+                            or(
+                                mul(
+                                    byte(0, signWord),
+                                    0x0804020100804020100000000000000000000000000000000000000000000000
+                                ),
+                                mul(byte(1, signWord), 0x080402010080402010000000000000000000000000000000)
+                            ),
+                            mul(byte(2, signWord), 0x08040201008040201000000000000000)
+                        ),
+                        0x0808080808080808080808080808080808080808080808080000000000000000
+                    )
+                samples := xor(samples, 0x0303030303030303030303030303030303030303030303030000000000000000)
+                mstore(cb, add(samples, 0x0202020202020202020202020202020202020202020202020000000000000000))
+                mstore(add(cb, 32), signs)
+                pos := add(pos, 24)
+            }
+            {
+                let carry := 0x1817161514131211100f0e0d0c0b0a0908070605040302010000000000000000
+                let samples := mload(pos)
+                for {
+                    let rejected :=
+                        and(
+                            0x8080808080808080808080808080808080808080808080800000000000000000,
+                            and(samples, not(add(carry, samples)))
+                        )
+                } rejected {} {
+                    mstore(pos, samples)
+                    let mask := xor(rejected, sub(rejected, 1))
+                    pos := add(pos, 1)
+                    samples := xor(samples, and(xor(samples, mload(pos)), mask))
+                    rejected := and(
+                        0x8080808080808080808080808080808080808080808080800000000000000000,
+                        and(samples, not(add(carry, samples)))
+                    )
+                }
+                let signs :=
+                    and(
+                        or(
+                            or(
+                                mul(
+                                    byte(3, signWord),
+                                    0x0804020100804020100000000000000000000000000000000000000000000000
+                                ),
+                                mul(byte(4, signWord), 0x080402010080402010000000000000000000000000000000)
+                            ),
+                            mul(byte(5, signWord), 0x08040201008040201000000000000000)
+                        ),
+                        0x0808080808080808080808080808080808080808080808080000000000000000
+                    )
+                samples := xor(samples, 0x0303030303030303030303030303030303030303030303030000000000000000)
+                mstore(add(cb, 64), add(samples, 0x0202020202020202020202020202020202020202020000000000000000000000))
+                mstore(add(cb, 96), signs)
+                pos := add(pos, 24)
+            }
+            refill := gt(pos, add(p, 135))
+            let signsLast := signWord
+            mstore8(add(cb, 88), xor(byte(0, mload(pos)), 3))
+            mstore8(add(cb, 120), and(shr(197, signsLast), 8))
+        }
+        mstore(cNtt, 64)
+        // END VERITY DRAWS65
+    }
+    if (!ok) revert HelperCallFailed();
+    if (refill) {
+        size = 2048;
+        assembly ("memory-safe") { calldatacopy(add(cNtt, 32), calldatasize(), 2048) }
+        _sampleInBallCompactInto(challenge, 49, helper, cNtt);
+    }
+}
+
 /// @dev Prepend a ten-byte initializer in the now unused length word.
 /// PUSH2 length, DUP1, PUSH1 10, PUSH0, CODECOPY, PUSH0, RETURN.
 function _deployKernel65(bytes memory code) returns (address target) {
@@ -783,23 +897,61 @@ function _matrixCore65(
 function _responses65(bytes calldata response, uint256 zs, address forward) view returns (bool ok) {
     if (response.length != 3200) revert BadLength();
     assembly ("memory-safe") {
-        function decode(p, src, kernel) -> valid {
-            calldatacopy(p, src, 644)
-            let success := staticcall(gas(), kernel, p, 644, p, 3080)
-            valid := and(success, eq(returndatasize(), 3080))
-            if iszero(valid) {
-                if iszero(and(success, and(eq(returndatasize(), 32), eq(mload(p), 1)))) {
-                    mstore(0, 0x914d75c0) // HelperCallFailed()
-                    revert(28, 4)
-                }
+        function verifyMarker(success, p) {
+            if iszero(and(success, and(eq(returndatasize(), 32), eq(mload(p), 1)))) {
+                mstore(0, 0x914d75c0) // HelperCallFailed()
+                revert(28, 4)
             }
         }
-        let src := sub(response.offset, 4)
-        ok := decode(zs, src, forward)
-        if ok { ok := decode(add(zs, 3080), add(src, 640), forward) }
-        if ok { ok := decode(add(zs, 6160), add(src, 1280), forward) }
-        if ok { ok := decode(add(zs, 9240), add(src, 1920), forward) }
-        if ok { ok := decode(add(zs, 12320), add(src, 2560), forward) }
+        function decode(first, src, kernel) -> valid {
+            {
+                let p := add(first, 0)
+                calldatacopy(p, add(src, 0), 644)
+                let success := staticcall(gas(), kernel, p, 644, p, 3080)
+                if iszero(and(success, eq(returndatasize(), 3080))) {
+                    verifyMarker(success, p)
+                    leave
+                }
+            }
+            {
+                let p := add(first, 3080)
+                calldatacopy(p, add(src, 640), 644)
+                let success := staticcall(gas(), kernel, p, 644, p, 3080)
+                if iszero(and(success, eq(returndatasize(), 3080))) {
+                    verifyMarker(success, p)
+                    leave
+                }
+            }
+            {
+                let p := add(first, 6160)
+                calldatacopy(p, add(src, 1280), 644)
+                let success := staticcall(gas(), kernel, p, 644, p, 3080)
+                if iszero(and(success, eq(returndatasize(), 3080))) {
+                    verifyMarker(success, p)
+                    leave
+                }
+            }
+            {
+                let p := add(first, 9240)
+                calldatacopy(p, add(src, 1920), 644)
+                let success := staticcall(gas(), kernel, p, 644, p, 3080)
+                if iszero(and(success, eq(returndatasize(), 3080))) {
+                    verifyMarker(success, p)
+                    leave
+                }
+            }
+            {
+                let p := add(first, 12320)
+                calldatacopy(p, add(src, 2560), 644)
+                let success := staticcall(gas(), kernel, p, 644, p, 3080)
+                if iszero(and(success, eq(returndatasize(), 3080))) {
+                    verifyMarker(success, p)
+                    leave
+                }
+            }
+            valid := 1
+        }
+        ok := decode(zs, sub(response.offset, 4), forward)
     }
 }
 

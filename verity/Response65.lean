@@ -48,6 +48,14 @@ verity_contract Response65 where
     let c := bitAnd right 0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff0000
     return (add a (add b c))
 
+  -- Swap the first and third bytes of each selected triple by XOR.
+  -- The earlier load already aligns the high byte with the low one.
+  -- The two copies of the delta occupy disjoint bytes, so their sum
+  -- is also their OR. The scatter masks ignore the high two bytes.
+  function gatherDelta (left : Uint256, mid : Uint256) : Uint256 := do
+    let delta := bitAnd (bitXor left mid) 0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff
+    return (bitXor mid (mul delta 65537))
+
   -- In each 64-bit lane, fields i, i+4 and i+8 start at 40, 20 and 0.
   -- Three cyclic products (244, 184, 232 bits) and one truncated product.
   function scatter (w : Uint256) : Uint256 := do
