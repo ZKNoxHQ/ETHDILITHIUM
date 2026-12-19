@@ -27,7 +27,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-"""Dual Keccak-f[1600] and SHAKE256 helper for ML-DSA-65.
+"""Dual Keccak-f[1600] and SHAKE256 helper for ML-DSA-44, 65 and 87.
 
 Each permutation retains seven packed state words on the EVM stack.
 The sponge stores every 64-bit lane rotated by 32 bits. This makes the
@@ -63,8 +63,8 @@ def emit_grev(e):
 class Packed(Base):
     """Cache repeated constants below the state, relative to its stack base."""
     base = 0
-    values = (PAIR << 2, W256 ^ K32, M64, REP, (1 << 192) - 1, PAIR << 61,
-              PAIR << 129, W256 ^ K16, M02, W256 ^ K8)
+    values = (160, 223, 215, 0x100000001, PAIR << 2, W256 ^ K32, M64, REP, M64 << 192, REP ^ W256,
+              W256 ^ (PAIR << 129), W256 ^ K16, M02, W256 ^ K8)
 
     def initialize(self):
         self.base = 0
@@ -83,10 +83,10 @@ class Packed(Base):
 
 
 
-# The absorb and squeeze buffers occupy the same space as the
-# permutation scratch. Keep the loop offset separate, at [392,424).
-SCR = 24
-OFF_SLOT = 392
+# Absorb starts above the sentinel at [64,72). Squeeze may overwrite
+# that sentinel after the last round. The loop offset lives at [288,320).
+SCR = 72
+OFF_SLOT = 288
 order = 'geadcfb'
 perm = [list(reversed([d['lane'] for d in x['sublanes']])) for x in packed(order, 0)]
 
@@ -135,6 +135,11 @@ def half_swap(e):
 def build():
     e = Packed()
     e.initialize()
+    # The unaligned theta load at 48 sees the sentinel as bit 127.
+    # The rho store at 24 ends at 56 with its low 101 bits clear.
+    # No other round or absorb write reaches [48,72).
+    e.push(1 << 63)
+    e.store(40)
     # An 800-byte message selects the raw permutation of 25 clean lanes.
     e.op(0x36, 1)
     e.push(800)
@@ -184,17 +189,10 @@ def build():
     # Start with effective rotation +10, then use -6 for each later
     # round. The round constants carry the same rotation as the state.
     e.label('R0')
-    carry = 0
     for iteration, value in enumerate(RC):
-        inner(e, carry, iteration == 0)
         shift = ((23 - iteration) * 6 + 32) % 64
-        carry = ((value << shift) | (value >> (64 - shift))) & M64
-    # The next theta normally absorbs the missing iota. Apply the last
-    # constant directly to W4 before output or a new sponge block.
-    e.swap(5)
-    e.push(carry)
-    e.xor()
-    e.swap(5)
+        rc = ((value << shift) | (value >> (64 - shift))) & M64
+        inner(e, rc, iteration == 0)
     assert e.h == e.base + 7
     e.load(OFF_SLOT)
     e.dup(1)
@@ -237,9 +235,9 @@ def build():
             assert perm[6][0] == 16
             e.copy(6)
         emit_grev(e)
-        e.store(SCR+32*i)
+        e.store(24+32*i)
     e.push(136)
-    e.push(SCR)
+    e.push(24)
     e.op(0xF3, -2)
     e.h = e.base + 8
     e.label("SHORT")
@@ -267,16 +265,29 @@ def build():
     for n in (3, 7, 13):
         e.h = e.base+8
         e.label(f"LAST{n}")
-        e.op(0x50, -1)
+        if n == 3:
+            # A multiple of the rate (including the 1088-byte final
+            # transcript on ML-DSA-87) absorbs only the two padding bits
+            # and the SHAKE domain. The rotated lanes are 0 and 16.
+            e.jumpi("PARTIAL3")
+            e.swap(5)
+            e.push(0x1f << 32)
+            e.xor()
+            e.swap(5)
+            e.push(0x80 << 216)
+            e.xor()
+            e.jump("R0")
+            e.label("PARTIAL3")
+        else:
+            e.op(0x50, -1)
         pack_sponge(e, n)
         e.jump('R0')
     e.patch()
     return bytes(e.code), e.labels
 
 
-def middle_chi(e, a, b, edge, wrap, c=0, d=224):
+def middle_chi(e, a, b, edge, wrap, rc, c=72, d=0):
     # Complemented inputs allow OR to implement the five main chi terms.
-    # The unmodified copy of W4 will carry the deferred iota correction.
     e.load(a)
     e.load(edge[0])
     e.dup(1)
@@ -306,6 +317,10 @@ def middle_chi(e, a, b, edge, wrap, c=0, d=224):
     e.or_()
     e.xor()
     e.dup(1)
+    # This copy of E becomes the final state. The adjacent uncorrected
+    # E stays available for chi of D, before the iota adjustment.
+    e.push(rc)
+    e.xor()
     e.swap(11)
     e.or_()
     e.xor()
@@ -323,11 +338,11 @@ def middle_chi(e, a, b, edge, wrap, c=0, d=224):
     e.xor()
 
 
-def inner(e, carry, first):
+def inner(e, rc, first):
     # The C/F pair overwrites three slots of G, retaining its low lane.
     # Each successive word overlaps a shifted four-lane parity window.
-    # The second correction word is stored at offset 296 in both paths.
-    base = 232
+    # The second correction word is stored at offset 144 in both paths.
+    base = 80
     e.copy(0)
     e.store(base+128)
     e.copy(5)
@@ -352,43 +367,35 @@ def inner(e, carry, first):
     e.dup(1)
     e.store(base-8)
     # The dense correction uses C0,C2,C4,C1 and rol1(C2,C4,C1,C3).
-    # Its top lane is D1. The upper 63 bits after SHR 63 are zero.
-    # Fold all but bit zero of the carry into those 63 bits. Only one
-    # round needs the remaining correction, applied by XOR below.
-
     e.load(base)
     e.shl(1)
     e.push(REP)
     e.or_()
     e.load(base)
     e.shr(63)
-    e.push(REP ^ W256 ^ ((carry & ~1) << 192))
+    e.push(REP ^ W256)
     e.or_()
     e.xor()
     e.xor()
-    if carry & 1:
-        e.push(1 << 192)
-        e.xor()
     e.dup(1)
     e.store(base+32)
     e.xor()
-    # In memory D4,D1,D3,D0 follows D1,D3,D0,D2. Keep the prefix
-    # C3,D1,D3,D0 for G, which uses only D1 and D0. Correct D4 by
-    # rol1(carry) and the D0 copy used by W4 by carry to repair lane 0.
-    # The three overlapping loads never reach that last modified slot.
-
+    # The high lane of the shifted window receives the fifth correction.
+    # G reads only the two even lanes, so the resulting complete window
+    # is also its correction. Keep it on the stack for E and G.
     e.load(base+24)
-    e.dup(1)
-    # Only the low 127 bits enter this product. The gap [216,224)
-    # between the two rho scratch spans stays zero across all rounds.
+    # For x = C0, the sentinel makes the operand 2**127 + x.
+    # Multiplication by 1 + (PAIR << 129) has top word rol1(x)
+    # modulo 2**256. Its low 192 bits are strictly between 0 and
+    # 2**192 since they are (x mod 2**63)*2**129 + 2**127 + x.
+    # Negation thus complements the top word, as required by theta.
     e.load(base-32)
-    e.mul(PAIR << 129)
-    e.push((M64 << 192) ^ W256)
-    e.or_()
+    e.push(W256 ^ (PAIR << 129))
+    e.op(2, -1)
+    e.push(M64 << 192)
+    e.and_()
     e.xor()
-    rot = ((carry << 1) | (carry >> 63)) & M64
-    e.push(W256 ^ (rot << 192) ^ carry)
-    e.xor()
+    e.dup(1)
     e.store(base+64)
     e.dup(2)
     e.push(M02)
@@ -408,7 +415,7 @@ def inner(e, carry, first):
     e.and_()
     e.mul(PAIR << ((37+bias)%64))
     e.swap(9)
-    e.load(base+64)
+    e.dup(4)
     e.xor()
     e.swap(5)
     e.dup(2)
@@ -441,33 +448,33 @@ def inner(e, carry, first):
     e.and_()
     e.mul(PAIR << ((15+bias)%64))
     e.dup(11)
-    e.store(0)
+    e.store(72)
     e.dup(3)
     e.shl(101)
-    e.store(8)
+    e.store(80)
     e.dup(2)
     e.shl(163-8*off)
-    e.store(16)
-    e.store(24)
-    e.store(53-off)
-    e.store(61-off)
+    e.store(88)
+    e.store(96)
+    e.store(125-off)
+    e.store(133-off)
     e.push(M02)
     e.and_()
     e.mul(PAIR << ((61+bias)%64))
     e.dup(5)
     e.shl(117)
-    e.store(69-off)
-    e.store(77-off)
+    e.store(141-off)
+    e.store(149-off)
     e.shr(64)
     e.push(M02)
     e.and_()
     e.mul(PAIR << ((9+bias)%64))
     e.dup(1)
-    e.store(224)
+    e.store(0)
     e.dup(8)
-    e.store(96)
+    e.store(168)
     e.shl(179-8*off)
-    e.store(104)
+    e.store(176)
     e.shr(64)
     e.push(M02)
     e.and_()
@@ -477,32 +484,32 @@ def inner(e, carry, first):
     e.push(M02)
     e.and_()
     e.mul(PAIR << ((38+bias)%64))
-    e.store(112)
+    e.store(184)
     e.dup(6)
     e.shl(150-8*off)
-    e.store(232)
-    e.store(240)
+    e.store(8)
+    e.store(16)
     e.shr(64)
     e.push(M02)
     e.and_()
     e.mul(PAIR << ((2+bias)%64))
-    e.store(135)
+    e.store(207)
     if first:
         e.shr(192)
         e.mul(PAIR << 144)
-    e.store(165-off)
+    e.store(237-off)
     e.dup(4)
-    e.store(173-off)
+    e.store(245-off)
     e.shl(182-8*off)
-    e.store(181-off)
-    e.load(157-off)
+    e.store(253-off)
+    e.load(229-off)
     e.swap(3)
     e.shl(101)
-    e.store(248)
+    e.store(24)
     e.shl(165-8*off)
-    e.store(143)
-    e.store(151)
-    middle_chi(e, 88, 127, (45-off, 53-off, 61-off, 69-off, 77-off), 85-off)
+    e.store(215)
+    e.store(223)
+    middle_chi(e, 160, 199, (117-off, 125-off, 133-off, 141-off, 149-off), 157-off, rc)
 
 
 def initcode(runtime):
@@ -517,6 +524,7 @@ def initcode(runtime):
     inflater = (root / "verity/generated/inflate.yul").read_text()
     source = f'''object "CreateShake65" {{
         code {{
+            if iszero(eq(codesize(), add(dataoffset("records"), datasize("records")))) {{ revert(0, 0) }}
             let packed := 0
             mstore(packed, datasize("records"))
             codecopy(32, dataoffset("records"), datasize("records"))

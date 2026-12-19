@@ -168,8 +168,8 @@ let bad := 0
     bad := or(bad, xor(add(fieldsZ, 0x7ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1), sub(0x3ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1, fieldsZ)))
 }
 {
-    let w := xor(calldataload(569), mul(and(xor(calldataload(567), calldataload(569)), 0xff0000ff0000ff0000ff0000ff0000ff0000ff0000ff0000ff00), 0x010001))
-    let fieldsZ := add(and(mulmod(and(w, 0xfffffffff00000000000000000000000000000000000000000000000), 0x10000000000000000000000040000000000100000000000000, 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff), 0x0fff000000000000003f000000000003ffff), and(mulmod(and(w, 0x0fffffffff00000000000000000000000000000000000000), 0x10000000000000000000000040000000000000000000000000000400000000, 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff), 0x03ffff000000000003f000000000000003ffc00000000000000000))
+    let w := xor(calldataload(550), mul(and(xor(calldataload(548), calldataload(550)), 0xff0000ff0000ff), 0x010001))
+    let fieldsZ := add(and(mulmod(and(w, 0xfffffffff000000000), 0x4000000000010000000000000000000000000000100000000000000000000000, 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff), 0x0fff000000000000003f000000000003ffff), and(mul(and(w, 0x0fffffffff), 0x040000000000100000000000000000000000400000000000), 0x03ffff000000000003f000000000000003ffc00000000000000000))
     mstore(2032, sub(0x81e001000000000081e001000000000081e001000000000081e001, fieldsZ))
     bad := or(bad, xor(add(fieldsZ, 0x8000100003ffb1008000100003ffb1008000100003ffb1008000100003ffb1), sub(0x3ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1, fieldsZ)))
 }

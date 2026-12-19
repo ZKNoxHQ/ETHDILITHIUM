@@ -2,6 +2,7 @@
 Called by upgrade65.py. The endpoint is always a new local process.
 """
 
+from contextlib import contextmanager
 from http.client import HTTPConnection
 from pathlib import Path
 from subprocess import Popen
@@ -9,10 +10,13 @@ from time import sleep
 import csv
 import json
 import socket
+import os
+from warm65 import v7_image, helper_code, payloads as digest_payloads
 from eth_abi import encode
 
 
-def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted, level=65):
+@contextmanager
+def anvil():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -54,6 +58,28 @@ def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted
             sleep(0.01)
         raise TimeoutError(txhash)
 
+    try:
+        for _ in range(250):
+            assert node.poll() is None, "Anvil exited"
+            try:
+                http.connect()
+                break
+            except OSError:
+                sleep(0.02)
+        else:
+            raise TimeoutError("Anvil startup")
+        version = rpc("web3_clientVersion")
+        assert "anvil" in version.lower() and rpc("eth_chainId") == "0x7a69"
+        print(version, "Osaka local receipt cross-check")
+        sender = rpc("eth_accounts")[0]
+        yield rpc, send
+    finally:
+        http.close()
+        node.terminate()
+        node.wait(timeout=10)
+
+
+def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted, level=65):
     def check_proxy_limits(impl):
         # Exercise the actual CREATE addresses with a cold implementation
         # and slot. The first calldata word is the requested STATICCALL gas.
@@ -92,20 +118,7 @@ def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted
             for p, hits in passed.items():
                 print("Osaka fresh proxy", family, "max forwarded", peak, f"success at {p}", hits, "/", count)
 
-    try:
-        for _ in range(250):
-            assert node.poll() is None, "Anvil exited"
-            try:
-                http.connect()
-                break
-            except OSError:
-                sleep(0.02)
-        else:
-            raise TimeoutError("Anvil startup")
-        version = rpc("web3_clientVersion")
-        assert "anvil" in version.lower() and rpc("eth_chainId") == "0x7a69"
-        print(version, "Osaka local receipt cross-check")
-        sender = rpc("eth_accounts")[0]
+    with anvil() as (rpc, send):
         for helper, runtime in helpers.values():
             rpc("anvil_setCode", helper, "0x" + runtime.hex())
         rpc("anvil_setCode", target, "0x" + proxy.hex())
@@ -158,7 +171,12 @@ def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted
                 init = b"\x61" + len(runtime).to_bytes(2, "big") + bytes.fromhex("8061000b5f395ff3")
                 image = init + runtime
                 compressed = runtime == bytes.fromhex(Path("test/f1600_65.hex").read_text())
-                if compressed:
+                previous_v7 = name == "previous" and os.getenv("MLDSA_BASE_V7") == "1"
+                current_v7 = name == "current" and os.getenv("MLDSA65_PACKED") == "v7"
+                if previous_v7 or current_v7:
+                    assert runtime == v7_image()
+                    image = v7_image(init=True)
+                elif compressed:
                     image = bytes.fromhex(Path("test/f1600_65_init.hex").read_text())
                 helper_receipt = send(image)
                 deployed = helper_receipt["contractAddress"]
@@ -172,7 +190,7 @@ def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted
                 assert rpc("eth_getStorageAt", target, "0x0", "latest") == sentinel
                 h, v = (int(r["gasUsed"], 16) for r in (helper_receipt, receipt))
                 print(name, "fresh CREATE helper", h, "verifier", v, "total", h + v)
-                if compressed:
+                if name == "current" and (compressed or current_v7):
                     check_proxy_limits(impl)
         with Path(output).open("w", newline="") as stream:
             writer = csv.writer(stream, lineterminator="\n")
@@ -181,7 +199,46 @@ def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted
         print(
             "Matched", len(rows) * (len(columns) - 1), "transaction receipts and eth_call results"
         )
-    finally:
-        http.close()
-        node.terminate()
-        node.wait(timeout=10)
+
+def shared_deployment(previous, current, output):
+    """Measure all three verifier CREATE transactions with one shared helper."""
+    from eth_utils import keccak
+
+    assert os.getenv("MLDSA_BASE_V7") == "1"
+    assert os.getenv("MLDSA65_PACKED") in ("1", "v7")
+    with output.open("w", newline="") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(["version", "helper_address", "helper", "verifier44", "verifier65",
+                         "verifier87", "all_verifiers", "including_helper_once"])
+        for name, folder in (("previous", previous), ("current", current)):
+            with anvil() as (rpc, send):
+                use_v7 = name == "previous" or os.getenv("MLDSA65_PACKED") == "v7"
+                image = v7_image(init=True) if use_v7 else bytes.fromhex(Path("test/f1600_65_init.hex").read_text())
+                receipt = send(image)
+                helper = receipt["contractAddress"]
+                helper_gas = int(receipt["gasUsed"], 16)
+                runtime = rpc("eth_getCode", helper, "latest")
+                argument = encode(["address"], [helper])
+                costs = []
+                for level, suffix in ((44, ""), (65, "65"), (87, "87")):
+                    assert runtime == "0x" + helper_code(level, previous=name == "previous").hex()
+                    image = bytes.fromhex((folder / f"ZKNOX_dilithium{suffix}.bin").read_text())
+                    receipt = send(image + argument)
+                    costs.append(int(receipt["gasUsed"], 16))
+                    verifier = receipt["contractAddress"]
+                    getter = keccak(text="f1600Helper()")[:4]
+                    _, data, expected = next(digest_payloads(level))
+                    for query, answer in ((getter, argument), (data, expected)):
+                        got = rpc("eth_call", {"to": verifier, "data": "0x" + query.hex()}, "latest")
+                        assert got == "0x" + answer.hex(), (name, level)
+                writer.writerow([name, helper, helper_gas, *costs, sum(costs), helper_gas + sum(costs)])
+                print(name, "shared SHAKE deployment", helper_gas, "three verifiers", sum(costs),
+                      "total", helper_gas + sum(costs))
+
+
+if __name__ == "__main__":
+    import sys
+
+    if not __debug__:
+        raise RuntimeError("Run without -O so assertions are enabled")
+    shared_deployment(*map(Path, sys.argv[1:]))

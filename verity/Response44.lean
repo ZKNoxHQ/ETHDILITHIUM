@@ -37,13 +37,18 @@ verity_contract Response44 where
                     0xfffffffff00000000000000000000000000000000003ffff000000000
     return (add a (add b (add c d)))
 
-  -- The remaining four fields use only the first three triples.
+  -- Right-align the final three triples. The lower 36 input bits
+  -- need only a truncated product to reach their destination lanes.
+  function gatherTail (left : Uint256, mid : Uint256) : Uint256 := do
+    let delta := bitAnd (bitXor left mid) 0xff0000ff0000ff
+    return (bitXor mid (mul delta 65537))
+
   function tail4 (w : Uint256, modulus : Uint256) : Uint256 := do
-    let a := bitAnd (fullMulMod (bitAnd w 0xfffffffff00000000000000000000000000000000000000000000000)
-                       0x10000000000000000000000040000000000100000000000000 modulus)
+    let a := bitAnd (fullMulMod (bitAnd w 0xfffffffff000000000)
+                       0x4000000000010000000000000000000000000000100000000000000000000000 modulus)
                     0xfff000000000000003f000000000003ffff
-    let b := bitAnd (fullMulMod (bitAnd w 0xfffffffff00000000000000000000000000000000000000)
-                       0x10000000000000000000000040000000000000000000000000000400000000 modulus)
+    let b := bitAnd (mul (bitAnd w 0xfffffffff)
+                       0x40000000000100000000000000000000000400000000000)
                     0x3ffff000000000003f000000000000003ffc00000000000000000
     return (add a b)
 

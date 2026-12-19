@@ -87,6 +87,60 @@ def program():
     return bytes.fromhex(result.split("Binary representation:")[-1].strip())
 
 
+def verify_forward(seed, expected):
+    # Check the emitted expander in place, including the final overlapping
+    # stores. Word-aligned input is not required by the Yul program.
+    size = len(expected)
+    body = (ROOT / "verity/generated/forward.yul").read_text()
+    source = f"""{{
+        let image := 97
+        let seed := add(image, 4424)
+        mstore(sub(image,32),not(0))
+        mstore(image,{size})
+        mstore(seed,calldatasize())
+        calldatacopy(add(seed,32),0,calldatasize())
+        mstore(add(image,{size+32}),not(0))
+    """ + body + f"""
+        return(sub(image,32),{size+96})
+    }}"""
+    with TemporaryDirectory() as work:
+        path = Path(work) / "Forward.yul"
+        path.write_text(source)
+        result = check_output(["solc", "--strict-assembly", "--optimize", "--evm-version",
+                               "osaka", "--bin", str(path)], text=True)
+    code = bytes.fromhex(result.split("Binary representation:")[-1].strip())
+    evm = pyrevm.EVM(spec_id="CANCUN")
+    target = "0x" + "22"*20
+    evm.insert_account_info(target, pyrevm.AccountInfo(code=code))
+    guard = b"\xff"*32
+
+    def run(data, want):
+        output = evm.message_call("0x"+"11"*20, target, bytes(data), gas=5_000_000, is_static=True)
+        assert output == guard + size.to_bytes(32, "big") + bytes(want) + guard
+
+    run(seed, expected)
+    for value in (0x000000, 0x7fffff, 0x555555, 0x2aaaaa):
+        changed, want = bytearray(seed), bytearray(expected)
+        src = dst = 0
+        for group in range(56):
+            length = int.from_bytes(seed[src:src+2], "big")
+            src += 2 + length
+            dst += length
+            assert src + 4424 - dst == (56-group)*79 + 2
+            for index, off in enumerate((0, 36, 72, 106)):
+                for lane, field in enumerate((0, 8, 3, 11)):
+                    v = ((value ^ (16*group + 4*index + lane)) & 0x7fffff).to_bytes(3, "big")
+                    p = src + 1 + index*14 + field
+                    q = dst + off + 8*lane
+                    assert seed[p:p+3] == expected[q:q+3]
+                    changed[p:p+3] = want[q:q+3] = v
+            src += 57
+            dst += 138
+        assert src + 4424 == dst
+        run(changed, want)
+    print("OK: 224 PUSH27 words, four alternate tables and in-place guard words")
+
+
 def main():
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -96,8 +150,13 @@ def main():
     def forward(name):
         return bytes.fromhex(re.search(rf'FUSED{level}_{name}\s*=\s*hex"([a-f0-9]+)"', fused)[1])
 
-    assert inflate(forward("PACKED")) == forward("CODE")
-    print(f"OK: {len(forward('PACKED'))} packed bytes, {len(forward('CODE'))} fused runtime bytes")
+    packed = forward("PACKED")
+    raw = inflate(packed)
+    want = forward("CODE")
+    pin = re.search(rf'FUSED{level}_SEED_HASH\s*=\s*0x([a-f0-9]+)', fused)[1]
+    assert len(raw) + 56 * 79 == len(want) and keccak(raw).hex() == pin
+    verify_forward(raw, want)
+    print(f"OK: {len(packed)} packed bytes, {len(raw)} seed bytes, {len(want)} fused runtime bytes")
     expected = const("CODE")
     assert len(seed) == const("SEED_SIZE") < 12218 and keccak(seed) == const("SEED_HASH")
     assert len(expected) == const("SIZE") <= 24576 and keccak(expected) == const("HASH")

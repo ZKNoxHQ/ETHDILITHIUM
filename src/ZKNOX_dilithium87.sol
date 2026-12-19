@@ -13,7 +13,7 @@ import {
     MATRIX87_SIZE,
     MATRIX87_HASH
 } from "./ZKNOX_matrix87.sol";
-import {_createKernel65, _inflate65, _imageBuffer65} from "./ZKNOX_dilithium65.sol";
+import {_forwardFused, _createKernel65, _inflate65, _imageBuffer65} from "./ZKNOX_dilithium65.sol";
 import {_equalLongChallenge} from "./ZKNOX_kernels.sol";
 import {HelperCallFailed} from "./ZKNOX_shake_fast.sol";
 import {_sampleChallengeInPlace87} from "./ZKNOX_sample4487.sol";
@@ -24,7 +24,7 @@ import {
     KEY_BYTES87
 } from "./ZKNOX_dilithium87_core_packed.sol";
 import {BadLength} from "./ZKNOX_dilithium_core_packed.sol";
-import {FUSED87_PACKED, FUSED87_SIZE, FUSED87_HASH} from "./ZKNOX_fused87.sol";
+import {FUSED87_SEED_HASH, FUSED87_PACKED, FUSED87_SIZE, FUSED87_HASH} from "./ZKNOX_fused87.sol";
 import {_prepareChallenge87} from "./ZKNOX_draw4487.sol";
 import {BadPubKeyBlob} from "./ZKNOX_dilithium_core_packed.sol";
 import {_shake256Prefix64Compact, shake256AnyCompact, sampleInBallCompactTau} from "./ZKNOX_shake_compact.sol";
@@ -58,6 +58,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
     bytes32 internal constant F1600_CODEHASH = 0xc81c32521076a8d972e911488f29316721043e88b33e02914caae8432b89c20b;
 
     bytes32 private constant ROTATED_CODEHASH87 = 0x06761ae3e9735f6f5975a80c0660d47b5c924fc0a92d922c2d23d0c8c048050b;
+    bytes32 private constant V8_CODEHASH87 = 0x6ddf2ced9f45c4a38cc8f93e8a7c3c013e94a45b62c2c3896c7f269bb692b7dd;
     bytes32 private immutable selectedHash87;
 
     /// @notice the bound Keccak-f[1600] helper
@@ -74,7 +75,9 @@ contract ZKNOX_dilithium87 is ISigVerifier {
 
     constructor(address helper) {
         bytes32 runtimeHash = helper.codehash;
-        if (runtimeHash != F1600_CODEHASH && runtimeHash != ROTATED_CODEHASH87) revert BadHelper();
+        if (runtimeHash != F1600_CODEHASH && runtimeHash != ROTATED_CODEHASH87 && runtimeHash != V8_CODEHASH87) {
+            revert BadHelper();
+        }
         selectedHash87 = runtimeHash;
         f1600Helper = helper;
         // Each kernel is constructed in scratch after all live constructor
@@ -87,7 +90,8 @@ contract ZKNOX_dilithium87 is ISigVerifier {
         assembly {
             mstore(0x40, arena)
         }
-        forward87 = _createKernel65(_inflate65(FUSED87_PACKED, FUSED87_SIZE, FUSED87_HASH), FUSED87_HASH);
+        forward87 =
+            _createKernel65(_forwardFused(FUSED87_PACKED, FUSED87_SEED_HASH, FUSED87_SIZE, FUSED87_HASH), FUSED87_HASH);
     }
 
     /**

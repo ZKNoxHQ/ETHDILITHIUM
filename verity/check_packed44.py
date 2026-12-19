@@ -12,7 +12,7 @@ U = 1 << 18
 LANES = sum(1 << (64*i) for i in range(4))
 MOD = (1 << 256) - 1
 LOW, HIGH = 79, U - 79
-PRODUCT = re.compile(r"and\(mulmod\(and\(w,(0x[0-9a-f]+)\),(0x[0-9a-f]+),(0x[0-9a-f]+)\),(0x[0-9a-f]+)\)")
+PRODUCT = re.compile(r"and\((mul(?:mod)?)\(and\(w,(0x[0-9a-f]+)\),(0x[0-9a-f]+)(?:,(0x[0-9a-f]+))?\),(0x[0-9a-f]+)\)")
 SHIFTS = (18, 0, 36)
 
 
@@ -21,17 +21,20 @@ def bit_positions(n):
 
 
 def product_map(source, factor, modulus, keep):
-    assert modulus == MOD
+    assert modulus in (0, MOD)
     # In a product modulo 2^256-1, a bit originally at j contributes
     # to (j+s) mod 256 for each selected shift s. Set every source bit
     # to one to bound all incoming carries by monotonicity.
     arrivals = [[] for _ in range(256)]
     for j in bit_positions(source):
         for s in bit_positions(factor):
-            arrivals[(j+s) % 256].append(j)
+            if modulus or j+s < 256:
+                arrivals[(j+s) % 256].append(j)
     carry = [0]*256
     for _ in range(257):
         updated = [(len(arrivals[i-1]) + carry[i-1]) // 2 for i in range(256)]
+        if not modulus:
+            updated[0] = 0
         if updated == carry:
             break
         carry = updated
@@ -50,8 +53,9 @@ def check_scatter(line, count):
     assert len(terms) == (4 if count == 12 else 2)
     assert PRODUCT.sub("x", line) == "letfieldsZ:=" + "add(x,"*(len(terms)-1) + "x" + ")"*(len(terms)-1)
     mapping = {}
-    for term in terms:
-        for target, source in product_map(*(int(x, 16) for x in term)):
+    for op, *term in terms:
+        assert bool(term[2]) == (op == 'mulmod')
+        for target, source in product_map(*(int(x or "0", 16) for x in term)):
             assert target not in mapping, ("overlapping product targets", target)
             mapping[target] = source
     expected = {}
@@ -61,7 +65,7 @@ def check_scatter(line, count):
         # within each 24-bit triple in the big-endian EVM word.
         i, b = divmod(bit, 18)
         triple, r = divmod(bit, 24)
-        expected[64*(i % 4) + (SHIFTS[i//4] if count == 12 else 0) + b] = 8*(25 - 3*triple) + r
+        expected[64*(i % 4) + (SHIFTS[i//4] if count == 12 else 0) + b] = 8*((25 if count == 12 else 6) - 3*triple) + r
     assert mapping == expected
 
 
@@ -95,6 +99,9 @@ def main():
     for i in range(22):
         n = 12 if i < 21 else 4
         p = 27*i
+        if n == 4:
+            p -= 19
+            swaps = sum(255 << (8*(6-3*j)) for j in range(3))
         assert lines.pop(0) == "{"
         left, mid = f"calldataload({p})", f"calldataload({p+2})"
         assert lines.pop(0) == f"letw:=xor({mid},mul(and(xor({left},{mid}),{swaps:#x}),0x10001))"

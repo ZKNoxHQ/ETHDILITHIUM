@@ -1,5 +1,11 @@
 # VERSION.md — changelog
 
+## [unreleased] — 2026-12-20 — Verity V8 pour ML-DSA-44, 65 et 87
+
+Par rapport à `4f3f8fc`, l’exécution à froid via ERC-1967 économise 3 642, 1 075 et 1 577 gas par vérification sur 100 condensats de 32 octets par niveau. Le déploiement des trois implémentations avec leurs six noyaux et un seul helper SHAKE passe de 35 560 249 à 34 434 381 gas. La version V8 accepte également le helper V7 existant. Les ABI, le stockage et les formats de clés restent inchangés.
+
+Le [rapport V8](verity/V8.md) distingue l’exécution du budget à transmettre au proxy et détaille le surcoût mesuré lorsque SampleInBall doit lire un bloc supplémentaire.
+
 ## [unreleased] — 2026-12-19 — Verity V7 pour ML-DSA-44 et ML-DSA-87
 
 Par rapport à `e450a08`, la vérification à froid via ERC-1967 passe de 508 092 à 487 743 gas pour le 44 et de 860 039 à 833 258 pour le 87. Les moyennes portent sur 100 signatures de condensats de 32 octets avec le helper SHAKE V7. Le déploiement du vérifieur et de ses deux noyaux économise respectivement 540 926 et 657 352 gas. Les deux vérifieurs acceptent aussi le helper d’origine et conservent le code choisi à la création par contrôle de son empreinte. Les [mesures](verity/MLDSA4487.md) distinguent les deux configurations.

@@ -8,12 +8,13 @@ def bits(x):
     return [j for j in range(256) if x >> j & 1]
 
 
-def scatter(expression, swap):
+def scatter(expression, swap, tail=False):
     terms = re.findall(
         r'(mul(?:mod)?)\(and\(w, (0x\w+)\), (0x\w+)(?:, (0x\w+))?\), (0x\w+)',
         expression,
     )
-    assert sorted(t[0] for t in terms) == ['mul', 'mul', 'mulmod', 'mulmod']
+    expected_ops = ['mulmod', 'mulmod'] if tail else ['mul', 'mul', 'mulmod', 'mulmod']
+    assert sorted(t[0] for t in terms) == expected_ops
     actual = {}
     for op, mask, multiplier, modulus, keep in terms:
         assert bool(modulus) == (op == 'mulmod')
@@ -41,6 +42,13 @@ def scatter(expression, swap):
             assert not carry[dst] and dst not in actual
             src, = copies[dst]
             actual[dst] = src
+    if tail:
+        assert len(actual) == 80
+        for bit in range(80):
+            j, k = divmod(bit, 8)
+            src = 8 * (11 - j if j % 2 == 0 else 9 - j) + k
+            assert actual[64 * (bit // 20) + bit % 20] == src
+        return
     assert len(actual) == 240
     for bit in range(240):
         src = 8 * (29 - bit // 8) + bit % 8
@@ -62,6 +70,12 @@ def check(name, lower):
         swap, delta = [int(x, 16) for x in re.findall(r'0x[0-9a-f]+', lines[i])]
         assert delta == 65537 and not (swap & (swap << 16))
         scatter(lines[i + 1], swap)
+    i = next(i for i, line in enumerate(lines) if 'let w := add(' in line)
+    left = sum(255 << (8*j) for j in range(0, 9, 2))
+    right = left << 24
+    expected = f'let w := add(and(calldataload(612), {left:#x}), and(calldataload(614), {right:#x}))'
+    assert lines[i].strip() == expected
+    scatter(lines[i + 1], 0, tail=True)
     # All four lanes use the same bounds. The tail has one field per
     # lane and retains the full mask, including its unused positions.
     lanes = sum(1 << (64 * j) for j in range(4))
@@ -75,7 +89,7 @@ def check(name, lower):
         assert line == f'bad := or(bad, and(add(fieldsZ, {bias}), sub({high}, fieldsZ)))'
     mask = lanes * (2**19 + 2**39 + 2**63)
     assert lines[-5] == f'if and(bad, {mask:#x}) {{'
-    print(f'OK {name}: 21 full windows, 240 bits each without carries, 22 bounds and mask')
+    print(f'OK {name}: 21 full windows and tail without carries, 22 bounds and mask')
 
 
 if __name__ == '__main__':

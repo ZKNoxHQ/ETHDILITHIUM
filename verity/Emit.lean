@@ -459,9 +459,9 @@ theorem row4Bias : (row4Offset * 0x92e0bb0900ca2087) % (2^256) = (2^33)*lanes :=
 def packedWindow20 (lower i : Nat) : Except String S := do
   let tail := i == 21
   let read := fun j => YulExpr.call "calldataload" [.lit (30*i+j)]
-  let w ← if tail then inlineWord swapPairs_model [read 2, read 4]
+  let w ← if tail then inlineWord pairTail_model [.call "calldataload" [.lit 612], .call "calldataload" [.lit 614]]
            else inlineWord gatherDelta_model [read 0,read 2]
-  let group ← if tail then inlineWord tail4_model [.ident "w",.hex (2^256-1)]
+  let group ← if tail then inlineWord tailPacked_model [.ident "w",.hex (2^244-1)]
               else inlineWord scatterWindow_model [.ident "w"]
   let positions := (if tail then 1 else 1 + 2^20 + 2^44)*lanes
   let hi := (2^20-lower)*positions
@@ -496,12 +496,19 @@ def packedYul (blocks : List S) : List S :=
 -- Constant work registers are below the accumulator. An inaccessible
 -- constant falls back to PUSH, which costs the same as DUP.
 abbrev Pool := List Nat
-def zConst (pool : Pool) (depth n : Nat) : Except String String := do
-  let i := pool.idxOf n
-  if i < pool.length && i+depth < 16 then return byteHex (0x80 + i+depth)
+-- The first block has no preceding bad flag. Its registers are
+-- one slot nearer the top, and its own flag starts the accumulator.
+structure Frame where
+  regs : Pool
+  first : Bool
+
+def zConst (pool : Frame) (depth n : Nat) : Except String String := do
+  let i := pool.regs.idxOf n
+  let index := i + depth - (if pool.first then 1 else 0)
+  if i < pool.regs.length && index < 16 then return byteHex (0x80 + index)
   push n
 
-partial def zExpr (pool : Pool) (depth : Nat) : E → Except String String
+partial def zExpr (pool : Frame) (depth : Nat) : E → Except String String
   | .lit n | .hex n => zConst pool depth n
   | .ident "w" | .ident "fieldsZ" => do
     unless 2 ≤ depth && depth ≤ 17 do throw "unreachable packed argument"
@@ -536,7 +543,22 @@ def packedPool (blocks : List S) : Except String Pool := do
   -- at depth three. The first norm constant alone can live at depth two.
   return [base,mask] ++ regs ++ [(hi+b) % 2^256,b]
 
-def packedBlock (pool : Pool) (stmt : S) : Except String String := do
+-- At word 8, change the lifted subtraction register before the
+-- third store. This avoids a second full-width literal for word 9.
+def storeWords (pool : Frame) (stores : List S) : Except String String := do
+  let mut out := ""
+  let mut frame := pool
+  for st in stores do
+    let .exprStmt (.call "mstore" [.lit p,v]) := st | throw "unexpected response store"
+    if p == 272 then
+      let .call "sub" [.hex k,_] := v | throw "expected a lifted subtraction"
+      -- The old register sits under the flag and the grouped fields.
+      out := out ++ (← push k) ++ "9250"
+      frame := {frame with regs := frame.regs.set 0 k}
+    out := out ++ (← zExpr frame 2 v) ++ (← push p) ++ "52"
+  return out
+
+def packedBlock (pool : Frame) (stmt : S) : Except String String := do
   let .block (.let_ "w" w :: .let_ "fieldsZ" g :: rest) := stmt
     | throw "unexpected packed window"
   -- Keep mid below the delta, consuming it in the final XOR.
@@ -567,30 +589,27 @@ def packedBlock (pool : Pool) (stmt : S) : Except String String := do
       (← zExpr pool 5 y) ++ "09" ++ (← zExpr pool 4 s) ++ "1691" ++
       (← zExpr pool 4 r) ++ "16" ++ (← zExpr pool 4 k) ++ "09" ++ (← zExpr pool 3 keep) ++ "1617"
   | _ => throw "unexpected scatter expression"
-  for st in rest.dropLast do
-    let .exprStmt (.call "mstore" [.lit p,v]) := st | throw "unexpected response store"
-    out := out ++ (← zExpr pool 2 v) ++ (← push p) ++ "52"
+  out := out ++ (← storeWords pool rest.dropLast)
   let some (.assign "bad" (.call "or" [.ident "bad", .call "and"
       [.call "add" [.ident "fieldsZ",.hex b], .call "sub" [.hex hi,.ident "fieldsZ"]]])) := rest.getLast?
     | throw "unexpected norm expression"
   -- Compute t = fields+b first. Reuse it for (hi+b)-t = hi-fields
   -- modulo 2^256. This removes one SWAP from every window.
-  return out ++ (← zConst pool 2 b) ++ "0180" ++ (← zConst pool 3 ((hi+b) % 2^256)) ++ "031617"
+  return out ++ (← zConst pool 2 b) ++ "0180" ++ (← zConst pool 3 ((hi+b) % 2^256)) ++ "0316" ++ (if pool.first then "" else "17")
 
 def packedCode (blocks : List S) : Except String String := do
   unless blocks.length == 22 do throw "incorrect packed input length"
   let mut pool ← packedPool blocks
   let mut out := ""
   for n in pool.reverse do out := out ++ (← push n)
-  out := out ++ "5f"
   for (stmt,i) in blocks.zipIdx do
     -- At window boundaries replace only the lifted subtraction constant
     -- below bad by swapping the new base with the dead one.
     if i == 3 || i == 8 then
       let k := ((if i == 3 then 2049 else 1)*8380417+2^19)*lanes
-      out := out ++ (← push k) ++ "9150"
+      if i == 8 then out := out ++ (← push k) ++ "9150"
       pool := pool.set 0 k
-    out := out ++ (← packedBlock pool stmt)
+    out := out ++ (← packedBlock ⟨pool, i == 0⟩ stmt)
   return out ++ (← push normMask) ++ "16"
 
 #print axioms row4Bias

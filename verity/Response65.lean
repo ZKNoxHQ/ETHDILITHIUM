@@ -107,6 +107,20 @@ verity_contract Response65 where
     return (bitOr (bitAnd a 0x000000000000000000000000000fffff000000000000000000000000000fffff)
                   (bitAnd b 0x00000000000fffff000000000000000000000000000fffff0000000000000000))
 
+  -- Align the last ten bytes with the low 96 bits. Reuse the
+  -- 244-bit modulus already resident for the full windows.
+  function pairTail (left : Uint256, right : Uint256) : Uint256 := do
+    return (add (bitAnd left 0xff00ff00ff00ff00ff)
+                (bitAnd right 0xff00ff00ff00ff00ff000000))
+
+  function tailPacked (w : Uint256, modulus : Uint256) : Uint256 := do
+    let a := fullMulMod (bitAnd w 0xff000fff0000ffff000f0000)
+                        0x100000001000000100000001000000000000000000000000 modulus
+    let b := fullMulMod (bitAnd w 0xf000ffff0000fff000ff)
+                        0x10000001000000010000000000000000000000000000000000000100000 modulus
+    return (bitOr (bitAnd a 0xfffff000000000000000000000000000fffff)
+                  (bitAnd b 0xfffff000000000000000000000000000fffff0000000000000000))
+
   -- The first field outside [197, 1048379] flips the next boundary bit.
   function normFlags (fields : Uint256, bias : Uint256, prior : Uint256) : Uint256 := do
     let high := 0xfff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b

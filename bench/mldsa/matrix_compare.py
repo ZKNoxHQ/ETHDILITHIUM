@@ -221,7 +221,7 @@ def pack65(phase, mask):
     return bytes(result)
 
 
-def compare(source, level, wide=None):
+def compare(source, level, wide=None, compact=None):
     if level == 44:
         check_bias44()
     slots = COLUMNS[level] + 1
@@ -240,9 +240,9 @@ def compare(source, level, wide=None):
     )
     costs = set()
     prior_costs = set()
-    if wide is not None:
+    if wide is not None or compact is not None:
         baseline = address(20003)
-        evm.insert_account_info(baseline, pyrevm.AccountInfo(code=generated(level, wide)))
+        evm.insert_account_info(baseline, pyrevm.AccountInfo(code=generated(level, wide or compact)))
 
     def check(mode, i, raw):
         assert len(raw) == input_bytes
@@ -253,10 +253,11 @@ def compare(source, level, wide=None):
         assert len(frame) == slots * (3080 + 1056)
         got = evm.message_call(caller, target, frame, gas=5000000)
         costs.add(evm.result.gas_used - 21000 - 16 * len(frame) + 12 * frame.count(0))
-        if wide is not None:
-            prior = evm.message_call(caller, baseline, raw, gas=5000000)
-            prior_costs.add(evm.result.gas_used - 21000 - 16 * len(raw) + 12 * raw.count(0))
-            assert prior == got, (level, mode, i, "wide kernel")
+        if wide is not None or compact is not None:
+            old = raw if wide is not None else frame
+            prior = evm.message_call(caller, baseline, old, gas=5000000)
+            prior_costs.add(evm.result.gas_used - 21000 - 16 * len(old) + 12 * old.count(0))
+            assert prior == got, (level, mode, i, "reference kernel")
         want = evm.message_call(caller, oracle, prefix + raw, gas=5000000)
         mask = int.from_bytes(raw[start : start + 32], "big")
         assert got == pack(want, mask), (level, mode, i, "packed row")
@@ -280,9 +281,9 @@ def compare(source, level, wide=None):
     for i in range(256):
         check("single hint", i, row[:start] + (1 << i).to_bytes(32, "big") + row[start + 32 :])
     print("OK: 256 isolated hint bits, 3336 matching packed and full rows")
-    if wide is not None:
+    if wide is not None or compact is not None:
         assert len(prior_costs) == 1, prior_costs
-        print("Wide kernel: all 3336 outputs match, previous row execution gas", prior_costs.pop())
+        print("Reference kernel: all 3336 outputs match, previous row execution gas", prior_costs.pop())
     assert len(costs) == 1, costs
     print("Row kernel execution gas, excluding intrinsic and caller overhead", costs.pop())
 
@@ -291,7 +292,9 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("reference", nargs="?", type=Path, default=Path.cwd())
     parser.add_argument("--level", type=int, choices=COLUMNS)
-    parser.add_argument("--wide", type=Path, help="reference tree with 4096-byte split slots")
+    formats = parser.add_mutually_exclusive_group()
+    formats.add_argument("--compact", type=Path, help="reference tree with 3080-byte split slots")
+    formats.add_argument("--wide", type=Path, help="reference tree with 4096-byte split slots")
     args = parser.parse_args()
     for level in [args.level] if args.level else COLUMNS:
-        compare(args.reference, level, args.wide)
+        compare(args.reference, level, args.wide, args.compact)

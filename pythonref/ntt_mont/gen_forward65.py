@@ -31,8 +31,8 @@ def const(k):
 # Mode 3 keeps sums from scratch row zero until middle(0).
 # Exchange selected sums with the four most frequently used phase
 # constants. Keep all sums in DUP16 range until their last use.
-KEPT = (6, 2, 1, 7, 4, 3, 5, 0)
-ROTATE = {2: "high", 1: "scale", 4: "low", 3: "high", 5: "scale", 0: "all"}
+KEPT = (6, 4, 1, 7, 2, 3, 5, 0)
+ROTATE = {4: "high", 1: "scale", 2: "low", 3: "high", 5: "scale", 0: "all"}
 Q = 8380417
 M = const("DOT_M32")
 ALL = (1 << 256) - 1
@@ -114,7 +114,7 @@ def pair():
     op(sub)
 
 
-def split(a, plus, minus, fast):
+def split(a, plus, minus, fast, scale=1):
     if not fast:
         name("rhs")
         align(a, "rhs")
@@ -127,6 +127,11 @@ def split(a, plus, minus, fast):
     dup(index(a))
     dup(2)
     op(add)
+    # This sum will become the buried operand after the SWAP. Apply
+    # its scale now to avoid fetching it again in the last butterfly.
+    if scale != 1:
+        push(scale)
+        op(mul)
     name(plus)
     swap(a)
     op(sub)
@@ -545,15 +550,15 @@ def opposite(k):
 # sums V*A +/- U*B and compensates by 1/V in the in-word products.
 # Candidate pairs use U = centered(root * V, q), keeping the low-word
 # convolution within the bound checked in scaled_key. The sign of U for
-# pairs 1 and 2 also avoids a SWAP before the final subtraction.
+# pairs 0, 1 and 2 also avoids a SWAP before the final subtraction.
 SCALES = (
     ((677, 239), (2891, 2432), (4486, 4159), (1624, 1511)),
-    ((2007, -1061), (7310, 2739), (3902, 21), (1315, -269)),
+    ((3389, 2384), (7310, 2739), (3902, 21), (1315, -269)),
     ((2190, 1169), (2319, 1762), (4766, 697), (1489, -29)),
-    ((6031, -1048), (5849, 3024), (2099, 624), (2647, 373)),
+    ((6391, 279), (5849, 3024), (2099, 624), (2647, 373)),
     ((3011, 1100), (3563, 1445), (3147, 2227), (1327, -360)),
     ((5646, 913), (1736, 153), (3319, 388), (3350, 893)),
-    ((6268, -513), (6429, 2633), (4861, 2325), (3445, -1382)),
+    ((6537, 802), (6429, 2633), (4861, 2325), (3445, -1382)),
     ((4082, 1159), (6347, 1214), (8105, 703), (239, -677)),
 )
 LANES = ALL // (2**64 - 1)
@@ -638,7 +643,7 @@ def middle(j, fast, lifted=False):
         return ((r<<64)+Q-1)//Q + 1
 
     # Before the descending loop mode 3 has q A0 A2 q A1 A3 B0 B2
-    # B1 B3, with A1 and A3 already scaled. The final two adjacent
+    # B1 B3, with all four A operands already scaled. The final two adjacent
     # pairs consume the reserved q's. Modes 1 and 2 also interleave
     # the four phase divisors and exchange indices 1 and 3.
     if fast:
@@ -692,7 +697,7 @@ def middle(j, fast, lifted=False):
             push(compensate(roots[1]))
             op(mul, add)
             phase(True)
-            split("a0", (k, 0), (k, 1), fast)
+            split("a0", (k, 0), (k, 1), fast, SCALES[j][0][0] if k == 0 else 1)
             if k == 0:
                 push(SCALES[j][1][0])
                 op(mul)
@@ -704,7 +709,7 @@ def middle(j, fast, lifted=False):
             push(compensate(factor(-v*r)))
             op(mul, add)
             phase(True)
-            split("b0", (k, 2), (k, 3), fast)
+            split("b0", (k, 2), (k, 3), fast, SCALES[j][2][0] if k == 0 else 1)
             if k == 0:
                 push(SCALES[j][3][0])
                 op(mul)
@@ -768,25 +773,19 @@ def middle(j, fast, lifted=False):
             assert roots[3+k] == factor(root) and (root*v - u) % Q == 0
             push(abs(u))
             op(mul)
-            # Pairs 1 and 3 consume pre-scaled A operands. For the other
-            # two pairs, put the scaled B in the vacated A slot.
-            reverse = k % 2 == 0
-            name("weighted")
-            if reverse:
-                swap((0, k))
-                push(v)
-                op(mul)
+            # All four A operands were scaled at their last use on
+            # top of the stack. Only pair 3 can require a reversed sum.
             assert not extra or k == 3
-            assert u > 0 or k in (0, 3)
+            assert u > 0 or k == 3
             dup("q")
-            dup(index("weighted"))
-            dup(3 if reverse else index((0, k)))
+            dup(2)
+            dup(index((0, k)))
             op(sub if u > 0 else add)
             emit(n + 1, True)
             if k >= 2:
                 dup("q")
                 swap(2)
-                swap("weighted" if reverse else (0, k))
+                swap((0, k))
             op(add if u > 0 else sub)
             emit(n, True)
             continue
@@ -835,9 +834,16 @@ def build(fast, *, lifted=False):
         # back to immediate constants when DUP16 cannot reach them.
         reg("q", Q)
         reg("all", ALL)
-        reg("low", M)
-        reg("scale", Q << 192)
-        reg("high", ALL ^ M)
+        if fast == 3:
+            # The low mask is read one stack slot later, so letting it
+            # start on top keeps every phase access in DUP16 range.
+            reg("high", ALL ^ M)
+            reg("scale", Q << 192)
+            reg("low", M)
+        else:
+            reg("low", M)
+            reg("scale", Q << 192)
+            reg("high", ALL ^ M)
     else:
         reg("high", ALL ^ M)
         reg("scale", Q << 192)

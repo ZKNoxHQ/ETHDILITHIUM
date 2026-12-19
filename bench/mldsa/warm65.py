@@ -38,14 +38,37 @@ PROXY_CODE = (bytes.fromhex("365f5f375f5f365f7f") + SLOT.to_bytes(32, "big")
 PROBES = {44: (499999,), 65: (599999,), 87: (799999, 839999)}
 
 
+def v7_image(*, init=False):
+    """Use the archived V7 payload, or the current payload when byte-identical."""
+    suffix = "_init" if init else ""
+    path = Path(f"test/f1600_65_v7{suffix}.hex")
+    if not path.exists():
+        path = Path(f"test/f1600_65{suffix}.hex")
+    image = unhex(path.read_text())
+    digest = ("85194b76543d34418e186741914925afde0b9f4d21ed06c0ddecc26d0276867e" if init
+              else "06761ae3e9735f6f5975a80c0660d47b5c924fc0a92d922c2d23d0c8c048050b")
+    assert keccak(image).hex() == digest, f"Expected V7 fixture at {path}"
+    return image
+
+
+def helper_code(level, *, previous=False):
+    if previous:
+        if os.getenv("MLDSA_BASE_V7") == "1":
+            return v7_image()
+        mode = "v6" if os.getenv("MLDSA65_BASE_V6") == "1" else "0"
+    else:
+        mode = os.getenv("MLDSA65_PACKED")
+    if mode == "v7":
+        return v7_image()
+    fixture = "test/f1600_65.hex" if mode == "1" else "test/f1600_170.hex"
+    if level == 65 and mode == "v6":
+        fixture = "test/f1600_65_v6.hex"
+    return unhex(Path(fixture).read_text())
+
+
 def contracts(compiled, level=65, *, previous=False):
     suffix = {44: "", 65: "65", 87: "87"}[level]
-    new = not previous and os.getenv("MLDSA65_PACKED") == "1"
-    fixture = "test/f1600_65.hex" if new else "test/f1600_170.hex"
-    if level == 65 and ((previous and os.getenv("MLDSA65_BASE_V6") == "1")
-            or (not previous and os.getenv("MLDSA65_PACKED") == "v6")):
-        fixture = "test/f1600_65_v6.hex"
-    code = {HELPER: unhex(Path(fixture).read_text()), PROXY: PROXY_CODE}
+    code = {HELPER: helper_code(level, previous=previous), PROXY: PROXY_CODE}
     machine = pyrevm.EVM(spec_id="CANCUN")
     machine.insert_account_info(address(HELPER), pyrevm.AccountInfo(code=code[HELPER]))
     creation = unhex((compiled / f"ZKNOX_dilithium{suffix}.bin").read_text())

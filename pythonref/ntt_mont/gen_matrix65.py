@@ -539,22 +539,16 @@ if level == "87":
     # Replace repeated PUSH8 by DUPn in the final column pass. The
     # coefficients with the fewest live operands sit deepest.
     saved = (
-        80 * Q * lanes, e, b, d, f, a, phase_bias,
+        80 * Q * lanes, e, b, c, d, f, a, phase_bias,
         0x16D1F44F6FF35E0, (phase_zero - 80 * Q * lanes) & U, 0xFF00000200801C07,
         0x200200400C02808, 0x200200400C02809, 0x668CF871024FB1E8,
     )
     for value in saved:
         if value == 80 * Q * lanes:
-            dup("lift80")
-            live(value)
-        elif value == phase_bias:
-            assert ((lanes * 0xFFFFFFFF) << 33 & (lanes * 0xFFFFFFFF << 32)) == phase_bias
-            dup("lo")
-            push(33)
-            op(0x1B)
-            dup("hi")
-            op(band)
-            live(value)
+            # The last inverse block already leaves this lift on top.
+            # Reuse the slot instead of duplicating its value.
+            assert h == fixed["lift80"] + 1
+            fixed[value] = fixed.pop("lift80")
         else:
             reg(value, value)
 
@@ -682,8 +676,16 @@ for col in columns:
     op(sub)
     stack[-2:] = ["d2"]
     butterfly("d1", "d2", "p1", "b1")
-    copy_pair("b0", "b1", sub, "V")
-    factor_word(b)
+    # Load b before the difference so DUP16 reaches the register.
+    # This leaves room to share c across all eight columns as well.
+    if saved:
+        factor_word(b)
+        stack.append("scale")
+        copy_pair("b0", "b1", sub, "V")
+        stack.remove("scale")
+    else:
+        copy_pair("b0", "b1", sub, "V")
+        factor_word(b)
     op(mul)
     copy_pair("p0", "p1", add, "U")
     # U enters all four odd outputs with coefficient +1.
@@ -747,41 +749,38 @@ if level == "44":
     # separation from all nonzero boundaries. Residue 0 maps to cell 87.
     assert literal("PHASE_BIAS44") == ((1 << 64) // 88 - (1 << 33)) * lanes
     assert (2**33 + 2**32 + 2**30 + 2) * 88 * Q < 2**64
-    lanes8 = (2**256 - 1) // (2**32 - 1)
-    # Interleave two quartets in eight 32-bit lanes. Within each 64-bit
-    # lane the upper cell comes from the first quartet. Expand one hint
-    # byte directly into this order using eight disjoint 8-bit windows.
-    offsets = [4 + 64 * (i % 4) + 32 * (1 - i // 4) for i in range(8)]
-    # The four-bit offset permits spreading hint bits 4..7 directly.
-    # Use 88 << 4 to place the phase cells at the same bit positions.
+    # Four 64-bit lanes, each with a pair of seven-bit cells. Place
+    # their low bits at 32 and 8. This 24-bit distance matches the
+    # three output bytes per quartet, so the two quartets can share
+    # each packing product without overlapping in the high 48 bits.
+    offsets = [32 + 64 * (i % 4) - 24 * (i // 4) for i in range(8)]
+    flags = sum(1 << shift for shift in offsets)
     spread = sum(1 << (shift - i) for i, shift in enumerate(offsets))
     for bits in range(256):
         target = sum(((bits >> i) & 1) << shift for i, shift in enumerate(offsets))
-        assert ((bits * spread) & (lanes8 << 4)) == target
+        assert ((bits * spread) & (flags)) == target
     push(base)
     op(load)
     live("h")
     reg("S", spread)
-    reg("flags", lanes8 << 4)
+    reg("flags", flags)
     reg("lo32", 0xFFFFFFFF * lanes)
-    reg("hi7", 127 * lanes << 36)
-    reg("lo7", 127 * lanes << 4)
-    reg("40", 40 * lanes8 << 4)
-    reg("128", 128 * lanes8 << 4)
-    # Each source coefficient stores twice its value and one parity
-    # bit. The first quartet is in the high halves of the 64-bit lanes.
-    # Split the six significant bits where they cross byte boundaries.
-    # The upper fragment of the first quartet and lower fragment of
-    # the second can share one product without cross-terms in [208,256).
-    masks = [0, 0, 0]
-    shifts = [set(), set(), set()]
-    targets = [0, 0, 0]
+    reg("hi7", 127 * lanes << 32)
+    reg("lo7", 127 * lanes << 8)
+    reg("40", 40 * flags)
+    reg("128", 128 * flags)
+    # Split the six significant bits of every coefficient at byte
+    # boundaries. Group 1 supplies the middle byte of each quartet,
+    # group 0 supplies the two outer bytes.
+    masks = [0, 0]
+    shifts = [set(), set()]
+    targets = [0, 0]
     for i, lane in enumerate(offsets):
         for j in range(6):
             pos = lane + 1 + j
             byte, bit = divmod(6 * i + j, 8)
             dest = 248 - 8 * byte + bit
-            group = i // 4 + int((6 * i) // 8 < byte)
+            group = int(byte % 3 == 1)
             masks[group] |= 1 << pos
             shifts[group].add(dest - pos)
             targets[group] |= 1 << dest
@@ -811,10 +810,10 @@ if level == "44":
             op(0x51)
             dup("lo32")
             op(band)
-            push(88 << 4)
+            push(88)
             op(mul)
             if j:
-                push(32)
+                push(24)
                 op(shr)
             dup("lo7" if j else "hi7")
             op(band)
@@ -833,9 +832,9 @@ if level == "44":
         op(mul)
         push(4)
         op(shr, 0x18)
-        # Keep v at depth 1, then 2, until the final product.
-        for j in range(3):
-            if j < 2:
+        # Keep v for the second multiplication.
+        for j in range(2):
+            if j == 0:
                 dup(j + 1)
             else:
                 swap(1)

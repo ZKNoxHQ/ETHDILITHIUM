@@ -34,7 +34,7 @@ name = "Compiler"
 LAKE
 lean --version | grep 'version 4.36.0'
 lake build Verity.Macro Verity.Core.Model.DenoteFunctionCalls Compiler.CompilationModel Compiler.Yul.PrettyPrint
-cp "$src"/{Response65,Response44,Order,Order4487,Norm44,Norm87,Bridge,Emit,Emit44,Image4487,Draw4487,SamplePrefix,Compact65}.lean .
+cp "$src"/{Response65,Response44,Order,Order4487,Norm44,Norm87,Bridge,Emit,Emit44,ForwardImage,Image4487,Refill,ShakeTheta,Draw4487,SamplePrefix,Compact65}.lean .
 export LEAN_PATH="$build/.lake/build/lib/lean:$build"
 {
     lean -o Order.olean Order.lean
@@ -50,10 +50,13 @@ export LEAN_PATH="$build/.lake/build/lib/lean:$build"
     lean Emit44.lean
     lean Draw4487.lean
     lean Image4487.lean
+    lean ForwardImage.lean
+    lean Refill.lean
+    lean ShakeTheta.lean
 } | tee axioms.log
 if grep -q sorryAx axioms.log; then exit 1; fi
 cd "$root"
-cp "$build"/generated/{packed.hex,packed.yul,image.yul,inflate.yul,sample.yul,draws.yul,draw.yul,draw.hex,phase.hex,phase.yul,windows.yul,tail.yul,rows.yul,counts.yul} verity/generated/
+cp "$build"/generated/{packed.hex,packed.yul,forward.yul,refill.yul,image.yul,inflate.yul,sample.yul,draws.yul,draw.yul,draw.hex,phase.hex,phase.yul,windows.yul,tail.yul,rows.yul,counts.yul} verity/generated/
 for level in 44 87; do
     cp "$build/generated/"{packed,draw}"$level".{hex,yul} "$build/generated/"{draws,image}"$level.yul" verity/generated/
 done
@@ -62,7 +65,7 @@ from pathlib import Path
 
 target = Path("src/ZKNOX_dilithium65.sol")
 source = target.read_text()
-for key in ("sample", "draws", "image"):
+for key in ("sample", "draws", "image", "forward"):
     begin = "// BEGIN VERITY " + key.upper() + "65"
     end = "// END VERITY " + key.upper() + "65"
     assert source.count(begin) == source.count(end) == 1
@@ -76,7 +79,15 @@ body = Path("verity/generated/inflate.yul").read_text().rstrip()
 body = body.replace("for {", "// The generator pads with an empty final record when necessary.\nfor {", 1)
 source = source[:begin] + body + source[end:]
 target.write_text(source)
+target = Path("src/ZKNOX_shake_compact.sol")
+source = target.read_text()
+begin = "// BEGIN VERITY REFILL"
+end = "// END VERITY REFILL"
+assert source.count(begin) == source.count(end) == 1
+body = Path("verity/generated/refill.yul").read_text().rstrip()
+target.write_text(source[:source.index(begin)+len(begin)]+"\n"+body+"\n            "+source[source.index(end):])
 PYTHON
+forge fmt src/ZKNOX_shake_compact.sol
 for unit in core_dot matrix65 fused65; do
     python3 "pythonref/ntt_mont/gen_$unit.py" 65 > "$build/$unit.sol"
 done

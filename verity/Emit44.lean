@@ -23,7 +23,8 @@ def liftAt (index : Nat) : Nat :=
 def blockAt (i : Nat) : Except String S := do
   let tail := i == 21
   let read := fun j => YulExpr.call "calldataload" [.lit (27*i+j)]
-  let w ← inlineWord gather_model [read 0,read 2]
+  let w ← if tail then inlineWord gatherTail_model [.call "calldataload" [.lit 548], .call "calldataload" [.lit 550]]
+          else inlineWord gather_model [read 0,read 2]
   let g ← inlineWord (if tail then tail4_model else scatter_model) [.ident "w",.hex modWord]
   let b := bias + (if tail then 80*(u+u^2)*lanes else 0)
   let check ← inlineWord normFlags_model [.ident "fieldsZ",.hex b,.ident "bad"]
@@ -56,7 +57,7 @@ def registerPool (blocks : List S) : Except String Pool := do
     (fun a b => decide (a.log2 ≥ b.log2))
   return [liftAt 0,coeff,modWord] ++ products.take 8 ++ [swap, (hi*lanes+bias)%2^256, bias]
 
-def emitBlock (pool : Pool) (stmt : S) : Except String String := do
+def emitBlock (pool : Frame) (stmt : S) : Except String String := do
   let .block (.let_ "w" w :: .let_ "fieldsZ" g :: rest) := stmt
     | throw "unexpected packed 44 window"
   let .call "xor" [mid,.call "mul" [.call "and" [.call "xor" [left,other],mask],k]] := w
@@ -73,31 +74,32 @@ def emitBlock (pool : Pool) (stmt : S) : Except String String := do
       out := out ++ (← zExpr pool 3 a) ++ "01" ++ (← zExpr pool 3 b) ++ "01"
       pure c
     | t => pure t
-  let .call "and" [.call "mulmod" [.call "and" [.ident "w",r],factor,m],keep] := last
-    | throw "unexpected last product"
-  -- [w,sum,m] -> [sum,m,w] via SWAP1 SWAP2.
-  out := out ++ (← zExpr pool 3 m) ++ "9091" ++ (← zExpr pool 4 r) ++ "16" ++
-    (← zExpr pool 4 factor) ++ "09" ++ (← zExpr pool 3 keep) ++ "1601"
-  for st in rest.dropLast do
-    let .exprStmt (.call "mstore" [.lit p,v]) := st | throw "unexpected store"
-    out := out ++ (← zExpr pool 2 v) ++ (← push p) ++ "52"
+  match last with
+  | .call "and" [.call "mulmod" [.call "and" [.ident "w",r],factor,m],keep] =>
+    -- [w,sum,m] -> [sum,m,w] via SWAP1 SWAP2.
+    out := out ++ (← zExpr pool 3 m) ++ "9091" ++ (← zExpr pool 4 r) ++ "16" ++
+      (← zExpr pool 4 factor) ++ "09" ++ (← zExpr pool 3 keep) ++ "1601"
+  | .call "and" [.call "mul" [.call "and" [.ident "w",r],factor],keep] =>
+    out := out ++ "90" ++ (← zExpr pool 3 r) ++ "16" ++
+      (← zExpr pool 3 factor) ++ "02" ++ (← zExpr pool 3 keep) ++ "1601"
+  | _ => throw "unexpected last product"
+  out := out ++ (← storeWords pool rest.dropLast)
   let some (.assign "bad" (.call "or" [.ident "bad", .call "xor"
       [.call "add" [.ident "fieldsZ",.hex b], .call "sub" [.hex h,.ident "fieldsZ"]]])) := rest.getLast?
     | throw "unexpected norm expression"
-  return out ++ (← zConst pool 2 b) ++ "0180" ++ (← zConst pool 3 ((h+b) % 2^256)) ++ "031817"
+  return out ++ (← zConst pool 2 b) ++ "0180" ++ (← zConst pool 3 ((h+b) % 2^256)) ++ "0318" ++ (if pool.first then "" else "17")
 
 def packedPrefix (blocks : List S) : Except String String := do
   unless blocks.length == 22 do throw "invalid window count"
   let mut pool ← registerPool blocks
   let mut out := ""
   for n in pool.reverse do out := out ++ (← push n)
-  out := out ++ "5f"
   for (stmt,i) in blocks.zipIdx do
     if i == 3 || i == 8 then
       let k := liftAt (3*i)
-      out := out ++ (← push k) ++ "9150"
+      if i == 8 then out := out ++ (← push k) ++ "9150"
       pool := pool.set 0 k
-    out := out ++ (← emitBlock pool stmt)
+    out := out ++ (← emitBlock ⟨pool, i == 0⟩ stmt)
   return out ++ (← push normBits) ++ "16"
 
 def generate44 (dir : String) : IO Unit := do

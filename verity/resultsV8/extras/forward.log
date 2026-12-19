@@ -1,0 +1,8 @@
+OK: 4096 equivalent symbolic output bytes for both forward schedules
+OK: 4096 deployed output bytes for input lanes below 2q, including 128 negative-root identities
+original first 56 phases, error bounds 55746347235352576 189698246272527648
+original middle 96 phases, error bounds 287667855544039424 2015640763915485200
+scaled first 50 phases, error bounds 55746347235352576 738627037076129928
+scaled middle 48 phases, error bounds 1318453872135850883 11243904760243216824
+Strict phase error limits 35993616941842432 18446744073709551616
+OK: 128 equivalent low 192-bit words after phase recovery and scaled butterflies

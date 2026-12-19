@@ -12,6 +12,7 @@ import json
 from eth_abi import encode
 from eth_utils import keccak
 import pyrevm
+from warm65 import helper_code as select_helper
 
 if not __debug__:
     raise RuntimeError("Run without -O so assertions are enabled")
@@ -66,18 +67,20 @@ proxy += bytes([0x60, jumpdest]) + bytes.fromhex("573d5ffd5b3d5ff3")
 caller = address(12347)
 helper = address(12345)
 target = address(12349)
-helper_code = unhex(Path("test/f1600_170.hex").read_text())
-# Separate predeployed addresses. The previous implementation remains
-# bound to its original helper across the upgrade.
-helpers = {20000: (helper, helper_code), 20001: (helper, helper_code)}
-if level == 65 and os.getenv("MLDSA65_BASE_V6") == "1":
-    helpers[20000] = (helper, unhex(Path("test/f1600_65_v6.hex").read_text()))
+# The previous verifier remains bound to its original image during the upgrade.
+base_v7 = os.getenv("MLDSA_BASE_V7") == "1"
+packed = os.getenv("MLDSA65_PACKED") in ("1", "v7")
+helpers = {
+    20000: (helper, select_helper(level, previous=True)),
+    20001: (address(12346) if packed else helper, select_helper(level)),
+}
+if base_v7:
+    print("Previous implementation uses V7 SHAKE", keccak(helpers[20000][1]).hex())
+elif level == 65 and os.getenv("MLDSA65_BASE_V6") == "1":
     print("Previous implementation uses V6 SHAKE", keccak(helpers[20000][1]).hex())
-if level == 65 and os.getenv("MLDSA65_PACKED") == "v6":
-    helpers[20001] = (helper, unhex(Path("test/f1600_65_v6.hex").read_text()))
-if os.getenv("MLDSA65_PACKED") == "1":
-    helpers[20001] = (address(12346), unhex(Path("test/f1600_65.hex").read_text()))
+if packed:
     print("Current implementation uses packed SHAKE", keccak(helpers[20001][1]).hex())
+assert helpers[20000][0] != helpers[20001][0] or helpers[20000][1] == helpers[20001][1]
 evm = pyrevm.EVM(spec_id="CANCUN")
 for addr, runtime in helpers.values():
     evm.insert_account_info(addr, pyrevm.AccountInfo(code=runtime))

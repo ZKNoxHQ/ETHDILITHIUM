@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Run from a checkout at this revision or the source ZIP.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+unset PYTHONOPTIMIZE MLDSA65_BASE_V6 MLDSA_BASE_V7
+export FOUNDRY_PROFILE=default
+logs="$PWD/out/v8"
+mkdir -p "$logs/extras"
+extra=$logs/extras
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+base=4f3f8fcd71ceb8842a9aef06343b1a31847a1ae3
+if [[ -d referenceV7/src ]]; then
+    reference="$PWD/referenceV7"
+else
+    git archive "$base" src | tar -xf - -C "$tmp"
+    reference="$tmp"
+fi
+python3 bench/mldsa/forward_equivalence.py | tee "$extra/forward.log"
+python3 verity/check_windows.py | tee "$extra/windows.log"
+python3 verity/check_packed44.py | tee "$extra/permutation44.log"
+for n in 44 65 87; do
+    python3 verity/check_packed.py "$n" | tee "$extra/packed$n.log"
+    python3 verity/check_image.py "$n" | tee "$extra/image$n.log"
+    python3 bench/mldsa/matrix_equivalence.py "$reference/src/ZKNOX_matrix$n.sol" | tee "$extra/symbolic$n.log"
+    python3 bench/mldsa/matrix_compare.py --compact "$reference" --level "$n" | tee "$extra/matrix$n.log"
+done
+python3 verity/check_phase.py | tee "$extra/phase65.log"
+python3 bench/mldsa/phase4487.py | tee "$extra/phase4487.log"
+python3 verity/check_hints.py | tee "$extra/hints65.log"
+python3 verity/check_hints4487.py "$reference" | tee "$extra/hints4487.log"
+python3 verity/check_draw4487.py | tee "$extra/draw.log"
+python3 verity/refill_cost.py "$reference" | tee "$extra/refill.log"
+python3 test/f1600_replay/packed65.py | tee "$extra/helper.log"
+if [[ ${1:-} == --components ]]; then exit 0; fi
+if [[ ! -d js/node_modules ]]; then
+    (cd js && npm ci --ignore-scripts)
+fi
+MLDSA65_PACKED=v7 bash bench/mldsa/replay_all.sh --v8 "$reference" "$logs/reuse" | tee "$logs/reuse.log"
+export MLDSA65_PACKED=1
+bash bench/mldsa/replay_all.sh --v8 "$reference" "$logs" | tee "$logs/replay.log"
+python3 bench/mldsa/negative/run.py > "$extra/negative.json"
+python3 bench/mldsa/trace/compare.py | tee "$extra/trace.log"
+forge test -vv | tee "$extra/forge.log"

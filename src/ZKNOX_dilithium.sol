@@ -14,7 +14,7 @@ import {
     MATRIX44_SIZE,
     MATRIX44_HASH
 } from "./ZKNOX_matrix44.sol";
-import {_createKernel65, _inflate65, _imageBuffer65} from "./ZKNOX_dilithium65.sol";
+import {_forwardFused, _createKernel65, _inflate65, _imageBuffer65} from "./ZKNOX_dilithium65.sol";
 import {HelperCallFailed} from "./ZKNOX_shake_fast.sol";
 import {_sampleChallengeInPlace44} from "./ZKNOX_sample4487.sol";
 import {
@@ -25,7 +25,7 @@ import {
     KEY_BYTES
 } from "./ZKNOX_dilithium_core_packed.sol";
 import {BadLength} from "./ZKNOX_dilithium_core_packed.sol";
-import {FUSED44_PACKED, FUSED44_SIZE, FUSED44_HASH} from "./ZKNOX_fused44.sol";
+import {FUSED44_SEED_HASH, FUSED44_PACKED, FUSED44_SIZE, FUSED44_HASH} from "./ZKNOX_fused44.sol";
 import {_prepareChallenge44} from "./ZKNOX_draw4487.sol";
 import {_shake256Prefix64Compact, shake256AnyCompact, sampleInBallCompact} from "./ZKNOX_shake_compact.sol";
 import {PubKey, Signature} from "./ZKNOX_dilithium_utils.sol";
@@ -54,6 +54,7 @@ contract ZKNOX_dilithium is ISigVerifier {
     bytes32 internal constant F1600_CODEHASH = 0xc81c32521076a8d972e911488f29316721043e88b33e02914caae8432b89c20b;
 
     bytes32 private constant ROTATED_CODEHASH44 = 0x06761ae3e9735f6f5975a80c0660d47b5c924fc0a92d922c2d23d0c8c048050b;
+    bytes32 private constant V8_CODEHASH44 = 0x6ddf2ced9f45c4a38cc8f93e8a7c3c013e94a45b62c2c3896c7f269bb692b7dd;
     bytes32 private immutable selectedHash44;
 
     /// @notice the bound Keccak-f[1600] helper
@@ -70,7 +71,9 @@ contract ZKNOX_dilithium is ISigVerifier {
 
     constructor(address helper) {
         bytes32 runtimeHash = helper.codehash;
-        if (runtimeHash != F1600_CODEHASH && runtimeHash != ROTATED_CODEHASH44) revert BadHelper();
+        if (runtimeHash != F1600_CODEHASH && runtimeHash != ROTATED_CODEHASH44 && runtimeHash != V8_CODEHASH44) {
+            revert BadHelper();
+        }
         selectedHash44 = runtimeHash;
         f1600Helper = helper;
         // Each kernel is constructed in scratch after all live constructor
@@ -83,7 +86,8 @@ contract ZKNOX_dilithium is ISigVerifier {
         assembly {
             mstore(0x40, arena)
         }
-        forward44 = _createKernel65(_inflate65(FUSED44_PACKED, FUSED44_SIZE, FUSED44_HASH), FUSED44_HASH);
+        forward44 =
+            _createKernel65(_forwardFused(FUSED44_PACKED, FUSED44_SEED_HASH, FUSED44_SIZE, FUSED44_HASH), FUSED44_HASH);
     }
 
     /**

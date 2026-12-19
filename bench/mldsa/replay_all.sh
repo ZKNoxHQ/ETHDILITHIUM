@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Rebuild both versions, check ABI/storage and replay all three parameter sets.
 # --4487 [baseline checkout or Git ref] [output] selects the two new ports.
-# MLDSA65_PACKED=1 selects V7 SHAKE only for the current verifier.
+# --v8 [V7 checkout or Git ref] [output] includes all three levels and additional tests.
+# MLDSA65_PACKED=1 selects the latest SHAKE image for the current verifier.
+# MLDSA65_PACKED=v7 retains the V7 runtime with --v8.
 # Set EXTRA_4487_DIR for warm and forwarding checks and 1,024 more signatures per level.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -11,7 +13,21 @@ summary_args=()
 # Last upstream commit with the independent verifier oracles.
 default_base=7cf3811090c9fd675d10b377860d6c02a32d9340
 default_output=out/validation
-if [[ ${1:-} == --4487 ]]; then
+v8=0
+if [[ ${1:-} == --v8 ]]; then
+    shift
+    v8=1
+    summary_args=(--v8)
+    default_base=4f3f8fcd71ceb8842a9aef06343b1a31847a1ae3
+    if [[ -d referenceV7/src ]]; then default_base=referenceV7; fi
+    default_output=out/v8
+    unset MLDSA65_BASE_V6
+    export MLDSA_BASE_V7=1 MLDSA65_PACKED=${MLDSA65_PACKED:-1}
+    if [[ $MLDSA65_PACKED != 1 && $MLDSA65_PACKED != v7 ]]; then
+        echo "--v8 expects MLDSA65_PACKED=1 or MLDSA65_PACKED=v7" >&2
+        exit 1
+    fi
+elif [[ ${1:-} == --4487 ]]; then
     shift
     levels=(44 87)
     summary_args=(--4487)
@@ -74,30 +90,41 @@ replay_level() {
     python -u bench/mldsa/upgrade65.py --level "$level" "$work/previous/compiled" "$work/current/compiled" \
         "$folder/execution.csv" "$folder/receipts.csv" | tee "$folder/upgrade.log"
     python -u bench/mldsa/inheritance65.py "$level" | tee "$folder/inheritance.log"
-    if [[ ${#levels[@]} == 2 && -n ${EXTRA_4487_DIR:-} ]]; then
+    local extras="" suffix=""
+    if [[ $v8 == 1 ]]; then
+        extras="$folder"
+    elif [[ ${#levels[@]} == 2 && -n ${EXTRA_4487_DIR:-} ]]; then
+        extras=$EXTRA_4487_DIR
+        suffix=$level
+    fi
+    if [[ -n $extras ]]; then
         local prev="$work/previous/compiled" curr="$work/current/compiled"
-        mkdir -p "$EXTRA_4487_DIR"
+        mkdir -p "$extras"
         node bench/mldsa/digests65.mjs "$level" |
-            python bench/mldsa/digests65.py "$prev" "$curr" "$EXTRA_4487_DIR/digests$level.csv" "$level" |
-            tee "$EXTRA_4487_DIR/digests$level.log"
+            python bench/mldsa/digests65.py "$prev" "$curr" "$extras/digests$suffix.csv" "$level" |
+            tee "$extras/digests$suffix.log"
         python bench/mldsa/warm65.py --level "$level" "$curr" "$folder/execution.csv" \
-            "$EXTRA_4487_DIR/warm$level.csv" | tee "$EXTRA_4487_DIR/warm$level.log"
-        python bench/mldsa/limit65.py "$curr" "$folder/execution.csv" "$EXTRA_4487_DIR/limit$level.csv" "$level" |
-            tee "$EXTRA_4487_DIR/limit$level.log"
+            "$extras/warm$suffix.csv" | tee "$extras/warm$suffix.log"
+        python bench/mldsa/limit65.py "$curr" "$folder/execution.csv" "$extras/limit$suffix.csv" "$level" |
+            tee "$extras/limit$suffix.log"
     fi
 }
-if [[ ${#levels[@]} == 2 ]]; then
+if [[ ${#levels[@]} == 2 || $v8 == 1 ]]; then
     # Each invocation creates a separate Anvil node on an ephemeral port.
-    replay_level 44 > "$work/replay44.log" 2>&1 &
-    pid44=$!
-    replay_level 87 > "$work/replay87.log" 2>&1 &
-    pid87=$!
+    pids=()
+    for level in "${levels[@]}"; do
+        replay_level "$level" > "$work/replay$level.log" 2>&1 &
+        pids+=("$!")
+    done
     failed=0
-    wait "$pid44" || failed=1
-    wait "$pid87" || failed=1
-    cat "$work/replay44.log" "$work/replay87.log"
+    for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+    for level in "${levels[@]}"; do cat "$work/replay$level.log"; done
     if [[ $failed == 1 ]]; then exit 1; fi
 else
     for level in "${levels[@]}"; do replay_level "$level"; done
 fi
 python bench/mldsa/summary_all.py "$output" "${summary_args[@]}"
+if [[ $v8 == 1 ]]; then
+    python bench/mldsa/osaka.py "$work/previous/compiled" "$work/current/compiled" "$output/shared.csv"
+    python bench/mldsa/check_v8.py "$output" | tee "$output/budgets.csv"
+fi

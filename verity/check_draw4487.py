@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 - ZKNOX
-"""Compare both fused SampleInBall blocks to a scalar SHAKE-256 oracle."""
+"""Compare the three fused SampleInBall blocks to a scalar SHAKE-256 oracle."""
 from hashlib import sha256, shake_256
 from pathlib import Path
 from random import Random
@@ -19,9 +19,11 @@ HARNESS = """// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.25;
 import {_prepareChallenge44, _prepareChallenge87} from "./src/ZKNOX_draw4487.sol";
 
+import {_prepareChallenge65} from "./src/ZKNOX_dilithium65.sol";
+
 contract Check {
     function draws(bytes memory m) external view {
-        require(m.length == 32 || m.length == 64);
+        require(m.length == 32 || m.length == 48 || m.length == 64);
         uint256 slot;
         assembly ("memory-safe") {
             slot := mload(0x40)
@@ -34,6 +36,7 @@ contract Check {
         }
         bytes32 h = keccak256(m);
         uint256 n = m.length == 32 ? _prepareChallenge44(slot,m,address(12345))
+                                   : m.length == 48 ? _prepareChallenge65(slot,m,address(12345))
                                    : _prepareChallenge87(slot,m,address(12345));
         assert(h == keccak256(m));
         assembly ("memory-safe") {
@@ -64,20 +67,22 @@ def sample(stream, weight):
     return coefficients, pos
 
 
-def harness():
+def harness(root=ROOT):
     with TemporaryDirectory() as work:
-        (Path(work) / "src").symlink_to(ROOT / "src", target_is_directory=True)
+        (Path(work) / "src").symlink_to(root / "src", target_is_directory=True)
         (Path(work) / "Check.sol").write_text(HARNESS)
         run(["solc", "--via-ir", "--optimize", "--optimize-runs", "1000000",
              "--evm-version", "osaka", "--bin-runtime", "-o", "out", "--allow-paths",
-             str(ROOT / "src"), "Check.sol"], cwd=work, check=True)
+             str(root / "src") + "," + str(ROOT / "lib"),
+             "InterfaceVerifier/=" + str(ROOT / "lib/InterfaceVerifier/src") + "/",
+             "forge-std/=" + str(ROOT / "lib/forge-std/src") + "/", "Check.sol"], cwd=work, check=True)
         return bytes.fromhex((Path(work) / "out/Check.bin-runtime").read_text())
 
 
 def test(level, weight, challenge, host):
     evm = pyrevm.EVM(spec_id="CANCUN")
-    helper = bytes.fromhex((ROOT / "test/f1600_170.hex").read_text())
-    draw = bytes.fromhex((ROOT / f"verity/generated/draw{level}.hex").read_text())
+    helper = bytes.fromhex((ROOT / "test/f1600_65.hex").read_text())
+    draw = bytes.fromhex((ROOT / f"verity/generated/draw{level if level != 65 else ''}.hex").read_text())
     fused = (ROOT / f"src/ZKNOX_fused{level}.sol").read_text()
     assert draw in bytes.fromhex(re.search(rf'FUSED{level}_CODE\s*=\s*hex"([0-9a-f]+)"', fused)[1])
     evm.insert_account_info(address(12345), pyrevm.AccountInfo(code=helper))
@@ -156,6 +161,32 @@ def test(level, weight, challenge, host):
         refill = sample(stream, weight)[1] > 136
         refills += refill
         assert verify(bytes(challenge), stream, refill) == digests[8*i:8*i+8]
+    # Force two exhausted rate blocks and read a nonuniform
+    # third block. State lane 24 is a counter. The absorb and second
+    # permutations return all ones with a counter in the unused tail.
+    # The third permutation supplies 17 little-endian lanes. This also
+    # checks that a second refill preserves the displaced coefficients.
+    prefix = bytes.fromhex("610320361460135760886100005f3960885ff35b")
+    assert prefix[19] == 0x5b
+    body = bytes.fromhex("6103003560010180600390031561000057")
+    repeat = bytes.fromhex("610300526102206100005f396103205ff3")
+    finish = bytes.fromhex("5b506102206100005f396103205ff3")
+    jump = len(prefix) + len(body) + len(repeat)
+    start = jump + len(finish)
+    ptr = lambda v: v.to_bytes(2, "big")
+    code = (prefix[:11] + ptr(start) + prefix[13:] + body[:-3] + ptr(jump) + body[-1:]
+            + repeat[:8] + ptr(start + 136) + repeat[10:]
+            + finish[:6] + ptr(start + 136 + 544) + finish[8:])
+    assert len(code) == start and code[jump] == 0x5b
+    for accepted in (0, 1, weight//2, weight-2):
+        draws = bytes(rng.randrange(256-weight) for _ in range(accepted))
+        first = rng.randbytes(8) + draws + b"\xff"*(128-accepted)
+        third = bytes(rng.randrange(256-weight) for _ in range(136))
+        lanes = b"".join(bytes(24) + third[k:k+8][::-1] for k in range(0,136,8))
+        image = code + first + bytes([255])*544 + lanes
+        evm.insert_account_info(address(12345), pyrevm.AccountInfo(code=image))
+        verify(bytes(challenge), first + bytes([255])*136 + third, True)
+    print(f"ML-DSA-{level}: 4 multi-block refills matched")
     print(f"ML-DSA-{level}: {cases} SHAKE and {crafted} crafted stream fixtures ({refills} refills)")
     print(f"ML-DSA-{level}: 4096 SHAKE256 cases, {(weight-1)*8} rejection runs "
           f"(including {weight-1} refills), 256 collisions, {weight} additional refills, "
@@ -167,4 +198,5 @@ if __name__ == "__main__":
         raise RuntimeError("Run without -O so assertions are enabled")
     host = harness()
     test(44, 39, 32, host)
+    test(65, 49, 48, host)
     test(87, 60, 64, host)

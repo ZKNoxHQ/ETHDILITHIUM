@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Replay both SHAKE and raw entries of the optional ML-DSA-65 helper."""
+"""Replay both SHAKE and raw entries of the shared V8 SHAKE helper."""
 
 import hashlib
 from pathlib import Path
@@ -22,9 +22,9 @@ def load(tag):
     assert len(code) <= 24576
     print(tag, len(code), 'runtime bytes, Keccak-256', keccak(code).hex())
     init = b'\x61' + len(code).to_bytes(2, 'big') + bytes.fromhex('8061000b5f395ff3') + code
-    if tag == '65':
-        fixture = (ROOT / 'test/f1600_65_init.hex').read_bytes()
-        assert fixture == check_output([sys.executable, '-B', ROOT / 'pythonref/gen_f1600_65.py', '--init'])
+    if tag in ('65_v7', '65'):
+        fixture = (ROOT / f'test/f1600_{tag}_init.hex').read_bytes()
+        assert fixture == check_output([sys.executable, '-B', ROOT / f'pythonref/gen_f1600_{tag}.py', '--init'])
         init = bytes.fromhex(fixture.decode())
         print(tag, 'compressed initcode bytes', len(init))
     machine = pyrevm.EVM(spec_id='CANCUN')
@@ -32,8 +32,8 @@ def load(tag):
     print(tag, 'helper creation gas', machine.result.gas_used)
     assert machine.get_code(created)[:len(code)] == code
     if tag == '65':
-        # The last data byte belongs to the final packed record. The
-        # inflater must refuse to install a modified or truncated image.
+        # The final record may be padding. Reject truncation even if
+        # CODECOPY would silently fill the missing bytes with zeros.
         for damaged in (init[:-1], init[:-1] + bytes([init[-1] ^ 1])):
             try:
                 machine.deploy('0x' + '11' * 20, damaged, gas=8000000)
@@ -46,9 +46,9 @@ def load(tag):
 
 
 def main():
-    old, new = load('65_v6'), load('65')
-    assert keccak(old).hex() == 'd5ff9291ffbbe66c45ff6f7efc67c0f83a74a9f4d7d50c83d8b2583d7eda62c0'
-    assert keccak(new).hex() == '06761ae3e9735f6f5975a80c0660d47b5c924fc0a92d922c2d23d0c8c048050b'
+    old, new = load('65_v7'), load('65')
+    assert keccak(old).hex() == '06761ae3e9735f6f5975a80c0660d47b5c924fc0a92d922c2d23d0c8c048050b'
+    assert keccak(new).hex() == '6ddf2ced9f45c4a38cc8f93e8a7c3c013e94a45b62c2c3896c7f269bb692b7dd'
     vm = pyrevm.EVM(spec_id='CANCUN')
     addresses = ['0x' + x * 20 for x in ('11', '22', '33')]
     for target, code in zip(addresses, (old, new)):
@@ -83,19 +83,22 @@ def main():
     print('OK: 32 SHAKE256 transcripts of length 800 via the raw entry')
 
     sizes = [n for n in range(1025) if n != 800] + [2048, 4096, 8192]
+    sizes.append(1088)
     sizes.extend(rng.randrange(1025, 16385) for _ in range(64))
     for blocks in (12, 31, 90):
         sizes.extend(136*blocks + n for n in (-1, 0, 1, 23, 24, 55, 56, 103, 104, 135))
-    savings = 0
+    savings = {}
     for n in sizes:
         data = rng.randbytes(n)
         previous, a = measure(addresses[0], data)
         current, b = measure(addresses[1], data)
         assert previous == current == hashlib.shake_256(data).digest(136), n
-        if n in (48, 98, 832):
+        if n in (32, 48, 64, 98, 832, 1088):
             print('SHAKE256', n, 'bytes, previous and current frame gas', a, b)
-            savings += a - b
-    print('OK:', len(sizes), 'SHAKE256 messages, frame gas saved on 48 + 98 + 832 bytes', savings)
+            savings[n] = a - b
+    print('OK:', len(sizes), 'SHAKE256 messages')
+    for level, challenge, final in [(44, 32, 832), (65, 48, 832), (87, 64, 1088)]:
+        print(level, 'SHAKE frame gas saved', savings[challenge] + savings[98] + savings[final])
 
 
 if __name__ == '__main__':

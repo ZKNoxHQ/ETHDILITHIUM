@@ -19,7 +19,7 @@
 // compares them with shake256Fast and with the reference SHAKE256. DECISIONS.md ADR-013.
 pragma solidity ^0.8.25;
 
-import {BatchUnsupported, shake256Batch, f1600Fast170} from "./ZKNOX_shake_fast.sol";
+import {HelperCallFailed, BatchUnsupported, shake256Batch, f1600Fast170} from "./ZKNOX_shake_fast.sol";
 
 uint256 constant _SC_M64 = 0xffffffffffffffff;
 
@@ -353,5 +353,59 @@ function _sampleInBallCompactInto(bytes memory cTilde, uint256 tau, address help
         f1600Fast170(st, helper);
         _squeezeBlockCompact(st, dest);
         pos = 0;
+    }
+}
+
+/// @dev The verifier owns a 136-byte rate buffer at poly - 168, with a
+/// 32-byte guard before the length word. Filtering may have overwritten it.
+/// Replay the first squeeze then advance the raw state once per extra block.
+/// This fallback is reached only when the first 128 candidates do not suffice.
+function _refillBall(bytes memory seed, uint256 weight, address helper, uint256[] memory poly) view {
+    if (weight > 64 || seed.length == 800) revert BatchUnsupported();
+    uint256[25] memory st;
+    _absorbCompact(st, seed, helper);
+    uint256 i;
+    uint256 signs;
+    uint256 pos;
+    uint256 rate;
+    bool ok;
+    assembly ("memory-safe") {
+        rate := sub(poly, 168)
+        ok := staticcall(gas(), helper, add(seed, 32), mload(seed), rate, 136)
+        ok := and(ok, eq(returndatasize(), 136))
+        calldatacopy(add(poly, 32), calldatasize(), 2048)
+        i := sub(256, weight)
+        signs := mload(sub(rate, 24))
+        pos := add(rate, 8)
+    }
+    if (!ok) revert HelperCallFailed();
+    signs = _reverseLaneCompact(signs) << 3;
+    while (true) {
+        assembly ("memory-safe") {
+            // BEGIN VERITY REFILL
+            let base := add(poly, 32)
+            let endRate := add(rate, 136)
+            mstore(0, 0x0100000000007fe00000000000000000000000000000000000)
+            for {} lt(pos, endRate) {
+                pos := add(pos, 1)
+            } {
+                let j := byte(0, mload(pos))
+                if iszero(gt(j, i)) {
+                    let pj := add(base, shl(3, xor(j, 3)))
+                    mcopy(add(base, shl(3, xor(i, 3))), pj, 8)
+                    mcopy(pj, and(signs, 8), 8)
+                    signs := shr(1, signs)
+                    i := add(i, 1)
+                    if eq(i, 256) {
+                        pos := endRate
+                    }
+                }
+            }
+            // END VERITY REFILL
+        }
+        if (i == 256) return;
+        f1600Fast170(st, helper);
+        _squeezeBlockCompact(st, rate);
+        pos = rate;
     }
 }
