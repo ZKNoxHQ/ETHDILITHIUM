@@ -370,8 +370,8 @@ for _ in range(20000):
     assert decode(w) == decode_ref(w)
 
 # The legacy masks above are still used by test/zdecoder_diff.t.sol.
-# Check the actual grouped ML-DSA-44 decoder in the generated Yul too.
-decoder44 = CORE.split("function _unpackZRotCalldata")[1].split("// Row i starts")[0]
+# Check the original grouped 18-bit decoder retained by ETHDilithium.
+decoder44 = CORE.split("function _unpackZRotCalldata(")[1].split("// Row i starts")[0]
 terms44 = re.findall(
     r"and\(mulmod\(and\(w,(0x[0-9a-f]+)\),(0x[0-9a-f]+),modulus\),(0x[0-9a-f]+)\)",
     re.sub(r"\s+", "", decoder44),
@@ -414,8 +414,10 @@ hi = limit * (1 + unit + unit**2)
 lo = hi - unit - unit**2 + unit**3
 flags = unit + unit**2 + unit**3
 rep = sum(1 << (64*j) for j in range(4))
-assert int(re.search(r"uint256 mask = (0x[0-9a-f]+);", CORE)[1], 16) == rep * flags
-assert all(hex(x*rep) in CORE for x in (lo, hi, lo + 80*(unit + unit**2)))
+for name in ("_unpackZRotCalldata", "_unpackZRotCalldata44"):
+    fn = CORE.split(f"function {name}(")[1].split("function dilithiumCore1DotCalldata")[0]
+    assert int(re.search(r"uint256 mask = (0x[0-9a-f]+);", fn)[1], 16) == rep * flags
+    assert all(hex(x*rep) in fn for x in (lo, hi, lo + 80*(unit + unit**2)))
 for f in range(unit):
     assert (((f + limit) >> 18) ^ (f > limit)) == (79 <= f <= limit)
 from itertools import product
@@ -430,7 +432,7 @@ for short in (False, True):
 print("4. ML-DSA-44: full and tail rotations, all 262144 encoded coefficients, 1458 boundary triples")
 
 
-# ML-DSA-65 and -87: 20-bit fields, the word read one byte before its 20 bytes
+# ML-DSA-65 and -87: twelve 20-bit fields in each full window.
 Z65 = {k: const(CORE65, "_Z65" + k) for k in ("R1A", "K1A", "R1B", "K1B", "R2A", "K2A", "R2B", "K2B", "TE", "TO")}
 CORE87 = src("ZKNOX_dilithium87_core_dot.sol")
 assert all("_Z65" + k in CORE87 for k in ("R1A", "K1A", "R1B", "K1B", "TE", "TO"))
@@ -438,50 +440,119 @@ M20X4 = const(PACKED65, "_M20X4")
 assert Z65["TE"] & Z65["TO"] == 0 and Z65["TE"] | Z65["TO"] == M20X4
 
 
-# The three full windows each contain the same five sparse products.
-# Read their constants from the deployed-source Yul and verify that
-# no discarded copy can carry into the retained output bits.
-def decoder_products(source, level):
+# Verify the generated covers directly. A cyclic product has an end-around
+# carry over its own width. For MUL, discard all outputs above bit 255.
+def check_rotation(r, k, keep, modulus):
+    width = modulus.bit_length() if modulus else 256
+    assert not modulus or modulus == (1 << width) - 1
+    assert keep < 1 << width
+    cov = [0] * width
+    for bit in range(256):
+        if r >> bit & 1:
+            for j in range(256):
+                if (k >> j) & 1 and (modulus or bit+j < width):
+                    cov[(bit+j) % width] += 1
+    carry = [0] * width
+    while True:
+        prev = carry[:]
+        for j in range(width):
+            if modulus or j+1 < width:
+                carry[(j+1) % width] = (cov[j] + carry[j]) // 2
+        if prev == carry:
+            break
+    # The zero carry origin converges to the largest carry needed
+    # when all selected bits are set. A permanently clear position
+    # excludes the all-one representation of zero for every subset.
+    if modulus:
+        assert any(not (a or b) for a,b in zip(cov, carry))
+    for j in range(width):
+        if keep >> j & 1:
+            assert cov[j] == 1 and not carry[j], (width, j)
+
+
+def decoder_products(source, level, windows):
     decoder = source.split(f"function _unpackZRotCalldata{level}")[1].split("// Row i starts")[0]
     groups = re.findall(
-        r"and\(mulmod\(and\(w,(0x[0-9a-f]+)\),(0x[0-9a-f]+),modulus\),(0x[0-9a-f]+)\)",
+        r"and\((mul(?:mod)?)\(and\(w,(0x[0-9a-f]+)\),(0x[0-9a-f]+)(,modulus|,0x[0-9a-f]+)?\),(0x[0-9a-f]+)\)",
         re.sub(r"\s+", "", decoder),
     )
-    assert len(groups) == 15 and groups == groups[:5] * 3
-    return groups
+    if level == 44:
+        # The final two rotations are identical to the validated
+        # ETHDilithium tail and use the same -2 and 0 load offsets.
+        assert [x[1:3] + x[-1:] for x in groups[-2:]] == terms44[-2:]
+        assert all(x[0] == "mulmod" and x[3] == ",modulus" for x in groups[-2:])
+        groups = groups[:-2]
+    assert len(groups) == 5 * windows and groups == groups[:5] * windows
+    products = []
+    sources = targets = 0
+    for op, mask, factor, arg, target in groups[:5]:
+        assert (op == "mulmod") == bool(arg)
+        modulus = M256 if arg == ",modulus" else int(arg[1:] or "0", 16)
+        r, k, keep = (int(x, 16) for x in (mask, factor, target))
+        assert not (sources & r or targets & keep)
+        sources |= r
+        targets |= keep
+        check_rotation(r, k, keep, modulus)
+        products.append((modulus, r, k, keep))
+    bits, mask, moduli = (
+        (18, M18X4, [202, 220, 240, 0, 0]) if level == 44
+        else (20, M20X4, [256, 244, 0, 0, 252])
+    )
+    # The source mask covers exactly the swapped window with no
+    # dependence on any byte loaded before or after it.
+    start = 5 if level == 44 else 2
+    assert sources == sum(0xFF << (8 * (31 - (i ^ 1))) for i in range(start, 32))
+    assert sources.bit_count() == 12 * bits
+    assert targets == (mask | (mask << bits) | (mask << (2 * bits)))
+    assert [m.bit_length() for m, *_ in products] == moduli
+    return products
 
 
-products = decoder_products(CORE65, 65)
-assert decoder_products(CORE87, 87) == products
-z_products = [tuple(int(x, 16) for x in prod) for prod in products[:5]]
-sources = targets = 0
-for r, k, keep in z_products:
-    assert not (sources & r or targets & keep)
-    sources |= r
-    targets |= keep
-    affected = tainted(r, k)
-    assert affected & keep == 0
-    # At least one bit is always zero, ruling out a cyclic all-ones result.
-    covered = 0
-    for bit in range(256):
-        if (k >> bit) & 1:
-            covered |= mulmod_ones(r, 1 << bit)
-    assert (covered | affected) != M256
-assert sources.bit_count() == 240
-assert targets == (M20X4 | (M20X4 << 20) | (M20X4 << 40))
+# Every lane consumed by the forward transform is in (0, 2q), even
+# before the norm check, since f spans the entire unsigned field.
+for bits, packed, name in ((18, PACKED, "_ZQG1"), (20, PACKED65, "_ZQG1_65")):
+    base = q + (1 << (bits - 1))
+    assert const(packed, name) == base * rep
+    assert 0 < base - ((1 << bits) - 1) <= base < 2 * q
+
+products44 = decoder_products(CORE, 44, 7)
+for w in [M256, *(1 << i for i in range(256)), *(rng.getrandbits(256) for _ in range(20000))]:
+    raw = w.to_bytes(32, "big")
+    # Full loads at -6 and -4. The selected bits must be independent
+    # of the preceding six bytes and of the byte after the window.
+    frame = b"\xff" * 6 + raw[:28]
+    swapped = (int.from_bytes(frame[:32], "big") & SWL) + (int.from_bytes(frame[2:], "big") & SWH)
+    group = sum(
+        (((swapped & r) * k) % (modulus or 2**256)) & keep
+        for modulus, r, k, keep in products44
+    )
+    encoded = int.from_bytes(raw[:27], "little")
+    for i, d in enumerate((0, 36, 18)):
+        expected = word([(encoded >> (18 * (4*i+j))) & 0x3FFFF for j in range(4)])
+        assert ((group >> d) & M18X4) == expected
+
+products65 = decoder_products(CORE65, 65, 7)
+products87 = decoder_products(CORE87, 87, 7)
+assert products65 == products87
 
 
-def decode65(w):
-    # CALLDATALOAD at src-2 and src, with w the original word at src-1.
-    # The outermost foreign byte of each load is removed by its mask.
+def fields20(w, products, order):
     earlier = (0xFF << 248) | (w >> 8)
     later = ((w << 8) | 0xFF) & M256
     swapped = (earlier & SWL) + (later & SWH)
     assert swapped == ((w & SWH) >> 8) + ((w & SWL) << 8)
-    w = swapped
-    group = sum(mulmod_ones(w & r, k) & keep for r, k, keep in z_products)
-    fields = tuple((group >> d) & M20X4 for d in (0, 40, 20))
-    # Cross-check the 10-byte tail and the second group of the legacy decoder.
+    group = sum(
+        (((swapped & r) * k) % (modulus or 2**256)) & keep
+        for modulus, r, k, keep in products
+    )
+    return tuple((group >> d) & M20X4 for d in order)
+
+
+def decode65(w):
+    # Both 20-bit decoders read bytes 1..30 of the reference word
+    # in the low 240 bits. Surrounding bytes are discarded by the masks.
+    fields = fields20((w >> 8) | (0xFF << 248), products65, (0,20,40))
+    w = ((w & SWH) >> 8) + ((w & SWL) << 8)
     for j in (1, 2):
         v = (mulmod_ones(w & Z65[f"R{j}A"], Z65[f"K{j}A"]) & Z65["TE"])
         v |= mulmod_ones(w & Z65[f"R{j}B"], Z65[f"K{j}B"]) & Z65["TO"]
@@ -662,6 +733,16 @@ for m, label in [(44, "44"), (16, "16")]:
     # Between consecutive gamma boundaries both the reference cell and our
     # decoder are monotonic (lifted out of their common circular wrap).
     # All endpoints and neighbours include the zero and q-1 cases.
+    if m == 16:
+        # The 65 and 87 kernels read the previous cell modulo 32.
+        # Each packed addition contributes its own carry (0 or 1)
+        # across lane boundaries. Testing both interval endpoints covers
+        # all phase errors and each bias's independent incoming carry.
+        fused_bias = bias + 31 * (B // 32)
+        assert fused_bias == B - 2**33 and 0 <= fused_bias < B
+        assert (2**33 + error + 2) * 32 * q < B
+        assert error + 1 < 2**33
+        assert fused_bias % (1 << 32) == 0
     gamma = (q - 1) // cells
     rs = {(j * gamma + d) % q for j in range(cells + 1) for d in (-1, 0, 1)}
     for r in rs:
@@ -673,12 +754,16 @@ for m, label in [(44, "44"), (16, "16")]:
             frac = (B * r // q + delta + bias) % B
             cell = ((frac >> 32) * cells) >> 32 if m == 44 else frac >> 59
             assert cell == 2 * high + (low > 0), (m, r, delta)
+            if m == 16:
+                shifted = ((B * r // q + delta + fused_bias) % B) >> 59
+                assert shifted == (cell - 1) % 32
             for h in (0, 1):
                 if m == 44:
                     v = cell + 88 + 4*(cell & h) - 2*h
                     adjusted = (v - 88*((v*187) >> 14)) >> 1
                 else:
                     adjusted = ((cell + 30*h + 4*(cell & h)) >> 1) & 15
+                    assert ((((shifted ^ h) + 1) >> 1) & 15) == adjusted
                 assert adjusted == (high + h * (1 if low > 0 else -1)) % m
     # When numpy is available, check every field element at both extrema.
     # Split B/q into quotient and remainder so the calculation fits uint64.
@@ -694,5 +779,12 @@ for m, label in [(44, "44"), (16, "16")]:
                 rotated = ideal + np.uint64(bias + delta)
                 actual = (((rotated >> 32) * cells) >> 32) if m == 44 else rotated >> 59
                 assert np.array_equal(actual, wanted)
+                if m == 16:
+                    shifted = (ideal + np.uint64(fused_bias + delta)) >> 59
+                    assert np.array_equal((shifted + 1) & 31, wanted)
+                    for h in (0, 1):
+                        corrected = (((shifted ^ h) + 1) >> 1) & 15
+                        expected = ((wanted + 30*h + 4*(wanted & h)) >> 1) & 15
+                        assert np.array_equal(corrected, expected)
 print("6. inverse phase error and hint thresholds: both parameter sets, both hints")
 print("OK")

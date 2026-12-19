@@ -6,8 +6,9 @@
 // Description: the ML-DSA-44 verification kernels of DECISIONS.md ADR-013, same
 // results as the reference forms of ZKNOX_dilithium_core_packed.sol, which stay:
 //
-//   stage 1  dilithiumCore1DotCalldata   hints parsed (_parseHintCalldata44), z decoded
-//            from the calldata without a byte reversal (_unpackZRotCalldata)
+//   stage 1  dilithiumCore1DotCalldata44   hints parsed (_parseHintCalldata44), z decoded
+//            from calldata without a byte reversal (_unpackZRotCalldata44)
+//            ETHDilithium keeps dilithiumCore1DotCalldata and _unpackZRotCalldata
 //   stage 2  dilithiumCore2DotCalldata / dilithiumCore2DotPacked
 //     table  : _tablesDot                             one copy per verification
 //     zHat_j : nttFwMontPackedDotTb(z_j)              canonical lanes, lane split
@@ -766,6 +767,613 @@ function dilithiumCore1DotCalldata(bytes calldata signature)
     if (!hOk) return (false, zp, masks);
     bool normOk;
     (zp, normOk) = _unpackZRotCalldata(signature[32:2336]);
+    ok = normOk;
+    hintMasks = masks;
+}
+
+/// @dev _unpackZPackedLazyCalldata (ZKNOX_dilithium_core_packed.sol)
+///      without the byte reversal of the 32-byte word: same four packed
+///      polynomials, lazy lanes q + gamma1 - f in (0, 2q), same strict norm
+///      check (f in [79, 262065] on every coefficient). Overlapping
+///      loads start six and four bytes before each 27-byte window.
+///      Five sparse products per twelve coefficients. The caller provides a
+///      slice after the 32-byte challenge. The masks discard all surrounding bytes.
+function _unpackZRotCalldata44(bytes calldata zBytes) pure returns (uint256[][] memory zp, bool normOk) {
+    if (zBytes.length != 2304) revert BadLength();
+    // Five 4096-byte slots follow the pointer table. Store each z in the
+    // upper half of its future split slot. The fifth slot is for the challenge.
+    uint256 flags;
+    assembly ("memory-safe") {
+        zp := mload(0x40)
+        mstore(zp, 4)
+        // Each call consumes 576 bytes in three 189-byte iterations and a 9-byte tail.
+        // Return the OR of failed checks in the same bit positions for
+        // every row, then apply the norm mask once across all four.
+        function unpack(src, ptr) -> bad {
+            mstore(ptr, 64)
+            let dst := add(ptr, 32)
+            let modulus := not(0)
+            let end := add(dst, 2016)
+            // In each 27-byte window the byte-pair swap splits every
+            // 18-bit field into two pieces. Five sparse products rotate
+            // all 24 pieces directly into a single norm-check word.
+            // Three products rotate modulo 2^k - 1 with k = 202, 220, 240.
+            // Two regular multiplications discard all high copies.
+            // Each lane stores fields i, i+8 and i+4 at bits 0, 18 and
+            // 36 respectively. Products occupy disjoint output masks.
+            // Full-word stores overwrite all destination bytes.
+            //
+            // For f in [79, 262065], f+(2^18-79) carries and
+            // (2^18-79)-f never borrows. Pack three consecutive 18-bit
+            // slots in each lane. Pre-subtract the expected incoming
+            // carry from the additive bias in bits 18, 36 and 54.
+            // Thus both results agree in those bits iff all fields pass:
+            // the first invalid field flips the next bit of the XOR.
+            // In the tail, raise both unused additive biases by the
+            // even value 80 so the zero placeholders also carry.
+            for {} 1 {} {
+                {
+                    let w :=
+                        add(
+                            and(calldataload(src), 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff),
+                            and(
+                                calldataload(add(src, 2)),
+                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
+                            )
+                        )
+                    let group :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0xff00ffff0000000000000000fffcffff000000000000000000000000),
+                                    0x100000000000000000000000000000010000000000040000,
+                                    0x3ffffffffffffffffffffffffffffffffffffffffffffffffff
+                                ),
+                                0xfff000000000003ffff00000003f000000000003ffff
+                            ),
+                            add(
+                                and(
+                                    mulmod(
+                                        and(w, 0xfff0000ffff0000000000000000ff0003ff000000000000),
+                                        0x40000000400000000000040000000000000004000000000000,
+                                        0xfffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                    ),
+                                    0x3fffc0000000000000000000000000003ffc00000000ffffc0000
+                                ),
+                                add(
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf0003fff0000ffff000300000000000000000000c000ffff),
+                                            0x100000001000000010000000000000000000000000000000000000,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                        ),
+                                        0xffffc0000000000000003ffff0000000000000000003ffff000000000
+                                    ),
+                                    add(
+                                        and(
+                                            mul(
+                                                and(w, 0xc0000000000000000000ffff0000fc00000000000000),
+                                                0x400000000001000000000000000001040000
+                                            ),
+                                            0x3ff000000003003f0000000000000000000000fc00000000000000000000
+                                        ),
+                                        and(
+                                            mul(
+                                                and(w, 0xff0000ffff3fff0000),
+                                                0x40000000004000000040000000000100000000000000
+                                            ),
+                                            0x3fc000000000000000000ffffc00000000000fff0000000000000000000000
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    bad := or(
+                        bad,
+                        xor(
+                            add(group, 0x7ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1),
+                            sub(0x3ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1, group)
+                        )
+                    )
+                    mstore(dst, sub(_ZQG1, and(group, _M18X4)))
+                    mstore(add(dst, 32), sub(_ZQG1, and(shr(36, group), _M18X4)))
+                    mstore(add(dst, 64), sub(_ZQG1, and(shr(18, group), _M18X4)))
+                }
+                {
+                    let w :=
+                        add(
+                            and(
+                                calldataload(add(src, 27)),
+                                0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
+                            ),
+                            and(
+                                calldataload(add(src, 29)),
+                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
+                            )
+                        )
+                    let group :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0xff00ffff0000000000000000fffcffff000000000000000000000000),
+                                    0x100000000000000000000000000000010000000000040000,
+                                    0x3ffffffffffffffffffffffffffffffffffffffffffffffffff
+                                ),
+                                0xfff000000000003ffff00000003f000000000003ffff
+                            ),
+                            add(
+                                and(
+                                    mulmod(
+                                        and(w, 0xfff0000ffff0000000000000000ff0003ff000000000000),
+                                        0x40000000400000000000040000000000000004000000000000,
+                                        0xfffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                    ),
+                                    0x3fffc0000000000000000000000000003ffc00000000ffffc0000
+                                ),
+                                add(
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf0003fff0000ffff000300000000000000000000c000ffff),
+                                            0x100000001000000010000000000000000000000000000000000000,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                        ),
+                                        0xffffc0000000000000003ffff0000000000000000003ffff000000000
+                                    ),
+                                    add(
+                                        and(
+                                            mul(
+                                                and(w, 0xc0000000000000000000ffff0000fc00000000000000),
+                                                0x400000000001000000000000000001040000
+                                            ),
+                                            0x3ff000000003003f0000000000000000000000fc00000000000000000000
+                                        ),
+                                        and(
+                                            mul(
+                                                and(w, 0xff0000ffff3fff0000),
+                                                0x40000000004000000040000000000100000000000000
+                                            ),
+                                            0x3fc000000000000000000ffffc00000000000fff0000000000000000000000
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    bad := or(
+                        bad,
+                        xor(
+                            add(group, 0x7ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1),
+                            sub(0x3ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1, group)
+                        )
+                    )
+                    mstore(add(dst, 96), sub(_ZQG1, and(group, _M18X4)))
+                    mstore(add(dst, 128), sub(_ZQG1, and(shr(36, group), _M18X4)))
+                    mstore(add(dst, 160), sub(_ZQG1, and(shr(18, group), _M18X4)))
+                }
+                {
+                    let w :=
+                        add(
+                            and(
+                                calldataload(add(src, 54)),
+                                0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
+                            ),
+                            and(
+                                calldataload(add(src, 56)),
+                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
+                            )
+                        )
+                    let group :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0xff00ffff0000000000000000fffcffff000000000000000000000000),
+                                    0x100000000000000000000000000000010000000000040000,
+                                    0x3ffffffffffffffffffffffffffffffffffffffffffffffffff
+                                ),
+                                0xfff000000000003ffff00000003f000000000003ffff
+                            ),
+                            add(
+                                and(
+                                    mulmod(
+                                        and(w, 0xfff0000ffff0000000000000000ff0003ff000000000000),
+                                        0x40000000400000000000040000000000000004000000000000,
+                                        0xfffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                    ),
+                                    0x3fffc0000000000000000000000000003ffc00000000ffffc0000
+                                ),
+                                add(
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf0003fff0000ffff000300000000000000000000c000ffff),
+                                            0x100000001000000010000000000000000000000000000000000000,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                        ),
+                                        0xffffc0000000000000003ffff0000000000000000003ffff000000000
+                                    ),
+                                    add(
+                                        and(
+                                            mul(
+                                                and(w, 0xc0000000000000000000ffff0000fc00000000000000),
+                                                0x400000000001000000000000000001040000
+                                            ),
+                                            0x3ff000000003003f0000000000000000000000fc00000000000000000000
+                                        ),
+                                        and(
+                                            mul(
+                                                and(w, 0xff0000ffff3fff0000),
+                                                0x40000000004000000040000000000100000000000000
+                                            ),
+                                            0x3fc000000000000000000ffffc00000000000fff0000000000000000000000
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    bad := or(
+                        bad,
+                        xor(
+                            add(group, 0x7ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1),
+                            sub(0x3ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1, group)
+                        )
+                    )
+                    mstore(add(dst, 192), sub(_ZQG1, and(group, _M18X4)))
+                    mstore(add(dst, 224), sub(_ZQG1, and(shr(36, group), _M18X4)))
+                    mstore(add(dst, 256), sub(_ZQG1, and(shr(18, group), _M18X4)))
+                }
+                {
+                    let w :=
+                        add(
+                            and(
+                                calldataload(add(src, 81)),
+                                0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
+                            ),
+                            and(
+                                calldataload(add(src, 83)),
+                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
+                            )
+                        )
+                    let group :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0xff00ffff0000000000000000fffcffff000000000000000000000000),
+                                    0x100000000000000000000000000000010000000000040000,
+                                    0x3ffffffffffffffffffffffffffffffffffffffffffffffffff
+                                ),
+                                0xfff000000000003ffff00000003f000000000003ffff
+                            ),
+                            add(
+                                and(
+                                    mulmod(
+                                        and(w, 0xfff0000ffff0000000000000000ff0003ff000000000000),
+                                        0x40000000400000000000040000000000000004000000000000,
+                                        0xfffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                    ),
+                                    0x3fffc0000000000000000000000000003ffc00000000ffffc0000
+                                ),
+                                add(
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf0003fff0000ffff000300000000000000000000c000ffff),
+                                            0x100000001000000010000000000000000000000000000000000000,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                        ),
+                                        0xffffc0000000000000003ffff0000000000000000003ffff000000000
+                                    ),
+                                    add(
+                                        and(
+                                            mul(
+                                                and(w, 0xc0000000000000000000ffff0000fc00000000000000),
+                                                0x400000000001000000000000000001040000
+                                            ),
+                                            0x3ff000000003003f0000000000000000000000fc00000000000000000000
+                                        ),
+                                        and(
+                                            mul(
+                                                and(w, 0xff0000ffff3fff0000),
+                                                0x40000000004000000040000000000100000000000000
+                                            ),
+                                            0x3fc000000000000000000ffffc00000000000fff0000000000000000000000
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    bad := or(
+                        bad,
+                        xor(
+                            add(group, 0x7ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1),
+                            sub(0x3ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1, group)
+                        )
+                    )
+                    mstore(add(dst, 288), sub(_ZQG1, and(group, _M18X4)))
+                    mstore(add(dst, 320), sub(_ZQG1, and(shr(36, group), _M18X4)))
+                    mstore(add(dst, 352), sub(_ZQG1, and(shr(18, group), _M18X4)))
+                }
+                {
+                    let w :=
+                        add(
+                            and(
+                                calldataload(add(src, 108)),
+                                0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
+                            ),
+                            and(
+                                calldataload(add(src, 110)),
+                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
+                            )
+                        )
+                    let group :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0xff00ffff0000000000000000fffcffff000000000000000000000000),
+                                    0x100000000000000000000000000000010000000000040000,
+                                    0x3ffffffffffffffffffffffffffffffffffffffffffffffffff
+                                ),
+                                0xfff000000000003ffff00000003f000000000003ffff
+                            ),
+                            add(
+                                and(
+                                    mulmod(
+                                        and(w, 0xfff0000ffff0000000000000000ff0003ff000000000000),
+                                        0x40000000400000000000040000000000000004000000000000,
+                                        0xfffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                    ),
+                                    0x3fffc0000000000000000000000000003ffc00000000ffffc0000
+                                ),
+                                add(
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf0003fff0000ffff000300000000000000000000c000ffff),
+                                            0x100000001000000010000000000000000000000000000000000000,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                        ),
+                                        0xffffc0000000000000003ffff0000000000000000003ffff000000000
+                                    ),
+                                    add(
+                                        and(
+                                            mul(
+                                                and(w, 0xc0000000000000000000ffff0000fc00000000000000),
+                                                0x400000000001000000000000000001040000
+                                            ),
+                                            0x3ff000000003003f0000000000000000000000fc00000000000000000000
+                                        ),
+                                        and(
+                                            mul(
+                                                and(w, 0xff0000ffff3fff0000),
+                                                0x40000000004000000040000000000100000000000000
+                                            ),
+                                            0x3fc000000000000000000ffffc00000000000fff0000000000000000000000
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    bad := or(
+                        bad,
+                        xor(
+                            add(group, 0x7ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1),
+                            sub(0x3ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1, group)
+                        )
+                    )
+                    mstore(add(dst, 384), sub(_ZQG1, and(group, _M18X4)))
+                    mstore(add(dst, 416), sub(_ZQG1, and(shr(36, group), _M18X4)))
+                    mstore(add(dst, 448), sub(_ZQG1, and(shr(18, group), _M18X4)))
+                }
+                {
+                    let w :=
+                        add(
+                            and(
+                                calldataload(add(src, 135)),
+                                0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
+                            ),
+                            and(
+                                calldataload(add(src, 137)),
+                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
+                            )
+                        )
+                    let group :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0xff00ffff0000000000000000fffcffff000000000000000000000000),
+                                    0x100000000000000000000000000000010000000000040000,
+                                    0x3ffffffffffffffffffffffffffffffffffffffffffffffffff
+                                ),
+                                0xfff000000000003ffff00000003f000000000003ffff
+                            ),
+                            add(
+                                and(
+                                    mulmod(
+                                        and(w, 0xfff0000ffff0000000000000000ff0003ff000000000000),
+                                        0x40000000400000000000040000000000000004000000000000,
+                                        0xfffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                    ),
+                                    0x3fffc0000000000000000000000000003ffc00000000ffffc0000
+                                ),
+                                add(
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf0003fff0000ffff000300000000000000000000c000ffff),
+                                            0x100000001000000010000000000000000000000000000000000000,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                        ),
+                                        0xffffc0000000000000003ffff0000000000000000003ffff000000000
+                                    ),
+                                    add(
+                                        and(
+                                            mul(
+                                                and(w, 0xc0000000000000000000ffff0000fc00000000000000),
+                                                0x400000000001000000000000000001040000
+                                            ),
+                                            0x3ff000000003003f0000000000000000000000fc00000000000000000000
+                                        ),
+                                        and(
+                                            mul(
+                                                and(w, 0xff0000ffff3fff0000),
+                                                0x40000000004000000040000000000100000000000000
+                                            ),
+                                            0x3fc000000000000000000ffffc00000000000fff0000000000000000000000
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    bad := or(
+                        bad,
+                        xor(
+                            add(group, 0x7ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1),
+                            sub(0x3ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1, group)
+                        )
+                    )
+                    mstore(add(dst, 480), sub(_ZQG1, and(group, _M18X4)))
+                    mstore(add(dst, 512), sub(_ZQG1, and(shr(36, group), _M18X4)))
+                    mstore(add(dst, 544), sub(_ZQG1, and(shr(18, group), _M18X4)))
+                }
+                {
+                    let w :=
+                        add(
+                            and(
+                                calldataload(add(src, 162)),
+                                0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff
+                            ),
+                            and(
+                                calldataload(add(src, 164)),
+                                0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00
+                            )
+                        )
+                    let group :=
+                        add(
+                            and(
+                                mulmod(
+                                    and(w, 0xff00ffff0000000000000000fffcffff000000000000000000000000),
+                                    0x100000000000000000000000000000010000000000040000,
+                                    0x3ffffffffffffffffffffffffffffffffffffffffffffffffff
+                                ),
+                                0xfff000000000003ffff00000003f000000000003ffff
+                            ),
+                            add(
+                                and(
+                                    mulmod(
+                                        and(w, 0xfff0000ffff0000000000000000ff0003ff000000000000),
+                                        0x40000000400000000000040000000000000004000000000000,
+                                        0xfffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                    ),
+                                    0x3fffc0000000000000000000000000003ffc00000000ffffc0000
+                                ),
+                                add(
+                                    and(
+                                        mulmod(
+                                            and(w, 0xf0003fff0000ffff000300000000000000000000c000ffff),
+                                            0x100000001000000010000000000000000000000000000000000000,
+                                            0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+                                        ),
+                                        0xffffc0000000000000003ffff0000000000000000003ffff000000000
+                                    ),
+                                    add(
+                                        and(
+                                            mul(
+                                                and(w, 0xc0000000000000000000ffff0000fc00000000000000),
+                                                0x400000000001000000000000000001040000
+                                            ),
+                                            0x3ff000000003003f0000000000000000000000fc00000000000000000000
+                                        ),
+                                        and(
+                                            mul(
+                                                and(w, 0xff0000ffff3fff0000),
+                                                0x40000000004000000040000000000100000000000000
+                                            ),
+                                            0x3fc000000000000000000ffffc00000000000fff0000000000000000000000
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    bad := or(
+                        bad,
+                        xor(
+                            add(group, 0x7ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1),
+                            sub(0x3ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1, group)
+                        )
+                    )
+                    mstore(add(dst, 576), sub(_ZQG1, and(group, _M18X4)))
+                    mstore(add(dst, 608), sub(_ZQG1, and(shr(36, group), _M18X4)))
+                    mstore(add(dst, 640), sub(_ZQG1, and(shr(18, group), _M18X4)))
+                }
+                src := add(src, 189)
+                dst := add(dst, 672)
+                if eq(dst, end) { break }
+            }
+            // Tail loads at offsets -2 and 0 isolate the last nine bytes.
+            let w :=
+                add(
+                    and(calldataload(add(src, 4)), 0x00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff),
+                    and(calldataload(add(src, 6)), 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00)
+                )
+            let v :=
+                add(
+                    and(
+                        mulmod(
+                            and(w, 0xff00fc00f000c000000000000000000000000000000000000000000000000000),
+                            0x4000000000000000000100000000000000000004000000000000000000100,
+                            modulus
+                        ),
+                        0x3000000000000000f000000000000003f00000000000000ff
+                    ),
+                    and(
+                        mulmod(
+                            and(w, 0x3ff0fff3fffffff00000000000000000000000000000000000000000000),
+                            0x10000000000000000000400000000000000000010000040000,
+                            modulus
+                        ),
+                        0x3fffc000000000003fff0000000000003ffc0000000000003ff00
+                    )
+                )
+            bad := or(
+                bad,
+                xor(
+                    add(v, 0x8000100003ffb1008000100003ffb1008000100003ffb1008000100003ffb1),
+                    sub(0x3ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1, v)
+                )
+            )
+            mstore(dst, sub(_ZQG1, v))
+        }
+        // Row i starts at zp + 160 + i*4096 + 2048, with its length
+        // one word earlier. Keep the fifth slot reserved for the challenge.
+        let src0 := sub(zBytes.offset, 6)
+        // Include the 5 x 1056 bytes for one public row immediately
+        // after the 5 x 4096 bytes of split operands used by the matrix kernel.
+        mstore(0x40, add(zp, 0x6540))
+        let p0 := add(zp, 2176)
+        mstore(add(zp, 32), p0)
+        flags := unpack(src0, p0)
+        let p1 := add(zp, 6272)
+        mstore(add(zp, 64), p1)
+        flags := or(flags, unpack(add(src0, 576), p1))
+        let p2 := add(zp, 10368)
+        mstore(add(zp, 96), p2)
+        flags := or(flags, unpack(add(src0, 1152), p2))
+        let p3 := add(zp, 14464)
+        mstore(add(zp, 128), p3)
+        flags := or(flags, unpack(add(src0, 1728), p3))
+    }
+    uint256 mask = 0x40001000040000004000100004000000400010000400000040001000040000;
+    normOk = (flags & mask) == 0;
+}
+
+/// @notice First stage of the verification on the signature left in the
+///         calldata, the form of dilithiumCore1PackedCalldata with the z
+///         specialized decoder above: hint encoding validated (weight <= omega) and
+///         turned into four masks, z decoded packed (lazy lanes) with its norm
+///         checked; false means reject.
+/// @param signature the 2420-byte signature, c~ (32) || z (2304) || h (84)
+function dilithiumCore1DotCalldata44(bytes calldata signature)
+    pure
+    returns (bool ok, uint256[][] memory zp, uint256[4] memory hintMasks)
+{
+    (bool hOk, uint256[4] memory masks) = _parseHintCalldata44(signature[2336:2420]);
+    if (!hOk) return (false, zp, masks);
+    bool normOk;
+    (zp, normOk) = _unpackZRotCalldata44(signature[32:2336]);
     ok = normOk;
     hintMasks = masks;
 }

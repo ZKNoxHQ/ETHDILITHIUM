@@ -4,14 +4,20 @@ pragma solidity ^0.8.25;
 
 import {Test} from "forge-std/Test.sol";
 import {F1600Helper} from "./F1600Helper.sol";
-import {FORWARD65_CODE} from "../src/ZKNOX_forward65.sol";
 import {MATRIX44_PACKED, MATRIX44_SIZE, MATRIX44_HASH} from "../src/ZKNOX_matrix44.sol";
 import {MATRIX87_PACKED, MATRIX87_SIZE, MATRIX87_HASH} from "../src/ZKNOX_matrix87.sol";
 import {_kernelImage} from "../src/ZKNOX_kernels.sol";
-import {_deployKernel65, _matrixImage65, _matrixCore65, _sampleChallengeInPlace65} from "../src/ZKNOX_dilithium65.sol";
-import {_matrixCore44, _sampleChallengeInPlace44} from "../src/ZKNOX_dilithium.sol";
-import {_matrixCore87, _sampleChallengeInPlace87} from "../src/ZKNOX_dilithium87.sol";
-import {_unpackZRotCalldata} from "../src/ZKNOX_dilithium_core_dot.sol";
+import {
+    _deployKernel65,
+    _forwardImage65,
+    _matrixImage65,
+    _matrixCore65,
+    _sampleChallengeInPlace65
+} from "../src/ZKNOX_dilithium65.sol";
+import {_matrixCore44} from "../src/ZKNOX_dilithium.sol";
+import {_matrixCore87} from "../src/ZKNOX_dilithium87.sol";
+import {_sampleChallengeInPlace44, _sampleChallengeInPlace87} from "../src/ZKNOX_sample4487.sol";
+import {_unpackZRotCalldata44} from "../src/ZKNOX_dilithium_core_dot.sol";
 import {_unpackZRotCalldata65, _parseHintCalldata65} from "../src/ZKNOX_dilithium65_core_dot.sol";
 import {_unpackZRotCalldata87} from "../src/ZKNOX_dilithium87_core_dot.sol";
 import {_parseHintCalldata44, _parseHintCalldata87} from "../src/ZKNOX_hint_calldata.sol";
@@ -31,7 +37,7 @@ interface IOracleHarness {
     /// hint parser on blob[32 : 32 + omega + k]
     function hints(bytes calldata blob) external pure returns (bool ok, uint256[] memory masks);
 
-    /// SampleInBall into a zeroed 64-word target
+    /// SampleInBall in the production split slot, also checked against the compact sampler
     function sib(bytes calldata ct) external view returns (uint256[] memory c);
 }
 
@@ -76,7 +82,7 @@ contract OracleHarness44 is IOracleHarness {
     constructor(address h) {
         helper = h;
         matrix = _deployKernel65(_kernelImage(MATRIX44_PACKED, MATRIX44_SIZE, MATRIX44_HASH));
-        forward = _deployKernel65(FORWARD65_CODE);
+        forward = _deployKernel65(_forwardImage65());
     }
 
     function w1(bytes calldata key, bytes calldata sig, uint256[] calldata masks)
@@ -84,7 +90,7 @@ contract OracleHarness44 is IOracleHarness {
         view
         returns (bytes memory out)
     {
-        (uint256[][] memory z, bool normOk) = _unpackZRotCalldata(sig[32:2336]);
+        (uint256[][] memory z, bool normOk) = _unpackZRotCalldata44(sig[32:2336]);
         require(normOk, "norm");
         bytes memory challenge;
         assembly ("memory-safe") {
@@ -102,7 +108,7 @@ contract OracleHarness44 is IOracleHarness {
     }
 
     function zDecode(bytes calldata sig) external pure returns (bytes32, bool) {
-        (uint256[][] memory z, bool normOk) = _unpackZRotCalldata(sig[32:2336]);
+        (uint256[][] memory z, bool normOk) = _unpackZRotCalldata44(sig[32:2336]);
         return (_rowsHash(z), normOk);
     }
 
@@ -113,8 +119,22 @@ contract OracleHarness44 is IOracleHarness {
     }
 
     function sib(bytes calldata ct) external view returns (uint256[] memory c) {
-        c = new uint256[](64);
-        _sampleInBallCompactInto(ct, 39, helper, c);
+        require(ct.length == 32);
+        // Reserve the split slots up to and including the last 4096-byte slot.
+        // As in w1(), the challenge and its output share that slot.
+        uint256[][] memory z;
+        bytes memory challenge;
+        assembly ("memory-safe") {
+            z := mload(0x40)
+            mstore(0x40, add(z, 0x50a0))
+            challenge := add(z, 0x40a0)
+            mstore(challenge, 32)
+            calldatacopy(add(challenge, 32), ct.offset, 32)
+        }
+        c = _sampleChallengeInPlace44(z, challenge, helper);
+        uint256[] memory ref = new uint256[](64);
+        _sampleInBallCompactInto(ct, 39, helper, ref);
+        require(c.length == 64 && keccak256(abi.encodePacked(c)) == keccak256(abi.encodePacked(ref)), "sampler");
     }
 }
 
@@ -126,7 +146,7 @@ contract OracleHarness65 is IOracleHarness {
     constructor(address h) {
         helper = h;
         matrix = _deployKernel65(_matrixImage65());
-        forward = _deployKernel65(FORWARD65_CODE);
+        forward = _deployKernel65(_forwardImage65());
     }
 
     function w1(bytes calldata key, bytes calldata sig, uint256[] calldata masks)
@@ -163,8 +183,22 @@ contract OracleHarness65 is IOracleHarness {
     }
 
     function sib(bytes calldata ct) external view returns (uint256[] memory c) {
-        c = new uint256[](64);
-        _sampleInBallCompactInto(ct, 49, helper, c);
+        require(ct.length == 48);
+        // Reserve the split slots up to and including the last 4096-byte slot.
+        // As in w1(), the challenge and its output share that slot.
+        uint256[][] memory z;
+        bytes memory challenge;
+        assembly ("memory-safe") {
+            z := mload(0x40)
+            mstore(0x40, add(z, 0x60c0))
+            challenge := add(z, 0x50c0)
+            mstore(challenge, 48)
+            calldatacopy(add(challenge, 32), ct.offset, 48)
+        }
+        c = _sampleChallengeInPlace65(z, challenge, helper);
+        uint256[] memory ref = new uint256[](64);
+        _sampleInBallCompactInto(ct, 49, helper, ref);
+        require(c.length == 64 && keccak256(abi.encodePacked(c)) == keccak256(abi.encodePacked(ref)), "sampler");
     }
 }
 
@@ -176,7 +210,7 @@ contract OracleHarness87 is IOracleHarness {
     constructor(address h) {
         helper = h;
         matrix = _deployKernel65(_kernelImage(MATRIX87_PACKED, MATRIX87_SIZE, MATRIX87_HASH));
-        forward = _deployKernel65(FORWARD65_CODE);
+        forward = _deployKernel65(_forwardImage65());
     }
 
     function w1(bytes calldata key, bytes calldata sig, uint256[] calldata masks)
@@ -213,8 +247,22 @@ contract OracleHarness87 is IOracleHarness {
     }
 
     function sib(bytes calldata ct) external view returns (uint256[] memory c) {
-        c = new uint256[](64);
-        _sampleInBallCompactInto(ct, 60, helper, c);
+        require(ct.length == 64);
+        // Reserve the split slots up to and including the last 4096-byte slot.
+        // As in w1(), the challenge and its output share that slot.
+        uint256[][] memory z;
+        bytes memory challenge;
+        assembly ("memory-safe") {
+            z := mload(0x40)
+            mstore(0x40, add(z, 0x8100))
+            challenge := add(z, 0x7100)
+            mstore(challenge, 64)
+            calldatacopy(add(challenge, 32), ct.offset, 64)
+        }
+        c = _sampleChallengeInPlace87(z, challenge, helper);
+        uint256[] memory ref = new uint256[](64);
+        _sampleInBallCompactInto(ct, 60, helper, ref);
+        require(c.length == 64 && keccak256(abi.encodePacked(c)) == keccak256(abi.encodePacked(ref)), "sampler");
     }
 }
 

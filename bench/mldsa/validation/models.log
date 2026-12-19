@@ -1,0 +1,15 @@
+ML-DSA-44 expected 215 valid and 215 invalid
+ML-DSA-65 expected 215 valid and 215 invalid
+ML-DSA-87 expected 215 valid and 215 invalid
+120 checks complete
+240 checks complete
+360 checks complete
+490 checks complete
+610 checks complete
+730 checks complete
+850 checks complete
+968 checks complete
+1088 checks complete
+1208 checks complete
+OK: 1290 decisions checked separately with both executable Lean models. No XOF exhaustion.
+OK: 3 detailed traces, serialized keys, signed sample, mu, w1, both phase endpoints, c2.

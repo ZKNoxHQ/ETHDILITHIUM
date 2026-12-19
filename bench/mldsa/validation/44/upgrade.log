@@ -1,0 +1,36 @@
+ML-DSA-44
+previous runtime bytes 9103 creation gas 9158408
+initcode bytes with argument 40786
+matrix runtime bytes 20267 stack peak 24 keccak256 9548df6740146d1835ef873b273b039a25ca9255b5fa1a329b4eed87e346cc7b
+forward runtime bytes 11668 stack peak 26 keccak256 a94c5e6a99fa1990638f37effe88391b515ff6b1170c30182d9d047d565d3711
+current runtime bytes 12486 creation gas 11748129
+initcode bytes with argument 42829
+matrix runtime bytes 23334 stack peak 35 keccak256 406656b8df353c1c2ac2ef4039512be582140dd17b7c49c8abd1604293bf58f0
+forward runtime bytes 15983 stack peak 26 keccak256 17316b0fc4870fff68c0d114f5ba531c84c8054a6051f3366e1db1849520f356
+OK 20000 38 returns and 25 reverts, sentinel intact
+OK 20001 38 returns and 25 reverts, sentinel intact
+setKey direct 20000 raw 295961 execution 5277 with floor 695210
+setKey direct 20001 raw 295961 execution 5277 with floor 695210
+setKey proxy 20000 raw 307567 execution 16883 with floor 695210
+setKey proxy 20001 raw 307567 execution 16883 with floor 695210
+KAT0 direct 20000 raw 892913 execution 562329 with floor 892913
+KAT0 direct 20001 raw 848162 execution 517578 with floor 848162
+KAT0 proxy 20000 raw 903263 execution 572679 with floor 903263
+KAT0 proxy 20001 raw 858512 execution 527928 with floor 858512
+Wallet0 direct 20000 raw 890691 execution 560891 with floor 890691
+Wallet0 direct 20001 raw 846386 execution 516586 with floor 846386
+Wallet0 proxy 20000 raw 900997 execution 571197 with floor 900997
+Wallet0 proxy 20001 raw 856692 execution 526892 with floor 856692
+Checked 335 unique calls on two implementations, direct and proxy
+anvil/v1.7.1 Osaka local receipt cross-check
+previous creation gas 9158408
+Osaka PQCsignKAT_Dilithium2.rsp count 0 previous direct execution from trace 562329
+Osaka Wallet32 0 previous direct execution from trace 560891
+Osaka PQCsignKAT_Dilithium2.rsp count 0 previous proxy execution from trace 572679
+Osaka Wallet32 0 previous proxy execution from trace 571197
+current creation gas 11748129
+Osaka PQCsignKAT_Dilithium2.rsp count 0 current direct execution from trace 517578
+Osaka Wallet32 0 current direct execution from trace 516586
+Osaka PQCsignKAT_Dilithium2.rsp count 0 current proxy execution from trace 527928
+Osaka Wallet32 0 current proxy execution from trace 526892
+Matched 1340 transaction receipts and eth_call results

@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.25;
+
+import {dilithiumCore1DotCalldataLEVEL} from "./src/ZKNOX_dilithiumSUFFIX_core_dot.sol";
+import {_sampleChallengeInPlaceLEVEL} from "./src/ZKNOX_dilithiumSUFFIX.sol";
+import {_transcript} from "./src/ZKNOX_kernels.sol";
+import {shake256AnyCompact} from "./src/ZKNOX_shake_compact.sol";
+
+// Only for tests. The production verifier remains unmodified.
+contract TraceLEVEL {
+    function decode(bytes calldata sig, address helper)
+        external
+        view
+        returns (uint256[][] memory z, uint256[ROWS] memory masks, uint256[] memory c)
+    {
+        bool ok;
+        (ok, z, masks) = dilithiumCore1DotCalldataLEVEL(sig);
+        require(ok);
+        c = _sampleChallengeInPlaceLEVEL(z, sig[0:CHALLENGE], helper);
+    }
+
+    function hashes(bytes calldata tr, bytes calldata msg_, bytes calldata ctx, bytes calldata w1, address helper)
+        external
+        view
+        returns (bytes memory preimage, bytes memory mu, bytes memory digest)
+    {
+        require(tr.length == 64 && ctx.length <= 255);
+        preimage = _transcript(msg_, ctx);
+        assembly ("memory-safe") {
+            calldatacopy(add(preimage, 32), tr.offset, 64)
+        }
+        mu = shake256AnyCompact(preimage, 64, helper);
+        digest = shake256AnyCompact(abi.encodePacked(mu, w1), CHALLENGE, helper);
+    }
+}

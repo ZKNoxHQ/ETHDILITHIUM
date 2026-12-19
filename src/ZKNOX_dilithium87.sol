@@ -7,12 +7,10 @@
 pragma solidity ^0.8.25;
 
 import {MATRIX87_PACKED, MATRIX87_SIZE, MATRIX87_HASH} from "./ZKNOX_matrix87.sol";
-import {FORWARD65_CODE} from "./ZKNOX_forward65.sol";
-import {_deployKernel65} from "./ZKNOX_dilithium65.sol";
-import {_kernelImage, _transcript, _finalChallenge} from "./ZKNOX_kernels.sol";
+import {_deployKernel65, _forwardImage65} from "./ZKNOX_dilithium65.sol";
+import {_kernelImage, _transcript, _finalChallenge, _equalLongChallenge} from "./ZKNOX_kernels.sol";
 import {HelperCallFailed} from "./ZKNOX_shake_fast.sol";
-import {_writePhaseHint16Overlap} from "./ZKNOX_dilithium_phase_hint.sol";
-import {_sampleInBallCompactInto} from "./ZKNOX_shake_compact.sol";
+import {_sampleChallengeInPlace87} from "./ZKNOX_sample4487.sol";
 import {
     dilithiumCore1Packed87,
     dilithiumCore2Packed87,
@@ -70,7 +68,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
         if (helper.codehash != F1600_CODEHASH) revert BadHelper();
         f1600Helper = helper;
         matrix87 = _deployKernel65(_kernelImage(MATRIX87_PACKED, MATRIX87_SIZE, MATRIX87_HASH));
-        forward87 = _deployKernel65(FORWARD65_CODE);
+        forward87 = _deployKernel65(_forwardImage65());
     }
 
     /**
@@ -177,10 +175,9 @@ contract ZKNOX_dilithium87 is ISigVerifier {
             calldatacopy(add(challenge, 32), signature.offset, 64)
         }
         _sampleChallengeInPlace87(z, challenge, f1600Helper);
-        bytes32 commitment = keccak256(challenge);
         bytes memory w1 = _matrixCore87(pk, z, masks, matrix87, forward87);
         bytes calldata tr = pk[KEY_POLYS87 * POLY_BYTES87 + 32:KEY_BYTES87];
-        return _finalChallenge(transcript, tr, w1, f1600Helper, 64, commitment);
+        return _finalChallenge(transcript, tr, w1, f1600Helper, 64, signature);
     }
 
     /**
@@ -205,23 +202,8 @@ contract ZKNOX_dilithium87 is ISigVerifier {
         bytes memory mu = shake256AnyCompact(abi.encodePacked(pk.tr, mPrime), 64, f1600Helper);
         bytes memory finalHash = shake256AnyCompact(abi.encodePacked(mu, wPrimeBytes), 64, f1600Helper);
 
-        return keccak256(finalHash) == keccak256(signature.cTilde);
+        return _equalLongChallenge(finalHash, signature.cTilde);
     }
-}
-
-/// @dev Requires z from _unpackZRotCalldata87. Write the sampled
-/// polynomial in the high 2 KiB of slot 7, beyond the 256-byte table.
-function _sampleChallengeInPlace87(uint256[][] memory z, bytes memory challenge, address helper)
-    view
-    returns (uint256[] memory cNtt)
-{
-    assembly ("memory-safe") {
-        cNtt := add(z, 0x78e0)
-        mstore(cNtt, 64)
-        // The reserved region can contain stale data. Zero all lanes.
-        calldatacopy(add(cNtt, 32), calldatasize(), 2048)
-    }
-    _sampleInBallCompactInto(challenge, 60, helper, cNtt);
 }
 
 /// @dev The 8 split slots use 4096 bytes each. The EVM copies a
@@ -237,37 +219,77 @@ function _matrixCore87(
     uint256 zs;
     bool ok = true;
     assembly ("memory-safe") {
+        // BEGIN gen_frames4487
+        // The response decoder and challenge sampler guarantee 64-bit lanes below 2q.
         zs := add(zp, 256)
-        for { let p := zs } lt(p, add(zs, 0x8000)) { p := add(p, 4096) } {
-            ok := and(ok, staticcall(gas(), forward, add(p, 2048), 2048, p, 4096))
-            ok := and(ok, eq(returndatasize(), 4096))
-        }
+        ok := staticcall(gas(), forward, add(zs, 2048), 2048, add(zs, 0), 4096)
+        ok := and(ok, eq(returndatasize(), 4096))
+        ok := and(ok, staticcall(gas(), forward, add(zs, 6144), 2048, add(zs, 4096), 4096))
+        ok := and(ok, eq(returndatasize(), 4096))
+        ok := and(ok, staticcall(gas(), forward, add(zs, 10240), 2048, add(zs, 8192), 4096))
+        ok := and(ok, eq(returndatasize(), 4096))
+        ok := and(ok, staticcall(gas(), forward, add(zs, 14336), 2048, add(zs, 12288), 4096))
+        ok := and(ok, eq(returndatasize(), 4096))
+        ok := and(ok, staticcall(gas(), forward, add(zs, 18432), 2048, add(zs, 16384), 4096))
+        ok := and(ok, eq(returndatasize(), 4096))
+        ok := and(ok, staticcall(gas(), forward, add(zs, 22528), 2048, add(zs, 20480), 4096))
+        ok := and(ok, eq(returndatasize(), 4096))
+        ok := and(ok, staticcall(gas(), forward, add(zs, 26624), 2048, add(zs, 24576), 4096))
+        ok := and(ok, eq(returndatasize(), 4096))
+        ok := and(ok, staticcall(gas(), forward, add(zs, 30720), 2048, add(zs, 28672), 4096))
+        ok := and(ok, eq(returndatasize(), 4096))
     }
     if (!ok) revert HelperCallFailed();
 
-    // Reserve room for mu immediately before w1. As in the original
-    // kernel, the last store of the hint writer may overwrite 24 bytes
-    // of scratch after w1, so leave a full word before the accumulator.
-    uint256[] memory row;
+    // Replace the first unused polynomial header with this row's hint mask.
+    // The packed result goes directly into w1. Reserve space for mu before it.
     assembly ("memory-safe") {
         wPrimeBytes := add(mload(0x40), 32)
         mstore(wPrimeBytes, 1024)
-        row := add(wPrimeBytes, 1088)
-        mstore(row, 64)
-        mstore(0x40, add(row, 2080))
+        mstore(0x40, add(wPrimeBytes, 1056))
+        let k := key.offset
+        let base := add(zs, 0x8000)
+        mstore(base, mload(add(hintMasks, 0)))
+        calldatacopy(add(base, 32), add(k, 32), 7360)
+        calldatacopy(add(base, 7392), add(k, 59136), 1056)
+        ok := staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 32), 128)
+        ok := and(ok, eq(returndatasize(), 128))
+        mstore(base, mload(add(hintMasks, 32)))
+        calldatacopy(add(base, 32), add(k, 7424), 7360)
+        calldatacopy(add(base, 7392), add(k, 60192), 1056)
+        ok := and(ok, staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 160), 128))
+        ok := and(ok, eq(returndatasize(), 128))
+        mstore(base, mload(add(hintMasks, 64)))
+        calldatacopy(add(base, 32), add(k, 14816), 7360)
+        calldatacopy(add(base, 7392), add(k, 61248), 1056)
+        ok := and(ok, staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 288), 128))
+        ok := and(ok, eq(returndatasize(), 128))
+        mstore(base, mload(add(hintMasks, 96)))
+        calldatacopy(add(base, 32), add(k, 22208), 7360)
+        calldatacopy(add(base, 7392), add(k, 62304), 1056)
+        ok := and(ok, staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 416), 128))
+        ok := and(ok, eq(returndatasize(), 128))
+        mstore(base, mload(add(hintMasks, 128)))
+        calldatacopy(add(base, 32), add(k, 29600), 7360)
+        calldatacopy(add(base, 7392), add(k, 63360), 1056)
+        ok := and(ok, staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 544), 128))
+        ok := and(ok, eq(returndatasize(), 128))
+        mstore(base, mload(add(hintMasks, 160)))
+        calldatacopy(add(base, 32), add(k, 36992), 7360)
+        calldatacopy(add(base, 7392), add(k, 64416), 1056)
+        ok := and(ok, staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 672), 128))
+        ok := and(ok, eq(returndatasize(), 128))
+        mstore(base, mload(add(hintMasks, 192)))
+        calldatacopy(add(base, 32), add(k, 44384), 7360)
+        calldatacopy(add(base, 7392), add(k, 65472), 1056)
+        ok := and(ok, staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 800), 128))
+        ok := and(ok, eq(returndatasize(), 128))
+        mstore(base, mload(add(hintMasks, 224)))
+        calldatacopy(add(base, 32), add(k, 51776), 7360)
+        calldatacopy(add(base, 7392), add(k, 66528), 1056)
+        ok := and(ok, staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 928), 128))
+        ok := and(ok, eq(returndatasize(), 128))
+        // END gen_frames4487
     }
-    unchecked {
-        for (uint256 i; i < 8; ++i) {
-            assembly ("memory-safe") {
-                let base := add(zs, 0x8000)
-                calldatacopy(base, add(key.offset, mul(i, 7392)), 7392)
-                calldatacopy(add(base, 7392), add(add(key.offset, 59136), mul(i, 1056)), 1056)
-                ok := staticcall(gas(), matrix, zs, 0xa100, add(row, 32), 2048)
-                ok := and(ok, eq(returndatasize(), 2048))
-            }
-            if (!ok) revert HelperCallFailed();
-            _writePhaseHint16Overlap(hintMasks[i], row, wPrimeBytes, i);
-        }
-        assembly ("memory-safe") { calldatacopy(add(wPrimeBytes, 1056), calldatasize(), 24) }
-    }
+    if (!ok) revert HelperCallFailed();
 }

@@ -346,10 +346,10 @@ function _matvecRowDotCalldata87(uint256 aRowCd, uint256 zs, uint256 t1Cd, uint2
 }}
 """
 
-def z_windows(mode):
-    """Emit the three-window loop body and the final four-field tail.
+def z_windows(mode, *, legacy=False):
+    """Emit the full-window loop body and the final four-field tail.
 
-    Each polynomial has 7 x (3 x 12) + 4 coefficients. A window is 27 bytes
+    Each polynomial has 21 x 12 + 4 coefficients. A window is 27 bytes
     for ML-DSA-44 and 30 bytes for ML-DSA-65 and ML-DSA-87. The lower limit
     is beta + 1 in the unsigned encoding of a signature coefficient.
     """
@@ -362,7 +362,7 @@ def z_windows(mode):
     lo = hi - unit - unit**2 + unit**3
     skip = (minimum + 1) * (unit + unit**2)
 
-    def products(positions, start_bit, cover):
+    def products(positions, start_bit, cover, widths=None):
         # Paired bytes form little-endian 16-bit chunks. Each field spans
         # two chunks and maps to its own packed slot in a 64-bit lane.
         pieces = []
@@ -378,12 +378,19 @@ def z_windows(mode):
         # product do not carry into kept bits, checked in model_ntt_dot.py.
         assert sorted(k for subset in cover for k in subset) == list(range(len(pieces)))
         terms = []
-        for subset in cover:
+        for index, subset in enumerate(cover):
+            width = widths[index] if widths else 256
             parts = [pieces[k] for k in subset]
             source = sum(((1 << n) - 1) << a for a, b, n in parts)
             target = sum(((1 << n) - 1) << b for a, b, n in parts)
-            factor = sum(1 << d for d in {(b - a) % 256 for a, b, n in parts})
-            terms.append(f"and(mulmod(and(w, {hex(source)}), {hex(factor)}, modulus), {hex(target)})")
+            factor = sum(1 << d for d in {(b - a) % width for a, b, n in parts})
+            # Pure left shifts need no end-around carry. The model
+            # checks both cyclic and truncated products for interference.
+            if not legacy and all(b >= a for a, b, _ in parts):
+                terms.append(f"and(mul(and(w, {hex(source)}), {hex(factor)}), {hex(target)})")
+                continue
+            mod = "modulus" if width == 256 else hex((1 << width) - 1)
+            terms.append(f"and(mulmod(and(w, {hex(source)}), {hex(factor)}, {mod}), {hex(target)})")
         group = terms[-1]
         for prod in reversed(terms[:-1]):
             group = f"add({prod}, {group})"
@@ -392,20 +399,33 @@ def z_windows(mode):
     positions = (0, 2 * bits, bits)
     if bits == 18:
         bias, mask = "_ZQG1", "_M18X4"
-        group = products(positions, 0, (
-            (0, 6, 11, 14, 19), (1, 2, 22, 23), (3, 8, 13, 16, 17),
-            (4, 7, 9, 12, 21), (5, 10, 15, 18, 20),
-        ))
-        # Only the 18-bit decoder changes byte alignment in the tail.
-        tail_offset = -1
+        if legacy:
+            # ETHDilithium retains its original three-window schedule.
+            group = products(positions, 0, (
+                (0, 6, 11, 14, 19), (1, 2, 22, 23), (3, 8, 13, 16, 17),
+                (4, 7, 9, 12, 21), (5, 10, 15, 18, 20),
+            ))
+            tail_offset = -1
+        else:
+            # ML-DSA-44 starts the 27 bytes at virtual byte five. Rotate
+            # three subsets with distinct widths, shift two with MUL.
+            group = products(positions, 40, (
+                (0, 1, 2, 10, 11, 12), (3, 7, 16, 17), (4, 5, 8, 9, 22, 23),
+                (6, 13, 14, 18), (15, 19, 20, 21),
+            ), (202, 220, 240, 256, 256))
+            tail_offset = 4
+        # The last four 18-bit fields start at virtual byte one.
         final = products((0,), 8, ((0, 2, 4, 6), (1, 3, 5, 7)))
     else:
         bias, mask = "_ZQG1_65", "or(_Z65TE, _Z65TO)"
-        group = products(positions, 8, (
-            (0, 1, 12, 18, 19), (2, 3, 5, 20, 23), (4, 11, 14, 21, 22),
-            (6, 8, 15, 16), (7, 9, 10, 13, 17),
-        ))
-        tail_offset = 0
+        # Align 15 little-endian pairs at bit 0. Two products
+        # never wrap. The others rotate in 256, 244 or 252 bits.
+        positions = (0, bits, 2 * bits)
+        group = products(positions, 16, (
+            (0, 3, 5, 16), (1, 2, 4, 11, 18), (6, 12, 13, 14, 22),
+            (7, 15, 17, 23), (8, 9, 10, 19, 20, 21),
+        ), (256, 244, 256, 256, 252))
+        tail_offset = 1
         final = ("or(and(mulmod(and(w, _Z65R1A), _Z65K1A, modulus), _Z65TE),"
                  " and(mulmod(and(w, _Z65R1B), _Z65K1B, modulus), _Z65TO))")
 
@@ -419,7 +439,7 @@ def z_windows(mode):
 
     window_bytes = 12 * bits // 8
     lines = []
-    for window in range(3):
+    for window in range(3 if legacy else 7):
         lines += ["{", load(window_bytes * window), f"let group := {group}", check("group", lo)]
         for j, d in enumerate(positions):
             offset = 32 * (3 * window + j)
@@ -444,6 +464,10 @@ if __name__ == "__main__":
     tail = part(f"{prefix}_dot_tail.sol.in")
     full, final = f"// Z{mode}_WINDOWS", f"// Z{mode}_TAIL"
     assert tail.count(full) == tail.count(final) == 1
+    if mode == "44":
+        eth_windows, eth_last = z_windows(mode, legacy=True)
+        assert tail.count("// ZETH_WINDOWS") == tail.count("// ZETH_TAIL") == 1
+        tail = tail.replace("// ZETH_WINDOWS", eth_windows).replace("// ZETH_TAIL", eth_last)
     windows, last = z_windows(mode)
     tail = tail.replace(full, windows).replace(final, last)
     sys.stdout.write(part(f"{prefix}_dot_head.sol.in") + kernel + tail)

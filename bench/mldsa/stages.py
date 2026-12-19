@@ -20,7 +20,7 @@ from eth_abi import encode, decode
 from eth_utils import keccak
 import pyrevm
 
-from matrix_compare import address, generated
+from matrix_compare import address, generated, phase_code
 
 HERE = Path(__file__).resolve().parent
 
@@ -87,8 +87,10 @@ def report(source, level):
     slots = level % 10 + 1
     code = compile_harness(source, level, rows, slots)
     fw = Path("src/ZKNOX_forward65.sol").read_text()
-    forward = bytes.fromhex(re.search(r'FORWARD65_CODE\s*=\s*hex"([0-9a-f]+)"', fw)[1])
-    row = generated(level)
+    symbol = 'FORWARD65_BOUNDED_CODE'
+    forward = bytes.fromhex(re.search(symbol + r'\s*=\s*hex"([0-9a-f]+)"', fw)[1])
+    # For every level, stop the kernel before hints to keep the phase-only comparison.
+    row = phase_code(level, generated(level))
     rng = Random(level * 10000 + 13)
 
     def evaluate(stage, raw, modern, warm):

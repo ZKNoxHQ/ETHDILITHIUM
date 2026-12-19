@@ -1,0 +1,114 @@
+"""Check packed SampleInBall output and adjacent guards against scalar SHAKE256."""
+from hashlib import shake_256
+from pathlib import Path
+from random import Random
+from shutil import copytree
+from subprocess import run
+from tempfile import TemporaryDirectory
+
+from eth_abi import decode, encode
+from eth_utils import keccak
+import pyrevm
+
+HARNESS = """// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.25;
+import {_sampleChallengeInPlace65} from "./src/ZKNOX_dilithium65.sol";
+
+contract Check {
+    function eval(bytes memory m, uint256 t) external view returns (uint256[] memory c) {
+        require(t==49 && m.length==48);
+        uint256[][] memory z;
+        assembly ("memory-safe") {
+            z := mload(0x40)
+            calldatacopy(z, calldatasize(), 0x60c0)
+            mstore(0x40, add(z,0x60c0))
+        }
+        bytes32[2] memory guard;
+        guard[0] = keccak256(m);
+        guard[1] = ~guard[0];
+        c = _sampleChallengeInPlace65(z, m, address(12345));
+        assert(c.length == 64 && guard[0] == keccak256(m) && guard[1] == ~guard[0]);
+    }
+}
+"""
+
+
+def address(n):
+    return '0x' + format(n, '040x')
+
+
+def sample(message, weight):
+    stream = shake_256(message).digest(272)
+    signs = int.from_bytes(stream[:8], 'little')
+    a = [0] * 256
+    pos = 8
+    for i in range(256 - weight, 256):
+        while stream[pos] > i:
+            pos += 1
+        j = stream[pos]
+        pos += 1
+        a[i] = a[j]
+        a[j] = 8380416 if signs & 1 else 1
+        signs >>= 1
+    return a
+
+
+with TemporaryDirectory() as work:
+    for folder in ['src', 'lib']:
+        copytree(folder, Path(work) / folder)
+    (Path(work) / 'Check.sol').write_text(HARNESS)
+    run(['solc', '--via-ir', '--optimize', '--optimize-runs', '1000000',
+         '--evm-version', 'osaka', '--bin-runtime', '-o', 'out',
+         'InterfaceVerifier/=lib/InterfaceVerifier/src/', 'forge-std/=lib/forge-std/src/',
+         'sstore2/=lib/sstore2/contracts/', 'Check.sol'], cwd=work, check=True)
+    code = bytes.fromhex((Path(work) / 'out/Check.bin-runtime').read_text())
+
+evm = pyrevm.EVM(spec_id='CANCUN')
+helper = bytes.fromhex(Path('test/f1600_170.hex').read_text())
+evm.insert_account_info(address(12345), pyrevm.AccountInfo(code=helper))
+evm.insert_account_info(address(12346), pyrevm.AccountInfo(code=code))
+rng = Random(65100)
+selector = keccak(text='eval(bytes,uint256)')[:4]
+for k in range(4096):
+    weight = 49
+    message = rng.randbytes(48)
+    call = selector + encode(['bytes', 'uint256'], [message, weight])
+    out = evm.message_call(address(12347), address(12346), call, gas=5000000)
+    words = decode(['uint256[]'], out)[0]
+    lanes = [(words[i // 4] >> (64 * (i % 4))) & ((1 << 64) - 1) for i in range(256)]
+    assert lanes == sample(message, weight), (k, weight)
+print('OK: 4096 SampleInBall outputs compared with scalar SHAKE256, weight 49 and guard words verified')
+
+# Check the actual spread constants for all 256 values of each byte.
+# Sign words combine the three terms with OR, so disjoint projected
+# outputs prove the identity also for all 2^24 combinations.
+import re
+
+sampler = Path("src/ZKNOX_dilithium65.sol").read_text().split("function _sampleChallengeInPlace65")[1]
+packed = re.sub(r"\s+", "", sampler)
+part = packed.split("letsigns:=and(")[1].split("carry:=sub(")[0]
+factors = re.findall(r"mul\(byte\(([012]),signWord\),(0x[0-9a-f]+)\)", part)
+assert [n for n, _ in factors] == ["0", "1", "2"]
+mask = int(re.search(r",(0x[0-9a-f]+)\)$", part)[1], 16)
+for lane, (_, mult) in enumerate(factors):
+    for b in range(256):
+        expected = sum(((b >> j) & 1) << (253 - 64*lane - 8*j) for j in range(8))
+        assert ((b * int(mult, 16)) & mask) == expected
+
+# The tested bytes occupy the 24 most significant bytes of the word.
+# The least significant eight have a zero addend. Working from right
+# to left, each passing byte propagates zero carry. Thus the first
+# failing byte is detected exactly, regardless of earlier bytes.
+start = int(re.search(r"letcarry:=(0x[0-9a-f]+)", packed)[1], 16)
+step = int(re.search(r"carry:=sub\(carry,(0x[0-9a-f]+)\)", packed)[1], 16)
+assert "not(add(samples,carry))" in packed
+for batch in (0, 1):
+    values = (start - batch*step).to_bytes(32, "big")
+    assert values[24:] == bytes(8)
+    for lane, addend in enumerate(values[:24]):
+        bound = 207 + 24*batch + lane
+        assert addend == 255-bound
+        for b in range(256):
+            rejected = b & ~(b + addend) & 128
+            assert bool(rejected) == (b > bound) == (b + addend >= 256)
+print("OK: 768 sign-byte projections and 12288 rejection/zero-carry cases")

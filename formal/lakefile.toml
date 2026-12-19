@@ -1,0 +1,11 @@
+name = "mldsa"
+version = "1.0.0"
+defaultTargets = ["MLDSA"]
+
+[[lean_lib]]
+name = "MLDSA"
+
+[[lean_exe]]
+name = "replay"
+root = "Replay"
+supportInterpreter = false

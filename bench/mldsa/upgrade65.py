@@ -1,0 +1,355 @@
+"""Simulate a change of implementation in a minimal ERC-1967 forwarding fixture.
+
+Use replay_all.sh for all three levels. The slot is set
+directly by the test EVM. This fixture has no administration mechanism.
+"""
+
+from pathlib import Path
+import sys
+import re, csv
+import json
+from eth_abi import encode
+from eth_utils import keccak
+import pyrevm
+
+
+def address(n):
+    return "0x" + format(n, "040x")
+
+
+def selector(s):
+    return keccak(text=s)[:4]
+
+
+def call_bytes(name, types, args):
+    return selector(name + "(" + ",".join(types) + ")") + encode(types, args)
+
+
+def unhex(x):
+    return bytes.fromhex(x.removeprefix("0x"))
+
+
+# Keep the original CLI for the previous ML-DSA-65 measurements.
+all_levels = sys.argv[1] == "--level"
+if all_levels:
+    level = int(sys.argv[2])
+    del sys.argv[1:3]
+else:
+    level = 65
+assert level in (44, 65, 87)
+suffix = "" if level == 44 else str(level)
+polys = (level // 10) * (level % 10 + 1)
+print(f"ML-DSA-{level}")
+
+
+def file(d, ext):
+    return Path(d, "ZKNOX_dilithium" + suffix + ext).read_text()
+
+
+before, after = sys.argv[1:3]
+for ext in (".abi", "_storage.json"):
+    assert file(before, ext) == file(after, ext)
+assert json.loads(file(after, "_storage.json"))["storage"] == []
+
+slot = int.from_bytes(keccak(text="eip1967.proxy.implementation"), "big") - 1
+# Copy calldata, read the implementation from the slot, delegatecall,
+# copy returndata and forward the success or revert bytes.
+proxy = (
+    bytes.fromhex("365f5f375f5f365f7f") + slot.to_bytes(32, "big") + bytes.fromhex("545af43d5f5f3e")
+)
+jumpdest = len(proxy) + 6
+proxy += bytes([0x60, jumpdest]) + bytes.fromhex("573d5ffd5b3d5ff3")
+caller = address(12347)
+helper = address(12345)
+target = address(12349)
+helper_code = unhex(Path("test/f1600_170.hex").read_text())
+evm = pyrevm.EVM(spec_id="CANCUN")
+evm.insert_account_info(helper, pyrevm.AccountInfo(code=helper_code))
+evm.insert_account_info(target, pyrevm.AccountInfo(code=proxy))
+evm.insert_account_storage(target, 0, 0x6517)
+runtimes = {}
+kernels = {}
+
+
+def install(machine, n):
+    machine.insert_account_info(address(n), pyrevm.AccountInfo(code=runtimes[n]))
+    for addr, code in kernels[n].items():
+        machine.insert_account_info(addr, pyrevm.AccountInfo(code=code))
+
+
+def audit_kernel(code):
+    # Skip PUSH immediates. No external calls, storage operations or
+    # indirect branches. The 87 hint writer reuses one four-iteration loop.
+    destination = None
+    loop_end = False
+    pos, height, peak = 0, 0, 0
+    while pos < len(code):
+        op = code[pos]
+        pos += 1
+        if 0x5F <= op <= 0x7F:
+            height += 1
+            pos += op - 0x5F
+        elif 0x80 <= op <= 0x8F:
+            assert height >= op - 0x7F
+            height += 1
+        elif 0x90 <= op <= 0x9F:
+            assert height > op - 0x8F
+        elif op == 0x5B:
+            assert level == 87 and destination is None
+            # Initial dst=0, maskptr=2072, srcptr=24.
+            assert code[pos - 7:pos - 1] == bytes.fromhex("5f6108186018")
+            destination, loop_height = pos - 1, height
+        elif op == 0x57:
+            assert destination is not None and not loop_end and height == loop_height + 2
+            # dst += 32, maskptr -= 8, srcptr += 512, branch until srcptr = 2072.
+            tail = bytes.fromhex("916020019060089003909161020001610818811861")
+            assert code[pos - 3 - len(tail):pos - 3] == tail
+            assert int.from_bytes(code[pos - 3:pos - 1], "big") == destination
+            height -= 2
+            loop_end = True
+        elif op in (0x35, 0x51):
+            assert height >= 1
+        elif op in (1, 2, 3, 6, 9, 0x16, 0x17, 0x18, 0x1A, 0x1B, 0x1C, 0x50, 0x52, 0xF3):
+            height -= 1 if op == 0x50 else 3 if op == 9 else 2
+            assert height >= 0
+            if op not in (0x50, 0x52, 0xF3):
+                height += 1
+            if op == 0xF3:
+                assert pos == len(code)
+        else:
+            raise AssertionError((pos, op))
+        peak = max(height, peak)
+    assert pos == len(code) and op == 0xF3 and peak <= 1024
+    assert (destination is not None) == loop_end
+    return peak
+
+
+def deploy(d, n):
+    machine = pyrevm.EVM(spec_id="CANCUN")
+    machine.insert_account_info(helper, pyrevm.AccountInfo(code=helper_code))
+    impl = machine.deploy(
+        address(n + 100000), unhex(file(d, ".bin")) + encode(["address"], [helper]), gas=15000000
+    )
+    # REVM may expose zero padding in the analysed bytecode.
+    nbytes = len(unhex(file(d, ".bin-runtime")))
+    analysed = machine.get_code(impl)
+    assert not any(analysed[nbytes:])
+    code = analysed[:nbytes]
+    assert len(code) == nbytes
+    runtimes[n] = code
+    print("previous" if d == before else "current", "runtime bytes", len(code), "creation gas", machine.result.gas_used)
+    assert len(code) <= 24576
+    init_len = len(unhex(file(d, ".bin"))) + 32
+    assert init_len <= 49152
+    print("initcode bytes with argument", init_len)
+    kernels[n] = {}
+    # Different CREATE senders keep both versions' immutable kernel
+    # addresses live at once, including across the proxy upgrade.
+    for i, name in enumerate(("matrix", "forward"), 1):
+        addr = "0x" + keccak(b"\xd6\x94" + unhex(impl) + bytes([i]))[-20:].hex()
+        # Both routines end in RETURN. REVM may pad with STOP.
+        actual = machine.get_code(addr).rstrip(b"\x00")
+        assert 0 < len(actual) <= 24576
+        if d == after:
+            which = level if i == 1 else 65
+            source = (Path(__file__).resolve().parents[2] / "src" / f"ZKNOX_{name}{which}.sol").read_text()
+            symbol = f"MATRIX{level}_CODE" if i == 1 else "FORWARD65_BOUNDED_CODE"
+            expected = unhex(re.search(symbol + r'\s*=\s*hex"([a-f0-9]+)"', source)[1])
+            assert actual == expected
+        print(name, "runtime bytes", len(actual), "stack peak", audit_kernel(actual),
+              "keccak256", keccak(actual).hex())
+        kernels[n][addr] = actual
+    install(evm, n)
+
+
+deploy(before, 20000)
+deploy(after, 20001)
+assert kernels[20000].keys().isdisjoint(kernels[20001])
+corpus = Path(f"out/inputs/{level}") if all_levels else Path("test/KAT")
+vectors = json.loads((corpus / f"mldsa{level}_vectors.json").read_text())["vectors"]
+wallet = json.loads((corpus / f"wallet{level}.json").read_text())
+if all_levels:
+    assert len(vectors) == len(wallet) == 100
+    boundaries = json.loads((corpus / "boundaries.json").read_text())
+    assert len(boundaries) == 30 and sum(v["valid"] for v in boundaries) == 15
+    vectors.extend(boundaries)
+    kat = vectors[0]
+    device = {**wallet[0], "blob": kat["blob"]}
+    devices = []
+else:
+    kat = json.loads((corpus / "mldsa65_kat0.json").read_text())
+    devices = json.loads((corpus / "ecml_device_vectors.json").read_text())["vectors"]
+    device = devices[0]
+key, msg, sig = (unhex(kat[k]) for k in ("blob", "msg", "sig"))
+assert len(key) == polys * 1056 + 96
+pk, digest, signature = (unhex(device[k]) for k in ("blob", "hash", "sig"))
+
+
+def fips(k, m, s, ctx=b""):
+    return call_bytes("verify", ["bytes"] * 4, [k, m, s, ctx])
+
+
+def eip(k, m, s):
+    return call_bytes("verify", ["bytes", "bytes32", "bytes"], [k, m, s])
+
+
+cases = [
+    (selector("f1600Helper()"), encode(["address"], [helper])),
+    (call_bytes("setKey", ["bytes"], [key]), encode(["bytes"], [key])),
+    (fips(key, msg, sig), encode(["bool"], [True])),
+    (fips(key, msg, sig, b"x"), bytes(32)),
+    (fips(key, bytes(734), sig), bytes(32)),
+    (fips(key, msg, sig, bytes(255)), bytes(32)),
+    (eip(pk, digest, signature), selector("verify(bytes,bytes32,bytes)") + bytes(28)),
+    (eip(pk, digest, signature[:-1]), b"\xff" * 4 + bytes(28)),
+]
+bad = [
+    (fips(key, msg, sig[:-1]), "InvalidSignatureLength()"),
+    (fips(key, msg, sig, bytes(256)), "ContextTooLong()"),
+    (fips(key[:-1], msg, sig), "BadPubKeyBlob()"),
+    (call_bytes("setKey", ["bytes"], [key[:-1]]), "BadKeyLength()"),
+]
+# Fully exercise all polynomial length words plus the tr header.
+for idx in range(polys + 1):
+    malformed = bytearray(key)
+    malformed[idx * 1056 + idx % 32] ^= 0x80
+    bad.append((fips(bytes(malformed), msg, sig), "BadPubKeyBlob()"))
+# Check actual positive responses around absorb lengths 135, 136, 137
+# and 799, 800, 801 including the longest allowed context.
+for v in vectors:
+    if v["name"].startswith("boundary "):
+        args = [unhex(v[k]) for k in ("blob", "msg", "sig", "ctx")]
+        cases.append((fips(*args), encode(["bool"], [v["valid"]])))
+for impl in (20000, 20001):
+    evm.insert_account_storage(target, slot, impl)
+    for data, want in cases:
+        got = evm.message_call(caller, target, data, gas=7000000)
+        assert got == want, (impl, data[:4].hex(), got[:32].hex())
+    for data, err in bad:
+        try:
+            evm.message_call(caller, target, data, gas=7000000)
+        except RuntimeError as exc:
+            assert selector(err).hex() in str(exc).lower(), str(exc)
+        else:
+            raise AssertionError("missing revert " + err)
+    assert evm.storage(target, slot) == impl and evm.storage(target, 0) == 0x6517
+    print("OK", impl, len(cases), "returns and", len(bad), "reverts, sentinel intact")
+
+
+# Benchmark cold calls on fresh machines so status checks above never
+# warm the implementation slot, helper or implementation address.
+def cold_call(impl, data, expected, use_proxy):
+    m = pyrevm.EVM(spec_id="CANCUN")
+    m.insert_account_info(helper, pyrevm.AccountInfo(code=helper_code))
+    install(m, impl)
+    to = address(impl)
+    if use_proxy:
+        m.insert_account_info(target, pyrevm.AccountInfo(code=proxy))
+        m.insert_account_storage(target, slot, impl)
+        to = target
+    assert m.message_call(caller, to, data, gas=7000000) == expected
+    gas = m.result.gas_used
+    tokens = 4 * len(data) - 3 * data.count(0)
+    return gas, gas - 21000 - 4 * tokens, max(gas, 21000 + 10 * tokens)
+
+
+for label, index in [("setKey", 1), ("KAT0", 2), ("Wallet0" if all_levels else "Ledger0", 6)]:
+    for use_proxy in (False, True):
+        for impl in (20000, 20001):
+            costs = cold_call(impl, *cases[index], use_proxy)
+            print(
+                label,
+                "proxy" if use_proxy else "direct",
+                impl,
+                "raw",
+                costs[0],
+                "execution",
+                costs[1],
+                "with floor",
+                costs[2],
+            )
+
+
+payloads = [("setKey", *cases[1])]
+known_keys = {}
+for v in vectors:
+    args = [unhex(v[k]) for k in ("blob", "msg", "sig", "ctx")]
+    if v["name"].startswith("PQCsignKAT"):
+        index = int(v["name"].split()[-1])
+        assert len(args[1]) == 33 * (index + 1) and not args[3]
+        known_keys[index] = (args[0], keccak(args[1]))
+    label = v["name"]
+    if not all_levels and label.startswith("boundary "):
+        label += " valid" if v["valid"] else " modified"
+    payloads.append((label, fips(*args), encode(["bool"], [v["valid"]])))
+for i, v in enumerate(devices):
+    args = [unhex(v[k]) for k in ("blob", "hash", "sig")]
+    payloads.append((v["flow"] + " " + str(i), eip(*args), cases[6][1]))
+assert len(known_keys) == 100
+for i, v in enumerate(wallet):
+    blob, expected_hash = known_keys[i]
+    assert v["count"] == i and unhex(v["hash"]) == expected_hash
+    signed = unhex(v["sig"])
+    # The FIPS overload isolates the effect of replacing a variable-length
+    # message by a signed digest, while the other route models the wallet.
+    payloads.append((f"Digest32 {i}", fips(blob, expected_hash, signed), encode(["bool"], [True])))
+    payloads.append((f"Wallet32 {i}", eip(blob, expected_hash, signed), cases[6][1]))
+if all_levels:
+    # Contrast the two overloaded entry points on malformed hints and
+    # a well-formed signature used with the wrong digest.
+    rejected = b"\xff" * 4 + bytes(28)
+    bad_hint = signature[:-1] + b"\xff"
+    payloads += [
+        ("Wallet modified", eip(pk, bytes([digest[0] ^ 1]) + digest[1:], signature), rejected),
+        ("Wallet bad hint", eip(pk, digest, bad_hint), rejected),
+        ("Wallet truncated", eip(pk, digest, signature[:-1]), rejected),
+        ("FIPS bad hint", fips(pk, digest, bad_hint), bytes(32)),
+    ]
+expected_count = 335 if all_levels else 352
+assert len(payloads) == len({label for label, _, _ in payloads}) == len({data for _, data, _ in payloads}) == expected_count
+if len(sys.argv) >= 4:
+    with Path(sys.argv[3]).open("w", newline="") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(
+            [
+                "input",
+                "expected",
+                "bytes",
+                "intrinsic",
+                "previous_direct",
+                "current_direct",
+                "saved_direct",
+                "previous_proxy",
+                "current_proxy",
+                "saved_proxy",
+            ]
+        )
+        for name, data, result in payloads:
+            row = [
+                name,
+                "identity" if name == "setKey" else int(any(result) and result[:4] != b"\xff" * 4),
+                len(data),
+                21000 + 16 * len(data) - 12 * data.count(0),
+            ]
+            for proxy_call in (False, True):
+                old, new = [cold_call(n, data, result, proxy_call)[1] for n in (20000, 20001)]
+                row += [old, new, old - new]
+            writer.writerow(row)
+    print(f"Checked {len(payloads)} unique calls on two implementations, direct and proxy")
+if len(sys.argv) == 5:
+    from osaka import receipts
+
+    receipts(
+        sys.argv[4],
+        [
+            (20000, "previous", unhex(file(before, ".bin"))),
+            (20001, "current", unhex(file(after, ".bin"))),
+        ],
+        helper,
+        helper_code,
+        proxy,
+        target,
+        slot,
+        payloads,
+        cold_call,
+    )

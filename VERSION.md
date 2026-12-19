@@ -1,5 +1,20 @@
 # VERSION.md — changelog
 
+## [unreleased] — 2026-12-19 — ML-DSA-44, 65 et 87, modèles Lean et oracles
+
+- Intégration sur `7cf3811`. Les profils ML-DSA conservent leurs deux entrées
+  `verify`, le format des clés étendues et leur stockage vide.
+- Les trois niveaux utilisent le noyau NTT compressé, le décodage de z par
+  groupes et le tirage du défi en place. ETHDilithium garde son décodeur.
+- La comparaison finale porte exactement sur les 32, 48 ou 64 octets du défi.
+- Les 27 tests indépendants conservent leurs attentes. Leur harnais déploie
+  l'image NTT des vérifieurs, utilise le décodeur FIPS 44 et compare les
+  tirages en place à la routine compacte en plus de l'oracle Python.
+- Les [modèles Lean](formal/README.md) comparent la vérification Noble et le
+  chemin optimisé sous des hypothèses explicites. Le contrôle croisé inclut
+  les 312 variantes provenant de `test/KAT/oracle`.
+- [Mesures, tests et reproduction](bench/mldsa/validation/README.md).
+
 ## [unreleased] — 2026-12-18 — noyaux EVM sans état pour ML-DSA-44, 65 et 87
 
 Commit `4f509be` sur `3c8a728` (branche `perf/mldsa-evm-kernels`), puis tests

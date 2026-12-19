@@ -56,13 +56,13 @@ function _unpackZRotCalldata(bytes calldata zBytes) pure returns (uint256[][] me
             // In the tail, raise both unused additive biases by the
             // even value 80 so the zero placeholders also carry.
             for {} 1 {} {
-                // Z44_WINDOWS
+                // ZETH_WINDOWS
                 src := add(src, 81)
                 dst := add(dst, 288)
                 if eq(dst, end) { break }
             }
             // The 9-byte tail uses a one-byte shift to align the final four fields.
-            // Z44_TAIL
+            // ZETH_TAIL
         }
         // Row i starts at zp + 160 + i*4096 + 2048, with its length
         // one word earlier. Keep the fifth slot reserved for the challenge.
@@ -103,6 +103,96 @@ function dilithiumCore1DotCalldata(bytes calldata signature)
     if (!hOk) return (false, zp, masks);
     bool normOk;
     (zp, normOk) = _unpackZRotCalldata(signature[32:2336]);
+    ok = normOk;
+    hintMasks = masks;
+}
+
+/// @dev _unpackZPackedLazyCalldata (ZKNOX_dilithium_core_packed.sol)
+///      without the byte reversal of the 32-byte word: same four packed
+///      polynomials, lazy lanes q + gamma1 - f in (0, 2q), same strict norm
+///      check (f in [79, 262065] on every coefficient). Overlapping
+///      loads start six and four bytes before each 27-byte window.
+///      Five sparse products per twelve coefficients. The caller provides a
+///      slice after the 32-byte challenge. The masks discard all surrounding bytes.
+function _unpackZRotCalldata44(bytes calldata zBytes) pure returns (uint256[][] memory zp, bool normOk) {
+    if (zBytes.length != 2304) revert BadLength();
+    // Five 4096-byte slots follow the pointer table. Store each z in the
+    // upper half of its future split slot. The fifth slot is for the challenge.
+    uint256 flags;
+    assembly ("memory-safe") {
+        zp := mload(0x40)
+        mstore(zp, 4)
+        // Each call consumes 576 bytes in three 189-byte iterations and a 9-byte tail.
+        // Return the OR of failed checks in the same bit positions for
+        // every row, then apply the norm mask once across all four.
+        function unpack(src, ptr) -> bad {
+            mstore(ptr, 64)
+            let dst := add(ptr, 32)
+            let modulus := not(0)
+            let end := add(dst, 2016)
+            // In each 27-byte window the byte-pair swap splits every
+            // 18-bit field into two pieces. Five sparse products rotate
+            // all 24 pieces directly into a single norm-check word.
+            // Three products rotate modulo 2^k - 1 with k = 202, 220, 240.
+            // Two regular multiplications discard all high copies.
+            // Each lane stores fields i, i+8 and i+4 at bits 0, 18 and
+            // 36 respectively. Products occupy disjoint output masks.
+            // Full-word stores overwrite all destination bytes.
+            //
+            // For f in [79, 262065], f+(2^18-79) carries and
+            // (2^18-79)-f never borrows. Pack three consecutive 18-bit
+            // slots in each lane. Pre-subtract the expected incoming
+            // carry from the additive bias in bits 18, 36 and 54.
+            // Thus both results agree in those bits iff all fields pass:
+            // the first invalid field flips the next bit of the XOR.
+            // In the tail, raise both unused additive biases by the
+            // even value 80 so the zero placeholders also carry.
+            for {} 1 {} {
+                // Z44_WINDOWS
+                src := add(src, 189)
+                dst := add(dst, 672)
+                if eq(dst, end) { break }
+            }
+            // Tail loads at offsets -2 and 0 isolate the last nine bytes.
+            // Z44_TAIL
+        }
+        // Row i starts at zp + 160 + i*4096 + 2048, with its length
+        // one word earlier. Keep the fifth slot reserved for the challenge.
+        let src0 := sub(zBytes.offset, 6)
+        // Include the 5 x 1056 bytes for one public row immediately
+        // after the 5 x 4096 bytes of split operands used by the matrix kernel.
+        mstore(0x40, add(zp, 0x6540))
+        let p0 := add(zp, 2176)
+        mstore(add(zp, 32), p0)
+        flags := unpack(src0, p0)
+        let p1 := add(zp, 6272)
+        mstore(add(zp, 64), p1)
+        flags := or(flags, unpack(add(src0, 576), p1))
+        let p2 := add(zp, 10368)
+        mstore(add(zp, 96), p2)
+        flags := or(flags, unpack(add(src0, 1152), p2))
+        let p3 := add(zp, 14464)
+        mstore(add(zp, 128), p3)
+        flags := or(flags, unpack(add(src0, 1728), p3))
+    }
+    uint256 mask = 0x40001000040000004000100004000000400010000400000040001000040000;
+    normOk = (flags & mask) == 0;
+}
+
+/// @notice First stage of the verification on the signature left in the
+///         calldata, the form of dilithiumCore1PackedCalldata with the z
+///         specialized decoder above: hint encoding validated (weight <= omega) and
+///         turned into four masks, z decoded packed (lazy lanes) with its norm
+///         checked; false means reject.
+/// @param signature the 2420-byte signature, c~ (32) || z (2304) || h (84)
+function dilithiumCore1DotCalldata44(bytes calldata signature)
+    pure
+    returns (bool ok, uint256[][] memory zp, uint256[4] memory hintMasks)
+{
+    (bool hOk, uint256[4] memory masks) = _parseHintCalldata44(signature[2336:2420]);
+    if (!hOk) return (false, zp, masks);
+    bool normOk;
+    (zp, normOk) = _unpackZRotCalldata44(signature[32:2336]);
     ok = normOk;
     hintMasks = masks;
 }

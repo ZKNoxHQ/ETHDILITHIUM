@@ -4,7 +4,8 @@
 ///      without the byte reversal of the 32-byte word: same seven packed
 ///      polynomials, lazy lanes q + gamma1 - f in (0, 2q), same strict norm
 ///      check (f in [121, 1048455] on every coefficient). Overlapping
-///      loads start two bytes before each 30-byte window and at its start.
+///      loads straddle each 30-byte window at offsets -3 and -1.
+///      The 10-byte tail keeps its original offsets of -2 and 0.
 ///      Five sparse products per twelve coefficients. The caller provides a
 ///      slice behind the selector. The masks discard all surrounding bytes.
 function _unpackZRotCalldata87(bytes calldata zBytes) pure returns (uint256[][] memory zp, bool normOk) {
@@ -15,7 +16,7 @@ function _unpackZRotCalldata87(bytes calldata zBytes) pure returns (uint256[][] 
     assembly ("memory-safe") {
         zp := mload(0x40)
         mstore(zp, 7)
-        // Each call consumes 640 bytes in seven 90-byte iterations and a 10-byte tail.
+        // Each call consumes 640 bytes in three 210-byte iterations and a 10-byte tail.
         // Return the OR of failed checks in the same bit positions for
         // every row, then apply the norm mask once across all seven.
         function unpack(src, ptr) -> bad {
@@ -26,7 +27,9 @@ function _unpackZRotCalldata87(bytes calldata zBytes) pure returns (uint256[][] 
             // In each 30-byte window the byte-pair swap splits every
             // 20-bit field into two pieces. Five sparse products rotate
             // all 24 pieces directly into a single norm-check word.
-            // Each lane stores fields i, i+8 and i+4 at bits 0, 20 and
+            // Two products only shift left. The other three rotate
+            // modulo 2^k - 1 for k = 256, 244 and 252.
+            // Each lane stores fields i, i+4 and i+8 at bits 0, 20 and
             // 40 respectively. Products occupy disjoint output masks.
             // Full-word stores overwrite all destination bytes.
             //
@@ -40,8 +43,8 @@ function _unpackZRotCalldata87(bytes calldata zBytes) pure returns (uint256[][] 
             // even value 122 so the zero placeholders also carry.
             for {} 1 {} {
                 // Z87_WINDOWS
-                src := add(src, 90)
-                dst := add(dst, 288)
+                src := add(src, 210)
+                dst := add(dst, 672)
                 if eq(dst, end) { break }
             }
             // Only the first 10 bytes from the last window are selected.
@@ -50,7 +53,7 @@ function _unpackZRotCalldata87(bytes calldata zBytes) pure returns (uint256[][] 
         // Row i starts at zp + 256 + i*4096 + 2048, with its length
         // one word earlier. Keep the eighth slot reserved for the challenge.
         mstore(0, not(0))
-        let src0 := sub(zBytes.offset, 2)
+        let src0 := sub(zBytes.offset, 3)
         // The scratch area ends with 8 x 1056 bytes for one public row.
         mstore(0x40, add(zp, 0xa200))
         let p0 := add(zp, 2272)

@@ -64,7 +64,7 @@ def address(i):
 
 
 def code(text):
-    return bytes.fromhex(re.search(r'FORWARD65_CODE\s*=\s*hex"([0-9a-f]+)"', text)[1])
+    return bytes.fromhex(re.search(r'FORWARD65_FAST_CODE\s*=\s*hex"([0-9a-f]+)"', text)[1])
 
 
 new = code(Path("src/ZKNOX_forward65.sol").read_text())
@@ -96,3 +96,35 @@ for i in range(1026):
 assert len(costs) == 1
 print("Forward kernel execution gas, excluding intrinsic and caller overhead", costs.pop())
 print("OK: 1026 fully matching forward transforms over 4096 output bytes each")
+
+# Compare the deployed schedule with the same Solidity implementation.
+# The z decoder and challenge always have lanes strictly below 2q. Use
+# that entire range including its extrema for all 256 coefficients.
+source_text = Path("src/ZKNOX_forward65.sol").read_text()
+deployed = bytes.fromhex(re.search(r'FORWARD65_BOUNDED_CODE\s*=\s*hex"([a-f0-9]+)"', source_text)[1])
+assert deployed == bytes.fromhex(re.search(
+    r'FORWARD65_BOUNDED_CODE\s*=\s*hex"([a-f0-9]+)"',
+    check_output([sys.executable, "pythonref/ntt_mont/gen_forward65.py"], text=True),
+)[1])
+evm.insert_account_info(address(20002), pyrevm.AccountInfo(code=deployed))
+costs = set()
+edges = [0, 1, q-1, q, q+1, 2*q-1]
+for i in range(2054):
+    if i < len(edges):
+        lanes = [edges[i]] * 256
+    elif i < len(edges) + 256:
+        lanes = [0] * 256
+        lanes[i - len(edges)] = 2*q-1
+    elif i < len(edges) + 1024:
+        lanes = rng.choices(edges, k=256)
+    else:
+        lanes = [rng.randrange(2*q) for _ in range(256)]
+    raw = b"".join(v.to_bytes(8, "big") for v in lanes)
+    a = evm.message_call(address(30001), address(20000), sel + raw, gas=5000000)
+    b = evm.message_call(address(30001), address(20002), raw, gas=5000000)
+    costs.add(evm.result.gas_used - 21000 - 16 * len(raw) + 12 * raw.count(0))
+    assert len(b) == 4096 and a == b, i
+assert len(costs) == 1
+print("Deployed forward kernel runtime bytes", len(deployed))
+print("Deployed forward kernel execution gas, excluding intrinsic and caller overhead", costs.pop())
+print("OK: 2054 matching deployed forward transforms, including every individual lane")

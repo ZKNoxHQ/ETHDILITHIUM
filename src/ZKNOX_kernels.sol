@@ -73,7 +73,7 @@ function _finalChallenge(
     bytes memory w1,
     address helper,
     uint256 challengeSize,
-    bytes32 commitment
+    bytes calldata signature
 ) view returns (bool matches) {
     uint256 hashInput = w1.length + 64;
     bool ok;
@@ -91,14 +91,24 @@ function _finalChallenge(
         }
         if (!ok) revert HelperCallFailed();
     }
-    // Output fits the two scratch words. Retain the exact 32-byte
-    // comparison on ML-DSA-44 and the 64-byte digest comparison on 87.
+    // The caller has decoded the full signature. Compare the returned
+    // prefix directly with the original challenge in calldata.
     assembly ("memory-safe") {
         ok := staticcall(gas(), helper, dst, hashInput, 0, challengeSize)
         ok := and(ok, eq(returndatasize(), 136))
-        switch challengeSize
-        case 32 { matches := eq(mload(0), commitment) }
-        default { matches := eq(keccak256(0, 64), commitment) }
+        let diff := xor(mload(0), calldataload(signature.offset))
+        if eq(challengeSize, 64) { diff := or(diff, xor(mload(32), calldataload(add(signature.offset, 32)))) }
+        matches := iszero(diff)
     }
     if (!ok) revert HelperCallFailed();
+}
+
+/// @dev Reference path for inheriting contracts. Compare exactly 48 or 64 bytes.
+function _equalLongChallenge(bytes memory a, bytes memory b) pure returns (bool same) {
+    if (a.length != b.length || (a.length != 48 && a.length != 64)) return false;
+    assembly ("memory-safe") {
+        let tail := xor(mload(add(a, 64)), mload(add(b, 64)))
+        if eq(mload(a), 48) { tail := shr(128, tail) }
+        same := iszero(or(xor(mload(add(a, 32)), mload(add(b, 32))), tail))
+    }
 }

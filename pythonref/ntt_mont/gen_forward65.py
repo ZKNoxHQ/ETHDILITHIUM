@@ -1,4 +1,8 @@
-"""Generate one unrolled forward ML-DSA-65 NTT from the pass-10 constants.
+"""Generate three schedules of the same unrolled forward NTT.
+All three ML-DSA levels use an in-place
+stack schedule and descending, overlapping stores for the split output.
+Mode 0 is the legacy kernel. Mode 1 is an unrestricted test oracle. Mode 2
+evaluates the negative roots directly on bounded ML-DSA inputs.
 Calldata contains 64 packed words. Return 128 words, in even/odd split order.
 The generator mirrors nttFwMontPackedDotTb. The local EVM stack model
 tracks the operands consumed by DUP/SWAP and checks the boundary between
@@ -8,6 +12,8 @@ runtime contains no jump, storage access, external call or dynamic offset.
 
 from pathlib import Path
 import re
+from eth_utils import keccak
+from pack_kernel import pack
 
 SRC = Path(__file__).resolve().parents[2] / "src"
 table = (SRC / "ZKNOX_NTT_dilithium_dot.sol").read_text()
@@ -59,7 +65,9 @@ def name(*labels):
 
 def dup(n):
     if isinstance(n, str):
-        i = index(n)
+        # Tagged modulus copies can be much closer than the original
+        # register. DUP from the nearest live copy when available.
+        i = stack[::-1].index(n) + 1
         if i > 16 and n in regs:
             push(regs[n])
             return
@@ -67,6 +75,11 @@ def dup(n):
     assert 1 <= n <= min(16, len(stack)), (n, stack)
     code.append(0x7F + n)
     stack.append(None)
+
+
+def reserve(label):
+    dup(label)
+    name(label)
 
 
 def swap(n):
@@ -92,6 +105,25 @@ def pair():
     op(add)
     swap(2)
     op(sub)
+
+
+def split(a, plus, minus, fast):
+    if not fast:
+        name("rhs")
+        align(a, "rhs")
+        pair()
+        name(plus, minus)
+        return
+    # [..., a, ..., b] -> [..., a+b, ..., a-b]. Leave the sum at
+    # a's position instead of moving a next to b, preserving all
+    # intervening live registers.
+    dup(index(a))
+    dup(2)
+    op(add)
+    name(plus)
+    swap(a)
+    op(sub)
+    name(minus)
 
 
 def phase(prepared=False):
@@ -127,9 +159,9 @@ def align(a, b):
     assert stack[-2:] == [a, b]
 
 
-def first(j):
+def first(j, fast):
     # First pass across the eight packed words at j, j+8, ..., j+56.
-    # Place its 64 outputs at [2048,4096) in scratch memory.
+    scratch = 0 if fast else 2048
     def x(i):
         push(32 * j + 256 * i)
         op(load)
@@ -141,13 +173,15 @@ def first(j):
             op(add)
 
     def write(v, i):
-        name("t")
-        align(v, "t")
-        pair()
-        save(2048 + 32 * j + 256 * (2 * i + 1))
-        save(2048 + 32 * j + 256 * 2 * i)
+        split(v, "sum", "diff", fast)
+        save(scratch + 32 * j + 256 * (2 * i + 1))
+        swap("sum")
+        save(scratch + 32 * j + 256 * 2 * i)
 
     x(0)
+    if fast:
+        # Keep a divisor under each of the two final odd sums.
+        dup("all")
     dup("all")
     x(4)
     push(0x92E0BB0900CA2087)
@@ -155,30 +189,59 @@ def first(j):
     dup("bias")
     op(add)
     phase(True)
-    pair()
-    name("s0", "s1")
+    if fast:
+        dup(3)
+        dup(2)
+        op(add)
+        swap(3)
+        op(sub)
+        name("s0", "base", "s1")
+    else:
+        pair()
+        name("s0", "s1")
     x(2)
-    x(6)
-    pair()
-    push(0x10020060140441)
-    op(mul)
-    swap(1)
+    if fast:
+        # x2, modulus, x6. Make the weighted difference on copies,
+        # then replace x2 with it, leaving the modulus below x6+x2.
+        dup("all")
+        x(6)
+        dup(1)
+        dup(4)
+        op(sub)
+        push(0x10020060140441)
+        op(mul)
+        swap(3)
+        op(add)
+    else:
+        x(6)
+        pair()
+        push(0x10020060140441)
+        op(mul)
+        swap(1)
     push(0x72F78CFD503A13E5)
     op(mul)
-    swap(1)
-    pair()
-    name("sum", "difference")
-    phase()
-    name("r1")
-    align("s1", "r1")
-    pair()
-    name("v2", "v3")
-    swap("sum")
-    phase()
-    name("r0")
-    align("s0", "r0")
-    pair()
-    name("v0", "v1")
+    if fast:
+        # [s0, s1, B, modulus, A]. Prepare the modulus and evaluate A-B on
+        # copies, keeping both originals live until the second phase.
+        dup("all")
+        dup(4)
+        dup(3)
+        op(sub)
+        phase(True)
+        split("s1", "v2", "v3", fast)
+        swap(3)
+        op(add)
+    else:
+        swap(1)
+        pair()
+        name("sum", "difference")
+        phase()
+        split("s1", "v2", "v3", fast)
+        swap("sum")
+    phase(fast)
+    split("s0", "v0", "v1", fast)
+    if fast:
+        dup("all")
     # The reflected odd rows have two common weighted sums.
     x(3)
     x(5)
@@ -210,13 +273,43 @@ def first(j):
     push(V)
     op(mul, add)
     name("y0")
-    align("p0", "p1")
-    push(W)
-    op(mul)
-    swap(1)
-    push(V)
+    if fast:
+        # Either order computes p0*V + p1*W. Consume p0 first to
+        # save a stack permutation in the in-place schedule.
+        swap("p0")
+        push(V)
+        op(mul)
+        swap(1)
+        swap("p1")
+        push(W)
+    else:
+        align("p0", "p1")
+        push(W)
+        op(mul)
+        swap(1)
+        push(V)
     op(mul, add)
     name("z0")
+    if fast:
+        # Stack after the exchange (m is 2**256 - 1):
+        # [v0, m, v2, v3, v1, m, z1, z0, y0, y1].
+        # Interleave z and y. The first two writes move y1 and y0
+        # into the vacated v2 and v3 slots, leaving the last two
+        # pairs consecutively on top for their final use.
+        swap(2)
+        for u, v, operation, i in (("z0", "z1", sub, 2), ("y0", "y1", add, 3)):
+            dup("all")
+            dup(v)
+            dup(u)
+            op(operation)
+            phase(True)
+            write("v" + str(i), i)
+        for u, v, operation, i in (("z0", "z1", add, 1), ("y0", "y1", sub, 0)):
+            assert stack[-4] == "v" + str(i) and stack[-2:] == [v, u]
+            op(operation)
+            phase(True)
+            write("v" + str(i), i)
+        return
     align("z0", "z1")
     pair()
     name("tz1", "tz2")
@@ -270,81 +363,248 @@ def dot(n):
     save(n * 64 + 32)
 
 
-def middle(j):
-    # Read [2048+256j,2304+256j) completely before the first output
-    # write. Writes end at 512(j+1), never beyond 2304+256j for j <= 7.
+def dot_descending(n, prepared=False):
+    k = words[16 + n]
+    # With prepared=True a spare q below W serves the last MOD.
+    # [W, U, q, K, q] lets us consume the original U and K after
+    # evaluating the odd split on copies. The four residues are each
+    # below q. Write their low 8 bytes at descending offsets into
+    # 32-byte split words, clobbering only unwritten bytes.
+    base = 8 + n * 64
+    push((k >> 32) & M)
+    reserve("q")
+    push(k & M)
+    reserve("q")
+    dup(5)
+    dup("flip")
+    op(bxor)
+    dup("delta")
+    op(sub)
+    # [W, U, q, K, q, Wneg]
+    reserve("q")
+    dup(4)
+    dup(3)
+    op(mul, mod)
+    save(base + 32)
+    dup(5)
+    op(mul, mod)
+    save(base + 24)
+    # [W, U, q, K]
+    dup(4)
+    op(mul, mod)
+    save(base)
+    op(mul)
+    if not prepared:
+        reserve("q")
+        swap(1)
+    op(mod)
+    save(base - 8)
+
+
+def opposite(k):
+    # The digit at position j contributes to monomials 0..3-j.
+    # Solve the triangular system from the cubic monomial down.
+    B = 1 << 64
+    inv = pow(B**3, -1, Q)
+    r = ((k << 64) & ALL) % Q
+    out = 0
+    for i in reversed(range(4)):
+        assert ((k << (64 * i)) & ALL) % Q == pow(r, i, Q)
+        coeff = ((pow(-r, i, Q) - ((out << (64 * i)) & ALL)) * inv) % Q
+        out |= coeff << (64 * (3 - i))
+    for i in range(4):
+        assert ((out << (64 * i)) & ALL) % Q == pow(-r, i, Q)
+    return out
+
+
+def dot_roots(n, prepared=False):
+    # W has four lanes below 16q. Evaluate both signs directly, using
+    # copies of W for the first three products. The final MOD consumes
+    # the spare q already below W on the prepared path.
+    k = words[16 + n]
+    b, c = k & M, (k >> 32) & M
+    base = 8 + n * 64
+    for key, offset in ((opposite(b), 32), (opposite(c), 24), (b, 0)):
+        dup("q")
+        dup(2)
+        push(key)
+        op(mul, mod)
+        save(base + offset)
+    push(c)
+    op(mul)
+    if not prepared:
+        dup("q")
+        swap(1)
+    op(mod)
+    save(base - 8)
+
+
+def middle(j, fast):
+    # Finish all eight reads before writing the first output. In the
+    # descending schedule reads cover [256j,256(j+1)) and writes start
+    # at 512j, preserving [0,256j). In the ascending schedule reads
+    # start at 2048+256j and writes end at 512(j+1) <= 2304+256j.
+    scratch = 0 if fast else 2048
     roots = [
         (v >> (64 * i)) & ((1 << 64) - 1) for v, c in zip(words[2 * j :], (3, 4)) for i in range(c)
     ]
 
     def x(k):
-        push(2048 + j * 256 + k * 32)
+        push(scratch + j * 256 + k * 32)
         op(read)
 
+    # Interleave four phase divisors and two q's with the eight words.
+    # Before the descending loop, the stack above the registers reads
+    # q A0 m A2 q A3 m A1 B0 m B2 B3 m B1, with m = 2**256 - 1.
+    # Each phase consumes one m. The final two adjacent pairs consume
+    # the reserved q's, the first two place q while swapping in A.
+    if fast:
+        reserve("q")
     for k in (0, 1):
         x(k)
-        dup("all")
+        if fast:
+            reserve("all")
+        reserve("all")
         x(k + 4)
         push(roots[0])
         op(mul)
         phase(True)
-        pair()
+        if fast:
+            dup(3)
+            dup(2)
+            op(add)
+            swap(3)
+            op(sub)
+            name("a0", "all", "b0")
+            if k == 0:
+                reserve("q")
+        else:
+            pair()
         x(k + 2)
-        dup("all")
+        if fast:
+            reserve("all")
+            # The second phase will find this modulus below the sum.
+            reserve("all")
+        reserve("all")
         x(k + 6)
         push(roots[0])
         op(mul)
         phase(True)
-        pair()
-        # [a0,b0,a2,b2]
-        push(roots[2])
-        op(mul)
-        phase()
-        name("b2")
-        swap(1)
+        if fast:
+            # Combine the second pair's difference with its phase first.
+            # Put the modulus underneath the two copies and contract the
+            # original operands into the sum after consuming the difference.
+            reserve("all")
+            dup(2)
+            dup(6)
+            op(sub)
+            push(roots[2])
+            op(mul)
+            phase(True)
+            split("b0", (k, 2), (k, 3), fast)
+            swap(4)
+            op(add)
+        else:
+            pair()
+            # [a0,b0,a2,b2]
+            push(roots[2])
+            op(mul)
+            phase()
+            name("a0", "b0", "a2", "b2")
+            swap("a2")
         push(roots[1])
         op(mul)
-        phase()
-        name("a2")
-        stack[-4:-2] = ["a0", "b0"]
-        align("a0", "a2")
-        pair()
-        name((k, 0), (k, 1))
-        align("b0", "b2")
-        pair()
-        name((k, 2), (k, 3))
-    # This ordering leaves fewer displaced terms to swap back.
-    for k in (3, 1, 2, 0):
-        align((0, k), (1, k))
+        phase(fast)
+        split("a0", (k, 0), (k, 1), fast)
+        if not fast:
+            align("b0", "b2")
+            pair()
+            name((k, 2), (k, 3))
+    # Descending stores reserve 8 scratch bytes on the left of the
+    # 4096-byte result, avoiding a special case for the lowest word.
+    emit = dot_roots if fast == 2 else dot_descending if fast else dot
+    order = (3, 2, 1, 0) if fast else (3, 1, 2, 0)
+    for k in order:
+        if fast:
+            swap((1, k))
+        else:
+            align((0, k), (1, k))
         push(roots[3 + k])
         op(mul)
-        phase()
-        pair()
-        dot(j * 8 + 2 * k + 1)
-        dot(j * 8 + 2 * k)
+        phase(fast)
+        if fast:
+            # The last MOD in the first dot consumes the copy of q
+            # placed below the difference. Once it is stored, the
+            # original operands can be added directly.
+            dup("q")
+            dup(2)
+            dup(index((0, k)))
+            op(sub)
+            emit(j * 8 + 2 * k + 1, True)
+            adjacent = index((0, k)) == 2
+            if not adjacent:
+                # Swap a live word into the old left operand's slot.
+                # This leaves q just under the two summands.
+                dup("q")
+                swap(2)
+                swap((0, k))
+            op(add)
+            assert adjacent == (k < 2)
+            emit(j * 8 + 2 * k, True)
+        else:
+            pair()
+            name("sum", "diff")
+            emit(j * 8 + 2 * k + 1)
+            swap("sum")
+            emit(j * 8 + 2 * k)
 
 
-reg("lift", const("Q4_7"))
-reg("pre", const("FW_PRE"))
-reg("bias", const("FW_BIAS"))
-reg("high", ALL ^ M)
-reg("scale", Q << 192)
-reg("all", ALL)
-reg("low", M)
-for j in range(8):
-    first(j)
-    assert list(regs) == stack
-reg("q", Q)
-reg("flip", const("DOT_X13"))
-reg("delta", const("DOT_D13"))
-for j in range(8):
-    middle(j)
-    assert list(regs) == stack
-push(4096)
-push(0)
-op(ret)
-assert len(code) <= 12000, len(code)
+def build(fast):
+    code.clear()
+    stack.clear()
+    regs.clear()
+    reg("lift", const("Q4_7"))
+    reg("pre", const("FW_PRE"))
+    reg("bias", const("FW_BIAS"))
+    if fast:
+        # Keep the masks near the top. Deeply nested phases fall
+        # back to immediate constants when DUP16 cannot reach them.
+        reg("q", Q)
+        reg("all", ALL)
+        reg("low", M)
+        reg("scale", Q << 192)
+        reg("high", ALL ^ M)
+    else:
+        reg("high", ALL ^ M)
+        reg("scale", Q << 192)
+        reg("all", ALL)
+        reg("low", M)
+    for j in range(8):
+        first(j, fast)
+        assert list(regs) == stack
+    if not fast:
+        reg("q", Q)
+    if fast != 2:
+        reg("flip", const("DOT_X13"))
+        reg("delta", const("DOT_D13"))
+    for j in (reversed(range(8)) if fast else range(8)):
+        middle(j, fast)
+        assert list(regs) == stack
+    push(4096)
+    push(8 if fast else 0)
+    op(ret)
+    assert len(code) <= (18000 if fast else 12000), len(code)
+    return code.hex()
+
+
 print(
     "// SPDX-License-Identifier: MIT\n// Copyright (C) 2026 - ZKNOX\n// Generated by pythonref/ntt_mont/gen_forward65.py.\npragma solidity ^0.8.25;"
 )
-print('bytes constant FORWARD65_CODE = hex"' + code.hex() + '";')
+print('bytes constant FORWARD65_CODE = hex"' + build(False) + '";')
+fast = bytes.fromhex(build(True))
+print('bytes constant FORWARD65_FAST_CODE = hex"' + fast.hex() + '";')
+fast = bytes.fromhex(build(2))
+print('bytes constant FORWARD65_BOUNDED_CODE = hex"' + fast.hex() + '";')
+print('bytes constant FORWARD65_PACKED = hex"' + pack(fast, 6).hex() + '";')
+print('bytes32 constant FORWARD65_HASH = 0x' + keccak(fast).hex() + ';')
+print(f'uint256 constant FORWARD65_SIZE = {len(fast)};')

@@ -2,9 +2,9 @@
 // Copyright (C) 2026 - ZKNOX
 pragma solidity ^0.8.25;
 import {Test} from "forge-std/Test.sol";
-import {FORWARD65_CODE} from "../src/ZKNOX_forward65.sol";
+import {FORWARD65_BOUNDED_CODE} from "../src/ZKNOX_forward65.sol";
 import {MATRIX65_HASH} from "../src/ZKNOX_matrix65.sol";
-import {_deployKernel65, _matrixCore65, _matrixImage65} from "../src/ZKNOX_dilithium65.sol";
+import {_deployKernel65, _matrixCore65, _matrixImage65, _forwardImage65} from "../src/ZKNOX_dilithium65.sol";
 import {_unpackZRotCalldata65, _core2InPlace65} from "../src/ZKNOX_dilithium65_core_dot.sol";
 import {HelperCallFailed} from "../src/ZKNOX_shake_fast.sol";
 
@@ -14,12 +14,12 @@ contract ArithmeticKernels65Test is Test {
 
     function setUp() public {
         matrix = _deployKernel65(_matrixImage65());
-        forward = _deployKernel65(FORWARD65_CODE);
+        forward = _deployKernel65(_forwardImage65());
     }
 
     function test_kernelDeployment() public view {
         assertEq(matrix.codehash, MATRIX65_HASH);
-        assertEq(forward.codehash, keccak256(FORWARD65_CODE));
+        assertEq(forward.codehash, keccak256(FORWARD65_BOUNDED_CODE));
         assertLe(matrix.code.length, 24576);
         assertLe(forward.code.length, 24576);
     }
@@ -75,6 +75,20 @@ contract ArithmeticKernels65Test is Test {
             }
         }
         this.compare(key, raw, seed, masks);
+    }
+
+    function test_rejectWrongMatrixReturnSize() public {
+        bytes memory key = new bytes(38112);
+        bytes memory raw = new bytes(3200);
+        uint256[6] memory masks;
+        // A legacy matrix returns 2,048 phase bytes, not a 128-byte row.
+        // STATICCALL can succeed while truncating that result to 128 bytes.
+        vm.etch(matrix, hex"6108005ff3");
+        vm.expectRevert(HelperCallFailed.selector);
+        this.compare(key, raw, 0, masks);
+        vm.etch(matrix, hex"607f5ff3");
+        vm.expectRevert(HelperCallFailed.selector);
+        this.compare(key, raw, 0, masks);
     }
 
     function test_failClosedOnMissingKernel() public {

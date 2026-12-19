@@ -2,8 +2,8 @@
 
 Run from the repository root. Optionally pass the path to a reference tree
 as a positional argument. The default uses the retained Solidity kernels.
-The reference consumes exactly the same bytes and returns all 64 inverse phase
-words before any hint, packing, or hash. No signature codec or RPC is involved.
+The reference returns all 64 phase words. Check both the raw phase prefix
+and the complete row using independent scalar hint oracles for all levels.
 """
 
 from argparse import ArgumentParser
@@ -143,7 +143,76 @@ def address(n):
     return "0x" + format(n, "040x")
 
 
+def phase_code(level, code):
+    # Attach RETURN(24, 2048) to the exact prefix preceding hint processing.
+    text = Path(f"src/ZKNOX_matrix{level}.sol").read_text()
+    end = int(re.search(rf"MATRIX{level}_PHASE_END\s*=\s*(\d+)", text)[1])
+    return code[:end] + bytes.fromhex("6108006018f3")
+
+
+def check_bias44():
+    """Cover both endpoints of the phase-error interval for every residue."""
+    # model_ntt_dot.py §6 bounds the phase error by 2**30. Allow one
+    # more unit for the carry from adding the bias to an adjacent lane.
+    # A shift and one multiplication give floor((phase / 2**64) * 88)
+    # after discarding the low 32 bits. Check the actual truncated rule.
+    unit = 1 << 64
+    bias = unit - (1 << 33)
+    error = 1 << 30
+    gamma = (Q - 1) // 88
+    for r in range(Q):
+        high = ((r + gamma - 1) // (2 * gamma)) % 44
+        low = r - high * (2 * gamma)
+        if low > (Q - 1) // 2:
+            low -= Q
+        expected = (2 * high + (low > 0) - 1) % 88
+        shifted = (r << 64) // Q + bias
+        for frac in (shifted - error, shifted + error + 1):
+            actual = (((frac >> 32) & 0xFFFFFFFF) * 88) >> 32
+            assert actual == expected, (r, frac, actual, expected)
+    # Check every code with and without a hint. The multiplication by
+    # 11 produces 88 shifted left by four in exactly the wraparound case.
+    for cell in range(88):
+        for hint in (0, 1):
+            v = (((cell - 1) % 88) ^ hint) + 1
+            adjusted = (v ^ ((((v + 40) & 128) * 11) >> 4)) >> 1
+            expected = ((cell >> 1) + (hint if cell & 1 else -hint)) % 44
+            assert adjusted == expected, (cell, hint)
+    print("OK:", Q, "ML-DSA-44 residues at both phase bounds and all 176 cell/hint pairs")
+
+
+def pack44(phase, mask):
+    """Use the original positive half-interval bias and signed hint correction."""
+    result = 0
+    bias = 0x02E8BA2C8BA2E8BA * sum(1 << (64 * j) for j in range(4))
+    for i in range(64):
+        word = int.from_bytes(phase[32 * i : 32 * (i + 1)], "big") + bias
+        for lane in range(4):
+            k = 4 * i + lane
+            fraction = (word >> (64 * lane + 32)) & 0xFFFFFFFF
+            f = (fraction * 88) >> 32
+            delta = (1 if f & 1 else -1) * ((mask >> k) & 1)
+            result |= (((f >> 1) + delta) % 44) << (6 * k)
+    return result.to_bytes(192, "little")
+
+
+def pack65(phase, mask):
+    """Scalar oracle for a 256-coefficient row, from the raw Q0.64 phases."""
+    result = bytearray(128)
+    bias = 0x07FFFFFE00000000 * sum(1 << (64 * j) for j in range(4))
+    for i in range(64):
+        word = int.from_bytes(phase[32 * i : 32 * (i + 1)], "big") + bias
+        for lane in range(4):
+            k = 4 * i + lane
+            f = (word >> (64 * lane + 59)) & 31
+            delta = (1 if f & 1 else -1) * ((mask >> k) & 1)
+            result[k // 2] |= (((f >> 1) + delta) & 15) << (4 * (k % 2))
+    return bytes(result)
+
+
 def compare(source, level):
+    if level == 44:
+        check_bias44()
     slots = COLUMNS[level] + 1
     input_bytes = slots * (4096 + POLY_BYTES)
     code = generated(level)
@@ -151,6 +220,10 @@ def compare(source, level):
     caller, target, oracle = map(address, (30001, 20000, 20001))
     evm.insert_account_info(target, pyrevm.AccountInfo(code=code))
     evm.insert_account_info(oracle, pyrevm.AccountInfo(code=reference(source, level)))
+    pack = pack44 if level == 44 else pack65
+    start = slots * 4096
+    probe = address(20002)
+    evm.insert_account_info(probe, pyrevm.AccountInfo(code=phase_code(level, code)))
     prefix = (
         keccak(text="eval(bytes)")[:4] + (32).to_bytes(32, "big") + input_bytes.to_bytes(32, "big")
     )
@@ -161,6 +234,9 @@ def compare(source, level):
         got = evm.message_call(caller, target, raw, gas=5000000)
         costs.add(evm.result.gas_used - 21000 - 16 * len(raw) + 12 * raw.count(0))
         want = evm.message_call(caller, oracle, prefix + raw, gas=5000000)
+        mask = int.from_bytes(raw[start : start + 32], "big")
+        assert got == pack(want, mask), (level, mode, i, "packed row")
+        got = evm.message_call(caller, probe, raw, gas=5000000)
         assert len(got) == len(want) == OUT_BYTES, (level, mode, i, len(got), len(want))
         if got != want:
             pos = next(k for k in range(OUT_BYTES) if got[k] != want[k]) // 32
@@ -176,6 +252,10 @@ def compare(source, level):
         for i in range(1026):
             check(mode, i, inputs(slots, mode, i, rng))
         print("OK:", mode, "1026 matching 64-word outputs", flush=True)
+    row = extreme(slots, True)
+    for i in range(256):
+        check("single hint", i, row[:start] + (1 << i).to_bytes(32, "big") + row[start + 32 :])
+    print("OK: 256 isolated hint bits, 3336 matching packed and full rows")
     assert len(costs) == 1, costs
     print("Row kernel execution gas, excluding intrinsic and caller overhead", costs.pop())
 

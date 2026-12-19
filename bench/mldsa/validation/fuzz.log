@@ -1,0 +1,238 @@
+Compiling 8 files with Solc 0.8.30
+Solc 0.8.30 finished in 56.96s
+Compiler run successful!
+
+Ran 1 test for test/oracle_w1_boundary.t.sol:OracleW1Boundary87Test
+[PASS] test_w1OnDecomposeBoundaries() (gas: 3065)
+Logs:
+  cases 10 w1 mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 77.59ms (69.52ms CPU time)
+
+Ran 7 tests for test/dilithium4487_hint_calldata.t.sol:CalldataHint44Test
+[PASS] testFuzz_arbitraryHint(bytes32,bytes32,bytes32) (runs: 2048, μ: 24226, ~: 27213)
+[PASS] testFuzz_hintRows(bytes8,uint8,bytes1) (runs: 2048, μ: 37933, ~: 50547)
+[PASS] test_badCounts() (gas: 14203745)
+[PASS] test_badLength() (gas: 4495)
+[PASS] test_hintFirstGroupAndTails() (gas: 10057621)
+[PASS] test_invalidOrderAcrossBlocks() (gas: 2522093)
+[PASS] test_paddingAtEveryWeight() (gas: 26451080)
+Suite result: ok. 7 passed; 0 failed; 0 skipped; finished in 741.42ms (741.01ms CPU time)
+
+Ran 2 tests for test/oracle_hints.t.sol:OracleHints65Test
+[PASS] testFuzz_hintsAgainstAlg21(uint256) (runs: 2048, μ: 74364, ~: 67259)
+[PASS] test_hintsAgainstModel() (gas: 3131)
+Logs:
+  encodings 600 accepted 260
+  wrong verdicts 0 wrong masks 0
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 801.39ms (792.37ms CPU time)
+
+Ran 7 tests for test/dilithium4487_hint_calldata.t.sol:CalldataHint87Test
+[PASS] testFuzz_arbitraryHint(bytes32,bytes32,bytes32) (runs: 2048, μ: 37804, ~: 43747)
+[PASS] testFuzz_hintRows(bytes8,uint8,bytes1) (runs: 2048, μ: 43859, ~: 59495)
+[PASS] test_badCounts() (gas: 29922508)
+[PASS] test_badLength() (gas: 4613)
+[PASS] test_hintFirstGroupAndTails() (gas: 4022517)
+[PASS] test_invalidOrderAcrossBlocks() (gas: 2439486)
+[PASS] test_paddingAtEveryWeight() (gas: 26398386)
+Suite result: ok. 7 passed; 0 failed; 0 skipped; finished in 1.02s (1.02s CPU time)
+
+Ran 2 tests for test/oracle_hints.t.sol:OracleHints87Test
+[PASS] testFuzz_hintsAgainstAlg21(uint256) (runs: 2048, μ: 94181, ~: 84822)
+[PASS] test_hintsAgainstModel() (gas: 3131)
+Logs:
+  encodings 600 accepted 250
+  wrong verdicts 0 wrong masks 0
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 1.10s (1.09s CPU time)
+
+Ran 1 test for test/oracle_sampleinball.t.sol:OracleSampleInBall44Test
+[PASS] test_sampleInBallAgainstModel() (gas: 2955)
+Logs:
+  challenges 1000 mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 670.77ms (664.64ms CPU time)
+
+Ran 1 test for test/oracle_sampleinball.t.sol:OracleSampleInBall65Test
+[PASS] test_sampleInBallAgainstModel() (gas: 2955)
+Logs:
+  challenges 1000 mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 807.83ms (801.78ms CPU time)
+
+Ran 1 test for test/oracle_sampleinball.t.sol:OracleSampleInBall87Test
+[PASS] test_sampleInBallAgainstModel() (gas: 2955)
+Logs:
+  challenges 1000 mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 760.24ms (750.68ms CPU time)
+
+Ran 1 test for test/oracle_w1_boundary.t.sol:OracleW1Boundary44Test
+[PASS] test_w1OnDecomposeBoundaries() (gas: 3065)
+Logs:
+  cases 10 w1 mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 42.98ms (37.19ms CPU time)
+
+Ran 1 test for test/oracle_w1_boundary.t.sol:OracleW1Boundary65Test
+[PASS] test_w1OnDecomposeBoundaries() (gas: 3065)
+Logs:
+  cases 10 w1 mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 59.38ms (53.25ms CPU time)
+
+Ran 4 tests for test/oracle_zdecoder.t.sol:OracleZDecoder44Test
+[PASS] test_allFieldsAtLimits() (gas: 3175)
+Logs:
+  decodes 40 mismatches 0
+
+[PASS] test_invalidValueAtEveryPosition() (gas: 2889)
+Logs:
+  decodes 7168 mismatches 0
+
+[PASS] test_plantedGroups() (gas: 3197)
+Logs:
+  decodes 2000 mismatches 0
+
+[PASS] test_validLimitAtEveryPosition() (gas: 3021)
+Logs:
+  decodes 7168 mismatches 0
+
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 7.66s (7.65s CPU time)
+
+Ran 3 tests for test/dilithium4487_kernels.t.sol:ArithmeticKernels44Test
+[PASS] testFuzz_allRows(bytes32,uint256[4]) (runs: 2048, μ: 936311, ~: 936302)
+[PASS] test_failClosedOnBadKernelOutput() (gas: 1867969)
+[PASS] test_kernelDeployment() (gas: 46903)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 8.48s (8.48s CPU time)
+
+Ran 4 tests for test/oracle_zdecoder.t.sol:OracleZDecoder65Test
+[PASS] test_allFieldsAtLimits() (gas: 3175)
+Logs:
+  decodes 40 mismatches 0
+
+[PASS] test_invalidValueAtEveryPosition() (gas: 2889)
+Logs:
+  decodes 8960 mismatches 0
+
+[PASS] test_plantedGroups() (gas: 3197)
+Logs:
+  decodes 2000 mismatches 0
+
+[PASS] test_validLimitAtEveryPosition() (gas: 3021)
+Logs:
+  decodes 8960 mismatches 0
+
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 9.88s (9.87s CPU time)
+
+Ran 2 tests for test/shake_refill.t.sol:RefillTest65
+[PASS] test_sampleInBallCompact_thirdBlock() (gas: 1249854)
+[PASS] test_sampleInPlace65_refill() (gas: 8087912)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 22.31ms (22.18ms CPU time)
+
+Ran 4 tests for test/oracle_zdecoder.t.sol:OracleZDecoder87Test
+[PASS] test_allFieldsAtLimits() (gas: 3175)
+Logs:
+  decodes 40 mismatches 0
+
+[PASS] test_invalidValueAtEveryPosition() (gas: 2889)
+Logs:
+  decodes 12544 mismatches 0
+
+[PASS] test_plantedGroups() (gas: 3197)
+Logs:
+  decodes 2000 mismatches 0
+
+[PASS] test_validLimitAtEveryPosition() (gas: 3021)
+Logs:
+  decodes 12544 mismatches 0
+
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 17.99s (17.98s CPU time)
+
+Ran 3 tests for test/phase_hint.t.sol:PhaseHintTest
+[PASS] testFuzz_inversePhaseDistance(uint256) (runs: 2048, μ: 358472, ~: 358472)
+[PASS] test_inversePhaseEndpoints() (gas: 2918087)
+[PASS] test_phaseHintBoundaries() (gas: 8325264)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 2.38s (2.38s CPU time)
+
+Ran 3 tests for test/dilithium4487_kernels.t.sol:ArithmeticKernels87Test
+[PASS] testFuzz_allRows(bytes32,uint256[8]) (runs: 2048, μ: 1874776, ~: 1874841)
+[PASS] test_failClosedOnBadKernelOutput() (gas: 3436936)
+[PASS] test_kernelDeployment() (gas: 47690)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 15.93s (15.92s CPU time)
+
+Ran 5 tests for test/dilithium65_hint_calldata.t.sol:CalldataHint65Test
+[PASS] testFuzz_hintRows(bytes6,uint8,bytes1) (runs: 2048, μ: 32346, ~: 43498)
+[PASS] test_badCounts() (gas: 22988753)
+[PASS] test_hintFirstGroupAndTails() (gas: 2421621)
+[PASS] test_invalidOrderAcrossBlocks() (gas: 1365375)
+[PASS] test_paddingAtEveryWeight() (gas: 11455626)
+Suite result: ok. 5 passed; 0 failed; 0 skipped; finished in 267.82ms (267.72ms CPU time)
+
+Ran 4 tests for test/dilithium65_kernels.t.sol:ArithmeticKernels65Test
+[PASS] testFuzz_allSixRows(bytes32,uint256[6]) (runs: 2048, μ: 1134105, ~: 1134102)
+[PASS] test_failClosedOnMissingKernel() (gas: 1326571)
+[PASS] test_kernelDeployment() (gas: 27011)
+[PASS] test_rejectWrongMatrixReturnSize() (gas: 1438785)
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 8.37s (8.37s CPU time)
+
+Ran 2 tests for test/noble_challenge.t.sol:NobleChallenge44Test
+[PASS] test_challengeEveryBit() (gas: 93606230)
+[PASS] test_challengeReturnLengths() (gas: 4581635)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 417.53ms (405.97ms CPU time)
+
+Ran 2 tests for test/noble_challenge.t.sol:NobleChallenge65Test
+[PASS] test_challengeEveryBit() (gas: 179816585)
+[PASS] test_challengeReturnLengths() (gas: 6931735)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 660.55ms (652.61ms CPU time)
+
+Ran 2 tests for test/noble_challenge.t.sol:NobleChallenge87Test
+[PASS] test_challengeEveryBit() (gas: 344909719)
+[PASS] test_challengeReturnLengths() (gas: 11190729)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 1.54s (1.53s CPU time)
+
+Ran 1 test for test/oracle_e2e.t.sol:OracleE2E44Test
+[PASS] test_againstNoble() (gas: 3131)
+Logs:
+  verifications 110 accepted (context entry) 16
+  disagreements with noble 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 599.21ms (594.36ms CPU time)
+
+Ran 1 test for test/oracle_e2e.t.sol:OracleE2E65Test
+[PASS] test_againstNoble() (gas: 3131)
+Logs:
+  verifications 110 accepted (context entry) 16
+  disagreements with noble 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 753.92ms (748.25ms CPU time)
+
+Ran 1 test for test/oracle_e2e.t.sol:OracleE2E87Test
+[PASS] test_againstNoble() (gas: 3131)
+Logs:
+  verifications 110 accepted (context entry) 16
+  disagreements with noble 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 1.09s (1.08s CPU time)
+
+Ran 2 tests for test/oracle_hints.t.sol:OracleHints44Test
+[PASS] testFuzz_hintsAgainstAlg21(uint256) (runs: 2048, μ: 78631, ~: 64373)
+[PASS] test_hintsAgainstModel() (gas: 3131)
+Logs:
+  encodings 600 accepted 254
+  wrong verdicts 0 wrong masks 0
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 564.60ms (538.58ms CPU time)
+
+Ran 7 tests for test/zdecoder_diff.t.sol:ZDecoderDiffTest
+[PASS] testFuzz_z44(uint256,uint8) (runs: 2048, μ: 3325931, ~: 3357937)
+[PASS] testFuzz_z65(uint256,uint8) (runs: 2048, μ: 4160506, ~: 4200517)
+[PASS] testFuzz_z87(uint256,uint8) (runs: 2048, μ: 5879841, ~: 5935864)
+[PASS] testFuzz_zRaw(uint256) (runs: 2048, μ: 4387968, ~: 4387968)
+[PASS] test_zEveryLaneEveryEdge44() (gas: 98721497)
+[PASS] test_zEveryLaneEveryEdge65() (gas: 144705725)
+[PASS] test_zEveryLaneEveryEdge87() (gas: 263121947)
+Suite result: ok. 7 passed; 0 failed; 0 skipped; finished in 44.86s (66.69s CPU time)
+
+Ran 27 test suites in 62.50s (127.55s CPU time): 74 tests passed, 0 failed, 0 skipped (74 total tests)

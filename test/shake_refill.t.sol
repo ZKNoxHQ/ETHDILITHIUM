@@ -2,6 +2,7 @@
 // Copyright (C) 2026 - ZKNOX
 pragma solidity ^0.8.25;
 
+import {_sampleChallengeInPlace65} from "../src/ZKNOX_dilithium65.sol";
 import {Test} from "forge-std/Test.sol";
 import {sampleInBallCompactTau} from "../src/ZKNOX_shake_compact.sol";
 
@@ -35,7 +36,50 @@ contract RefillHelper65 {
     }
 }
 
+// Throw away the first n draws. Bytes 8+n through 135 contain
+// distinct, always accepted positions. A refill supplies only zeros.
+contract TailHelper65 {
+    fallback() external {
+        assembly ("memory-safe") {
+            let p := mload(0x40)
+            switch calldatasize()
+            case 48 {
+                let n := byte(0, calldataload(0))
+                for { let j := 0 } lt(j, 136) { j := add(j, 32) } { mstore(add(p, j), not(0)) }
+                for { let j := add(n, 8) } lt(j, 136) { j := add(j, 1) } { mstore8(add(p, j), j) }
+                return(p, 136)
+            }
+            case 800 {
+                calldatacopy(p, 800, 800)
+                return(p, 800)
+            }
+            default { revert(0, 0) }
+        }
+    }
+}
+
 contract RefillTest65 is Test {
+    function test_sampleInPlace65_refill() public {
+        address tail = address(new TailHelper65());
+        bytes memory seed = new bytes(48);
+        uint256[][] memory z;
+        assembly ("memory-safe") {
+            z := mload(0x40)
+            mstore(0x40, add(z, 0x60c0))
+        }
+        // Exactly 79 rejections leaves 49 bytes. One more needs a refill.
+        // Compare with the generic scalar sampler in either case.
+        for (uint256 i = 0; i <= 128; ++i) {
+            seed[0] = bytes1(uint8(i));
+            uint256[] memory expected = sampleInBallCompactTau(seed, 49, tail);
+            assertEq(_sampleChallengeInPlace65(z, seed, tail), expected);
+        }
+        seed[0] = 0;
+        address helper = address(new RefillHelper65());
+        uint256[] memory third = sampleInBallCompactTau(seed, 49, helper);
+        assertEq(_sampleChallengeInPlace65(z, seed, helper), third);
+    }
+
     function test_sampleInBallCompact_thirdBlock() public {
         address helper = address(new RefillHelper65());
         bytes memory seed = new bytes(48);

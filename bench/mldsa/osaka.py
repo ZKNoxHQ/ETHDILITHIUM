@@ -1,0 +1,123 @@
+"""Cross-check full transaction costs on a private ephemeral Osaka Anvil node.
+Called by upgrade65.py. The endpoint is always a new local process.
+"""
+
+from http.client import HTTPConnection
+from pathlib import Path
+from subprocess import Popen
+from time import sleep
+import csv
+import json
+import socket
+from eth_abi import encode
+
+
+def receipts(output, versions, helper, helper_code, proxy, target, slot, payloads, predicted):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    node = Popen(
+        [
+            "anvil",
+            "--hardfork",
+            "osaka",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--prune-history",
+            "8",
+            "--transaction-block-keeper",
+            "16",
+            "--quiet",
+        ]
+    )
+    http = HTTPConnection("127.0.0.1", port, timeout=90)
+
+    def rpc(method, *params):
+        body = json.dumps(dict(jsonrpc="2.0", id=1, method=method, params=params))
+        http.request("POST", "/", body, {"Content-Type": "application/json"})
+        reply = json.loads(http.getresponse().read())
+        assert "result" in reply, (method, reply.get("error"))
+        return reply["result"]
+
+    def send(data, to=None):
+        tx = {"from": sender, "data": "0x" + data.hex(), "gas": hex(15_000_000)}
+        if to is not None:
+            tx["to"] = to
+        txhash = rpc("eth_sendTransaction", tx)
+        for _ in range(500):
+            receipt = rpc("eth_getTransactionReceipt", txhash)
+            if receipt is not None:
+                assert receipt["status"] == "0x1", txhash
+                return receipt
+            sleep(0.01)
+        raise TimeoutError(txhash)
+
+    try:
+        for _ in range(250):
+            assert node.poll() is None, "Anvil exited"
+            try:
+                http.connect()
+                break
+            except OSError:
+                sleep(0.02)
+        else:
+            raise TimeoutError("Anvil startup")
+        version = rpc("web3_clientVersion")
+        assert "anvil" in version.lower() and rpc("eth_chainId") == "0x7a69"
+        print(version, "Osaka local receipt cross-check")
+        sender = rpc("eth_accounts")[0]
+        rpc("anvil_setCode", helper, "0x" + helper_code.hex())
+        rpc("anvil_setCode", target, "0x" + proxy.hex())
+        sentinel = "0x" + format(0x6517, "064x")
+        rpc("anvil_setStorageAt", target, "0x0", sentinel)
+        rows = [[label] for label, _, _ in payloads]
+        columns = ["input"]
+        for impl, name, initcode in versions:
+            receipt = send(initcode + encode(["address"], [helper]))
+            contract = receipt["contractAddress"]
+            print(name, "creation gas", int(receipt["gasUsed"], 16))
+            rpc("anvil_setStorageAt", target, hex(slot), "0x" + contract[2:].zfill(64))
+            for proxied in [False, True]:
+                to = target if proxied else contract
+                columns.append(name + ("_proxy" if proxied else "_direct"))
+                for row, (label, data, expected) in zip(rows, payloads):
+                    got = rpc("eth_call", {"to": to, "data": "0x" + data.hex()}, "latest")
+                    assert got == "0x" + expected.hex(), (name, label)
+                    cost = int(send(data, to)["gasUsed"], 16)
+                    _, execution, projected = predicted(impl, data, expected, proxied)
+                    if label == "Wallet32 0" or label.endswith(".rsp count 0"):
+                        trace = rpc(
+                            "debug_traceCall",
+                            {"to": to, "data": "0x" + data.hex(), "gas": hex(6000000)},
+                            "latest",
+                            {"disableStorage": True, "disableStack": True, "enableMemory": False},
+                        )
+                        steps = trace["structLogs"]
+                        gas = steps[0]["gas"] - steps[-1]["gas"] + steps[-1]["gasCost"]
+                        assert gas == execution, (gas, execution)
+                        print(
+                            "Osaka", label,
+                            name,
+                            "proxy" if proxied else "direct",
+                            "execution from trace",
+                            gas,
+                        )
+                    assert cost == projected, (name, label, proxied, cost, projected)
+                    row.append(cost)
+            assert rpc("eth_getStorageAt", target, "0x0", "latest") == sentinel
+            assert int(rpc("eth_getStorageAt", target, hex(slot), "latest"), 16) == int(
+                contract, 16
+            )
+        with Path(output).open("w", newline="") as stream:
+            writer = csv.writer(stream, lineterminator="\n")
+            writer.writerow(columns)
+            writer.writerows(rows)
+        print(
+            "Matched", len(rows) * (len(columns) - 1), "transaction receipts and eth_call results"
+        )
+    finally:
+        http.close()
+        node.terminate()
+        node.wait(timeout=10)

@@ -4,12 +4,12 @@ pragma solidity ^0.8.25;
 
 import {Test} from "forge-std/Test.sol";
 import {F1600Helper} from "./F1600Helper.sol";
-import {FORWARD65_CODE} from "../src/ZKNOX_forward65.sol";
+import {FORWARD65_BOUNDED_CODE} from "../src/ZKNOX_forward65.sol";
 import {MATRIX44_HASH} from "../src/ZKNOX_matrix44.sol";
 import {MATRIX87_HASH} from "../src/ZKNOX_matrix87.sol";
 import {ZKNOX_dilithium, _matrixCore44, _sampleChallengeInPlace44} from "../src/ZKNOX_dilithium.sol";
 import {ZKNOX_dilithium87, _matrixCore87, _sampleChallengeInPlace87} from "../src/ZKNOX_dilithium87.sol";
-import {_unpackZRotCalldata, dilithiumCore2DotCalldata} from "../src/ZKNOX_dilithium_core_dot.sol";
+import {_unpackZRotCalldata44, dilithiumCore2DotCalldata} from "../src/ZKNOX_dilithium_core_dot.sol";
 import {_unpackZRotCalldata87, dilithiumCore2DotCalldata87} from "../src/ZKNOX_dilithium87_core_dot.sol";
 import {sampleInBallFastTau, HelperCallFailed} from "../src/ZKNOX_shake_fast.sol";
 
@@ -36,7 +36,7 @@ abstract contract ArithmeticFixture is Test {
         assertLe(initLength + 32, 49152); // Include the encoded helper address.
         assertLe(verifier.code.length, 24576);
         assertEq(matrix.codehash, matrixHash);
-        assertEq(forward.codehash, keccak256(FORWARD65_CODE));
+        assertEq(forward.codehash, keccak256(FORWARD65_BOUNDED_CODE));
         assertLe(matrix.code.length, 24576);
         assertLe(forward.code.length, 24576);
     }
@@ -62,7 +62,7 @@ abstract contract ArithmeticFixture is Test {
             vm.etch(kernel, "");
             vm.expectRevert(HelperCallFailed.selector);
             target.verify(key, "", sig, "");
-            vm.etch(kernel, hex"610c005ff3"); // RETURN(0, 3072) instead of 4096 or 2048
+            vm.etch(kernel, hex"610c005ff3"); // RETURN(0, 3072) instead of 4096 or 192/128
             vm.expectRevert(HelperCallFailed.selector);
             target.verify(key, "", sig, "");
             vm.etch(kernel, saved);
@@ -133,8 +133,8 @@ contract ArithmeticKernels44Test is ArithmeticFixture {
         require(key.length == 21216 && raw.length == 2304);
         bytes memory challenge = abi.encodePacked(seed);
         uint256[] memory c = sampleInBallFastTau(challenge, 39, helper);
-        (uint256[][] memory other,) = _unpackZRotCalldata(raw);
-        (uint256[][] memory z,) = _unpackZRotCalldata(raw);
+        (uint256[][] memory other,) = _unpackZRotCalldata44(raw);
+        (uint256[][] memory z,) = _unpackZRotCalldata44(raw);
         uint256 end = _poison(z, 5, seed);
         assertEq(_sampleChallengeInPlace44(z, challenge, helper), c);
         bytes memory expected = dilithiumCore2DotCalldata(key, other, c, masks);

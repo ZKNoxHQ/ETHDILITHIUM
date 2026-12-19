@@ -8,12 +8,10 @@
 pragma solidity ^0.8.25;
 
 import {MATRIX44_PACKED, MATRIX44_SIZE, MATRIX44_HASH} from "./ZKNOX_matrix44.sol";
-import {FORWARD65_CODE} from "./ZKNOX_forward65.sol";
-import {_deployKernel65} from "./ZKNOX_dilithium65.sol";
+import {_deployKernel65, _forwardImage65} from "./ZKNOX_dilithium65.sol";
 import {_kernelImage, _transcript, _finalChallenge} from "./ZKNOX_kernels.sol";
 import {HelperCallFailed} from "./ZKNOX_shake_fast.sol";
-import {writePhaseHint44} from "./ZKNOX_dilithium_phase_hint.sol";
-import {_sampleInBallCompactInto} from "./ZKNOX_shake_compact.sol";
+import {_sampleChallengeInPlace44} from "./ZKNOX_sample4487.sol";
 import {
     dilithiumCore1Packed,
     dilithiumCore2Packed,
@@ -23,7 +21,7 @@ import {
     KEY_POLYS,
     POLY_BYTES
 } from "./ZKNOX_dilithium_core_packed.sol";
-import {dilithiumCore1DotCalldata} from "./ZKNOX_dilithium_core_dot.sol";
+import {dilithiumCore1DotCalldata44} from "./ZKNOX_dilithium_core_dot.sol";
 import {shake256AnyCompact, sampleInBallCompact} from "./ZKNOX_shake_compact.sol";
 import {PubKey, Signature} from "./ZKNOX_dilithium_utils.sol";
 import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
@@ -70,7 +68,7 @@ contract ZKNOX_dilithium is ISigVerifier {
         if (helper.codehash != F1600_CODEHASH) revert BadHelper();
         f1600Helper = helper;
         matrix44 = _deployKernel65(_kernelImage(MATRIX44_PACKED, MATRIX44_SIZE, MATRIX44_HASH));
-        forward44 = _deployKernel65(FORWARD65_CODE);
+        forward44 = _deployKernel65(_forwardImage65());
     }
 
     /**
@@ -165,7 +163,7 @@ contract ZKNOX_dilithium is ISigVerifier {
         view
         returns (bool)
     {
-        (bool ok, uint256[][] memory z, uint256[4] memory masks) = dilithiumCore1DotCalldata(signature);
+        (bool ok, uint256[][] memory z, uint256[4] memory masks) = dilithiumCore1DotCalldata44(signature);
         if (!ok) return false;
 
         // Store c-tilde in the free half of the last split slot until
@@ -177,10 +175,9 @@ contract ZKNOX_dilithium is ISigVerifier {
             calldatacopy(add(challenge, 32), signature.offset, 32)
         }
         _sampleChallengeInPlace44(z, challenge, f1600Helper);
-        bytes32 commitment = bytes32(challenge);
         bytes memory w1 = _matrixCore44(pk, z, masks, matrix44, forward44);
         bytes calldata tr = pk[KEY_POLYS * POLY_BYTES + 32:KEY_BYTES];
-        return _finalChallenge(transcript, tr, w1, f1600Helper, 32, commitment);
+        return _finalChallenge(transcript, tr, w1, f1600Helper, 32, signature);
     }
 
     /**
@@ -209,21 +206,6 @@ contract ZKNOX_dilithium is ISigVerifier {
     }
 }
 
-/// @dev Requires z from _unpackZRotCalldata. Write the sampled
-/// polynomial in the high 2 KiB of slot 4, beyond the 160-byte table.
-function _sampleChallengeInPlace44(uint256[][] memory z, bytes memory challenge, address helper)
-    view
-    returns (uint256[] memory cNtt)
-{
-    assembly ("memory-safe") {
-        cNtt := add(z, 0x4880)
-        mstore(cNtt, 64)
-        // The reserved region can contain stale data. Zero all lanes.
-        calldatacopy(add(cNtt, 32), calldatasize(), 2048)
-    }
-    _sampleInBallCompactInto(challenge, 39, helper, cNtt);
-}
-
 /// @dev The 5 split slots use 4096 bytes each. The EVM copies a
 /// STATICCALL input before returning the split result to the same slot.
 /// The following 5280 bytes are reserved for a row of A and one t1.
@@ -237,37 +219,51 @@ function _matrixCore44(
     uint256 zs;
     bool ok = true;
     assembly ("memory-safe") {
+        // BEGIN gen_frames4487
+        // The response decoder and challenge sampler guarantee 64-bit lanes below 2q.
         zs := add(zp, 160)
-        for { let p := zs } lt(p, add(zs, 0x5000)) { p := add(p, 4096) } {
-            ok := and(ok, staticcall(gas(), forward, add(p, 2048), 2048, p, 4096))
-            ok := and(ok, eq(returndatasize(), 4096))
-        }
+        ok := staticcall(gas(), forward, add(zs, 2048), 2048, add(zs, 0), 4096)
+        ok := and(ok, eq(returndatasize(), 4096))
+        ok := and(ok, staticcall(gas(), forward, add(zs, 6144), 2048, add(zs, 4096), 4096))
+        ok := and(ok, eq(returndatasize(), 4096))
+        ok := and(ok, staticcall(gas(), forward, add(zs, 10240), 2048, add(zs, 8192), 4096))
+        ok := and(ok, eq(returndatasize(), 4096))
+        ok := and(ok, staticcall(gas(), forward, add(zs, 14336), 2048, add(zs, 12288), 4096))
+        ok := and(ok, eq(returndatasize(), 4096))
+        ok := and(ok, staticcall(gas(), forward, add(zs, 18432), 2048, add(zs, 16384), 4096))
+        ok := and(ok, eq(returndatasize(), 4096))
     }
     if (!ok) revert HelperCallFailed();
 
-    // Reserve room for mu immediately before w1. As in the original
-    // kernel, the last store of the hint writer may overwrite 26 bytes
-    // of scratch after w1, so leave a full word before the accumulator.
-    uint256[] memory row;
+    // Replace the first unused polynomial header with this row's hint mask.
+    // The packed result goes directly into w1. Reserve space for mu before it.
     assembly ("memory-safe") {
         wPrimeBytes := add(mload(0x40), 32)
         mstore(wPrimeBytes, 768)
-        row := add(wPrimeBytes, 832)
-        mstore(row, 64)
-        mstore(0x40, add(row, 2080))
+        mstore(0x40, add(wPrimeBytes, 800))
+        let k := key.offset
+        let base := add(zs, 0x5000)
+        mstore(base, mload(add(hintMasks, 0)))
+        calldatacopy(add(base, 32), add(k, 32), 4192)
+        calldatacopy(add(base, 4224), add(k, 16896), 1056)
+        ok := staticcall(gas(), matrix, zs, 0x64a0, add(wPrimeBytes, 32), 192)
+        ok := and(ok, eq(returndatasize(), 192))
+        mstore(base, mload(add(hintMasks, 32)))
+        calldatacopy(add(base, 32), add(k, 4256), 4192)
+        calldatacopy(add(base, 4224), add(k, 17952), 1056)
+        ok := and(ok, staticcall(gas(), matrix, zs, 0x64a0, add(wPrimeBytes, 224), 192))
+        ok := and(ok, eq(returndatasize(), 192))
+        mstore(base, mload(add(hintMasks, 64)))
+        calldatacopy(add(base, 32), add(k, 8480), 4192)
+        calldatacopy(add(base, 4224), add(k, 19008), 1056)
+        ok := and(ok, staticcall(gas(), matrix, zs, 0x64a0, add(wPrimeBytes, 416), 192))
+        ok := and(ok, eq(returndatasize(), 192))
+        mstore(base, mload(add(hintMasks, 96)))
+        calldatacopy(add(base, 32), add(k, 12704), 4192)
+        calldatacopy(add(base, 4224), add(k, 20064), 1056)
+        ok := and(ok, staticcall(gas(), matrix, zs, 0x64a0, add(wPrimeBytes, 608), 192))
+        ok := and(ok, eq(returndatasize(), 192))
+        // END gen_frames4487
     }
-    unchecked {
-        for (uint256 i; i < 4; ++i) {
-            assembly ("memory-safe") {
-                let base := add(zs, 0x5000)
-                calldatacopy(base, add(key.offset, mul(i, 4224)), 4224)
-                calldatacopy(add(base, 4224), add(add(key.offset, 16896), mul(i, 1056)), 1056)
-                ok := staticcall(gas(), matrix, zs, 0x64a0, add(row, 32), 2048)
-                ok := and(ok, eq(returndatasize(), 2048))
-            }
-            if (!ok) revert HelperCallFailed();
-            writePhaseHint44(hintMasks[i], row, wPrimeBytes, i);
-        }
-        assembly ("memory-safe") { calldatacopy(add(wPrimeBytes, 800), calldatasize(), 26) }
-    }
+    if (!ok) revert HelperCallFailed();
 }

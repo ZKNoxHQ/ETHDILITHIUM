@@ -16,7 +16,8 @@ uint256 constant _Z65TO = 0x00000000000fffff000000000000000000000000000fffff0000
 ///      without the byte reversal of the 32-byte word: same five packed
 ///      polynomials, lazy lanes q + gamma1 - f in (0, 2q), same strict norm
 ///      check (f in [197, 1048379] on every coefficient). Overlapping
-///      loads start two bytes before each 30-byte window and at its start.
+///      loads straddle each 30-byte window at offsets -3 and -1.
+///      The 10-byte tail keeps its original offsets of -2 and 0.
 ///      Five sparse products per twelve coefficients. The caller provides a
 ///      slice behind the selector. The masks discard all surrounding bytes.
 function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] memory zp, bool normOk) {
@@ -27,7 +28,7 @@ function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] 
     assembly ("memory-safe") {
         zp := mload(0x40)
         mstore(zp, 5)
-        // Each call consumes 640 bytes in seven 90-byte iterations and a 10-byte tail.
+        // Each call consumes 640 bytes in three 210-byte iterations and a 10-byte tail.
         // Return the OR of failed checks in the same bit positions for
         // every row, then apply the norm mask once across all five.
         function unpack(src, ptr) -> bad {
@@ -38,7 +39,9 @@ function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] 
             // In each 30-byte window the byte-pair swap splits every
             // 20-bit field into two pieces. Five sparse products rotate
             // all 24 pieces directly into a single norm-check word.
-            // Each lane stores fields i, i+8 and i+4 at bits 0, 20 and
+            // Two products only shift left. The other three rotate
+            // modulo 2^k - 1 for k = 256, 244 and 252.
+            // Each lane stores fields i, i+4 and i+8 at bits 0, 20 and
             // 40 respectively. Products occupy disjoint output masks.
             // Full-word stores overwrite all destination bytes.
             //
@@ -52,8 +55,8 @@ function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] 
             // even value 198 so the zero placeholders also carry.
             for {} 1 {} {
                 // Z65_WINDOWS
-                src := add(src, 90)
-                dst := add(dst, 288)
+                src := add(src, 210)
+                dst := add(dst, 672)
                 if eq(dst, end) { break }
             }
             // Only the first 10 bytes from the last window are selected.
@@ -63,7 +66,7 @@ function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] 
         // one word earlier. Keep the sixth slot reserved for the challenge.
         // Cache the rotation modulus once for all five unpack calls.
         mstore(0, not(0))
-        let src0 := sub(zBytes.offset, 2)
+        let src0 := sub(zBytes.offset, 3)
         // Include the 6 x 1056 bytes for one public row immediately
         // after the 6 x 4096 bytes of split operands used by _matrixCore65.
         mstore(0x40, add(zp, 0x7980))

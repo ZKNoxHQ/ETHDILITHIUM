@@ -1,0 +1,138 @@
+Compiler run successful. Artifact(s) can be found in directory "compiled".
+Compiler run successful. Artifact(s) can be found in directory "compiled".
+ZKNOX_dilithium matched ABI and storage
+ZKNOX_dilithium65 matched ABI and storage
+ZKNOX_dilithium87 matched ABI and storage
+ZKNOX_ethdilithium matched ABI and storage
+ML-DSA-44 checked 100 original KATs and 100 signed digests. Wallet SHA-256 adff7fb2e0a42e20c621b039cbffa195ea9646a911f1f8f9d5495e6376e44f5e
+ML-DSA-44 checked 15 boundary pairs.
+ML-DSA-65 checked 100 original KATs and 100 signed digests. Wallet SHA-256 3c1c6a6c2175f23909943533019f90ea7058bf4e9b3def591a4b7d130029e134
+ML-DSA-65 checked 15 boundary pairs.
+ML-DSA-87 checked 100 original KATs and 100 signed digests. Wallet SHA-256 1a5488a840bafba77f01c9f82620d5f747fe54ea64c965c49a516f01bc80d8f5
+ML-DSA-87 checked 15 boundary pairs.
+ML-DSA-44
+previous runtime bytes 9103 creation gas 9158408
+initcode bytes with argument 40786
+matrix runtime bytes 20267 stack peak 24 keccak256 9548df6740146d1835ef873b273b039a25ca9255b5fa1a329b4eed87e346cc7b
+forward runtime bytes 11668 stack peak 26 keccak256 a94c5e6a99fa1990638f37effe88391b515ff6b1170c30182d9d047d565d3711
+current runtime bytes 12486 creation gas 11748129
+initcode bytes with argument 42829
+matrix runtime bytes 23334 stack peak 35 keccak256 406656b8df353c1c2ac2ef4039512be582140dd17b7c49c8abd1604293bf58f0
+forward runtime bytes 15983 stack peak 26 keccak256 17316b0fc4870fff68c0d114f5ba531c84c8054a6051f3366e1db1849520f356
+OK 20000 38 returns and 25 reverts, sentinel intact
+OK 20001 38 returns and 25 reverts, sentinel intact
+setKey direct 20000 raw 295961 execution 5277 with floor 695210
+setKey direct 20001 raw 295961 execution 5277 with floor 695210
+setKey proxy 20000 raw 307567 execution 16883 with floor 695210
+setKey proxy 20001 raw 307567 execution 16883 with floor 695210
+KAT0 direct 20000 raw 892913 execution 562329 with floor 892913
+KAT0 direct 20001 raw 848162 execution 517578 with floor 848162
+KAT0 proxy 20000 raw 903263 execution 572679 with floor 903263
+KAT0 proxy 20001 raw 858512 execution 527928 with floor 858512
+Wallet0 direct 20000 raw 890691 execution 560891 with floor 890691
+Wallet0 direct 20001 raw 846386 execution 516586 with floor 846386
+Wallet0 proxy 20000 raw 900997 execution 571197 with floor 900997
+Wallet0 proxy 20001 raw 856692 execution 526892 with floor 856692
+Checked 335 unique calls on two implementations, direct and proxy
+anvil/v1.7.1 Osaka local receipt cross-check
+previous creation gas 9158408
+Osaka PQCsignKAT_Dilithium2.rsp count 0 previous direct execution from trace 562329
+Osaka Wallet32 0 previous direct execution from trace 560891
+Osaka PQCsignKAT_Dilithium2.rsp count 0 previous proxy execution from trace 572679
+Osaka Wallet32 0 previous proxy execution from trace 571197
+current creation gas 11748129
+Osaka PQCsignKAT_Dilithium2.rsp count 0 current direct execution from trace 517578
+Osaka Wallet32 0 current direct execution from trace 516586
+Osaka PQCsignKAT_Dilithium2.rsp count 0 current proxy execution from trace 527928
+Osaka Wallet32 0 current proxy execution from trace 526892
+Matched 1340 transaction receipts and eth_call results
+Compiler run successful. Artifact(s) can be found in directory "out".
+ML-DSA-44, derived initcode 43668 bytes. OK: 10 inherited calls including early rejection and the original tr slice bounds
+ML-DSA-65
+previous runtime bytes 9877 creation gas 9666703
+initcode bytes with argument 43423
+matrix runtime bytes 21803 stack peak 24 keccak256 d3af992b766c85e18db91f4df9175d10fc0901a05029916f5192eb75be7502ae
+forward runtime bytes 11668 stack peak 26 keccak256 a94c5e6a99fa1990638f37effe88391b515ff6b1170c30182d9d047d565d3711
+current runtime bytes 12907 creation gas 12067004
+initcode bytes with argument 44924
+matrix runtime bytes 24332 stack peak 39 keccak256 774a2300a298e63f01858c1841c9537f2e4c1cbaab4d7ec256c48d6d487b6b9c
+forward runtime bytes 15983 stack peak 26 keccak256 17316b0fc4870fff68c0d114f5ba531c84c8054a6051f3366e1db1849520f356
+OK 20000 38 returns and 41 reverts, sentinel intact
+OK 20001 38 returns and 41 reverts, sentinel intact
+setKey direct 20000 raw 515433 execution 10369 with floor 1231160
+setKey direct 20001 raw 515433 execution 10369 with floor 1231160
+setKey proxy 20000 raw 533709 execution 28645 with floor 1231160
+setKey proxy 20001 raw 533709 execution 28645 with floor 1231160
+KAT0 direct 20000 raw 1216311 execution 657179 with floor 1366330
+KAT0 direct 20001 raw 1177311 execution 618179 with floor 1366330
+KAT0 proxy 20000 raw 1232230 execution 673098 with floor 1366330
+KAT0 proxy 20001 raw 1193230 execution 634098 with floor 1366330
+Wallet0 direct 20000 raw 1215730 execution 657178 with floor 1364880
+Wallet0 direct 20001 raw 1176749 execution 618197 with floor 1364880
+Wallet0 proxy 20000 raw 1231593 execution 673041 with floor 1364880
+Wallet0 proxy 20001 raw 1192612 execution 634060 with floor 1364880
+Checked 335 unique calls on two implementations, direct and proxy
+anvil/v1.7.1 Osaka local receipt cross-check
+previous creation gas 9666703
+Osaka PQCsignKAT_Dilithium3.rsp count 0 previous direct execution from trace 657179
+Osaka Wallet32 0 previous direct execution from trace 657178
+Osaka PQCsignKAT_Dilithium3.rsp count 0 previous proxy execution from trace 673098
+Osaka Wallet32 0 previous proxy execution from trace 673041
+current creation gas 12067004
+Osaka PQCsignKAT_Dilithium3.rsp count 0 current direct execution from trace 618179
+Osaka Wallet32 0 current direct execution from trace 618197
+Osaka PQCsignKAT_Dilithium3.rsp count 0 current proxy execution from trace 634098
+Osaka Wallet32 0 current proxy execution from trace 634060
+Matched 1340 transaction receipts and eth_call results
+Compiler run successful. Artifact(s) can be found in directory "out".
+ML-DSA-65, derived initcode 47808 bytes. OK: 10 inherited calls including early rejection and the original tr slice bounds
+ML-DSA-87
+previous runtime bytes 9813 creation gas 10255587
+initcode bytes with argument 47098
+matrix runtime bytes 24490 stack peak 31 keccak256 65abbb52f845b1a217635c206fe09ca3ad74d541f48bbe6e42f1a753b300c143
+forward runtime bytes 11668 stack peak 26 keccak256 a94c5e6a99fa1990638f37effe88391b515ff6b1170c30182d9d047d565d3711
+current runtime bytes 13416 creation gas 12682403
+initcode bytes with argument 44709
+matrix runtime bytes 24516 stack peak 43 keccak256 f6f5b8b8120c5c376b67f7fb0b95ba2aee0d7566125b39350d39f5a5e8998264
+forward runtime bytes 15983 stack peak 26 keccak256 17316b0fc4870fff68c0d114f5ba531c84c8054a6051f3366e1db1849520f356
+OK 20000 38 returns and 69 reverts, sentinel intact
+OK 20001 38 returns and 69 reverts, sentinel intact
+setKey direct 20000 raw 902109 execution 21901 with floor 2169020
+setKey direct 20001 raw 902109 execution 21901 with floor 2169020
+setKey proxy 20000 raw 934678 execution 54470 with floor 2169020
+setKey proxy 20001 raw 934678 execution 54470 with floor 2169020
+KAT0 direct 20000 raw 1864386 execution 908986 with floor 2357000
+KAT0 direct 20001 raw 1818982 execution 863582 with floor 2357000
+KAT0 proxy 20000 raw 1892837 execution 937437 with floor 2357000
+KAT0 proxy 20001 raw 1847433 execution 892033 with floor 2357000
+Wallet0 direct 20000 raw 1861973 execution 907381 with floor 2354980
+Wallet0 direct 20001 raw 1817114 execution 862522 with floor 2354980
+Wallet0 proxy 20000 raw 1890349 execution 935757 with floor 2354980
+Wallet0 proxy 20001 raw 1845490 execution 890898 with floor 2354980
+Checked 335 unique calls on two implementations, direct and proxy
+anvil/v1.7.1 Osaka local receipt cross-check
+previous creation gas 10255587
+Osaka PQCsignKAT_Dilithium5.rsp count 0 previous direct execution from trace 908986
+Osaka Wallet32 0 previous direct execution from trace 907381
+Osaka PQCsignKAT_Dilithium5.rsp count 0 previous proxy execution from trace 937437
+Osaka Wallet32 0 previous proxy execution from trace 935757
+current creation gas 12682403
+Osaka PQCsignKAT_Dilithium5.rsp count 0 current direct execution from trace 863582
+Osaka Wallet32 0 current direct execution from trace 862522
+Osaka PQCsignKAT_Dilithium5.rsp count 0 current proxy execution from trace 892033
+Osaka Wallet32 0 current proxy execution from trace 890898
+Matched 1340 transaction receipts and eth_call results
+Compiler run successful. Artifact(s) can be found in directory "out".
+ML-DSA-87, derived initcode 45549 bytes. OK: 10 inherited calls including early rejection and the original tr slice bounds
+44 direct execution 564013.55 -> 517535.98  saved 46477.57 (8.24%)
+44 direct receipt   893859.03 -> 847381.46  saved 46477.57 (5.20%)
+44 proxy  execution 574319.55 -> 527841.98  saved 46477.57 (8.09%)
+44 proxy  receipt   904165.03 -> 857687.46  saved 46477.57 (5.14%)
+65 direct execution 657362.28 -> 618041.67  saved 39320.61 (5.98%)
+65 direct receipt   1364881.20 -> 1364881.20  saved 0.00 (0.00%)
+65 proxy  execution 673225.28 -> 633904.67  saved 39320.61 (5.84%)
+65 proxy  receipt   1364881.20 -> 1364881.20  saved 0.00 (0.00%)
+87 direct execution 908899.64 -> 863406.57  saved 45493.07 (5.01%)
+87 direct receipt   2355696.40 -> 2355696.40  saved 0.00 (0.00%)
+87 proxy  execution 937275.64 -> 891782.57  saved 45493.07 (4.85%)
+87 proxy  receipt   2355696.40 -> 2355696.40  saved 0.00 (0.00%)

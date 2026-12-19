@@ -1,0 +1,20 @@
+Compiling 51 files with Solc 0.8.30
+Solc 0.8.30 finished in 18.77s
+Compiler run successful!
+
+Ran 2 tests for test/noble_challenge.t.sol:NobleChallenge44Test
+[PASS] test_challengeEveryBit() (gas: 93606230)
+[PASS] test_challengeReturnLengths() (gas: 4581635)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 371.05ms (367.84ms CPU time)
+
+Ran 2 tests for test/noble_challenge.t.sol:NobleChallenge65Test
+[PASS] test_challengeEveryBit() (gas: 179816585)
+[PASS] test_challengeReturnLengths() (gas: 6931735)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 874.92ms (878.74ms CPU time)
+
+Ran 2 tests for test/noble_challenge.t.sol:NobleChallenge87Test
+[PASS] test_challengeEveryBit() (gas: 344909719)
+[PASS] test_challengeReturnLengths() (gas: 11190729)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 1.26s (1.27s CPU time)
+
+Ran 3 test suites in 1.27s (2.51s CPU time): 6 tests passed, 0 failed, 0 skipped (6 total tests)

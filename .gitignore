@@ -19,3 +19,7 @@ c-ref/nistkat/PQCgenKAT_sign2_eth
 
 pythonref/seed.py
 js/node_modules/
+
+formal/.lake/
+formal/**/*.olean
+formal/**/*.ilean
