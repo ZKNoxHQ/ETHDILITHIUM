@@ -3,7 +3,7 @@
 # Run in a checkout with the baseline commit and initialized submodules.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-base=${1:-1673abb0e3e1281b8d8f407ee68ccac1dc716b93}
+base=${1:-10a12305b407e67430975f3cb0981b12e232557c}
 export FOUNDRY_PROFILE=default
 unset PYTHONOPTIMIZE
 logs="$PWD/out/verity-tests"
@@ -46,8 +46,14 @@ for version in old new; do
           sstore2/=lib/sstore2/contracts/ src/ZKNOX_dilithium65.sol
     )
 done
+unset MLDSA65_BASE_V6
 MLDSA65_PACKED=0 python3 bench/mldsa/upgrade65.py --level 65 "$tmp/old/compiled" "$tmp/new/compiled" \
     "$logs/legacy.csv" | tee "$logs/legacy.log"
+if grep -q PACKED_CODEHASH65 "$tmp/old/src/ZKNOX_dilithium65.sol"; then
+    export MLDSA65_BASE_V6=1
+    MLDSA65_PACKED=v6 python3 bench/mldsa/upgrade65.py --level 65 "$tmp/old/compiled" "$tmp/new/compiled" \
+        "$logs/reuse.csv" | tee "$logs/reuse.log"
+fi
 export MLDSA65_PACKED=1
 python3 bench/mldsa/upgrade65.py --level 65 "$tmp/old/compiled" "$tmp/new/compiled" \
     "$logs/execution.csv" "$logs/receipts.csv" | tee "$logs/upgrade.log"

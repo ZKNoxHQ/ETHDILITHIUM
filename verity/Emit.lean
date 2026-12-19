@@ -366,6 +366,29 @@ def drawCode (code : List S) : Except String String := do
       out := out ++ "8281" ++ (← push dst) ++ "5e5e"
   return out
 
+/-! Each record copies a literal followed by an earlier slice of the output.
+    pack_creation pads the stream to an even number of records. The host
+    checks the exact length and Keccak digest before accepting the image. -/
+def inflate : List S :=
+  let step : S := .block [
+    .let_ "frame" (.call "mload" [.ident "src"]),
+    .let_ "literal" (.call "shr" [.lit 240,.ident "frame"]),
+    .let_ "pos" (.call "and" [.call "shr" [.lit 224,.ident "frame"], .hex 65535]),
+    .let_ "n" (.call "byte" [.lit 4,.ident "frame"]),
+    .assign "src" (offset "src" 5),
+    .exprStmt (.call "mcopy" [.ident "dst",.ident "src",.ident "literal"]),
+    .assign "src" (.call "add" [.ident "src",.ident "literal"]),
+    .assign "dst" (.call "add" [.ident "dst",.ident "literal"]),
+    .exprStmt (.call "mcopy" [.ident "dst",.call "add" [.ident "start",.ident "pos"],.ident "n"]),
+    .assign "dst" (.call "add" [.ident "dst",.ident "n"])]
+  [.let_ "start" (offset "image" 32),
+   .let_ "dst" (.ident "start"),
+   .let_ "src" (offset "packed" 32),
+   .let_ "end" (.call "add" [.ident "src",.call "mload" [.ident "packed"]]),
+   .for_ [] (.call "lt" [.ident "src",.ident "end"]) [] [step, step],
+   .assign "ok" (.call "and" [.call "eq" [.ident "src",.ident "end"],
+     .call "eq" [.call "sub" [.ident "dst",.ident "start"],.call "mload" [.ident "image"]]])]
+
 /-! Each two-byte immediate is fully contained in a store. Offsets 32
     and 62 overlap in two invariant bytes. The last three stores insert
     inverse roots from the 18-byte records following the template. -/
@@ -377,24 +400,35 @@ def imageConstructor : Except String (List S) := do
   let stores := [0,32,62,94,126,158,190,222]
   let mut body : List S := []
   for off in stores do
-    let inside := fun p => decide (off ≤ p ∧ p < off+32)
+    -- Offset 63 belongs to the store at 62. The store at 32 writes
+    -- its first byte too, which is overwritten by the following store.
+    let inside := fun p => decide (off ≤ p ∧ p+2 ≤ off+32)
     let weight := fun (ps : List Nat) => (ps.filter inside).foldl
       (fun w p => w + 2^(8*(off+30-p))) 0
     let stride := 16 * weight keys + 48 * weight splits + 32 * weight outputs
     let alternate := 32 * weight keys
     let base := YulExpr.call "mload" [offset "templatePtr" off]
-    let mut word ← inlineWord MLDSA65.Image65.relocate_model
-      [base, .ident "i", .hex stride, .hex alternate]
-    for (p,j) in roots.zipIdx do
-      if inside p then
-        unless p+3 ≤ off+32 do throw "root straddles a store"
-        let dist := p - off
-        -- Load the root already aligned in its three-byte destination.
-        let ptr := if 3*j < dist then YulExpr.call "sub" [.ident "recordPtr", .lit (dist-3*j)]
-                   else offset "recordPtr" (3*j-dist)
-        word ← inlineWord MLDSA65.Image65.insertRoot_model
-          [word,.call "mload" [ptr],.hex (0xffffff <<< (8*(29-dist)))]
-    body := body ++ [.exprStmt (.call "mstore" [offset "dst" off,word])]
+    -- Two adjacent groups share the even relocation. For odd i+1
+    -- the extra displacement is exactly alternate minus stride.
+    let even ← inlineWord MLDSA65.Image65.relocate_model
+      [base, .ident "i", .hex stride, .lit 0]
+    let odd := if alternate ≥ stride then
+        YulExpr.call "add" [.ident "w", .hex (alternate-stride)]
+      else YulExpr.call "sub" [.ident "w", .hex (stride-alternate)]
+    let mut pair := [YulStmt.let_ "w" even]
+    for k in [0,1] do
+      let mut word := if k == 0 then YulExpr.ident "w" else odd
+      for (p,j) in roots.zipIdx do
+        if inside p then
+          unless p+3 ≤ off+32 do throw "root straddles a store"
+          let dist := p - off
+          let src := 3*j + k*18
+          let ptr := if src < dist then YulExpr.call "sub" [.ident "recordPtr", .lit (dist-src)]
+                     else offset "recordPtr" (src-dist)
+          word ← inlineWord MLDSA65.Image65.insertRoot_model
+            [word,.call "mload" [ptr],.hex (0xffffff <<< (8*(29-dist)))]
+      pair := pair ++ [.exprStmt (.call "mstore" [offset "dst" (off+254*k),word])]
+    body := body ++ [.block pair]
   return [
     .let_ "dst" (offset "image" 32),
     .let_ "src" (offset "seed" 32),
@@ -403,8 +437,8 @@ def imageConstructor : Except String (List S) := do
     .let_ "templatePtr" (offset "src" 109),
     .let_ "recordPtr" (offset "src" 363),
     .for_ [.let_ "i" (.lit 0)] (.call "lt" [.ident "i",.lit 56])
-      [.assign "i" (offset "i" 1),.assign "dst" (offset "dst" 254),
-       .assign "recordPtr" (offset "recordPtr" 18)] body,
+      [.assign "i" (offset "i" 2),.assign "dst" (offset "dst" 508),
+       .assign "recordPtr" (offset "recordPtr" 36)] body,
     .exprStmt (.call "mcopy" [.ident "dst",.ident "recordPtr",
       .call "sub" [.call "mload" [.ident "image"],.lit 14333]])]
 
@@ -439,7 +473,7 @@ def packedWindow (i : Nat) : Except String S := do
     let x := if shift == 0 then YulExpr.ident "fieldsZ" else .call "shr" [.lit shift,.ident "fieldsZ"]
     let multiple := if index < 8 then 7 else if index < 24 then 2048 else 0
     let lifted := ((multiple+1)*8380417 + 2^19)*lanes +
-      (if 32 ≤ index && index < 40 then row4Offset else 0)
+      (if 32 ≤ index && index < 34 then row4Offset else 0)
     -- tail4 has already masked all four fields in its two partial
     -- products. Reapplying the 20-bit coefficient mask is redundant.
     let out ← if tail then pure (YulExpr.call "sub" [.hex lifted,x])
@@ -500,7 +534,7 @@ def packedPool (blocks : List S) : Except String Pool := do
   let regs := (pool.mergeSort (fun a b => decide (a.log2 ≥ b.log2))).take 10
   -- Both cyclic products use the same modulus. Keep it within reach
   -- at depth three. The first norm constant alone can live at depth two.
-  return [mask,base] ++ regs ++ [(hi+b) % 2^256,b]
+  return [base,mask] ++ regs ++ [(hi+b) % 2^256,b]
 
 def packedBlock (pool : Pool) (stmt : S) : Except String String := do
   let .block (.let_ "w" w :: .let_ "fieldsZ" g :: rest) := stmt
@@ -522,7 +556,16 @@ def packedBlock (pool : Pool) (stmt : S) : Except String String := do
       (← zExpr pool 3 d) ++ "0190" ++ (← zExpr pool 3 r) ++ "16" ++
       (← zExpr pool 3 k) ++ "02" ++ (← zExpr pool 3 keep) ++ "1601"
   | .call "or" [_,_] =>
-    out := out ++ (← zExpr pool 2 g) ++ "9050"
+    -- Push the second modulus below the first masked product.
+    -- [w,m,a] -> [a,m,w] lets the second product consume w in place.
+    let .call "or" [a,.call "and" [.call "mulmod" [.call "and" [.ident "w",r],k,m],keep]] := g
+      | throw "unexpected packed tail"
+    let .call "and" [.call "mulmod" [x,y,m'],s] := a
+      | throw "unexpected first tail product"
+    unless m == m' do throw "different tail moduli"
+    out := out ++ (← zExpr pool 2 m) ++ "80" ++ (← zExpr pool 4 x) ++
+      (← zExpr pool 5 y) ++ "09" ++ (← zExpr pool 4 s) ++ "1691" ++
+      (← zExpr pool 4 r) ++ "16" ++ (← zExpr pool 4 k) ++ "09" ++ (← zExpr pool 3 keep) ++ "1617"
   | _ => throw "unexpected scatter expression"
   for st in rest.dropLast do
     let .exprStmt (.call "mstore" [.lit p,v]) := st | throw "unexpected response store"
@@ -542,11 +585,11 @@ def packedCode (blocks : List S) : Except String String := do
   out := out ++ "5f"
   for (stmt,i) in blocks.zipIdx do
     -- At window boundaries replace only the lifted subtraction constant
-    -- below [mask, bad]. Window 2 has one immediate for the mixed case.
+    -- below bad by swapping the new base with the dead one.
     if i == 3 || i == 8 then
       let k := ((if i == 3 then 2049 else 1)*8380417+2^19)*lanes
-      out := out ++ "9150" ++ (← push k) ++ "91"
-      pool := pool.set 1 k
+      out := out ++ (← push k) ++ "9150"
+      pool := pool.set 0 k
     out := out ++ (← packedBlock pool stmt)
   return out ++ (← push normMask) ++ "16"
 
@@ -571,6 +614,7 @@ def main (args : List String) : IO Unit := do
   let draw ← unwrap drawProgram
   emit dir "draw" draw
   IO.FS.writeFile (dir ++ "/draw.hex") ((← unwrap (drawCode draw)) ++ "\n")
+  emit dir "inflate" inflate
   emit dir "image" (← unwrap imageConstructor)
   let packed ← unwrap ((List.range 22).mapM packedWindow)
   emit dir "packed" (packedYul packed)

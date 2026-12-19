@@ -67,6 +67,11 @@ helper_code = unhex(Path("test/f1600_170.hex").read_text())
 # Separate predeployed addresses. The previous implementation remains
 # bound to its original helper across the upgrade.
 helpers = {20000: (helper, helper_code), 20001: (helper, helper_code)}
+if level == 65 and os.getenv("MLDSA65_BASE_V6") == "1":
+    helpers[20000] = (helper, unhex(Path("test/f1600_65_v6.hex").read_text()))
+    print("Previous implementation uses V6 SHAKE", keccak(helpers[20000][1]).hex())
+if level == 65 and os.getenv("MLDSA65_PACKED") == "v6":
+    helpers[20001] = (helper, unhex(Path("test/f1600_65_v6.hex").read_text()))
 if level == 65 and os.getenv("MLDSA65_PACKED") == "1":
     helpers[20001] = (address(12346), unhex(Path("test/f1600_65.hex").read_text()))
     print("Current implementation uses packed SHAKE", keccak(helpers[20001][1]).hex())
@@ -146,7 +151,8 @@ def audit_kernel(code, *, prefix=False):
             expected += bytes.fromhex("565b") + draws + b"\x5b"
         # Legacy packed samplers move every word 16 bytes to the left.
         # The new packed response decoder uses the same offset as draws.
-        inplace = packed_draws and code[shared-10:shared] == bytes.fromhex("6104f05181016104f052")
+        scaled_first = packed_draws and code[shared-10:shared] == bytes.fromhex("61043051810161043052")
+        inplace = scaled_first or packed_draws and code[shared-10:shared] == bytes.fromhex("6104f05181016104f052")
         for i in range(24):
             if i in (0, 8):
                 expected += b"\x7f" + (lanes * 8380417 * (7 if i == 0 else 2048)).to_bytes(32, "big")
@@ -160,7 +166,7 @@ def audit_kernel(code, *, prefix=False):
             if not inplace:
                 expected += bytes.fromhex("6101006103106103005e")
             expected += b"\x7f" + bias4.to_bytes(32, "big")
-            for i in range(32, 40):
+            for i in range(32, 34 if scaled_first else 40):
                 expected += (b"\x61" + (32*i+16).to_bytes(2, "big") + bytes.fromhex("51810161")
                              + (32*i + 16*inplace).to_bytes(2, "big") + b"\x52")
         tail = "5b" if inplace else "6103006105106105005e5b" if packed_draws else "610500610300610300375b"

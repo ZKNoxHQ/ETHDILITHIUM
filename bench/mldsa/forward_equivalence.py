@@ -71,7 +71,7 @@ def evaluate(code, *, lifted=False):
             if lifted and off < 768:
                 bias = (7 if off < 256 else 2048)*Q*sum(1 << (64*i) for i in range(4))
                 x = node(1, x, node("const", bias))
-            if lifted and 1024 <= off < 1280:
+            if lifted and 1024 <= off < 1088:
                 x = node("row4", x)
             stack.append(x)
         elif op == 0x51:
@@ -147,8 +147,13 @@ def bounds(i):
         assert args[0] % 32 == 0 and args[0] < 2048
         return 0, 2*Q - 1
     if op == "const":
-        assert immediate(i) == 7*Q*rep
-        return 7*Q, 7*Q
+        assert immediate(i) % (Q*rep) == 0
+        return immediate(i)//rep, immediate(i)//rep
+    if op == 2:
+        t, k = separate(i,2)
+        lo, hi = bounds(t)
+        assert k*hi < 2**64
+        return k*lo, k*hi
     if op in (1, 3):
         (lo, hi), (a, b) = map(bounds, args)
         out = (lo + a, hi + b) if op == 1 else (lo - b, hi - a)
@@ -215,10 +220,9 @@ print("OK: 4096 deployed output bytes for input lanes below 2q, including 128 ne
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "pythonref/ntt_mont"))
 from gen_forward65 import build
-# Normalize only a phase whose input consists of one or two positive
-# products with exact table multipliers. Keep earlier stages opaque.
-# If B=2**64 and c=ceil(B*r/q)+2048, the error from n input lanes
-# of total weight X is >= 2048*X. The carry from the previous lane
+# Normalize phases with exact multipliers after bounding their errors.
+# If B=2**64 and c=ceil(B*r/q)+d, the error from n input lanes
+# of total weight X is >= d*X. The carry from the previous lane
 # is bounded by the maximum total weight (induction, since c < B).
 # Thus error > 2**32 survives truncation and error < B/q cannot
 # reach the next cell. The recovered coefficient equals sum(x*r) mod q.
@@ -232,28 +236,76 @@ def phase_input(i):
     return raw
 
 
+phase_errors = {"original": [], "scaled": []}
+
+
+def record_error(i, first, lower, upper):
+    # Units of error are q times the Q0.64 phase. The truncation loses
+    # at most (2**32-1)*q units. The next residue is 2**64 units away.
+    assert 2**32 * Q < lower <= upper < 2**64
+    phase_errors[stage].append((i, first, lower, upper))
+
+
 def exact_terms(i):
     raw = phase_input(i)
+    terms = []
+    bias = 0
+    for atom, a in affine(raw):
+        if expr[atom][0] == "const":
+            bias += immediate(atom)*a
+        elif expr[atom][0] == "calldata":
+            terms.append((atom,a))
+        else:
+            terms = []
+            break
+    if terms:
+        # First-pass terms are affine in the original bounded inputs.
+        # Recover an integer lift of the folded 256-bit constant, then
+        # bound the phase error and the incoming carry in each lane.
+        B = 2**64
+        beta = sum(a*2048*Q for x,a in terms if expr[x][1][0]//256 in (1,2))
+        if len(terms) == 1:
+            beta = 2**33
+        assert bias % (1 << 256) == (beta*rep) % (1 << 256)
+        carry = (beta + sum(a for x,a in terms)*(2*Q-1))//(B-1)+1
+        # No constant term remains after the lift is reduced modulo q.
+        assert (beta*Q//B) % Q == 0
+        lo = hi = beta*Q % B
+        out = []
+        for x,a in terms:
+            r = (a*Q+B//2)//B
+            e = a*Q-r*B
+            lo += min(0,e)*(2*Q-1)
+            hi += max(0,e)*(2*Q-1)
+            out.append((x,r))
+        record_error(i, True, lo, hi + carry*Q)
+        return out
     op, args = expr[raw]
     products = args if op == 1 else [raw]
-    if any(expr[x][0] != 2 for x in products):
-        return None
+    assert all(expr[x][0] == 2 for x in products)
     terms = []
     for x in products:
         word, c = separate(x, 2)
         r = (c * Q) >> 64
-        if not (c < 2**64 and c == (2**64*r + Q-1)//Q + 2048):
-            return None
+        assert c < 2**64
+        d = c - (2**64*r + Q-1)//Q
+        assert d in (1,2048)
+        if terms:
+            assert d == extra
+        extra = d
         terms.append((word, r))
     lo, hi = map(sum, zip(*(bounds(x) for x, _ in terms)))
-    assert 2048 * lo > 2**32 and 2050 * hi < 2**64//Q
+    # For 0 <= c < B the incoming carry is at most the maximum
+    # total weight. Include it once, in addition to rounding up by
+    # at most one unit per multiplier.
+    record_error(i, False, extra*lo*Q, (extra+2)*hi*Q)
     return terms
 
 
 @lru_cache(None)
 def affine(i):
-    # Shared odd-row products are signed linear forms. Normalize them
-    # only up to the phase barrier, using the full EVM word ring.
+    # First-pass products are signed linear forms. Normalize them
+    # up to the phase barrier, using the full EVM word ring.
     op, args = expr[i]
     if op in (1, 3):
         terms = [(args[0], 1), (args[1], 1 if op == 1 else -1)]
@@ -277,14 +329,14 @@ def linear(i):
         terms = [(args[0], 1), (args[1], 1 if op == 1 else -1)]
     elif op == 0x16:
         terms = exact_terms(i)
+    elif op == 2:
+        terms = [separate(i,2)]
     else:
         terms = None
     if terms is None:
         if op == "const":
             assert immediate(i) % (Q*rep) == 0
             return {}
-        if op == 0x16:
-            return {affine(phase_input(i)): 1}
         return {i: 1}
     out = {}
     for value, factor in terms:
@@ -338,8 +390,22 @@ def reduced_byte(x):
 
 compact = evaluate(bytes.fromhex(build(3, lifted=True)), lifted=True)
 assert len(compact) == 3080
+# Force a separate full symbolic traversal per schedule. Every distinct
+# phase output must be visited, including shared first-stage expressions.
+normalized = {}
+for stage, schedule, counts in (("original", bounded, (56, 96)), ("scaled", compact, (50, 48))):
+    linear.cache_clear()
+    scaled.cache_clear()
+    normalized[stage] = [reduced_byte(x) for x in schedule]
+    assert len({i for i, *_ in phase_errors[stage]}) == sum(counts)
+    for first, count in zip((True, False), counts):
+        group = [(lo, hi) for _, is_first, lo, hi in phase_errors[stage] if is_first == first]
+        assert len(group) == count
+        print(stage, "first" if first else "middle", count, "phases, error bounds",
+              min(lo for lo, hi in group), max(hi for lo, hi in group))
+print("Strict phase error limits", 2**32*Q, 2**64)
 for i in range(128):
     assert bounded[32*i:32*i+8] == [None]*8
     for j in range(8, 32):
-        assert reduced_byte(compact[24*i+j]) == reduced_byte(bounded[32*i+j]), (i, j)
+        assert normalized["scaled"][24*i+j] == normalized["original"][32*i+j], (i, j)
 print("OK: 128 equivalent low 192-bit words after phase recovery and scaled butterflies")

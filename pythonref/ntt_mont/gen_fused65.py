@@ -51,7 +51,7 @@ def challenge(entry):
     # Reserve 16 bytes at the bottom of both NTT inputs for the sign
     # table. The other 32 words need neither correction nor relocation.
     row4 = (const("FW_BIAS") * pow(0x92E0BB0900CA2087, -1, 1 << 256)) % (1 << 256)
-    for start, end, bias in ((0, 8, const("Q4_7")), (8, 24, const("FW_PRE")), (32, 40, row4)):
+    for start, end, bias in ((0, 8, const("Q4_7")), (8, 24, const("FW_PRE")), (32, 34, row4)):
         out.extend(b"\x7f" + bias.to_bytes(32, "big"))
         for j in range(start, end):
             addr = push2(32*j + 16)

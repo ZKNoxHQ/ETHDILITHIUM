@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Compile the constructor Yul in isolation and compare it with the generated matrix."""
 from pathlib import Path
+from struct import unpack_from
 import re
 from subprocess import check_output
 from tempfile import TemporaryDirectory
@@ -40,6 +41,24 @@ def decode(data):
     return bytes(out)
 
 
+def inflate(data):
+    """Check all paired MCOPY records independently of the generator."""
+    out = bytearray()
+    p = records = 0
+    while p < len(data):
+        literal, pos, size = unpack_from(">HHB", data, p)
+        records += 1
+        p += 5
+        assert p + literal <= len(data)
+        assert literal + size or (p == len(data) and pos == 0)
+        out.extend(data[p:p+literal])
+        p += literal
+        assert pos + size <= len(out)
+        out.extend(out[pos:pos+size])
+    assert p == len(data) and records % 2 == 0
+    return bytes(out)
+
+
 def program():
     body = (ROOT / "verity/generated/image.yul").read_text()
     # Deliberately use non-word-aligned, disjoint buffers. Return both
@@ -66,7 +85,14 @@ def program():
 def main():
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
-    seed = decode(const("SEED"))
+    seed = inflate(const("SEED"))
+    fused = (ROOT / "src/ZKNOX_fused65.sol").read_text()
+
+    def forward(name):
+        return bytes.fromhex(re.search(rf'FUSED65_{name}\s*=\s*hex"([a-f0-9]+)"', fused)[1])
+
+    assert inflate(forward("PACKED")) == forward("CODE")
+    print(f"OK: {len(forward('PACKED'))} packed bytes, {len(forward('CODE'))} fused runtime bytes")
     expected = const("CODE")
     assert len(seed) == const("SEED_SIZE") < 12218 and keccak(seed) == const("SEED_HASH")
     assert len(expected) == const("SIZE") <= 24576 and keccak(expected) == const("HASH")

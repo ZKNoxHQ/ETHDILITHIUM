@@ -31,8 +31,8 @@ def const(k):
 # Mode 3 keeps sums from scratch row zero until middle(0).
 # Exchange selected sums with the four most frequently used phase
 # constants. Keep all sums in DUP16 range until their last use.
-KEPT = (5, 1, 6, 2, 3, 4, 0)
-ROTATE = {2: "low", 3: "high", 4: "scale", 0: "all"}
+KEPT = (6, 2, 1, 7, 4, 3, 5, 0)
+ROTATE = {2: "high", 1: "scale", 4: "low", 3: "high", 5: "scale", 0: "all"}
 Q = 8380417
 M = const("DOT_M32")
 ALL = (1 << 256) - 1
@@ -166,6 +166,38 @@ def align(a, b):
     assert stack[-2:] == [a, b]
 
 
+# First columns 2..7 feed only phase multipliers in the middle pass.
+# Evaluate 4808194 = -556/2841 mod q as an integer ratio. Scale the
+# other six residues by 2841 before phase extraction and compensate
+# with the inverse scale in the immediately following multipliers.
+S1 = 2841
+F1 = 556
+assert (4808194*S1+F1) % Q == 0
+
+
+def first_scaled():
+    def c(w):
+        return ((w * S1 % Q) * (1<<64) + Q - 1) // Q + 2
+    # Positive half sums/differences, rounded at most three units up.
+    a,b = c(3765607), c(3761513)
+    if a < b:
+        a += 1 << 64
+    a += (b-a) % 2
+    u0,u1 = c(5178923), c(5178987)
+    v0,v1 = c(5234739), c(5496691)
+    w0 = c(3201430)
+    if u1 < u0:
+        u1 += 1 << 64
+    if v1 < v0:
+        v1 += 1 << 64
+    u1 += (u0-u1) % 2
+    v1 += (v0-v1) % 2
+    h, k = (u1-u0)//2, (v1-v0)//2
+    if k < h:
+        k += 1 << 64
+    return (a+b)//2, (a-b)//2, h, k, u0+h, v0+k, w0+h
+
+
 def first(j, fast, lifted):
     # First pass across the eight packed words at j, j+8, ..., j+56.
     scratch = 16 if fast == 3 else 0 if fast else 2048
@@ -201,7 +233,13 @@ def first(j, fast, lifted):
         swap("sum")
         save(scratch + 32 * j + 256 * 2 * i)
 
+    large = fast == 3 and lifted and j >= 2
+    if large:
+        aa, bb, H, K, U, V, W = first_scaled()
     x(0)
+    if large:
+        push(S1)
+        op(mul)
     if fast == 3 and j == 1:
         # This column only feeds B in the last butterfly. Center all
         # eight words at once. Signed intermediates are exact in the
@@ -211,20 +249,32 @@ def first(j, fast, lifted):
     if fast:
         # Keep a divisor under each of the two final odd sums.
         dup("all")
-    dup("all")
-    x(4)
-    push(0x92E0BB0900CA2087)
-    op(mul)
-    if fast != 3 or not lifted:
-        dup("bias")
-        op(add)
-    phase(True)
+    if large:
+        x(4)
+        push(F1)
+        op(mul)
+    else:
+        dup("all")
+        x(4)
+        push(0x92E0BB0900CA2087)
+        op(mul)
+        if fast != 3 or not lifted:
+            dup("bias")
+            op(add)
+        phase(True)
     if fast:
-        dup(3)
-        dup(2)
-        op(add)
-        swap(3)
-        op(sub)
+        if large:
+            dup(1)
+            dup(4)
+            op(sub)
+            swap(3)
+            op(add)
+        else:
+            dup(3)
+            dup(2)
+            op(add)
+            swap(3)
+            op(sub)
         # Tag the surviving modulus so mode 3 can reuse it via DUP.
         name("s0", "all" if fast == 3 else "base", "s1")
     else:
@@ -239,7 +289,7 @@ def first(j, fast, lifted):
         dup(1)
         dup(4)
         op(sub)
-        push(0x10020060140441)
+        push(bb if large else 0x10020060140441)
         op(mul)
         swap(3)
         op(add)
@@ -249,7 +299,7 @@ def first(j, fast, lifted):
         push(0x10020060140441)
         op(mul)
         swap(1)
-    push(0x72F78CFD503A13E5)
+    push(aa if large else 0x72F78CFD503A13E5)
     op(mul)
     if fast:
         # [s0, s1, B, modulus, A]. Prepare the modulus and evaluate A-B on
@@ -274,8 +324,9 @@ def first(j, fast, lifted):
     if fast:
         dup("all")
     # The reflected odd rows have two common weighted sums.
-    H, K = 0x40100380C029, 0x400400801805011
-    U, V, W = 0x9E3421CC0ABF17B1, 0xA3E89EDFE6BBEF2F, 0x61CBDE33F540E850
+    if not large:
+        H, K = 0x40100380C029, 0x400400801805011
+        U, V, W = 0x9E3421CC0ABF17B1, 0xA3E89EDFE6BBEF2F, 0x61CBDE33F540E850
     if fast == 3:
         # Share the V and H products across the reflected rows. The
         # reconstruction is exact modulo 2**256, even if a product wraps.
@@ -563,7 +614,7 @@ def dot_roots(n, prepared=False, compact=False):
     save(base - 8)
 
 
-def middle(j, fast):
+def middle(j, fast, lifted=False):
     # Finish all eight reads before writing the first output. In the
     # descending schedule reads cover [256j,256(j+1)) (+16 for mode 3) and writes start
     # at 512j (384j in mode 3), preserving [0,256j). Ascending reads
@@ -580,6 +631,12 @@ def middle(j, fast):
         push(scratch + j * 256 + k * 32)
         op(read)
 
+    def compensate(x):
+        if not (fast == 3 and lifted):
+            return x
+        r = (x*Q >> 64)*pow(S1, -1, Q) % Q
+        return ((r<<64)+Q-1)//Q + 1
+
     # Before the descending loop mode 3 has q A0 A2 q A1 A3 B0 B2
     # B1 B3, with A1 and A3 already scaled. The final two adjacent
     # pairs consume the reserved q's. Modes 1 and 2 also interleave
@@ -592,7 +649,7 @@ def middle(j, fast):
             reserve("all")
         reserve("all")
         x(k + 4)
-        push(roots[0])
+        push(compensate(roots[0]))
         op(mul)
         phase(True)
         if fast:
@@ -617,7 +674,7 @@ def middle(j, fast):
                 reserve("all")
         if fast == 3:
             # Fuse the inner phase of x6 into both outer twiddles. Each
-            # term is positive and below 12q. The 2048 rounding margin
+            # term is positive. The original or compensated rounding margin
             # still recovers the exact residue of the two-term sum.
             r, u, v = [(c * Q) >> 64 for c in roots[:3]]
             def factor(a):
@@ -629,10 +686,10 @@ def middle(j, fast):
             x(k + 6)
             reserve("all")
             dup(2)
-            push(factor(u*r))
+            push(compensate(factor(u*r)))
             op(mul)
             dup(5)
-            push(roots[1])
+            push(compensate(roots[1]))
             op(mul, add)
             phase(True)
             split("a0", (k, 0), (k, 1), fast)
@@ -641,10 +698,10 @@ def middle(j, fast):
                 op(mul)
                 name((0, 1))
             swap(3)
-            push(roots[2])
+            push(compensate(roots[2]))
             op(mul)
             swap(1)
-            push(factor(-v*r))
+            push(compensate(factor(-v*r)))
             op(mul, add)
             phase(True)
             split("b0", (k, 2), (k, 3), fast)
@@ -811,7 +868,7 @@ def build(fast, *, lifted=False):
     if fast != 3:
         live = list(regs)
     for j in (reversed(range(8)) if fast else range(8)):
-        middle(j, fast)
+        middle(j, fast, lifted)
         assert live == stack
     push(3080 if fast == 3 else 4096)
     push(8 if fast else 0)

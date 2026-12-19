@@ -22,17 +22,26 @@ contract Dilithium65VectorsTest is Test {
         dilithium = new ZKNOX_dilithium65(F1600Helper.deploy(vm));
     }
 
-    function _packed() internal returns (ZKNOX_dilithium65) {
+    function _packed(string memory path, address target) internal returns (ZKNOX_dilithium65) {
         string[] memory cmd = new string[](2);
         cmd[0] = "cat";
-        cmd[1] = "test/f1600_65.hex";
-        address target = address(0x6500);
+        cmd[1] = path;
         vm.etch(target, vm.ffi(cmd));
         return new ZKNOX_dilithium65(target);
     }
 
     function testPackedHelperPinnedAtCreation() public {
-        ZKNOX_dilithium65 packed = _packed();
+        _checkPinnedHelper();
+    }
+
+    function testV6HelperUpgrade() public {
+        dilithium = _packed("test/f1600_65_v6.hex", address(0x6506));
+        testInterfaceSelector();
+        _checkPinnedHelper();
+    }
+
+    function _checkPinnedHelper() internal {
+        ZKNOX_dilithium65 packed = _packed("test/f1600_65.hex", address(0x6500));
         address target = packed.f1600Helper();
         assertEq(target, address(0x6500));
         address legacy = dilithium.f1600Helper();
@@ -53,7 +62,7 @@ contract Dilithium65VectorsTest is Test {
     }
 
     function testPackedNistVectors() public {
-        dilithium = _packed();
+        dilithium = _packed("test/f1600_65.hex", address(0x6500));
         testNistVectors();
         testInterfaceSelector();
     }

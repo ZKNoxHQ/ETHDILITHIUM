@@ -37,6 +37,30 @@ def call(code, data, expected, limit, target):
     return False
 
 
+def forwarding_limit(used, succeeds, hint=None, proxy=True):
+    """Measure the first passing amount and its lower neighbour on fresh VMs."""
+    at_target = succeeds(599999)
+    # Estimate the next proxy margin from the last measurement. EIP-150
+    # rounds to whole gas. The estimate only avoids redundant bisections.
+    if hint is not None:
+        cap = used + (used//63 if proxy else 0) + hint
+        for guess in (cap, cap + 1, cap - 1):
+            if succeeds(guess) and not succeeds(guess-1):
+                assert at_target == (guess < 600000)
+                return guess, at_target
+    lo, hi = used - 1, used + 25000
+    assert succeeds(hi)
+    while hi-lo > 1:
+        mid = (hi + lo) // 2
+        if succeeds(mid):
+            hi = mid
+        else:
+            lo = mid
+    assert succeeds(hi) and not succeeds(hi-1)
+    assert at_target == (hi < 600000)
+    return hi, at_target
+
+
 def main(compiled, execution, output):
     code = contracts(compiled)
     with execution.open() as f:
@@ -52,22 +76,8 @@ def main(compiled, execution, output):
             def succeeds(limit):
                 return call(code, data, expected, limit, target)
 
-            at_target = succeeds(599999)
-            cap = used + margin.get(kind, 0)
-            # EIP-150 rounding can move the lower boundary by one gas.
-            if kind not in margin or not succeeds(cap) or succeeds(cap-1):
-                lo, hi = used - 1, used + 25000
-                assert succeeds(hi)
-                while hi-lo > 1:
-                    mid = (hi + lo) // 2
-                    if succeeds(mid):
-                        hi = mid
-                    else:
-                        lo = mid
-                cap = hi
-                margin[kind] = cap-used
-                assert succeeds(cap) and not succeeds(cap-1)
-            assert at_target == (cap < 600000)
+            cap, at_target = forwarding_limit(used, succeeds, margin.get(kind), route == "proxy")
+            margin[kind] = cap - used - (used//63 if route == "proxy" else 0)
             rows.append(dict(input=name, route=route, cold_execution=used, forwarded=cap,
                              margin=cap-used, success_599999=int(at_target)))
     with output.open("w", newline="") as f:

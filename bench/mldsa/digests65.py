@@ -10,7 +10,7 @@ import sys
 from eth_abi import encode
 from eth_utils import keccak
 
-from limit65 import call
+from limit65 import call, forwarding_limit
 from warm65 import IMPL, PROXY, contracts, pair, unhex
 
 
@@ -18,6 +18,7 @@ def main(old, new, output):
     codes = [contracts(old, previous=True), contracts(new)]
     packed = os.getenv('MLDSA65_PACKED') == '1'
     rows = []
+    margins = {}
     for line in sys.stdin:
         record = json.loads(line)
         key = unhex(record['blob'])
@@ -38,12 +39,20 @@ def main(old, new, output):
                     row[tag + '_' + route + '_proxy'] = pair(code, data, expected, PROXY)[0]
                 if packed:
                     assert max(row['current_' + route], row['current_' + route + '_proxy']) < 600000
-                    # Check a usable forwarding amount separately from gas consumed.
-                    assert call(codes[1], data, expected, 610000, PROXY)
+                    used = row['current_' + route + '_proxy']
+                    cap, below = forwarding_limit(
+                        used, lambda gas: call(codes[1], data, expected, gas, PROXY), margins.get(route))
+                    margins[route] = cap - used - used//63
+                    row[route + '_forwarded'] = cap
+                    row[route + '_success_599999'] = int(below)
+                    assert call(codes[1], data, expected, 607000, PROXY)
             rows.append(row)
     assert len(rows) == 1024
     if packed:
-        print('OK: 1024 wallet and 1024 FIPS calls succeeded with 610000 gas forwarded to the proxy')
+        print('OK: 1024 wallet and 1024 FIPS calls succeeded with 607000 gas forwarded to the proxy')
+        for kind in ('wallet', 'fips'):
+            print(kind, 'proxy, max minimum forwarded', max(r[kind + '_forwarded'] for r in rows),
+                  'success at 599999', sum(r[kind + '_success_599999'] for r in rows))
     with output.open('w', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=rows[0].keys(), lineterminator='\n')
         writer.writeheader()

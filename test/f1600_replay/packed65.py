@@ -22,17 +22,33 @@ def load(tag):
     assert len(code) <= 24576
     print(tag, len(code), 'runtime bytes, Keccak-256', keccak(code).hex())
     init = b'\x61' + len(code).to_bytes(2, 'big') + bytes.fromhex('8061000b5f395ff3') + code
+    if tag == '65':
+        fixture = (ROOT / 'test/f1600_65_init.hex').read_bytes()
+        assert fixture == check_output([sys.executable, '-B', ROOT / 'pythonref/gen_f1600_65.py', '--init'])
+        init = bytes.fromhex(fixture.decode())
+        print(tag, 'compressed initcode bytes', len(init))
     machine = pyrevm.EVM(spec_id='CANCUN')
     created = machine.deploy('0x' + '11' * 20, init, gas=8000000)
     print(tag, 'helper creation gas', machine.result.gas_used)
     assert machine.get_code(created)[:len(code)] == code
+    if tag == '65':
+        # The last data byte belongs to the final packed record. The
+        # inflater must refuse to install a modified or truncated image.
+        for damaged in (init[:-1], init[:-1] + bytes([init[-1] ^ 1])):
+            try:
+                machine.deploy('0x' + '11' * 20, damaged, gas=8000000)
+            except RuntimeError as err:
+                assert 'revert' in str(err).lower(), str(err)
+            else:
+                raise AssertionError('helper image accepted after corruption')
+        print('OK: truncated and altered helper initcode rejected')
     return code
 
 
 def main():
-    old, new = load('170'), load('65')
-    assert keccak(old).hex() == 'c81c32521076a8d972e911488f29316721043e88b33e02914caae8432b89c20b'
-    assert keccak(new).hex() == 'd5ff9291ffbbe66c45ff6f7efc67c0f83a74a9f4d7d50c83d8b2583d7eda62c0'
+    old, new = load('65_v6'), load('65')
+    assert keccak(old).hex() == 'd5ff9291ffbbe66c45ff6f7efc67c0f83a74a9f4d7d50c83d8b2583d7eda62c0'
+    assert keccak(new).hex() == '06761ae3e9735f6f5975a80c0660d47b5c924fc0a92d922c2d23d0c8c048050b'
     vm = pyrevm.EVM(spec_id='CANCUN')
     addresses = ['0x' + x * 20 for x in ('11', '22', '33')]
     for target, code in zip(addresses, (old, new)):

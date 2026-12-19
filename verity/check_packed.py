@@ -35,7 +35,7 @@ def reference(data, *, lifted=False):
         raw = bytearray(lanes(coeffs))
         bias = sum(1 << (64*i + 33) for i in range(4))
         correction = bias * pow(0x92E0BB0900CA2087, -1, 1 << 256)
-        for pos in range(1024, 1280, 32):
+        for pos in range(1024, 1088, 32):
             v = int.from_bytes(raw[pos:pos+32], "big")
             raw[pos:pos+32] = ((v + correction) % (1 << 256)).to_bytes(32, "big")
         return bytes(raw)

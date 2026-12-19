@@ -46,7 +46,7 @@ export LEAN_PATH="$build/.lake/build/lib/lean:$build"
 } | tee axioms.log
 if grep -q sorryAx axioms.log; then exit 1; fi
 cd "$root"
-cp "$build"/generated/{packed.hex,packed.yul,image.yul,sample.yul,draws.yul,draw.yul,draw.hex,phase.hex,phase.yul,windows.yul,tail.yul,rows.yul,counts.yul} verity/generated/
+cp "$build"/generated/{packed.hex,packed.yul,image.yul,inflate.yul,sample.yul,draws.yul,draw.yul,draw.hex,phase.hex,phase.yul,windows.yul,tail.yul,rows.yul,counts.yul} verity/generated/
 python3 - <<'PYTHON'
 from pathlib import Path
 
@@ -58,6 +58,13 @@ for key in ("sample", "draws", "image"):
     assert source.count(begin) == source.count(end) == 1
     body = Path("verity/generated", key + ".yul").read_text().rstrip()
     source = source[:source.index(begin)+len(begin)]+"\n"+body+"\n        "+source[source.index(end):]
+# The helper and both inline builders use the same paired records.
+pos = source.index("function _inflate65(")
+begin = source.index("let start :=", pos)
+end = source.index("\n    }", begin)
+body = Path("verity/generated/inflate.yul").read_text().rstrip()
+body = body.replace("for {", "// The generator pads with an empty final record when necessary.\nfor {", 1)
+source = source[:begin] + body + source[end:]
 target.write_text(source)
 PYTHON
 for unit in core_dot matrix65 fused65; do
@@ -67,4 +74,8 @@ cp "$build/core_dot.sol" src/ZKNOX_dilithium65_core_dot.sol
 cp "$build/matrix65.sol" src/ZKNOX_matrix65.sol
 cp "$build/fused65.sol" src/ZKNOX_fused65.sol
 forge fmt src/ZKNOX_fused65.sol src/ZKNOX_dilithium65.sol src/ZKNOX_dilithium65_core_dot.sol src/ZKNOX_matrix65.sol
+python3 pythonref/gen_f1600_65.py > "$build/helper.hex"
+python3 pythonref/gen_f1600_65.py --init > "$build/helper-init.hex"
+cp "$build/helper.hex" test/f1600_65.hex
+cp "$build/helper-init.hex" test/f1600_65_init.hex
 echo "Regenerated ML-DSA-65 from Verity $pin"

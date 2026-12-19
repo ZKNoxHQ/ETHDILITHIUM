@@ -37,6 +37,9 @@ PROXY_CODE = (bytes.fromhex("365f5f375f5f365f7f") + SLOT.to_bytes(32, "big")
 def contracts(compiled, *, previous=False):
     new = not previous and os.getenv("MLDSA65_PACKED") == "1"
     fixture = "test/f1600_65.hex" if new else "test/f1600_170.hex"
+    if ((previous and os.getenv("MLDSA65_BASE_V6") == "1")
+            or (not previous and os.getenv("MLDSA65_PACKED") == "v6")):
+        fixture = "test/f1600_65_v6.hex"
     code = {HELPER: unhex(Path(fixture).read_text()), PROXY: PROXY_CODE}
     machine = pyrevm.EVM(spec_id="CANCUN")
     machine.insert_account_info(address(HELPER), pyrevm.AccountInfo(code=code[HELPER]))

@@ -1,2 +1,3 @@
-OK: 8453 packed bytes, 10525 seed bytes, 23487 runtime bytes, 0xd64948ca1f01ce9033a3e0a748b3fe7b6662e518cd916f092e9f00c432720369
+OK: 16074 packed bytes, 20385 fused runtime bytes
+OK: 7984 packed bytes, 10525 seed bytes, 23487 runtime bytes, 0xd64948ca1f01ce9033a3e0a748b3fe7b6662e518cd916f092e9f00c432720369
 OK: 56 programs, 336 root fragments, four alternate tables and guard words

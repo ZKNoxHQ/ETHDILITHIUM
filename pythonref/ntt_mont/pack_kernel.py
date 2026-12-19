@@ -41,9 +41,9 @@ def pack(source, threshold=8):
 
 
 def pack_creation(source):
-    """Same format, with dynamic programming for estimated deploy gas.
-    Include 4/16 for zero/nonzero bytes and 3 per MCOPY word. Token
-    overhead approximates the literal and reference decoder paths.
+    """Emit u16 literal size, u16 match offset, u8 match size, literal.
+    The match names a completed slice in the uncompressed image. Empty
+    copies are legal. Optimize a dynamic estimate of transaction gas.
     """
     data = bytes(source)
     n = len(data)
@@ -51,44 +51,49 @@ def pack_creation(source):
     price = [0]
     for b in data:
         price.append(price[-1] + (16 if b else 4))
+    # A token may consume an arbitrarily large literal prefix. Carry
+    # the best later match backwards instead of enumerating all literal
+    # lengths. Each additional block of 32 bytes costs 3 gas.
+    overhead = 195
     cost = [0] * (n + 1)
     token = [None] * n
+    best, at, size, pos = price[n] + overhead - 48, n, 0, 0
     for i in reversed(range(n)):
-        best, size = min((cost[j] + price[j] - price[i] + 130 + 3*((j-i+31)//32), j-i)
-                         for j in range(i+1, min(i+127, n)+1))
-        token[i], cost[i] = (size, None), best
-        if n-i < 4:
-            continue
-        pos = data.find(data[i:i+4], 0, i)
-        if pos < 0:
-            continue
-        # Find one longest earlier match. All shorter prefixes of it
-        # are also legal nonoverlapping copies.
-        low, high = 4, min(131, n-i)
-        while low < high:
-            mid = (low+high+1)//2
-            match = data.find(data[i:i+mid], 0, i)
-            if match < 0:
-                high = mid-1
-            else:
-                low, pos = mid, match
-        overhead = 181 - 12 * (int(pos < 256) + int(pos % 256 == 0))
-        for size in range(4, low+1):
-            candidate = cost[i+size] + overhead + 3*((size+31)//32)
-            if candidate < best:
-                best = candidate
-                token[i] = size, pos
-        cost[i] = best
-    packed = bytearray()
-    i = 0
+        if (at-i) % 32 == 1:
+            best += 3
+        if at-i == 256:
+            best += 12
+        if n-i >= 8:
+            where = data.find(data[i:i+8], 0, i)
+            if where >= 0:
+                lo, hi = 8, min(i, n-i, 255)
+                while lo < hi:
+                    mid = (lo+hi+1)//2
+                    match = data.find(data[i:i+mid], 0, i)
+                    if match < 0:
+                        hi = mid-1
+                    else:
+                        lo, where = mid, match
+                fixed = overhead - 12 * (int(where < 256) + int(where % 256 == 0))
+                for k in range(8, lo+1):
+                    candidate = price[i] + cost[i+k] + fixed + 3*((k+31)//32)
+                    if k < 256:
+                        candidate -= 12
+                    if candidate < best:
+                        best, at, size, pos = candidate, i, k, where
+        token[i] = at, size, pos
+        cost[i] = best - price[i]
+    out = bytearray()
+    i = count = 0
     while i < n:
-        size, pos = token[i]
-        if pos is None:
-            packed.append(size)
-            packed.extend(data[i:i+size])
-        else:
-            assert pos+size <= i and data[pos:pos+size] == data[i:i+size]
-            packed.append(124+size)
-            packed.extend(pos.to_bytes(2, "big"))
-        i += size
-    return bytes(packed)
+        at, size, pos = token[i]
+        assert pos + size <= at and data[pos:pos+size] == data[at:at+size]
+        for x in (at-i, pos):
+            out.extend(x.to_bytes(2, 'big'))
+        out.append(size)
+        count += 1
+        out.extend(data[i:at])
+        i = at + size
+    if count % 2:
+        out.extend(bytes(5))
+    return bytes(out)

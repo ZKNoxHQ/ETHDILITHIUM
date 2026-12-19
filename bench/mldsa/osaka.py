@@ -54,6 +54,40 @@ def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted
             sleep(0.01)
         raise TimeoutError(txhash)
 
+    def check_proxy_limits(impl):
+        # Exercise the actual CREATE addresses with a cold implementation
+        # and slot. The first calldata word is the requested STATICCALL gas.
+        from limit65 import forwarding_limit
+
+        meter = "0x" + "65" * 20
+        wrapper = ("602036038060206060376020604082606073" + target[2:]
+                   + "5f35fa5f523d60205260605ff3")
+        rpc("anvil_setCode", meter, "0x" + wrapper)
+        for family in ("Wallet32", "Digest32"):
+            peak = passed = count = 0
+            hint = None
+            for label, data, expected in payloads:
+                if not label.startswith(family + " "):
+                    continue
+
+                def succeeds(gas):
+                    args = "0x" + format(gas, "064x") + data.hex()
+                    result = rpc("eth_call", {"to": meter, "data": args, "gas": hex(7000000)}, "latest")
+                    ok, size, word = (int(result[i:i+64], 16) for i in (2, 66, 130))
+                    assert len(result) == 194 and ok in (0, 1)
+                    if ok:
+                        assert size == 32 and word == int.from_bytes(expected, "big")
+                    return bool(ok)
+
+                used = predicted(impl, data, expected, True)[1]
+                cap, below = forwarding_limit(used, succeeds, hint)
+                hint = cap - used - used//63
+                peak = max(peak, cap)
+                passed += int(below)
+                count += 1
+            assert count == 100
+            print("Osaka fresh proxy", family, "max forwarded", peak, "success at 599999", passed, "/", count)
+
     try:
         for _ in range(250):
             assert node.poll() is None, "Anvil exited"
@@ -118,7 +152,11 @@ def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted
             for impl, name, initcode in versions:
                 runtime = helpers[impl][1]
                 init = b"\x61" + len(runtime).to_bytes(2, "big") + bytes.fromhex("8061000b5f395ff3")
-                helper_receipt = send(init + runtime)
+                image = init + runtime
+                compressed = runtime == bytes.fromhex(Path("test/f1600_65.hex").read_text())
+                if compressed:
+                    image = bytes.fromhex(Path("test/f1600_65_init.hex").read_text())
+                helper_receipt = send(image)
                 deployed = helper_receipt["contractAddress"]
                 assert rpc("eth_getCode", deployed, "latest") == "0x" + runtime.hex()
                 receipt = send(initcode + encode(["address"], [deployed]))
@@ -130,6 +168,8 @@ def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted
                 assert rpc("eth_getStorageAt", target, "0x0", "latest") == sentinel
                 h, v = (int(r["gasUsed"], 16) for r in (helper_receipt, receipt))
                 print(name, "fresh CREATE helper", h, "verifier", v, "total", h + v)
+                if compressed:
+                    check_proxy_limits(impl)
         with Path(output).open("w", newline="") as stream:
             writer = csv.writer(stream, lineterminator="\n")
             writer.writerow(columns)
