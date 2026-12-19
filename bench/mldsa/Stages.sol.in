@@ -35,12 +35,11 @@ contract Stages {
             bool ok = true;
             assembly ("memory-safe") {
                 for { let p := zs } lt(p, out) { p := add(p, 4096) } {
-                    ok := and(ok, staticcall(gas(), FORWARD, add(p, 2048), 2048, p, 4096))
-                    ok := and(ok, eq(returndatasize(), 4096))
+                    ok := and(ok, staticcall(gas(), FORWARD, add(p, 2048), 2048, p, 3080))
+                    ok := and(ok, eq(returndatasize(), 3080))
                 }
             }
             require(ok);
-            out = zs;
         } else {
             unchecked {
                 for (uint256 offset; offset < SPLIT_BYTES; offset += 4096) {
@@ -51,7 +50,21 @@ contract Stages {
             }
         }
         used = beforeGas - gasleft();
-        assembly ("memory-safe") { digest := keccak256(out, SPLIT_BYTES) }
+        assembly ("memory-safe") {
+            // The raw challenge branch of the fused kernel returns each
+            // 192-bit split value preceded by 8 overlapping bytes. Restore
+            // full words after timing for an exact comparison with Solidity.
+            if modern {
+                let dst := out
+                for { let p := zs } lt(p, out) { p := add(p, 4096) } {
+                    for { let i := 0 } lt(i, 3072) { i := add(i, 24) } {
+                        mstore(dst, and(mload(add(p, i)), sub(shl(192, 1), 1)))
+                        dst := add(dst, 32)
+                    }
+                }
+            }
+            digest := keccak256(out, SPLIT_BYTES)
+        }
     }
 
     function matrix(bytes calldata raw, bool modern, bool warm)
@@ -72,7 +85,7 @@ contract Stages {
             key := add(raw.offset, SPLIT_BYTES)
             // The oracle input is full-width. Pack before timing, just
             // as the fused forward transform does in the verifier.
-            if and(modern, eq(SLOTS, 6)) {
+            if modern {
                 let dst := zs
                 for { let src := zs } lt(src, add(zs, SPLIT_BYTES)) { src := add(src, 4096) } {
                     dst := add(dst, 8)
@@ -110,10 +123,10 @@ contract Stages {
             }
         }
         used = beforeGas - gasleft();
-        // The level-65 matrix has already added the phase bias. Compare
+        // The matrix has already added the phase bias. Compare
         // raw phases after reversing this step outside the timed region.
         assembly ("memory-safe") {
-            if and(modern, eq(SLOTS, 6)) {
+            if modern {
                 for { let i := 0 } lt(i, ROWS) { i := add(i, 1) } {
                     let p := add(add(out, mul(i, 2080)), 32)
                     for { let end := add(p, 2048) } lt(p, end) { p := add(p, 32) } {

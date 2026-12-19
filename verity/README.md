@@ -1,5 +1,7 @@
 # ML-DSA-65 in Verity, fifth optimization pass
 
+See also the [ML-DSA-44 and ML-DSA-87 port, measurements and reproduction](MLDSA4487.md).
+
 On the 100 signed 32-byte digests, direct cold verification uses **598,510.23 gas on average** and **599,521 at most** with the wallet overload. The same signatures through the FIPS overload with empty context cost **598,904.23 on average** and **599,915 at most**. These measurements cover execution. A caller that forwards exactly 600,000 gas can still fail because of the gas retained at each nested call. The proxy route and standalone transaction receipts also remain above 600,000.
 
 ## Measurements

@@ -1,0 +1,6 @@
+ML-DSA-44: 39868 scalar comparisons, 6840 valid, 33028 rejected, harness 1134 bytes
+  previous: 100 hint fields, execution gas mean 4657.55, min 3878, max 5490
+  packed: 100 hint fields, execution gas mean 3423.84, min 3240, max 3888
+ML-DSA-87: 59906 scalar comparisons, 7727 valid, 52179 rejected, harness 1102 bytes
+  previous: 100 hint fields, execution gas mean 5231.16, min 4286, max 6060
+  packed: 100 hint fields, execution gas mean 4821.27, min 4518, max 5263

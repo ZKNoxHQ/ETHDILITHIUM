@@ -89,6 +89,11 @@ verity_contract Response65 where
     let high := 0xfff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b
     return (bitOr prior (bitXor (add fields bias) (sub high fields)))
 
+  -- Both 20-bit parameter sets share the permutation. Specialize the
+  -- comparison threshold in the emitter, before allocating registers.
+  function normFlags20 (fields : Uint256, bias : Uint256, high : Uint256, prior : Uint256) : Uint256 := do
+    return (bitOr prior (bitXor (add fields bias) (sub high fields)))
+
   function unpack4 (v : Uint256) : Uint256 := do
     return (sub 0x000000000087e001000000000087e001000000000087e001000000000087e001
                 (bitAnd v 0x00000000000fffff00000000000fffff00000000000fffff00000000000fffff))

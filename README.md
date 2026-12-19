@@ -1,11 +1,11 @@
 # ETHDILITHIUM
 
-**ML-DSA-44, 65 and 87 · Noble 0.5.4 verification** — [ML-DSA-65 Verity kernels and measurements](verity/README.md) · [Earlier validation for all levels](bench/mldsa/validation/README.md) · [Lean 4 proofs and assumptions](formal/README.md) · [Benchmark instructions](bench/mldsa/README.md).
+**ML-DSA-44, 65 and 87 · Noble 0.5.4 verification** — [ML-DSA-44 and 87 Verity port](verity/MLDSA4487.md) · [ML-DSA-65 Verity kernels and measurements](verity/README.md) · [Earlier validation for all levels](bench/mldsa/validation/README.md) · [Lean 4 proofs and assumptions](formal/README.md) · [Benchmark instructions](bench/mldsa/README.md).
 
 The final challenge is compared byte for byte. The Lean theorem relates two executable models. A separate differential suite checks the original Noble verifier and the deployed EVM code. The [independent oracle tests](bench/mldsa/README.md#independent-oracle-tests) also compare 312 cases with the Python FIPS 204 implementation. Run `bash formal/check.sh` to check the proofs and built-in fixtures.
 
 The three verifiers accept the existing expanded keys and signatures. Verification needs no per-key storage or cache.
-Run `git submodule update --init --recursive` before compiling Solidity.
+In a Git checkout, run `git submodule update --init --recursive` before compiling Solidity. The ZIP includes the three submodules.
 
 ETHDILITHIUM gathers experiments around DILITHIUM adaptations for the ETHEREUM ecosystem. DILITHIUM signature scheme is a post-quantum digital signature algorithm.
 
@@ -33,9 +33,9 @@ The repo contains a solidity verifier and a python signer.
     Generate the test vectors of `test/ZKNOX_dilithium.t.sol` and `test/ZKNOX_ethdilithium.t.sol`.
 * **Tests:**
     ```bash
-    make test
+    forge test -vv
     ```
-     (or `make test_signer` or `make test_verifier`)
+     See [validation prerequisites](verity/MLDSA4487.md#reproduction) for the FFI helper and paired benchmarks.
 
 ## BENCHMARKS
 
@@ -45,13 +45,15 @@ make bench
 
 Mean cold execution gas for 100 signed 32-byte digests with `verify(bytes,bytes32,bytes)` on Solidity 0.8.30, via IR, Osaka, one million optimizer runs. This excludes the transaction base cost, calldata and the transaction floor.
 
-| Verifier | [7cf3811](https://github.com/ZKNoxHQ/ETHDILITHIUM/commit/7cf3811090c9fd675d10b377860d6c02a32d9340) | Current direct | Reduction | Current via ERC-1967 |
+| Verifier | [b530378](https://github.com/ZKNoxHQ/ETHDILITHIUM/commit/b530378cbeba2060f7c3c245199c66771067c4b6) direct | Current direct | Reduction | Current via ERC-1967 |
 |---|---:|---:|---:|---:|
-| ML-DSA-44 | 564,013.55 | 517,535.98 | 8.24% | 527,841.98 |
-| ML-DSA-65 | 657,362.28 | 598,510.23 | 8.95% | 614,373.23 |
-| ML-DSA-87 | 908,899.64 | 863,406.57 | 5.01% | 891,782.57 |
+| ML-DSA-44 | 517,535.98 | 497,786.29 | 3.82% | 508,092.29 |
+| ML-DSA-65 | 618,041.67 | 598,510.23 | 3.16% | 614,373.23 |
+| ML-DSA-87 | 863,406.57 | 831,662.63 | 3.68% | 860,038.63 |
 
-The [fifth Verity pass](verity/README.md) saves 4,155.24 execution gas per ML-DSA-65 wallet verification and 515,296 gas at deployment compared with V4 (`6af700c4432d`). All 100 cold direct calls use less than 600,000 gas, with a maximum of 599,521. The second call in the same transaction averages 591,010.23. Nested calls require a gas forwarding margin. The highest direct wallet limit needed in the [sample](verity/results/limit.csv) is 601,917 gas. Standalone wallet receipts still average 1,364,881.20 gas at the calldata floor. Deployment costs 11,599,906 gas including both kernels with an existing Keccak helper. Measurements for 44 and 87 are from the original branch.
+The [Verity port for 44 and 87](verity/MLDSA4487.md) saves 648,402 and 951,564 gas respectively on deployment with an existing Keccak helper. The standalone ML-DSA-44 wallet transaction averages 827,631.77 gas in the direct case. ML-DSA-87 remains at the calldata floor of 2,355,696.40 gas on both routes. A 500,000 gas forwarding cap can still fail for ML-DSA-44.
+
+The [fifth Verity pass](verity/README.md) saves 4,155.24 execution gas per ML-DSA-65 wallet verification and 515,296 gas at deployment compared with V4 (`6af700c4432d`). All 100 cold direct calls use less than 600,000 gas, with a maximum of 599,521. The second call in the same transaction averages 591,010.23. Nested calls require a gas forwarding margin. The highest direct wallet limit needed in the [sample](verity/results/limit.csv) is 601,917 gas. Standalone wallet receipts still average 1,364,881.20 gas at the calldata floor. Deployment costs 11,599,906 gas including both kernels with an existing Keccak helper.
 
 See [the reproduction commands](bench/mldsa/README.md) for paired execution and receipt measurements. `make bench` measures a Solidity caller and individual test inputs.
 
@@ -135,14 +137,14 @@ the scalar references are in `src/ZKNOX_dilithium65_core.sol`.
 
 ## ML-DSA-87
 `src/ZKNOX_dilithium87.sol` verifies ML-DSA-87 (FIPS 204, k = 8, l = 7,
-tau = 60, beta = 120, omega = 75, 4627-byte signatures) in the form of the
-ML-DSA-65 verifier. ML-DSA-87 has the gamma1 = 2^19 and gamma2 = (q-1)/32 of
-ML-DSA-65, so the z decoder, UseHint and the 4-bit w1 encoding are those of
-ML-DSA-65; what is specific is in `src/ZKNOX_dilithium87_core_dot.sol` (seven
-z polynomials with the beta = 120 bound, seven-column dot matvec,
-DECISIONS.md ADR-013), `src/ZKNOX_dilithium87_core_packed.sol` (83-byte
-hints, eight-row w1, and the reference forms of the decoder and of the
-matvec) and the scalar references in `src/ZKNOX_dilithium87_core.sol`.
+tau = 60, beta = 120, omega = 75, 4627-byte signatures) with the same
+two-kernel architecture as ML-DSA-65. The response kernel in
+`src/ZKNOX_fused87.sol` uses a 20-bit decoder specialized for beta = 120.
+The matrix kernel in `src/ZKNOX_matrix87.sol` reads seven z transforms
+and one challenge, applies the hints and emits four-bit high parts.
+The dot, packed and scalar reference routines remain available in
+`src/ZKNOX_dilithium87_core_dot.sol`, `src/ZKNOX_dilithium87_core_packed.sol`
+and `src/ZKNOX_dilithium87_core.sol`.
 
 * **Lane bound**: in the dot matvec a raw lane of seven columns reaches
   7 (q-1)^2 + q*2^23, 0.09 % below the q*2^26 bias of its difference branch

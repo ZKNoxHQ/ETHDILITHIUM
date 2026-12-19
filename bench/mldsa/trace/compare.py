@@ -43,6 +43,7 @@ def build(work):
         template = (HERE / "Trace.sol.in").read_text()
         template = template.replace("LEVEL", str(level)).replace("SUFFIX", "" if level == 44 else str(level))
         template = template.replace("ROWS", str(rows)).replace("CHALLENGE", str(size))
+        template = template.replace("DRAWFILE", "dilithium65" if level == 65 else "draw4487")
         name = f"Trace{level}.sol"
         (work / name).write_text(template)
         files.append(name)
@@ -166,6 +167,11 @@ class Run:
         # error, with circular distance measured in units of 2^-64.
         phase = self.call(self.phase, frame)
         assert len(phase) == 2048
+        # Each inverse word now contains the full-width additive phase
+        # bias. Undo it as a 256-bit subtraction, including inter-lane borrows.
+        bias = (B - 2**33) * sum(B**k for k in range(4))
+        phase = b"".join(word((int.from_bytes(phase[p:p+32], "big") - bias) % (1 << 256))
+                         for p in range(0, 2048, 32))
         for j, (f, r) in enumerate(zip(unpack_words(phase, 64), seen["inverse"][i], strict=True)):
             delta = (f - (B * r // Q) + B // 2) % B - B // 2
             assert -ERROR <= delta <= ERROR + 1, ("inverse phase", i, j, delta)
@@ -207,8 +213,22 @@ class Run:
                 ref = [v % Q for v in seen["sample"]]
                 ntt = seen["cNtt"]
             check_equal(f"z or sample {j}", list(unpack_words(raw, 64)), ref)
-            split = self.call(self.forward, raw)
-            check_equal(f"split NTT {j}", split, split_poly(ntt))
+            if j < self.l:
+                prefix, stride = (6, 576) if self.level == 44 else (4, 640)
+                start = self.size + j*stride
+                payload = sig[start-prefix:start+stride]
+            else:
+                request = call_sig("prepare", ["bytes", "address"], [sig[:self.size], self.helper])
+                payload = self.call(self.harness, request)
+                assert len(payload) in (128, 2048)
+            split = self.call(self.forward, payload)
+            assert len(split) == 3080
+            # The eight-byte prefix before the first payload is discarded
+            # in the masked product. Test all 192 live bits in each word.
+            expected = split_poly(ntt)
+            compact = b"".join(expected[p+8:p+32] for p in range(0,4096,32))
+            check_equal(f"split NTT {j}", split[8:], compact)
+            check_equal(f"raw NTT {j}", self.call(self.forward, raw)[8:], compact)
             parts.append(split)
         packed = []
         width = self.l * 1056

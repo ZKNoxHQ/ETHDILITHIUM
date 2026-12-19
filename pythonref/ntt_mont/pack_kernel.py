@@ -40,17 +40,18 @@ def pack(source, threshold=8):
     return bytes(out)
 
 
-def pack_creation(source):
+def pack_creation(source, *, literal_weight=1):
     """Same format, with dynamic programming for estimated deploy gas.
     Include 4/16 for zero/nonzero bytes and 3 per MCOPY word. Token
     overhead approximates the literal and reference decoder paths.
+    A weight above one favors smaller initcode at the cost of more copies.
     """
     data = bytes(source)
     n = len(data)
     assert n < 65536
     price = [0]
     for b in data:
-        price.append(price[-1] + (16 if b else 4))
+        price.append(price[-1] + literal_weight * (16 if b else 4))
     cost = [0] * (n + 1)
     token = [None] * n
     for i in reversed(range(n)):

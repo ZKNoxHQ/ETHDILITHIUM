@@ -36,24 +36,27 @@ def call(code, data, expected, limit):
     return False
 
 
-def main(compiled, execution, output):
-    code = contracts(compiled)
+def main(compiled, execution, output, level=65):
+    code = contracts(compiled, level)
+    target = {44:500000,65:600000,87:840000}[level]
+    safe = target + 3000
+    key = f"success_{target-1}"
     with execution.open() as f:
         costs = {r["input"]: int(r["current_direct"]) for r in csv.DictReader(f)}
     rows = []
     # Search for a working cap on one input per overload, then check the
     # inferred boundary on every input. Fall back to a search if it moves.
     margin = {}
-    for name, data, expected in payloads():
+    for name, data, expected in payloads(level):
         kind = name.split()[0]
         used = costs[name]
-        assert used < 600000, (name, used)
+        assert used < target, (name, used)
 
         def succeeds(limit):
             return call(code, data, expected, limit)
 
-        assert succeeds(603000), name
-        at_target = succeeds(599999)
+        assert succeeds(safe), name
+        at_target = succeeds(target-1)
         cap = used + margin.get(kind, 0)
         if kind not in margin or not succeeds(cap) or succeeds(cap-1):
             lo, hi = used - 1, used + 10000
@@ -67,9 +70,9 @@ def main(compiled, execution, output):
             cap = hi
             margin[kind] = cap-used
             assert succeeds(cap) and not succeeds(cap-1)
-        assert at_target == (cap < 600000)
+        assert at_target == (cap < target)
         rows.append(dict(input=name, cold_direct=used, forwarded=cap, margin=cap-used,
-                         success_599999=int(at_target)))
+                         **{key:int(at_target)}))
     with output.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=rows[0].keys(), lineterminator="\n")
         w.writeheader()
@@ -77,8 +80,8 @@ def main(compiled, execution, output):
     for kind in ("Wallet32", "Digest32"):
         group = [r for r in rows if r["input"].startswith(kind)]
         assert len(group) == 100
-        print(kind, "100/100 passed at 603000, max cold execution", max(r["cold_direct"] for r in group),
-              "success at 599999", sum(r["success_599999"] for r in group),
+        print(kind, f"100/100 passed at {safe}, max cold execution", max(r["cold_direct"] for r in group),
+              f"success at {target-1}", sum(r[key] for r in group),
               "max forwarded", max(r["forwarded"] for r in group),
               "margin counts", dict(Counter(r["margin"] for r in group)))
 
@@ -86,4 +89,4 @@ def main(compiled, execution, output):
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
-    main(*map(Path, sys.argv[1:]))
+    main(*map(Path, sys.argv[1:4]), level=int(sys.argv[4]) if len(sys.argv)>4 else 65)

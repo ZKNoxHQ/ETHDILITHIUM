@@ -351,15 +351,11 @@ def drawCode (code : List S) : Except String String := do
       out := out ++ "8281" ++ (← push dst) ++ "5e5e"
   return out
 
-/-! Each two-byte immediate is fully contained in a store. Offsets 32
-    and 62 overlap in two invariant bytes. The last three stores insert
-    inverse roots from the 18-byte records following the template. -/
-def imageConstructor : Except String (List S) := do
-  let keys := [2,15,27,39,51,63,78,91,103,115,127,139]
-  let splits := [8,21,33,45,57,69,84,97,109,121,133,145]
-  let outputs := [165,196,222,251]
-  let roots := [171,187,200,216,226,242]
-  let stores := [0,32,62,94,126,158,190,222]
+/-! Rebuild the first 56 uniform programs from a single template.
+    Every modified immediate is contained in its 32-byte store.
+    Overlapping stores must agree on every shared byte. -/
+def imageFor (headSize strideBytes : Nat) (keys splits outputs roots stores : List Nat) :
+    Except String (List S) := do
   let mut body : List S := []
   for off in stores do
     let inside := fun p => decide (off ≤ p ∧ p < off+32)
@@ -383,16 +379,34 @@ def imageConstructor : Except String (List S) := do
   return [
     .let_ "dst" (offset "image" 32),
     .let_ "src" (offset "seed" 32),
-    .exprStmt (.call "mcopy" [.ident "dst",.ident "src",.lit 109]),
-    .assign "dst" (offset "dst" 109),
-    .let_ "templatePtr" (offset "src" 109),
-    .let_ "recordPtr" (offset "src" 363),
+    .exprStmt (.call "mcopy" [.ident "dst",.ident "src",.lit headSize]),
+    .assign "dst" (offset "dst" headSize),
+    .let_ "templatePtr" (offset "src" headSize),
+    .let_ "recordPtr" (offset "src" (headSize+strideBytes)),
     .for_ [.let_ "i" (.lit 0)] (.call "lt" [.ident "i",.lit 56])
-      [.assign "i" (offset "i" 1),.assign "dst" (offset "dst" 254),
+      [.assign "i" (offset "i" 1),.assign "dst" (offset "dst" strideBytes),
        .assign "recordPtr" (offset "recordPtr" 18)] body,
     .exprStmt (.call "mcopy" [.ident "dst",.ident "recordPtr",
-      .call "sub" [.call "mload" [.ident "image"],.lit 14333]])]
+      .call "sub" [.call "mload" [.ident "image"],.lit (headSize+56*strideBytes)]])]
 
+
+def image65 := imageFor 109 254
+  [2, 15, 27, 39, 51, 63, 78, 91, 103, 115, 127, 139]
+  [8, 21, 33, 45, 57, 69, 84, 97, 109, 121, 133, 145]
+  [165, 196, 222, 251] [171, 187, 200, 216, 226, 242]
+  [0, 32, 62, 94, 126, 158, 190, 222]
+
+def image44 := imageFor 109 230
+  [2, 15, 27, 39, 51, 66, 79, 91, 103, 115]
+  [8, 21, 33, 45, 57, 72, 85, 97, 109, 121]
+  [141, 172, 198, 227] [147, 163, 176, 192, 202, 218]
+  [0, 32, 64, 96, 128, 160, 192, 198]
+
+def image87 := imageFor 111 300
+  [2, 15, 27, 39, 51, 63, 75, 87, 102, 115, 127, 139, 151, 163, 175, 187]
+  [8, 21, 33, 45, 57, 69, 81, 93, 108, 121, 133, 145, 157, 169, 181, 193]
+  [213, 243, 269, 297] [219, 235, 247, 263, 273, 289]
+  [0, 31, 63, 95, 127, 159, 191, 223, 255, 268]
 
 /-! Packed front end for the level-65 forward transform. A 644-byte
     call consists of four discarded bytes followed by a response row.
@@ -406,7 +420,7 @@ def row4Offset : Nat := 0xc70639716326060cf3b00b13df378eca4cda4e10220992abf1094a
 theorem row4Bias : (row4Offset * 0x92e0bb0900ca2087) % (2^256) = (2^33)*lanes := by
   decide
 
-def packedWindow (i : Nat) : Except String S := do
+def packedWindow20 (lo i : Nat) : Except String S := do
   let tail := i == 21
   let read := fun j => YulExpr.call "calldataload" [.lit (30*i+j)]
   let w ← if tail then inlineWord swapPairs_model [read 2, read 4]
@@ -414,9 +428,12 @@ def packedWindow (i : Nat) : Except String S := do
   let group ← if tail then inlineWord tail4_model [.ident "w",.hex (2^256-1)]
               else inlineWord scatter_model [.ident "w"]
   let u := 2^20
-  let hi := (u-197)*(1+u+u^2)
-  let bias := (hi-u-u^2+u^3+(if tail then 198*(u+u^2) else 0))*lanes
-  let check ← inlineWord normFlags_model [.ident "fieldsZ",.hex bias,.ident "bad"]
+  -- Strict norm |gamma1 - f| < gamma1 - beta requires
+  -- beta+1 <= f <= 2^20 - (beta+1). The tail has only one active field.
+  unless lo == 197 || lo == 121 do throw "unsupported 20-bit norm bound"
+  let hi := (u-lo)*(1+u+u^2)
+  let bias := (hi-u-u^2+u^3+(if tail then (lo+1)*(u+u^2) else 0))*lanes
+  let check ← inlineWord normFlags20_model [.ident "fieldsZ",.hex bias,.hex (hi*lanes),.ident "bad"]
   let mut body := [YulStmt.let_ "w" w,.let_ "fieldsZ" group]
   for (shift,j) in ((if tail then [0] else [40,20,0] : List Nat).zipIdx) do
     let x := if shift == 0 then YulExpr.ident "fieldsZ" else .call "shr" [.lit shift,.ident "fieldsZ"]
@@ -430,6 +447,8 @@ def packedWindow (i : Nat) : Except String S := do
               else inlineWord unpackForward4_model [x, .hex lifted]
     body := body ++ [.exprStmt (.call "mstore" [.lit (32*index),out])]
   return .block (body ++ [.assign "bad" check])
+
+def packedWindow := packedWindow20 197
 
 def normMask := (2^20+2^40+2^60)*lanes
 
@@ -559,7 +578,13 @@ def main (args : List String) : IO Unit := do
   let draw ← unwrap drawProgram
   emit dir "draw" draw
   IO.FS.writeFile (dir ++ "/draw.hex") ((← unwrap (drawCode draw)) ++ "\n")
-  emit dir "image" (← unwrap imageConstructor)
+  emit dir "image" (← unwrap image65)
+  emit dir "image44" (← unwrap image44)
+  emit dir "image87" (← unwrap image87)
   let packed ← unwrap ((List.range 22).mapM packedWindow)
   emit dir "packed" (packedYul packed)
   IO.FS.writeFile (dir ++ "/packed.hex") ((← unwrap (packedCode packed)) ++ "\n")
+
+  let packed87 ← unwrap ((List.range 22).mapM (packedWindow20 121))
+  emit dir "packed87" (packedYul packed87)
+  IO.FS.writeFile (dir ++ "/packed87.hex") ((← unwrap (packedCode packed87)) ++ "\n")

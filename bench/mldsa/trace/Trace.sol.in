@@ -6,6 +6,8 @@ import {_sampleChallengeInPlaceLEVEL} from "./src/ZKNOX_dilithiumSUFFIX.sol";
 import {_transcript} from "./src/ZKNOX_kernels.sol";
 import {shake256AnyCompact} from "./src/ZKNOX_shake_compact.sol";
 
+import {_prepareChallengeLEVEL} from "./src/ZKNOX_DRAWFILE.sol";
+
 // Only for tests. The production verifier remains unmodified.
 contract TraceLEVEL {
     function decode(bytes calldata sig, address helper)
@@ -17,6 +19,18 @@ contract TraceLEVEL {
         (ok, z, masks) = dilithiumCore1DotCalldataLEVEL(sig);
         require(ok);
         c = _sampleChallengeInPlaceLEVEL(z, sig[0:CHALLENGE], helper);
+    }
+
+    // Return the forward kernel payload without ABI wrapping.
+    function prepare(bytes memory ct, address helper) external view {
+        require(ct.length == CHALLENGE);
+        uint256 slot;
+        assembly ("memory-safe") {
+            slot := mload(0x40)
+            mstore(0x40, add(slot,4096))
+        }
+        uint256 n = _prepareChallengeLEVEL(slot, ct, helper);
+        assembly ("memory-safe") { return(add(slot, 2048), n) }
     }
 
     function hashes(bytes calldata tr, bytes calldata msg_, bytes calldata ctx, bytes calldata w1, address helper)

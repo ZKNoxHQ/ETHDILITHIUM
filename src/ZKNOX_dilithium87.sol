@@ -6,8 +6,14 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.25;
 
-import {MATRIX87_PACKED, MATRIX87_SIZE, MATRIX87_HASH} from "./ZKNOX_matrix87.sol";
-import {_deployKernel65, _forwardImage65} from "./ZKNOX_dilithium65.sol";
+import {
+    MATRIX87_SEED,
+    MATRIX87_SEED_SIZE,
+    MATRIX87_SEED_HASH,
+    MATRIX87_SIZE,
+    MATRIX87_HASH
+} from "./ZKNOX_matrix87.sol";
+import {_deployKernel65} from "./ZKNOX_dilithium65.sol";
 import {_kernelImage, _transcript, _finalChallenge, _equalLongChallenge} from "./ZKNOX_kernels.sol";
 import {HelperCallFailed} from "./ZKNOX_shake_fast.sol";
 import {_sampleChallengeInPlace87} from "./ZKNOX_sample4487.sol";
@@ -19,7 +25,10 @@ import {
     KEY_POLYS87,
     POLY_BYTES87
 } from "./ZKNOX_dilithium87_core_packed.sol";
-import {dilithiumCore1DotCalldata87} from "./ZKNOX_dilithium87_core_dot.sol";
+import {BadLength} from "./ZKNOX_dilithium_core_packed.sol";
+import {FUSED87_PACKED, FUSED87_SIZE, FUSED87_HASH} from "./ZKNOX_fused87.sol";
+import {_prepareChallenge87} from "./ZKNOX_draw4487.sol";
+import {_parseHintRows} from "./ZKNOX_hint_calldata.sol";
 import {BadPubKeyBlob} from "./ZKNOX_dilithium_core_packed.sol";
 import {shake256AnyCompact, sampleInBallCompactTau} from "./ZKNOX_shake_compact.sol";
 import {PubKey, Signature} from "./ZKNOX_dilithium_utils.sol";
@@ -67,8 +76,8 @@ contract ZKNOX_dilithium87 is ISigVerifier {
     constructor(address helper) {
         if (helper.codehash != F1600_CODEHASH) revert BadHelper();
         f1600Helper = helper;
-        matrix87 = _deployKernel65(_kernelImage(MATRIX87_PACKED, MATRIX87_SIZE, MATRIX87_HASH));
-        forward87 = _deployKernel65(_forwardImage65());
+        matrix87 = _deployKernel65(_matrixImage87());
+        forward87 = _deployKernel65(_kernelImage(FUSED87_PACKED, FUSED87_SIZE, FUSED87_HASH));
     }
 
     /**
@@ -163,19 +172,47 @@ contract ZKNOX_dilithium87 is ISigVerifier {
         view
         returns (bool)
     {
-        (bool ok, uint256[][] memory z, uint256[8] memory masks) = dilithiumCore1DotCalldata87(signature);
-        if (!ok) return false;
-
-        // Store c-tilde in the free half of the last split slot until
-        // sampling is complete. The transform will overwrite it.
-        bytes memory challenge;
+        // A checked slice protects the complete response, including when
+        // this method is reached via the internal calldata overload.
+        bytes calldata hints = signature[4544:4627];
+        bytes calldata response = signature[64:4544];
+        bytes memory w1;
+        uint256 masks;
+        uint256 zs;
+        uint256 start;
+        // Reserve mu || w1, 8 compact transforms and one key row.
+        // Store the masks in the last 256 bytes of w1 until consumed.
         assembly ("memory-safe") {
-            challenge := add(z, 0x7100)
+            let p := mload(0x40)
+            w1 := add(p, 32)
+            mstore(w1, 1024)
+            zs := add(p, 1088)
+            masks := sub(zs, 256)
+            start := hints.offset
+            mstore(0x40, add(p, 34176))
+        }
+        if (!_parseHintRows(start, masks, 75)) return false;
+        if (!_responses87(response, zs, forward87)) return false;
+
+        // The extra 1016 bytes used by the full refill borrow space from
+        // the first key row, which is still empty at this point.
+        bytes memory challenge;
+        uint256 slot;
+        assembly ("memory-safe") {
+            slot := add(zs, 21560)
+            challenge := slot
             mstore(challenge, 64)
             calldatacopy(add(challenge, 32), signature.offset, 64)
         }
-        _sampleChallengeInPlace87(z, challenge, f1600Helper);
-        bytes memory w1 = _matrixCore87(pk, z, masks, matrix87, forward87);
+        uint256 size = _prepareChallenge87(slot, challenge, f1600Helper);
+        address fw = forward87;
+        bool ok;
+        assembly ("memory-safe") {
+            ok := staticcall(gas(), fw, add(slot, 2048), size, slot, 3080)
+            ok := and(ok, eq(returndatasize(), 3080))
+        }
+        if (!ok) revert HelperCallFailed();
+        _matrixRowsAt87(pk, zs, masks, matrix87, w1);
         bytes calldata tr = pk[KEY_POLYS87 * POLY_BYTES87 + 32:KEY_BYTES87];
         return _finalChallenge(transcript, tr, w1, f1600Helper, 64, signature);
     }
@@ -206,9 +243,91 @@ contract ZKNOX_dilithium87 is ISigVerifier {
     }
 }
 
-/// @dev The 8 split slots use 4096 bytes each. The EVM copies a
-/// STATICCALL input before returning the split result to the same slot.
-/// The following 8448 bytes are reserved for a row of A and one t1.
+// BEGIN gen_frames4487
+/// @dev The response starts after c-tilde. Its first 4 ignored input
+/// bytes are taken from the end of c-tilde. A norm failure returns a
+/// single word equal to one. Any other unexpected return is a helper error.
+function _responses87(bytes calldata response, uint256 zs, address forward) view returns (bool ok) {
+    if (response.length != 4480) revert BadLength();
+    assembly ("memory-safe") {
+        function verifyMarker(success, p) {
+            if iszero(and(success, and(eq(returndatasize(), 32), eq(mload(p), 1)))) {
+                mstore(0, 0x914d75c0) // HelperCallFailed()
+                revert(28, 4)
+            }
+        }
+        function decode(first, src, kernel) -> valid {
+            {
+                let p := add(first, 0)
+                calldatacopy(p, add(src, 0), 644)
+                let success := staticcall(gas(), kernel, p, 644, p, 3080)
+                if iszero(and(success, eq(returndatasize(), 3080))) {
+                    verifyMarker(success, p)
+                    leave
+                }
+            }
+            {
+                let p := add(first, 3080)
+                calldatacopy(p, add(src, 640), 644)
+                let success := staticcall(gas(), kernel, p, 644, p, 3080)
+                if iszero(and(success, eq(returndatasize(), 3080))) {
+                    verifyMarker(success, p)
+                    leave
+                }
+            }
+            {
+                let p := add(first, 6160)
+                calldatacopy(p, add(src, 1280), 644)
+                let success := staticcall(gas(), kernel, p, 644, p, 3080)
+                if iszero(and(success, eq(returndatasize(), 3080))) {
+                    verifyMarker(success, p)
+                    leave
+                }
+            }
+            {
+                let p := add(first, 9240)
+                calldatacopy(p, add(src, 1920), 644)
+                let success := staticcall(gas(), kernel, p, 644, p, 3080)
+                if iszero(and(success, eq(returndatasize(), 3080))) {
+                    verifyMarker(success, p)
+                    leave
+                }
+            }
+            {
+                let p := add(first, 12320)
+                calldatacopy(p, add(src, 2560), 644)
+                let success := staticcall(gas(), kernel, p, 644, p, 3080)
+                if iszero(and(success, eq(returndatasize(), 3080))) {
+                    verifyMarker(success, p)
+                    leave
+                }
+            }
+            {
+                let p := add(first, 15400)
+                calldatacopy(p, add(src, 3200), 644)
+                let success := staticcall(gas(), kernel, p, 644, p, 3080)
+                if iszero(and(success, eq(returndatasize(), 3080))) {
+                    verifyMarker(success, p)
+                    leave
+                }
+            }
+            {
+                let p := add(first, 18480)
+                calldatacopy(p, add(src, 3840), 644)
+                let success := staticcall(gas(), kernel, p, 644, p, 3080)
+                if iszero(and(success, eq(returndatasize(), 3080))) {
+                    verifyMarker(success, p)
+                    leave
+                }
+            }
+            valid := 1
+        }
+        ok := decode(zs, sub(response.offset, 4), forward)
+    }
+}
+
+/// @dev The oracle supplies 4 KiB scratch slots with untransformed rows
+/// in their upper halves. Compact outputs only overwrite consumed inputs.
 function _matrixCore87(
     bytes calldata key,
     uint256[][] memory zp,
@@ -217,79 +336,205 @@ function _matrixCore87(
     address forward
 ) view returns (bytes memory wPrimeBytes) {
     uint256 zs;
-    bool ok = true;
+    uint256 masks;
+    bool ok;
     assembly ("memory-safe") {
-        // BEGIN gen_frames4487
-        // The response decoder and challenge sampler guarantee 64-bit lanes below 2q.
+        masks := hintMasks
         zs := add(zp, 256)
-        ok := staticcall(gas(), forward, add(zs, 2048), 2048, add(zs, 0), 4096)
-        ok := and(ok, eq(returndatasize(), 4096))
-        ok := and(ok, staticcall(gas(), forward, add(zs, 6144), 2048, add(zs, 4096), 4096))
-        ok := and(ok, eq(returndatasize(), 4096))
-        ok := and(ok, staticcall(gas(), forward, add(zs, 10240), 2048, add(zs, 8192), 4096))
-        ok := and(ok, eq(returndatasize(), 4096))
-        ok := and(ok, staticcall(gas(), forward, add(zs, 14336), 2048, add(zs, 12288), 4096))
-        ok := and(ok, eq(returndatasize(), 4096))
-        ok := and(ok, staticcall(gas(), forward, add(zs, 18432), 2048, add(zs, 16384), 4096))
-        ok := and(ok, eq(returndatasize(), 4096))
-        ok := and(ok, staticcall(gas(), forward, add(zs, 22528), 2048, add(zs, 20480), 4096))
-        ok := and(ok, eq(returndatasize(), 4096))
-        ok := and(ok, staticcall(gas(), forward, add(zs, 26624), 2048, add(zs, 24576), 4096))
-        ok := and(ok, eq(returndatasize(), 4096))
-        ok := and(ok, staticcall(gas(), forward, add(zs, 30720), 2048, add(zs, 28672), 4096))
-        ok := and(ok, eq(returndatasize(), 4096))
-    }
-    if (!ok) revert HelperCallFailed();
-
-    // Replace the first unused polynomial header with this row's hint mask.
-    // The packed result goes directly into w1. Reserve space for mu before it.
-    assembly ("memory-safe") {
+        ok := 1
+        let dst := zs
+        for { let p := add(zs, 2048) } lt(p, add(zs, 32768)) { p := add(p, 4096) } {
+            ok := and(ok, staticcall(gas(), forward, p, 2048, dst, 3080))
+            ok := and(ok, eq(returndatasize(), 3080))
+            dst := add(dst, 3080)
+        }
         wPrimeBytes := add(mload(0x40), 32)
         mstore(wPrimeBytes, 1024)
         mstore(0x40, add(wPrimeBytes, 1056))
+    }
+    if (!ok) revert HelperCallFailed();
+    _matrixRowsAt87(key, zs, masks, matrix, wPrimeBytes);
+}
+
+/// @dev The first header in the copied key row is available for UseHint.
+/// Read mask i before writing row i. Later masks are outside this write.
+function _matrixRowsAt87(bytes calldata key, uint256 zs, uint256 hintMasks, address matrix, bytes memory wPrimeBytes)
+    view {
+    bool ok;
+    assembly ("memory-safe") {
         let k := key.offset
-        let base := add(zs, 0x8000)
+        let base := add(zs, 24640)
         mstore(base, mload(add(hintMasks, 0)))
         calldatacopy(add(base, 32), add(k, 32), 7360)
         calldatacopy(add(base, 7392), add(k, 59136), 1056)
-        ok := staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 32), 128)
+        ok := staticcall(gas(), matrix, zs, 33088, add(wPrimeBytes, 32), 128)
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 32)))
         calldatacopy(add(base, 32), add(k, 7424), 7360)
         calldatacopy(add(base, 7392), add(k, 60192), 1056)
-        ok := and(ok, staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 160), 128))
+        ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(wPrimeBytes, 160), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 64)))
         calldatacopy(add(base, 32), add(k, 14816), 7360)
         calldatacopy(add(base, 7392), add(k, 61248), 1056)
-        ok := and(ok, staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 288), 128))
+        ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(wPrimeBytes, 288), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 96)))
         calldatacopy(add(base, 32), add(k, 22208), 7360)
         calldatacopy(add(base, 7392), add(k, 62304), 1056)
-        ok := and(ok, staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 416), 128))
+        ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(wPrimeBytes, 416), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 128)))
         calldatacopy(add(base, 32), add(k, 29600), 7360)
         calldatacopy(add(base, 7392), add(k, 63360), 1056)
-        ok := and(ok, staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 544), 128))
+        ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(wPrimeBytes, 544), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 160)))
         calldatacopy(add(base, 32), add(k, 36992), 7360)
         calldatacopy(add(base, 7392), add(k, 64416), 1056)
-        ok := and(ok, staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 672), 128))
+        ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(wPrimeBytes, 672), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 192)))
         calldatacopy(add(base, 32), add(k, 44384), 7360)
         calldatacopy(add(base, 7392), add(k, 65472), 1056)
-        ok := and(ok, staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 800), 128))
+        ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(wPrimeBytes, 800), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 224)))
         calldatacopy(add(base, 32), add(k, 51776), 7360)
         calldatacopy(add(base, 7392), add(k, 66528), 1056)
-        ok := and(ok, staticcall(gas(), matrix, zs, 0xa100, add(wPrimeBytes, 928), 128))
+        ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(wPrimeBytes, 928), 128))
         ok := and(ok, eq(returndatasize(), 128))
-        // END gen_frames4487
     }
     if (!ok) revert HelperCallFailed();
+}
+
+// END gen_frames4487
+
+// BEGIN VERITY MATRIX CONSTRUCTOR
+/// @dev Rebuild the first 56 dot-product blocks using a single template.
+/// The intermediate seed and the final runtime each have a pinned digest.
+function _matrixImage87() pure returns (bytes memory image) {
+    bytes memory seed = _kernelImage(MATRIX87_SEED, MATRIX87_SEED_SIZE, MATRIX87_SEED_HASH);
+    image = new bytes(MATRIX87_SIZE);
+    assembly ("memory-safe") {
+        let dst := add(image, 32)
+        let src := add(seed, 32)
+        mcopy(dst, src, 111)
+        dst := add(dst, 111)
+        let templatePtr := add(src, 111)
+        let recordPtr := add(src, 411)
+        for {
+            let i := 0
+        } lt(i, 56) {
+            i := add(i, 1)
+            dst := add(dst, 300)
+            recordPtr := add(recordPtr, 18)
+        } {
+            mstore(
+                dst,
+                add(
+                    sub(mload(templatePtr), mul(0x1000000000003000000000000010000000000030000000000010000000, i)),
+                    mul(0x2000000000000000000000000020000000000000000000000020000000, and(i, 1))
+                )
+            )
+            mstore(
+                add(dst, 31),
+                add(
+                    sub(
+                        mload(add(templatePtr, 31)),
+                        mul(0x3000000000001000000000003000000000001000000000003000000000, i)
+                    ),
+                    mul(0x2000000000000000000000002000000000000000000000, and(i, 1))
+                )
+            )
+            mstore(
+                add(dst, 63),
+                add(
+                    sub(
+                        mload(add(templatePtr, 63)),
+                        mul(0x10000000000030000000000010000000000030000000000010000000000030, i)
+                    ),
+                    mul(0x20000000000000000000000020000000000000000000000020000000000000, and(i, 1))
+                )
+            )
+            mstore(
+                add(dst, 95),
+                add(
+                    sub(mload(add(templatePtr, 95)), mul(0x100000000000300000000000001000000000003000000000, i)),
+                    mul(0x200000000000000000000000002000000000000000000000, and(i, 1))
+                )
+            )
+            mstore(
+                add(dst, 127),
+                add(
+                    sub(
+                        mload(add(templatePtr, 127)),
+                        mul(0x10000000000030000000000010000000000030000000000010000000000030, i)
+                    ),
+                    mul(0x20000000000000000000000020000000000000000000000020000000000000, and(i, 1))
+                )
+            )
+            mstore(
+                add(dst, 159),
+                add(
+                    sub(mload(add(templatePtr, 159)), mul(0x100000000000300000000000100000000000300000000000100000, i)),
+                    mul(0x200000000000000000000000200000000000000000000000200000, and(i, 1))
+                )
+            )
+            mstore(
+                add(dst, 191),
+                or(
+                    add(
+                        sub(
+                            mload(add(templatePtr, 191)),
+                            mul(0x3000000000000000000000000000000000000000200000000000000000, i)
+                        ),
+                        mul(0x00, and(i, 1))
+                    ),
+                    and(mload(sub(recordPtr, 28)), 0xffffff00)
+                )
+            )
+            mstore(
+                add(dst, 223),
+                or(
+                    or(
+                        add(sub(mload(add(templatePtr, 223)), mul(0x2000000000000000000000, i)), mul(0x00, and(i, 1))),
+                        and(mload(sub(recordPtr, 9)), 0xffffff0000000000000000000000000000000000)
+                    ),
+                    and(mload(sub(recordPtr, 18)), 0xffffff0000000000)
+                )
+            )
+            mstore(
+                add(dst, 255),
+                or(
+                    or(
+                        add(
+                            sub(mload(add(templatePtr, 255)), mul(0x2000000000000000000000000000000000, i)),
+                            mul(0x00, and(i, 1))
+                        ),
+                        and(mload(add(recordPtr, 1)), 0xffffff000000000000000000000000000000000000000000)
+                    ),
+                    and(mload(sub(recordPtr, 6)), 0xffffff0000000000000000000000)
+                )
+            )
+            mstore(
+                add(dst, 268),
+                or(
+                    or(
+                        add(
+                            sub(
+                                mload(add(templatePtr, 268)),
+                                mul(0x200000000000000000000000000000000000000000000000000000002000, i)
+                            ),
+                            mul(0x00, and(i, 1))
+                        ),
+                        and(mload(add(recordPtr, 7)), 0xffffff000000000000000000000000000000000000000000000000)
+                    ),
+                    and(mload(sub(recordPtr, 6)), 0xffffff0000000000000000)
+                )
+            )
+        }
+        mcopy(dst, recordPtr, sub(mload(image), 16911))
+    }
+    if (keccak256(image) != MATRIX87_HASH) revert HelperCallFailed();
 }

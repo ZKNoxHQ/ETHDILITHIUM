@@ -41,6 +41,35 @@ theorem dot_eq (offset : Word) (k x y : Nat → Word)
   simp only [dot, a, low_sub, m, h 0 (by decide), h 1 (by decide),
     h 2 (by decide), h 3 (by decide), h 4 (by decide), h 5 (by decide)]
 
+def dot44 (offset : Word) (k x : Nat → Word) : Word :=
+  offset - x 4 * k 4 + x 0 * k 0 + x 1 * k 1 + x 2 * k 2 + x 3 * k 3
+
+theorem dot44_eq (offset : Word) (k x y : Nat → Word)
+    (h : ∀ i, i < 5 → low (x i) = low (y i)) :
+    masked (dot44 offset k x) = masked (dot44 offset k y) := by
+  apply mask_eq
+  have a (v w : Word) : low (v + w) = low v + low w :=
+    BitVec.setWidth_add _ _ (by decide)
+  have m (v w : Word) : low (v * w) = low v * low w :=
+    BitVec.setWidth_mul _ _ (by decide)
+  simp only [dot44, a, low_sub, m, h 0 (by decide), h 1 (by decide), h 2 (by decide), h 3 (by decide), h 4 (by decide)]
+
+def dot87 (offset : Word) (k x : Nat → Word) : Word :=
+  offset - x 7 * k 7 + x 0 * k 0 + x 1 * k 1 + x 2 * k 2 + x 3 * k 3 + x 4 * k 4 + x 5 * k 5 + x 6 * k 6
+
+theorem dot87_eq (offset : Word) (k x y : Nat → Word)
+    (h : ∀ i, i < 8 → low (x i) = low (y i)) :
+    masked (dot87 offset k x) = masked (dot87 offset k y) := by
+  apply mask_eq
+  have a (v w : Word) : low (v + w) = low v + low w :=
+    BitVec.setWidth_add _ _ (by decide)
+  have m (v w : Word) : low (v * w) = low v * low w :=
+    BitVec.setWidth_mul _ _ (by decide)
+  simp only [dot87, a, low_sub, m, h 0 (by decide), h 1 (by decide), h 2 (by decide), h 3 (by decide), h 4 (by decide), h 5 (by decide), h 6 (by decide), h 7 (by decide)]
+
+#print axioms dot44_eq
+#print axioms dot87_eq
+
 /-- The extra high bits of an early unaligned MLOAD are irrelevant. -/
 def place (v prefixWord : Word) (n : Nat) : Word :=
   ((v >>> n) ||| (prefixWord <<< (256-n))) &&&

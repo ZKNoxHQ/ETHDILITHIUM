@@ -3,6 +3,7 @@
 """Compile the constructor Yul in isolation and compare it with the generated matrix."""
 from pathlib import Path
 import re
+import sys
 from subprocess import check_output
 from tempfile import TemporaryDirectory
 
@@ -11,11 +12,15 @@ import pyrevm
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOL = (ROOT / "src/ZKNOX_matrix65.sol").read_text()
+level = int(sys.argv[1]) if __name__ == "__main__" and len(sys.argv)>1 else 65
+head, stride = {44: (109,230), 65: (109,254), 87: (111,300)}[level]
+end = head + 56*stride
+suffix = "" if level == 65 else str(level)
+SOL = (ROOT / f"src/ZKNOX_matrix{level}.sol").read_text()
 
 
 def const(name):
-    value = re.search(rf'\bMATRIX65_{name}\s*=\s*(?:hex"([a-f0-9]+)"|0x([a-f0-9]+)|(\d+));', SOL)
+    value = re.search(rf'\bMATRIX{level}_{name}\s*=\s*(?:hex"([a-f0-9]+)"|0x([a-f0-9]+)|(\d+));', SOL)
     if value[3] is not None:
         return int(value[3])
     return bytes.fromhex(value[1] or value[2])
@@ -41,7 +46,7 @@ def decode(data):
 
 
 def program():
-    body = (ROOT / "verity/generated/image.yul").read_text()
+    body = (ROOT / f"verity/generated/image{suffix}.yul").read_text()
     # Deliberately use non-word-aligned, disjoint buffers. Return both
     # adjacent guard words to catch stores outside the runtime image.
     size = const("SIZE")
@@ -84,21 +89,21 @@ def main():
           f"{len(expected)} runtime bytes, 0x{keccak(expected).hex()}")
     # Locate every large immediate by parsing PUSH instructions instead
     # of borrowing the six field offsets from the constructor.
-    p = 109
+    p = head
     positions = []
-    while p < 109+254*56:
+    while p < end:
         op = expected[p]
         p += 1
         if op == 0x72:
             positions.extend((p, p+16))
         if 0x60 <= op <= 0x7f:
             p += op-95
-    assert len(positions) == 56*6 and p == 14333
+    assert len(positions) == 56*6 and p == end
     for value in (0x000000, 0xffffff, 0x555555, 0xaaaaaa):
         changed, want = bytearray(seed), bytearray(expected)
         for j, off in enumerate(positions):
             v = ((value + j) & 0xffffff).to_bytes(3, "big")
-            changed[363+3*j:366+3*j] = v
+            changed[head+stride+3*j:head+stride+3*j+3] = v
             want[off:off+3] = v
         run(changed, want)
     print("OK: 56 programs, 336 root fragments, four alternate tables and guard words")

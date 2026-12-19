@@ -7,12 +7,16 @@ from subprocess import check_output
 from tempfile import TemporaryDirectory
 import re
 import pyrevm
+import sys
 
 HERE = Path(__file__).resolve().parent
 GEN = HERE / "generated"
 SRC = HERE.parent / "src"
-UNIT = 1 << 20
-LO, HI = 197, UNIT - 197
+LEVEL = int(sys.argv[1]) if __name__ == "__main__" and len(sys.argv) > 1 else 65
+BITS, PREFIX, LO, TAU = {44: (18, 6, 79, 39), 65: (20, 4, 197, 49), 87: (20, 4, 121, 60)}[LEVEL]
+NAME = "packed" if LEVEL == 65 else f"packed{LEVEL}"
+UNIT = 1 << BITS
+HI = UNIT - LO
 Q = 8380417
 INVALID = (1).to_bytes(32, "big")
 
@@ -23,12 +27,12 @@ def lanes(coefficients):
 
 
 def reference(data, *, lifted=False):
-    assert len(data) == 644
-    row = int.from_bytes(data[4:], "little")
-    fields = [(row >> (20 * i)) & (UNIT - 1) for i in range(256)]
+    assert len(data) == PREFIX + 32*BITS
+    row = int.from_bytes(data[PREFIX:], "little")
+    fields = [(row >> (BITS * i)) & (UNIT - 1) for i in range(256)]
     if not all(LO <= f <= HI for f in fields):
         return INVALID
-    coeffs = [Q + (1 << 19) - f for f in fields]
+    coeffs = [Q + (UNIT // 2) - f for f in fields]
     if lifted:
         for i in range(96):
             coeffs[i] += Q * (7 if i < 32 else 2048)
@@ -43,7 +47,7 @@ def reference(data, *, lifted=False):
 
 
 def decoder_programs():
-    code = bytes.fromhex((GEN / "packed.hex").read_text())
+    code = bytes.fromhex((GEN / f"{NAME}.hex").read_text())
     # Consume the norm flag left on the stack. A valid row returns 2048
     # bytes. A nonzero flag jumps over that return and yields uint256(1).
     valid = bytes.fromhex("6108005ff3")
@@ -52,7 +56,7 @@ def decoder_programs():
     suffix = b"\x61" + dest.to_bytes(2, "big") + b"\x57" + valid + invalid
     with TemporaryDirectory() as work:
         source = Path(work) / "packed.yul"
-        source.write_text("{\n" + (GEN / "packed.yul").read_text() + "}\n")
+        source.write_text("{\n" + (GEN / f"{NAME}.yul").read_text() + "}\n")
         # Compile without optimization. solc 0.8.30 hoists window temporaries
         # across blocks with --optimize and exceeds the EVM stack limit.
         result = check_output(["solc", "--strict-assembly", "--evm-version",
@@ -90,6 +94,7 @@ def unpack(compact):
 def main():
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
+    print(f"ML-DSA-{LEVEL} {BITS}-bit response, accepted range [{LO}, {HI}]")
     vm = pyrevm.EVM(spec_id="CANCUN")
 
     def install(tag, code):
@@ -100,16 +105,16 @@ def main():
     decoder, yul = decoder_programs()
     direct = install("31", decoder)
     compiled = install("32", yul)
-    fused_code = embedded("ZKNOX_fused65.sol", "FUSED65_CODE")
-    assert bytes.fromhex((GEN / "packed.hex").read_text()) in fused_code
+    fused_code = embedded(f"ZKNOX_fused{LEVEL}.sol", f"FUSED{LEVEL}_CODE")
+    assert bytes.fromhex((GEN / f"{NAME}.hex").read_text()) in fused_code
     fused = install("33", fused_code)
     original = install("34", embedded("ZKNOX_forward65.sol", "FORWARD65_BOUNDED_CODE"))
 
     rng = Random(650644)
     valid = 0
     for k, fields in enumerate(cases(rng), 1):
-        packed = sum(f << (20*i) for i, f in enumerate(fields))
-        data = rng.randbytes(4) + packed.to_bytes(640, "little")
+        packed = sum(f << (BITS*i) for i, f in enumerate(fields))
+        data = rng.randbytes(PREFIX) + packed.to_bytes(32*BITS, "little")
         want = reference(data, lifted=True)
         assert direct(data) == want, ("packed.hex", k)
         assert compiled(data) == want, ("packed.yul", k)
@@ -124,7 +129,7 @@ def main():
             assert unpack(fused(raw)) == transformed, ("raw response", k)
     for i in range(256):
         challenge = [0] * 256
-        for j in rng.sample(range(256), 49):
+        for j in rng.sample(range(256), TAU):
             challenge[j] = rng.choice((1, Q - 1))
         raw = lanes(challenge)
         expected = original(raw)

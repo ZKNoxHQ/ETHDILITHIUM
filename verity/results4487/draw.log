@@ -1,0 +1,5 @@
+Compiler run successful. Artifact(s) can be found in directory "out".
+ML-DSA-44: 1000 SHAKE and 400 crafted stream fixtures (189 refills)
+ML-DSA-44: 4096 SHAKE256 cases, 304 rejection runs (including 38 refills), 256 collisions, 39 additional refills, 2048 sign projections, dirty scratch and guard checked
+ML-DSA-87: 1000 SHAKE and 400 crafted stream fixtures (196 refills)
+ML-DSA-87: 4096 SHAKE256 cases, 472 rejection runs (including 59 refills), 256 collisions, 60 additional refills, 2048 sign projections, dirty scratch and guard checked

@@ -4,7 +4,9 @@ pragma solidity ^0.8.25;
 
 import {Test} from "forge-std/Test.sol";
 import {F1600Helper} from "./F1600Helper.sol";
+import {FUSED44_PACKED, FUSED44_SIZE, FUSED44_HASH} from "../src/ZKNOX_fused44.sol";
 import {MATRIX44_PACKED, MATRIX44_SIZE, MATRIX44_HASH} from "../src/ZKNOX_matrix44.sol";
+import {FUSED87_PACKED, FUSED87_SIZE, FUSED87_HASH} from "../src/ZKNOX_fused87.sol";
 import {MATRIX87_PACKED, MATRIX87_SIZE, MATRIX87_HASH} from "../src/ZKNOX_matrix87.sol";
 import {_kernelImage} from "../src/ZKNOX_kernels.sol";
 import {
@@ -82,7 +84,7 @@ contract OracleHarness44 is IOracleHarness {
     constructor(address h) {
         helper = h;
         matrix = _deployKernel65(_kernelImage(MATRIX44_PACKED, MATRIX44_SIZE, MATRIX44_HASH));
-        forward = _deployKernel65(_forwardImage65());
+        forward = _deployKernel65(_kernelImage(FUSED44_PACKED, FUSED44_SIZE, FUSED44_HASH));
     }
 
     function w1(bytes calldata key, bytes calldata sig, uint256[] calldata masks)
@@ -210,7 +212,7 @@ contract OracleHarness87 is IOracleHarness {
     constructor(address h) {
         helper = h;
         matrix = _deployKernel65(_kernelImage(MATRIX87_PACKED, MATRIX87_SIZE, MATRIX87_HASH));
-        forward = _deployKernel65(_forwardImage65());
+        forward = _deployKernel65(_kernelImage(FUSED87_PACKED, FUSED87_SIZE, FUSED87_HASH));
     }
 
     function w1(bytes calldata key, bytes calldata sig, uint256[] calldata masks)

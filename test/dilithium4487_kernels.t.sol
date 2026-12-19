@@ -4,7 +4,8 @@ pragma solidity ^0.8.25;
 
 import {Test} from "forge-std/Test.sol";
 import {F1600Helper} from "./F1600Helper.sol";
-import {FORWARD65_BOUNDED_CODE} from "../src/ZKNOX_forward65.sol";
+import {FUSED44_HASH} from "../src/ZKNOX_fused44.sol";
+import {FUSED87_HASH} from "../src/ZKNOX_fused87.sol";
 import {MATRIX44_HASH} from "../src/ZKNOX_matrix44.sol";
 import {MATRIX87_HASH} from "../src/ZKNOX_matrix87.sol";
 import {ZKNOX_dilithium, _matrixCore44, _sampleChallengeInPlace44} from "../src/ZKNOX_dilithium.sol";
@@ -32,11 +33,11 @@ abstract contract ArithmeticFixture is Test {
         forward = vm.computeCreateAddress(implementation, 2);
     }
 
-    function _checkDeployment(uint256 initLength, bytes32 matrixHash) internal view {
+    function _checkDeployment(uint256 initLength, bytes32 matrixHash, bytes32 forwardHash) internal view {
         assertLe(initLength + 32, 49152); // Include the encoded helper address.
         assertLe(verifier.code.length, 24576);
         assertEq(matrix.codehash, matrixHash);
-        assertEq(forward.codehash, keccak256(FORWARD65_BOUNDED_CODE));
+        assertEq(forward.codehash, forwardHash);
         assertLe(matrix.code.length, 24576);
         assertLe(forward.code.length, 24576);
     }
@@ -62,9 +63,31 @@ abstract contract ArithmeticFixture is Test {
             vm.etch(kernel, "");
             vm.expectRevert(HelperCallFailed.selector);
             target.verify(key, "", sig, "");
-            vm.etch(kernel, hex"610c005ff3"); // RETURN(0, 3072) instead of 4096 or 192/128
+            vm.etch(kernel, hex"610c005ff3"); // RETURN(0, 3072) instead of 3080 or 192/128
             vm.expectRevert(HelperCallFailed.selector);
             target.verify(key, "", sig, "");
+            // Only a response call may return the precise norm marker 1.
+            vm.etch(kernel, hex"60205ff3");
+            vm.expectRevert(HelperCallFailed.selector);
+            target.verify(key, "", sig, "");
+            vm.etch(kernel, hex"60025f5260205ff3");
+            vm.expectRevert(HelperCallFailed.selector);
+            target.verify(key, "", sig, "");
+            vm.etch(kernel, hex"60015f5260205ff3");
+            if (i == 0) {
+                assertFalse(target.verify(key, "", sig, ""));
+                // A failed call carrying the same marker must revert.
+                vm.etch(kernel, hex"60015f5260205ffd");
+                vm.expectRevert(HelperCallFailed.selector);
+                target.verify(key, "", sig, "");
+                // Return 3080 bytes on response rows and marker 1 on draws.
+                vm.etch(kernel, hex"36608014600c57610c085ff35b60015f5260205ff3");
+                vm.expectRevert(HelperCallFailed.selector);
+                target.verify(key, "", sig, "");
+            } else {
+                vm.expectRevert(HelperCallFailed.selector);
+                target.verify(key, "", sig, "");
+            }
             vm.etch(kernel, saved);
         }
     }
@@ -126,7 +149,7 @@ contract ArithmeticKernels44Test is ArithmeticFixture {
     }
 
     function test_kernelDeployment() public view {
-        _checkDeployment(type(ZKNOX_dilithium).creationCode.length, MATRIX44_HASH);
+        _checkDeployment(type(ZKNOX_dilithium).creationCode.length, MATRIX44_HASH, FUSED44_HASH);
     }
 
     function compare(bytes calldata key, bytes calldata raw, bytes32 seed, uint256[4] memory masks) external view {
@@ -159,7 +182,7 @@ contract ArithmeticKernels87Test is ArithmeticFixture {
     }
 
     function test_kernelDeployment() public view {
-        _checkDeployment(type(ZKNOX_dilithium87).creationCode.length, MATRIX87_HASH);
+        _checkDeployment(type(ZKNOX_dilithium87).creationCode.length, MATRIX87_HASH, FUSED87_HASH);
     }
 
     function compare(bytes calldata key, bytes calldata raw, bytes32 seed, uint256[8] memory masks) external view {

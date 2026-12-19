@@ -5,6 +5,9 @@ Timed regions include loop and stack work, helper calls and per-row key
 copies. Caller memory is pre-expanded in both paths and the reference
 twiddles are already loaded. Cold = first access cold, later calls warm.
 Batch costs use a different memory layout from end-to-end verification.
+All inputs to the fused forward kernel take its 2048-byte raw challenge
+path. Decoding the packed response and compact draws is measured only
+by the end-to-end replay, outside this isolated transform comparison.
 The reference uses the Solidity routines retained in the source tree.
 """
 
@@ -35,9 +38,9 @@ def compile_harness(source, level, rows, slots):
         "SLOTS": slots,
         "SPLIT_BYTES": slots * 4096,
         "FRAME_BYTES": slots * (4096 + 1056),
-        "INPUT_SIZE": slots * (3080 if level == 65 else 4096),
+        "INPUT_SIZE": slots * 3080,
         "WORD_BIAS": hex((2**64 - 2**33) * sum(1 << (64*i) for i in range(4))),
-        "CALL_SIZE": slots * ((3080 if level == 65 else 4096) + 1056),
+        "CALL_SIZE": slots * (3080 + 1056),
         "A_ROW": (slots - 1) * 1056,
         "A_BYTES": rows * (slots - 1) * 1056,
     }
@@ -89,8 +92,8 @@ def report(source, level):
     rows = level // 10
     slots = level % 10 + 1
     code = compile_harness(source, level, rows, slots)
-    fw = Path("src/ZKNOX_forward65.sol").read_text()
-    symbol = 'FORWARD65_BOUNDED_CODE'
+    fw = Path(f"src/ZKNOX_fused{level}.sol").read_text()
+    symbol = f"FUSED{level}_CODE"
     forward = bytes.fromhex(re.search(symbol + r'\s*=\s*hex"([0-9a-f]+)"', fw)[1])
     # For every level, stop the kernel before hints to keep the phase-only comparison.
     row = phase_code(level, generated(level), unbias=False)

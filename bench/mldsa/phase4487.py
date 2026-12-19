@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Exercise the actual post-bias matrix tails on arbitrary phase words.
+
+Run from the repository root. No forward or inverse transform is involved.
+"""
+from pathlib import Path
+from random import Random
+import re
+
+import pyrevm
+
+from matrix_compare import address, generated
+
+
+def scalar(level, row, hints):
+    bits, cells = (6, 88) if level == 44 else (4, 32)
+    result = 0
+    for i in range(256):
+        pos = (i // 4) * 32 + (3 - i % 4) * 8
+        phase = int.from_bytes(row[pos:pos + 4], "big")
+        lower = (phase * cells) >> 32
+        adjusted = ((lower ^ ((hints >> i) & 1)) + 1) % cells
+        result |= (adjusted >> 1) << (bits * i)
+    return result.to_bytes(32 * bits, "little")
+
+
+def cases(level):
+    rng = Random(8380417 + level)
+    cells = 88 if level == 44 else 32
+    # Every transition of floor(phase * cells / 2**32) and both
+    # neighbours. Cycle the mask bytes to cover both quartets
+    # at each boundary with every possible 8-bit hint pattern.
+    for cell in range(cells):
+        edge = ((cell << 32) + cells - 1) // cells
+        for delta in (-1, 0, 1):
+            high = (edge + delta) % (1 << 32)
+            lane = ((high << 32) | rng.getrandbits(32)).to_bytes(8, "big")
+            for start in range(0, 256, 32):
+                yield lane * 256, int.from_bytes(bytes(range(start, start + 32)), "little")
+    for bit in range(256):
+        row = rng.randbytes(2048)
+        yield row, 1 << bit
+        yield row, ((1 << 256) - 1) ^ (1 << bit)
+    for _ in range(1024):
+        yield rng.randbytes(2048), rng.getrandbits(256)
+
+
+def check(level):
+    source = Path(f"src/ZKNOX_matrix{level}.sol").read_text()
+    end = int(re.search(rf"MATRIX{level}_PHASE_END\s*=\s*(\d+)", source)[1])
+    # CALLDATACOPY(24, 0, 2048), followed by the deployed packing suffix.
+    code = bytes.fromhex("6108005f601837") + generated(level)[end:]
+    evm = pyrevm.EVM(spec_id="CANCUN")
+    target = address(20000)
+    evm.insert_account_info(target, pyrevm.AccountInfo(code=code))
+    padding = bytes((level % 10 + 1) * 3080 - 2048)
+    for n, (row, hints) in enumerate(cases(level), 1):
+        data = row + padding + hints.to_bytes(32, "big")
+        result = evm.message_call(address(30001), target, data, gas=2000000)
+        assert result == scalar(level, row, hints), (level, n, hints)
+    print(f"ML-DSA-{level}: {n} matrix suffix outputs match the scalar oracle")
+
+
+if __name__ == "__main__":
+    for level in (44, 87):
+        check(level)
