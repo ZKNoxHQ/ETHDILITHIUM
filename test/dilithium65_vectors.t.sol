@@ -22,6 +22,42 @@ contract Dilithium65VectorsTest is Test {
         dilithium = new ZKNOX_dilithium65(F1600Helper.deploy(vm));
     }
 
+    function _packed() internal returns (ZKNOX_dilithium65) {
+        string[] memory cmd = new string[](2);
+        cmd[0] = "cat";
+        cmd[1] = "test/f1600_65.hex";
+        address target = address(0x6500);
+        vm.etch(target, vm.ffi(cmd));
+        return new ZKNOX_dilithium65(target);
+    }
+
+    function testPackedHelperPinnedAtCreation() public {
+        ZKNOX_dilithium65 packed = _packed();
+        address target = packed.f1600Helper();
+        assertEq(target, address(0x6500));
+        address legacy = dilithium.f1600Helper();
+        bytes memory fastCode = target.code;
+        vm.etch(target, legacy.code);
+        vm.etch(legacy, fastCode);
+        // Both images are supported at creation. Neither can replace the other later.
+        bytes memory pk = new bytes(38112);
+        bytes memory sig = new bytes(3309);
+        vm.expectRevert(ZKNOX_dilithium65.BadHelper.selector);
+        packed.verify(pk, bytes32(0), sig);
+        vm.expectRevert(ZKNOX_dilithium65.BadHelper.selector);
+        packed.verify(pk, bytes(""), sig, bytes(""));
+        vm.expectRevert(ZKNOX_dilithium65.BadHelper.selector);
+        dilithium.verify(pk, bytes32(0), sig);
+        vm.expectRevert(ZKNOX_dilithium65.BadHelper.selector);
+        dilithium.verify(pk, bytes(""), sig, bytes(""));
+    }
+
+    function testPackedNistVectors() public {
+        dilithium = _packed();
+        testNistVectors();
+        testInterfaceSelector();
+    }
+
     /// the file is a few MB: kept in memory, never in storage
     function _json() internal view returns (string memory) {
         return vm.readFile("test/KAT/mldsa65_vectors.json");

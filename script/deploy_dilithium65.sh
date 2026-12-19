@@ -10,12 +10,12 @@ API_KEY=$2
 RPC="wss://ethereum-sepolia-rpc.publicnode.com"
 # RPC="https://api.zan.top/arb-sepolia"
 
-# The Keccak-f[1600] helper must exist on the chain (once): forge script
-# DeployF1600Helper.s.sol --ffi --broadcast ..., then export its address:
+# Use DeployF1600Helper65.s.sol with --ffi for the packed helper.
+# The shared legacy helper from DeployF1600Helper.s.sol is also supported.
 #   export F1600_HELPER=0x...
-# ZKNOX_dilithium65 binds it by code hash at construction (the same helper as
-# ZKNOX_dilithium). test/KAT/mldsa65_kat0.json (js/gen_test_vectors65.js) is
-# read for the on-chain KAT check; export KAT_CHECK=false to skip it.
+# ZKNOX_dilithium65 pins the selected code hash at construction.
+# The on-chain KAT check uses test/KAT/mldsa65_kat0.json.
+# Export KAT_CHECK=false to skip it.
 #
 # Nothing is installed per key: the expanded key travels in the calldata of
 # every verification (38,112 bytes), so the deployment is the verifier alone.

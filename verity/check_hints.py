@@ -4,6 +4,7 @@
 from collections import Counter
 from pathlib import Path
 import random
+import re
 import subprocess
 
 from eth_abi import encode
@@ -71,6 +72,10 @@ def main():
     evm = pyrevm.EVM(spec_id="CANCUN")
     address = "0x" + "22"*20
     evm.insert_account_info(address, pyrevm.AccountInfo(code=compile_decoder()))
+    fused = "0x" + "33"*20
+    source = (Path(__file__).resolve().parents[1] / "src/ZKNOX_fused65.sol").read_text()
+    raw = re.search(r'FUSED65_CODE\s*=\s*hex"([a-f0-9]+)"', source)
+    evm.insert_account_info(fused, pyrevm.AccountInfo(code=bytes.fromhex(raw.group(1))))
     selector = keccak(text="hint(bytes)")[:4]
     trials = Counter()
     for sig in cases():
@@ -82,6 +87,9 @@ def main():
         assert ret[:32] == int(valid).to_bytes(32, "big"), sig.hex()
         if valid:
             assert ret[32:] == b"".join(z.to_bytes(32, "big") for z in masks), sig.hex()
+        frame = b"\xa5"*32 + sig
+        result = evm.message_call("0x"+"11"*20, fused, frame, gas=7_000_000, is_static=True)
+        assert result == (ret[32:] if valid else (1).to_bytes(32, "big")), sig.hex()
         trials[valid] += 1
     print(f"OK: {sum(trials.values())} hint encodings, {trials[True]} valid, {trials[False]} rejected")
 

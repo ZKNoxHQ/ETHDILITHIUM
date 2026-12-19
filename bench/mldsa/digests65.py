@@ -2,6 +2,7 @@
 """Paired cold execution over 1,024 additional deterministic Noble signatures."""
 import csv
 import json
+import os
 from pathlib import Path
 from statistics import mean
 import sys
@@ -9,11 +10,13 @@ import sys
 from eth_abi import encode
 from eth_utils import keccak
 
-from warm65 import IMPL, contracts, pair, unhex
+from limit65 import call
+from warm65 import IMPL, PROXY, contracts, pair, unhex
 
 
 def main(old, new, output):
-    codes = [contracts(old), contracts(new)]
+    codes = [contracts(old, previous=True), contracts(new)]
+    packed = os.getenv('MLDSA65_PACKED') == '1'
     rows = []
     for line in sys.stdin:
         record = json.loads(line)
@@ -32,15 +35,22 @@ def main(old, new, output):
                 data = selector + encode(types, args)
                 for tag, code in zip(('previous', 'current'), codes):
                     row[tag + '_' + route] = pair(code, data, expected, IMPL)[0]
+                    row[tag + '_' + route + '_proxy'] = pair(code, data, expected, PROXY)[0]
+                if packed:
+                    assert max(row['current_' + route], row['current_' + route + '_proxy']) < 600000
+                    # Check a usable forwarding amount separately from gas consumed.
+                    assert call(codes[1], data, expected, 610000, PROXY)
             rows.append(row)
     assert len(rows) == 1024
+    if packed:
+        print('OK: 1024 wallet and 1024 FIPS calls succeeded with 610000 gas forwarded to the proxy')
     with output.open('w', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=rows[0].keys(), lineterminator='\n')
         writer.writeheader()
         writer.writerows(rows)
-    for route in ('wallet', 'fips'):
+    for route in ('wallet', 'fips', 'wallet_proxy', 'fips_proxy'):
         old, new = ([r[t + '_' + route] for r in rows] for t in ('previous', 'current'))
-        print(route, '1024 direct cold calls, previous mean', round(mean(old), 2),
+        print(route, '1024 cold calls, previous mean', round(mean(old), 2),
               'current mean', round(mean(new), 2), 'range', min(new), max(new),
               'below 600000', sum(g < 600000 for g in new),
               'improved', sum(b < a for a, b in zip(old, new)))

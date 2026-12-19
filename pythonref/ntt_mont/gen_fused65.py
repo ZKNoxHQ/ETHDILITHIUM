@@ -5,6 +5,7 @@ from pathlib import Path
 from gen_forward65 import build, const
 from pack_kernel import pack_creation
 from eth_utils import keccak
+from hint65 import hint_code
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def memory_input(ntt):
     """Check that the 64 input words can alias the NTT's scratch space."""
     code = bytearray(ntt)
-    unread = set(range(0, 2048, 32))
+    unread = set(range(16, 2064, 32))
     pos, literal = 0, None
     while pos < len(code):
         op = code[pos]
@@ -47,19 +48,15 @@ def challenge(entry):
     assert len(out) == 21
     out.extend(draw)
     out.extend(b"\x5b")
-    for start, end, label in ((0, 8, "Q4_7"), (8, 24, "FW_PRE")):
-        out.extend(b"\x7f" + const(label).to_bytes(32, "big"))
-        for j in range(start, end):
-            # bias, ptr -> bias, biased_word -> bias
-            addr = push2(32*j)
-            out.extend(push2(32*j+16) + b"\x51\x81\x01" + addr + b"\x52")
-    # Move x3 down by 16 BEFORE x4 can overwrite its last two lanes.
-    out.extend(bytes.fromhex("6101006103106103005e"))
+    # Reserve 16 bytes at the bottom of both NTT inputs for the sign
+    # table. The other 32 words need neither correction nor relocation.
     row4 = (const("FW_BIAS") * pow(0x92E0BB0900CA2087, -1, 1 << 256)) % (1 << 256)
-    out.extend(b"\x7f" + row4.to_bytes(32, "big"))
-    for j in range(32, 40):
-        out.extend(push2(32*j+16) + b"\x51\x81\x01" + push2(32*j) + b"\x52")
-    return bytes(out) + bytes.fromhex("6103006105106105005e")
+    for start, end, bias in ((0, 8, const("Q4_7")), (8, 24, const("FW_PRE")), (32, 40, row4)):
+        out.extend(b"\x7f" + bias.to_bytes(32, "big"))
+        for j in range(start, end):
+            addr = push2(32*j + 16)
+            out.extend(addr + b"\x51\x81\x01" + addr + b"\x52")
+    return bytes(out)
 
 
 def link(packed, ntt):
@@ -67,10 +64,15 @@ def link(packed, ntt):
     # Decode straight into NTT scratch. A rejected row returns the word 1.
     reject = bytes.fromhex("60015f5260205ff3")
     entry = 9 + len(packed) + 5 + len(reject)
-    raw = challenge(entry)
+    # The 93-byte hint frame takes the non-response branch once.
+    # This leaves all five 644-byte decoder calls untouched.
+    body = memory_input(ntt)
+    raw = challenge(entry + 8)
+    hints = entry + len(raw) + 8 + 1 + len(body)
+    raw = raw[:1] + bytes.fromhex("36605d14") + push2(hints) + b"\x57" + raw[1:]
     header = b"\x36" + push2(644) + b"\x18" + push2(entry) + b"\x57"
     check = b"\x15" + push2(entry + len(raw)) + b"\x57"
-    code = header + packed + check + reject + raw + b"\x5b" + memory_input(ntt)
+    code = header + packed + check + reject + raw + b"\x5b" + body + hint_code(hints)
     assert len(code) <= 24576
     return code
 

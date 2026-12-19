@@ -5,6 +5,7 @@ directly by the test EVM. This fixture has no administration mechanism.
 """
 
 from pathlib import Path
+import os
 import sys
 import re, csv
 import json
@@ -63,8 +64,15 @@ caller = address(12347)
 helper = address(12345)
 target = address(12349)
 helper_code = unhex(Path("test/f1600_170.hex").read_text())
+# Separate predeployed addresses. The previous implementation remains
+# bound to its original helper across the upgrade.
+helpers = {20000: (helper, helper_code), 20001: (helper, helper_code)}
+if level == 65 and os.getenv("MLDSA65_PACKED") == "1":
+    helpers[20001] = (address(12346), unhex(Path("test/f1600_65.hex").read_text()))
+    print("Current implementation uses packed SHAKE", keccak(helpers[20001][1]).hex())
 evm = pyrevm.EVM(spec_id="CANCUN")
-evm.insert_account_info(helper, pyrevm.AccountInfo(code=helper_code))
+for addr, runtime in helpers.values():
+    evm.insert_account_info(addr, pyrevm.AccountInfo(code=runtime))
 evm.insert_account_info(target, pyrevm.AccountInfo(code=proxy))
 evm.insert_account_storage(target, 0, 0x6517)
 runtimes = {}
@@ -89,6 +97,14 @@ def audit_kernel(code, *, prefix=False):
         assert code[raw-9:raw+1] == bytes.fromhex("5760015f5260205ff35b")
         lanes = sum(1 << (64*i) for i in range(4))
         expected = bytearray()
+        if code[raw+1:raw+5] == bytes.fromhex("36605d14"):
+            sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "pythonref/ntt_mont"))
+            from hint65 import hint_code
+            assert code[raw+5] == 0x61 and code[raw+8] == 0x57
+            hints = int.from_bytes(code[raw+6:raw+8], "big")
+            assert code[hints:] == hint_code(hints)
+            code = code[:hints]
+            raw += 8
         packed_draws = code[raw+1:raw+5] == bytes.fromhex("36608014")
         if packed_draws:
             def literal(n):
@@ -96,44 +112,67 @@ def audit_kernel(code, *, prefix=False):
                 return bytes([0x5f + size]) + n.to_bytes(size, "big")
 
             # Fresh memory: signs at offsets 0, 8 and 256 zero lanes at 16.
-            draws = bytearray(literal((1 << 192) + (8380416 << 128)) + bytes.fromhex("5f526008"))
+            draws = bytearray(literal((1 << 192) + (8380416 << 128)) + bytes.fromhex("5f52"))
+            compact = code[raw+21+len(draws):raw+25+len(draws)] == bytes.fromhex("60036008")
+            if compact:
+                draws.extend(literal(3))
+            draws.extend(literal(8))
+
+            def dup(depth):
+                assert 1 <= depth <= 16
+                return bytes([0x7f + depth])
+
             for k in range(2):
-                if k:
+                if k and not compact:
                     draws.extend(bytes.fromhex("5050"))
                 draws.extend(literal(64*k) + b"\x35" + literal(64*k+32) + b"\x35")
                 for i in range(24+k):
                     n = 24*k+i
-                    draws.extend(bytes.fromhex("8281") + literal(i) + bytes.fromhex("1a83")
-                                 + literal(i) + bytes.fromhex("1a60031b"))
+                    depth = 3 + (2*k if compact else 0)
+                    sign, index, shift = literal(i), literal(i), literal(3)
+                    if compact:
+                        shift = dup(depth+4)
+                        if i == 3:
+                            sign, index = dup(depth+3), shift
+                        elif i == 8:
+                            sign, index = dup(2), dup(3)
+                    draws.extend(dup(depth) + dup(2) + sign + bytes.fromhex("1a83")
+                                 + index + b"\x1a" + shift + b"\x1b")
                     if n >= 45:
                         draws.extend(bytes.fromhex("601001"))
                     draws.extend(bytes.fromhex("8281") + literal(16 + 8*((207+n) ^ 3)) + bytes.fromhex("5e5e"))
             expected += bytes.fromhex("3660801461") + (raw+20).to_bytes(2, "big")
             expected += bytes.fromhex("576108005f60103761") + (raw+21+len(draws)).to_bytes(2, "big")
             expected += bytes.fromhex("565b") + draws + b"\x5b"
+        # Legacy packed samplers move every word 16 bytes to the left.
+        # The new packed response decoder uses the same offset as draws.
+        inplace = packed_draws and code[shared-10:shared] == bytes.fromhex("6104f05181016104f052")
         for i in range(24):
             if i in (0, 8):
                 expected += b"\x7f" + (lanes * 8380417 * (7 if i == 0 else 2048)).to_bytes(32, "big")
-            off = b"\x61" + (32*i).to_bytes(2, "big")
+            off = b"\x61" + (32*i + 16*inplace).to_bytes(2, "big")
             if packed_draws:
                 expected += b"\x61" + (32*i+16).to_bytes(2, "big") + bytes.fromhex("518101") + off + b"\x52"
             else:
                 expected += off + bytes.fromhex("358101") + off + b"\x52"
         if packed_draws:
             bias4 = ((lanes << 33) * pow(0x92E0BB0900CA2087, -1, 1 << 256)) % (1 << 256)
-            expected += bytes.fromhex("6101006103106103005e7f") + bias4.to_bytes(32, "big")
+            if not inplace:
+                expected += bytes.fromhex("6101006103106103005e")
+            expected += b"\x7f" + bias4.to_bytes(32, "big")
             for i in range(32, 40):
                 expected += (b"\x61" + (32*i+16).to_bytes(2, "big") + bytes.fromhex("51810161")
-                             + (32*i).to_bytes(2, "big") + b"\x52")
-        tail = "6103006105106105005e5b" if packed_draws else "610500610300610300375b"
+                             + (32*i + 16*inplace).to_bytes(2, "big") + b"\x52")
+        tail = "5b" if inplace else "6103006105106105005e5b" if packed_draws else "610500610300610300375b"
         assert code[raw+1:shared+1] == expected + bytes.fromhex(tail)
         # A success leaves constant registers below the NTT stack. On
         # rejection we return 1. The raw entry has two live bias words.
-        # Packed draws also leave the lane width, two batch words and row-4 bias.
+        # Packed draws also leave width, two batch words and row-4 bias.
+        # Compact draws retain the shift and a second pair of batch words.
         peak, height = audit_kernel(decoder, prefix=True)
         assert height >= 1
-        live = 6 if packed_draws else 2
-        peak = max(peak, height + 1, 9 if packed_draws else 5,
+        live = (9 if compact else 6) if packed_draws else 2
+        peak = max(peak, height + 1, live + 3,
                    max(live, height - 1) + audit_kernel(code[shared+1:]))
         assert peak <= 1024
         return peak
@@ -188,6 +227,7 @@ def audit_kernel(code, *, prefix=False):
 
 
 def deploy(d, n):
+    helper, helper_code = helpers[n]
     machine = pyrevm.EVM(spec_id="CANCUN")
     machine.insert_account_info(helper, pyrevm.AccountInfo(code=helper_code))
     impl = machine.deploy(
@@ -260,7 +300,6 @@ def eip(k, m, s):
 
 
 cases = [
-    (selector("f1600Helper()"), encode(["address"], [helper])),
     (call_bytes("setKey", ["bytes"], [key]), encode(["bytes"], [key])),
     (fips(key, msg, sig), encode(["bool"], [True])),
     (fips(key, msg, sig, b"x"), bytes(32)),
@@ -288,7 +327,8 @@ for v in vectors:
         cases.append((fips(*args), encode(["bool"], [v["valid"]])))
 for impl in (20000, 20001):
     evm.insert_account_storage(target, slot, impl)
-    for data, want in cases:
+    getter = (selector("f1600Helper()"), encode(["address"], [helpers[impl][0]]))
+    for data, want in [getter, *cases]:
         got = evm.message_call(caller, target, data, gas=7000000)
         assert got == want, (impl, data[:4].hex(), got[:32].hex())
     for data, err in bad:
@@ -299,12 +339,13 @@ for impl in (20000, 20001):
         else:
             raise AssertionError("missing revert " + err)
     assert evm.storage(target, slot) == impl and evm.storage(target, 0) == 0x6517
-    print("OK", impl, len(cases), "returns and", len(bad), "reverts, sentinel intact")
+    print("OK", impl, len(cases)+1, "returns and", len(bad), "reverts, sentinel intact")
 
 
 # Benchmark cold calls on fresh machines so status checks above never
 # warm the implementation slot, helper or implementation address.
 def cold_call(impl, data, expected, use_proxy):
+    helper, helper_code = helpers[impl]
     m = pyrevm.EVM(spec_id="CANCUN")
     m.insert_account_info(helper, pyrevm.AccountInfo(code=helper_code))
     install(m, impl)
@@ -319,7 +360,7 @@ def cold_call(impl, data, expected, use_proxy):
     return gas, gas - 21000 - 4 * tokens, max(gas, 21000 + 10 * tokens)
 
 
-for label, index in [("setKey", 1), ("KAT0", 2), ("Wallet0" if all_levels else "Ledger0", 6)]:
+for label, index in [("setKey", 0), ("KAT0", 1), ("Wallet0" if all_levels else "Ledger0", 5)]:
     for use_proxy in (False, True):
         for impl in (20000, 20001):
             costs = cold_call(impl, *cases[index], use_proxy)
@@ -354,7 +395,7 @@ if level == 65:
                 print("Norm", row+1, label, "proxy" if via_proxy else "direct", old, new, "saved", old-new)
 
 
-payloads = [("setKey", *cases[1])]
+payloads = [("setKey", *cases[0])]
 known_keys = {}
 for v in vectors:
     args = [unhex(v[k]) for k in ("blob", "msg", "sig", "ctx")]
@@ -368,7 +409,7 @@ for v in vectors:
     payloads.append((label, fips(*args), encode(["bool"], [v["valid"]])))
 for i, v in enumerate(devices):
     args = [unhex(v[k]) for k in ("blob", "hash", "sig")]
-    payloads.append((v["flow"] + " " + str(i), eip(*args), cases[6][1]))
+    payloads.append((v["flow"] + " " + str(i), eip(*args), cases[5][1]))
 assert len(known_keys) == 100
 for i, v in enumerate(wallet):
     blob, expected_hash = known_keys[i]
@@ -377,7 +418,7 @@ for i, v in enumerate(wallet):
     # The FIPS overload isolates the effect of replacing a variable-length
     # message by a signed digest, while the other route models the wallet.
     payloads.append((f"Digest32 {i}", fips(blob, expected_hash, signed), encode(["bool"], [True])))
-    payloads.append((f"Wallet32 {i}", eip(blob, expected_hash, signed), cases[6][1]))
+    payloads.append((f"Wallet32 {i}", eip(blob, expected_hash, signed), cases[5][1]))
 if all_levels:
     # Contrast the two overloaded entry points on malformed hints and
     # a well-formed signature used with the wrong digest.
@@ -429,8 +470,7 @@ if len(sys.argv) == 5:
             (20000, "previous", unhex(file(before, ".bin"))),
             (20001, "current", unhex(file(after, ".bin"))),
         ],
-        helper,
-        helper_code,
+        helpers,
         proxy,
         target,
         slot,

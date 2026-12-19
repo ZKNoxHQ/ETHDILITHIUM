@@ -167,7 +167,13 @@ for batch, part in enumerate(parts):
 # failing byte is detected exactly, regardless of earlier bytes.
 carries = re.findall(r"letcarry:=(0x[0-9a-f]+)", packed)
 assert len(carries) == 2
-assert packed.count("not(add(carry,samples))") == 4
+assert packed.count("not(add(bounds,window))") == 1
+assert packed.count("filterDraws(pos,carry)") == 2
+assert "refill:=gt(pos,add(p,111))" in packed
+# The final sign moves from bit 200 to bit 59 (byte 24, bit 3).
+shift, mask = re.search(r"or\(signs,and\(shr\((\d+),signWord\),(0x[0-9a-f]+)\)\)", packed).groups()
+for b in range(256):
+    assert (((b << 200) >> int(shift)) & int(mask, 16)) == ((b & 1) << 59)
 for batch, carry in enumerate(carries):
     values = int(carry, 16).to_bytes(32, "big")
     assert values[24:] == bytes(8)

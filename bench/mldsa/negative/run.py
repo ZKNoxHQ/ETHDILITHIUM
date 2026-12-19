@@ -8,6 +8,7 @@ from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 from subprocess import check_output, run
@@ -164,7 +165,9 @@ def exercise(level, work):
     keylen, siglen, omega, beta = LEVELS[level]
     k = level // 10
     machine = pyrevm.EVM(spec_id="CANCUN")
-    helper_code = bytes.fromhex((ROOT / "test/f1600_170.hex").read_text())
+    packed = level == 65 and os.getenv("MLDSA65_PACKED") == "1"
+    fixture = "test/f1600_65.hex" if packed else "test/f1600_170.hex"
+    helper_code = bytes.fromhex((ROOT / fixture).read_text())
     machine.insert_account_info(HELPER, pyrevm.AccountInfo(code=helper_code))
     verifier = deploy(machine, work, "ZKNOX_dilithium" + ("" if level == 44 else str(level)),
                       encode(["address"], [HELPER]))

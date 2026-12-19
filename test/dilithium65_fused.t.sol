@@ -3,7 +3,7 @@
 pragma solidity ^0.8.25;
 
 import {Test} from "forge-std/Test.sol";
-import {_responses65, _deployKernel65} from "../src/ZKNOX_dilithium65.sol";
+import {_checkHintFrame65, _responses65, _deployKernel65} from "../src/ZKNOX_dilithium65.sol";
 import {FUSED65_CODE, FUSED65_HASH} from "../src/ZKNOX_fused65.sol";
 import {BadLength} from "../src/ZKNOX_dilithium_core_packed.sol";
 import {HelperCallFailed} from "../src/ZKNOX_shake_fast.sol";
@@ -28,6 +28,43 @@ contract Fused65Test is Test {
             if iszero(eq(mload(add(zs, 15400)), not(0))) { revert(0, 0) }
         }
         return accepted;
+    }
+
+    function parseFrame(bytes calldata data, address kernel) external view returns (bool) {
+        uint256 dst;
+        assembly ("memory-safe") {
+            dst := mload(0x40)
+            mstore(0x40, add(dst, 192))
+        }
+        return _checkHintFrame65(data, dst, kernel);
+    }
+
+    function test_hintFrameLengthsAndMarker() public {
+        bytes memory data = new bytes(93);
+        assertTrue(this.parseFrame(data, forward));
+        data[92] = 0xff;
+        assertFalse(this.parseFrame(data, forward));
+
+        address target = address(0x1234);
+        vm.expectRevert(HelperCallFailed.selector);
+        this.parseFrame(data, target);
+        vm.etch(target, hex"60015f5260205ffd");
+        vm.expectRevert(HelperCallFailed.selector);
+        this.parseFrame(data, target);
+        vm.etch(target, hex"60025f5260205ff3");
+        vm.expectRevert(HelperCallFailed.selector);
+        this.parseFrame(data, target);
+        vm.etch(target, hex"60bf5ff3");
+        vm.expectRevert(HelperCallFailed.selector);
+        this.parseFrame(data, target);
+        vm.etch(target, hex"60c15ff3");
+        vm.expectRevert(HelperCallFailed.selector);
+        this.parseFrame(data, target);
+        vm.etch(target, hex"60c05ffd");
+        vm.expectRevert(HelperCallFailed.selector);
+        this.parseFrame(data, target);
+        vm.etch(target, hex"60015f5260205ff3");
+        assertFalse(this.parseFrame(data, target));
     }
 
     function test_fusedRowsAndLastCoefficient() public view {

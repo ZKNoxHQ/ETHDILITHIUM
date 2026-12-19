@@ -67,8 +67,8 @@ private theorem shifted (w : Word) : w * (65537 : Word) = (w <<< 16) + w := by
       BitVec.mul_twoPow_eq_shiftLeft, BitVec.mul_one]
 
 theorem delta (mid dirtyHi dirtyLo : Word) :
-    let a : Word := 0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff
-    let b : Word := 0xff0000ff0000ff0000ff0000ff0000ff0000ff00ffffff00ff0000ff00
+    let a : Word := 0xff0000ff0000ff0000ff0000ff000000ff000000ff0000ff0000ff00
+    let b : Word := 0xff0000ff0000ff0000ff0000ff00ff00ff00ff00ff0000ff0000ff00ff
     let left := (mid >>> 16) ||| (dirtyHi <<< 240)
     let right := (mid <<< 16) ||| (dirtyLo >>> 240)
     let swap := ((mid ^^^ left) &&& a) * (65537 : Word)
@@ -81,6 +81,17 @@ theorem reuse (fields bias hi : Word) :
     hi+bias-(fields+bias) = hi-fields := by
   rw [BitVec.add_comm fields bias, ← BitVec.sub_sub, BitVec.add_sub_cancel]
 
+/-- The gap above the middle field is zero before the two subtractions.
+    If no field is invalid, neither subtraction borrows across a lane. -/
+theorem range_flag (a b c : BitVec 20) :
+    let x := c ++ 0#4 ++ b ++ a
+    (((x - 0xc50000c5000c5#64) &&& (0xfff3b0fff3bfff3b#64 - x)) &&& 0x8000008000080000#64 == 0) =
+      (BitVec.ule 197 a && BitVec.ule a 1048379 &&
+       BitVec.ule 197 b && BitVec.ule b 1048379 &&
+       BitVec.ule 197 c && BitVec.ule c 1048379) := by
+  bv_decide
+
+#print axioms range_flag
 #print axioms delta
 #print axioms reuse
 end MLDSA65.Decoder

@@ -66,7 +66,7 @@ def evaluate(code, *, lifted=False):
             k = 0x8E - op
             stack[k], stack[-1] = stack[-1], stack[k]
         elif op == 0x35:
-            off = immediate(stack.pop())
+            off = immediate(stack.pop()) - (16 if lifted else 0)
             x = node("calldata", off)
             if lifted and off < 768:
                 bias = (7 if off < 256 else 2048)*Q*sum(1 << (64*i) for i in range(4))
@@ -280,6 +280,9 @@ def linear(i):
     else:
         terms = None
     if terms is None:
+        if op == "const":
+            assert immediate(i) % (Q*rep) == 0
+            return {}
         if op == 0x16:
             return {affine(phase_input(i)): 1}
         return {i: 1}
@@ -290,13 +293,47 @@ def linear(i):
     return {k: v for k, v in out.items() if v}
 
 
+@lru_cache(None)
+def scaled(i):
+    # A packed signed sum is evaluated in the 256-bit word ring.
+    # Recover its mathematical lane sums before imposing any bounds.
+    # No lane-dependent operations occur until the dot product.
+    op, args = expr[i]
+    if op == "const":
+        value = immediate(i)
+        if value % (rep*Q):
+            value -= 1 << 256
+        assert value % (rep*Q) == 0
+        return (value//rep, value//rep), {}
+    if op in (1, 3):
+        terms = [(args[0], 1), (args[1], 1 if op == 1 else -1)]
+    elif op == 2:
+        terms = [separate(i, 2)]
+    else:
+        return bounds(i), linear(i)
+    lo, hi, out = 0, 0, {}
+    for value, factor in terms:
+        (a, b), coefficients = scaled(value)
+        lo += min(a*factor, b*factor)
+        hi += max(a*factor, b*factor)
+        for atom, c in coefficients.items():
+            out[atom] = (out.get(atom, 0) + factor*c) % Q
+    return (lo, hi), {k: v for k, v in out.items() if v}
+
+
 def reduced_byte(x):
     if x is None:
         return None
     residue, pos = x
     w, k = dot(residue)
-    assert bounds(w)[1] < 16*Q and 4*16*Q*(Q - 1) < 2**64
-    return linear(w), k, pos
+    (lo, hi), terms = scaled(w)
+    # The final sum is a canonical word with four nonnegative lanes.
+    # All four convolution prefixes fit, so truncation discards only
+    # whole lanes. Compare coefficients of every atom in every lane.
+    assert 0 <= lo <= hi < 2**64
+    assert hi * sum((k >> (64*j)) % 2**64 for j in range(4)) < 2**64
+    coefficients = [((k << (64*j)) & ALL) % Q for j in range(4)]
+    return [{atom: v*c % Q for atom, v in terms.items()} for c in coefficients], pos
 
 
 compact = evaluate(bytes.fromhex(build(3, lifted=True)), lifted=True)
@@ -305,4 +342,4 @@ for i in range(128):
     assert bounded[32*i:32*i+8] == [None]*8
     for j in range(8, 32):
         assert reduced_byte(compact[24*i+j]) == reduced_byte(bounded[32*i+j]), (i, j)
-print("OK: 128 equivalent low 192-bit words after exact two-term phase recovery")
+print("OK: 128 equivalent low 192-bit words after phase recovery and scaled butterflies")

@@ -1,0 +1,10 @@
+170 23299 runtime bytes, Keccak-256 c81c32521076a8d972e911488f29316721043e88b33e02914caae8432b89c20b
+170 helper creation gas 5015365
+65 16953 runtime bytes, Keccak-256 d5ff9291ffbbe66c45ff6f7efc67c0f83a74a9f4d7d50c83d8b2583d7eda62c0
+65 helper creation gas 3682270
+OK: 256 raw permutation states, previous and current frame gas 21811 21250
+OK: 32 SHAKE256 transcripts of length 800 via the raw entry
+SHAKE256 48 bytes, previous and current frame gas 23618 21767
+SHAKE256 98 bytes, previous and current frame gas 23618 22090
+SHAKE256 832 bytes, previous and current frame gas 159896 149083
+OK: 1121 SHAKE256 messages, frame gas saved on 48 + 98 + 832 bytes 14192

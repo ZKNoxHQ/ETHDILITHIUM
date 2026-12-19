@@ -29,10 +29,10 @@ def const(k):
 
 
 # Mode 3 keeps sums from scratch row zero until middle(0).
-# Produce the earliest reads last and exchange them with the phase
-# constants. The other sums stay near enough to use DUP16. They are dead after return.
-KEPT = (6, 1, 5, 3, 0, 4, 2)
-ROTATE = {0: "scale", 4: "low", 2: "high"}
+# Exchange selected sums with the four most frequently used phase
+# constants. Keep all sums in DUP16 range until their last use.
+KEPT = (5, 1, 6, 2, 3, 4, 0)
+ROTATE = {2: "low", 3: "high", 4: "scale", 0: "all"}
 Q = 8380417
 M = const("DOT_M32")
 ALL = (1 << 256) - 1
@@ -168,9 +168,9 @@ def align(a, b):
 
 def first(j, fast, lifted):
     # First pass across the eight packed words at j, j+8, ..., j+56.
-    scratch = 0 if fast else 2048
+    scratch = 16 if fast == 3 else 0 if fast else 2048
     def x(i):
-        push(32 * j + 256 * i)
+        push((16 if fast == 3 else 0) + 32 * j + 256 * i)
         op(load)
         if lifted:
             return
@@ -202,6 +202,12 @@ def first(j, fast, lifted):
         save(scratch + 32 * j + 256 * 2 * i)
 
     x(0)
+    if fast == 3 and j == 1:
+        # This column only feeds B in the last butterfly. Center all
+        # eight words at once. Signed intermediates are exact in the
+        # EVM word ring until the final nonnegative scaled sums.
+        push((-CENTER*Q*LANES) & ALL)
+        op(add)
     if fast:
         # Keep a divisor under each of the two final odd sums.
         dup("all")
@@ -483,10 +489,58 @@ def opposite(k):
     return out
 
 
+# For each final butterfly pick small V, U such that U/V is
+# exactly the twiddle modulo q. The verifier then evaluates scaled
+# sums V*A +/- U*B and compensates by 1/V in the in-word products.
+# Candidate pairs use U = centered(root * V, q), keeping the low-word
+# convolution within the bound checked in scaled_key. The sign of U for
+# pairs 1 and 2 also avoids a SWAP before the final subtraction.
+SCALES = (
+    ((677, 239), (2891, 2432), (4486, 4159), (1624, 1511)),
+    ((2007, -1061), (7310, 2739), (3902, 21), (1315, -269)),
+    ((2190, 1169), (2319, 1762), (4766, 697), (1489, -29)),
+    ((6031, -1048), (5849, 3024), (2099, 624), (2647, 373)),
+    ((3011, 1100), (3563, 1445), (3147, 2227), (1327, -360)),
+    ((5646, 913), (1736, 153), (3319, 388), (3350, 893)),
+    ((6268, -513), (6429, 2633), (4861, 2325), (3445, -1382)),
+    ((4082, 1159), (6347, 1214), (8105, 703), (239, -677)),
+)
+LANES = ALL // (2**64 - 1)
+CENTER = 10
+
+
+def scale_bounds(n):
+    j, k = divmod(n // 2, 4)
+    v, u = SCALES[j][k]
+    # The initial [7q,9q) lane undergoes five butterflies with phase
+    # outputs in [0,q). Each set bit selects a subtraction.
+    lo = 7 - j.bit_count() - k.bit_count()
+    hi = lo + 7
+    right = max(abs(lo - CENTER), abs(hi - CENTER)) * abs(u)
+    extra = max(0, right - lo*v)
+    return v, u, extra, (hi*v + right + extra)*Q
+
+
+def scaled_key(key, n):
+    v, _, _, bound = scale_bounds(n)
+    out = 0
+    base_inv = pow(2**192, -1, Q)
+    inverse = pow(v, -1, Q)
+    for i in reversed(range(4)):
+        coeff = (((key << (64*i)) & ALL)*inverse - ((out << (64*i)) & ALL))*base_inv % Q
+        out |= coeff << (64*(3-i))
+    # Every partial convolution fits a 64-bit lane. After low-word
+    # truncation each input has exactly the old coefficient divided by v.
+    assert sum((out >> (64*i)) % 2**64 for i in range(4))*bound < 2**64
+    for i in range(4):
+        assert (((out << (64*i)) & ALL)*v - ((key << (64*i)) & ALL)) % Q == 0
+    return out
+
+
 def dot_roots(n, prepared=False, compact=False):
-    # W has four lanes below 16q. Evaluate both signs directly, using
-    # copies of W for the first three products. The final MOD consumes
-    # the spare q already below W on the prepared path.
+    # Evaluate both signs directly on W, using copies for the first
+    # three products. Mode 2 has lanes below 16q, mode 3 uses the
+    # wider bounds in scaled_key for its scaled inputs.
     k = words[16 + n]
     b, c = k & M, (k >> 32) & M
     # At level 65 only the low 192 bits of each split word are
@@ -497,10 +551,10 @@ def dot_roots(n, prepared=False, compact=False):
     for key, offset in ((opposite(b), stride), (opposite(c), stride - 8), (b, 0)):
         dup("q")
         dup(2)
-        push(key)
+        push(scaled_key(key, n) if compact else key)
         op(mul, mod)
         save(base + offset)
-    push(c)
+    push(scaled_key(c, n) if compact else c)
     op(mul)
     if not prepared:
         dup("q")
@@ -511,10 +565,10 @@ def dot_roots(n, prepared=False, compact=False):
 
 def middle(j, fast):
     # Finish all eight reads before writing the first output. In the
-    # descending schedule reads cover [256j,256(j+1)) and writes start
+    # descending schedule reads cover [256j,256(j+1)) (+16 for mode 3) and writes start
     # at 512j (384j in mode 3), preserving [0,256j). Ascending reads
     # start at 2048+256j and writes end at 512(j+1) <= 2304+256j.
-    scratch = 0 if fast else 2048
+    scratch = 16 if fast == 3 else 0 if fast else 2048
     roots = [
         (v >> (64 * i)) & ((1 << 64) - 1) for v, c in zip(words[2 * j :], (3, 4)) for i in range(c)
     ]
@@ -526,17 +580,15 @@ def middle(j, fast):
         push(scratch + j * 256 + k * 32)
         op(read)
 
-    # Interleave four phase divisors and two q's with the eight words.
-    # Before the descending loop, the stack above the registers reads
-    # q A0 m A2 q A1 m A3 B0 m B2 B1 m B3 in mode 3
-    # (the oracle exchanges indices 1 and 3), with m = 2**256 - 1.
-    # Each phase consumes one m. The final two adjacent pairs consume
-    # the reserved q's, the first two place q while swapping in A.
+    # Before the descending loop mode 3 has q A0 A2 q A1 A3 B0 B2
+    # B1 B3, with A1 and A3 already scaled. The final two adjacent
+    # pairs consume the reserved q's. Modes 1 and 2 also interleave
+    # the four phase divisors and exchange indices 1 and 3.
     if fast:
         reserve("q")
     for k in (0, 1):
         x(k)
-        if fast:
+        if fast and fast != 3:
             reserve("all")
         reserve("all")
         x(k + 4)
@@ -544,12 +596,16 @@ def middle(j, fast):
         op(mul)
         phase(True)
         if fast:
-            dup(3)
-            dup(2)
-            op(add)
-            swap(3)
-            op(sub)
-            name("a0", "all", "b0")
+            if fast == 3:
+                pair()
+                name("a0", "b0")
+            else:
+                dup(3)
+                dup(2)
+                op(add)
+                swap(3)
+                op(sub)
+                name("a0", "all", "b0")
             if k == 0:
                 reserve("q")
         else:
@@ -557,8 +613,8 @@ def middle(j, fast):
         x(k + 2)
         if fast:
             reserve("all")
-            # The second phase will find this modulus below the sum.
-            reserve("all")
+            if fast != 3:
+                reserve("all")
         if fast == 3:
             # Fuse the inner phase of x6 into both outer twiddles. Each
             # term is positive and below 12q. The 2048 rounding margin
@@ -575,12 +631,16 @@ def middle(j, fast):
             dup(2)
             push(factor(u*r))
             op(mul)
-            dup(6)
+            dup(5)
             push(roots[1])
             op(mul, add)
             phase(True)
             split("a0", (k, 0), (k, 1), fast)
-            swap(4)
+            if k == 0:
+                push(SCALES[j][1][0])
+                op(mul)
+                name((0, 1))
+            swap(3)
             push(roots[2])
             op(mul)
             swap(1)
@@ -588,6 +648,14 @@ def middle(j, fast):
             op(mul, add)
             phase(True)
             split("b0", (k, 2), (k, 3), fast)
+            if k == 0:
+                push(SCALES[j][3][0])
+                op(mul)
+                extra = scale_bounds(j*8 + 6)[2]
+                if extra:
+                    push(extra*Q*LANES)
+                    op(add)
+                name((0, 3))
         else:
             reserve("all")
             x(k + 6)
@@ -636,6 +704,35 @@ def middle(j, fast):
             swap((1, k))
         else:
             align((0, k), (1, k))
+        if fast == 3:
+            n = j*8 + 2*k
+            v, u, extra, _ = scale_bounds(n)
+            root = (roots[3+k] * Q) >> 64
+            assert roots[3+k] == factor(root) and (root*v - u) % Q == 0
+            push(abs(u))
+            op(mul)
+            # Pairs 1 and 3 consume pre-scaled A operands. For the other
+            # two pairs, put the scaled B in the vacated A slot.
+            reverse = k % 2 == 0
+            name("weighted")
+            if reverse:
+                swap((0, k))
+                push(v)
+                op(mul)
+            assert not extra or k == 3
+            assert u > 0 or k in (0, 3)
+            dup("q")
+            dup(index("weighted"))
+            dup(3 if reverse else index((0, k)))
+            op(sub if u > 0 else add)
+            emit(n + 1, True)
+            if k >= 2:
+                dup("q")
+                swap(2)
+                swap("weighted" if reverse else (0, k))
+            op(add if u > 0 else sub)
+            emit(n, True)
+            continue
         push(roots[3 + k])
         op(mul)
         phase(fast)

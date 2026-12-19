@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 - ZKNOX
+"""Private 93-byte entry for the six packed ML-DSA-65 hint masks."""
+
+
+def hint_code(origin):
+    code = bytearray()
+    labels = {}
+    refs = []
+
+    def op(s):
+        code.extend(bytes.fromhex(s))
+
+    def push(x):
+        n = (x.bit_length()+7)//8
+        code.append(0x5f+n)
+        code.extend(x.to_bytes(n,'big'))
+
+    def dest(name):
+        labels[name] = origin+len(code)
+        op('5b')
+
+    def address(name):
+        refs.append((name,len(code)+1))
+        op('610000')
+
+    def reject_if():
+        address('bad')
+        op('57')
+
+    dest('hints')
+    # The caller provides 32 bytes of ignored prefix, 55 index slots
+    # and six cumulative counts. Subtract adjacent counts in parallel.
+    push((1<<256)//255)
+    op('80 6001 90 03')  # ones mask
+    op('6057 35 60d0 1c 80 6008 1c 81 03')  # c d
+    op('80 82 17 65808080808080 16')
+    op('6037 83 601f 1a 11 17')
+    reject_if()
+    # Zero padding: [0,32) and [23,55) overlap.
+    op('81 601f 1a 6003 1b')
+    op('6020 35 81 1b 90')
+    op('6101b8 03 5f 19 90 1b 19 6037 35 16 17')
+    reject_if()
+    # Select a decoder once. For six widths <32 the shift has
+    # no cross-byte carry and each width becomes a jump distance.
+    op('80 65202020202020 16')
+    address('wide')
+    op('57 6003 1b')
+    address('row')
+    address('ready')
+    op('56')
+    dest('wide')
+    address('long')
+    dest('ready')
+    op('6001')
+    # [ones,mask,counts,widths,target,one] remain under each row.
+    for i in range(6):
+        address(i)
+        op('83')
+        push(26+i)
+        op('1a 85')
+        push(26+i)
+        op('1a 84 56')
+        dest(i)
+        op('50')
+        push(32*i)
+        op('52')
+    op('60c0 5f f3')
+    dest('row')
+    op('35 90')
+    # [ret,w,bits]. Validate the strict order using the low n
+    # bytes only. No observation depends on the arbitrary prefix.
+    op('81 80 6008 1c 80 82 03 8b 90 03 18 18 19 88 16')
+    op('81 610100 03 1b')
+    reject_if()
+    # Each step is eight bytes. The target is a JUMPDEST for every
+    # allowed width, with width zero going directly to finish.
+    op('5f 90')
+    address('finish')
+    op('03 56')
+    begin = len(code)
+    for i in range(1, 32):
+        op('5b 83 82 60')
+        code.append(i)
+        op('1a 1b 17')
+    dest('finish')
+    assert labels['finish']-origin-begin == 248
+    op('91 56')
+    dest('long')
+    # A row longer than 31 bytes occurs at most once. Decode it as
+    # n-30 bytes followed by 31, overlapping exactly one byte. Its
+    # duplicated bit disappears under OR and every adjacent pair
+    # belongs to one of the two strict-order checks.
+    op('6020 82 10')
+    address('short')
+    op('57')
+    # [ret,n,end] -> save ret and end above the six output masks.
+    op('80 60c0 52 91 60e0 52')  # end n
+    op('601e 90 03 6003 1b 90 601e 90 03')  # bits end'
+    address('left')
+    op('91 90')  # left bits end'
+    address('row')
+    op('56')
+    dest('left')
+    op('50 610100 52')
+    address('right')
+    op('60f8 60c0 51')
+    address('row')
+    op('56')
+    dest('right')
+    op('50 610100 51 17 5f 60e0 51 56')
+    dest('short')
+    op('90 6003 1b 90')
+    address('row')
+    op('56')
+    dest('bad')
+    op('6001 5f 52 6020 5f f3')
+    for key, p in refs:
+        code[p:p+2] = labels[key].to_bytes(2,'big')
+    return bytes(code)

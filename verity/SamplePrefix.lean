@@ -98,6 +98,15 @@ theorem drawOffset :
       decide (ix + 2 < 256) && 8 * ((ix + 2) % 256) == 16 + 8 * ix) = true := by
   decide +kernel
 
+/-- The extra draw in the second window is unbounded (i = 255).
+    By the suffix invariant of slide, its byte is already present in w.
+    A refill is required exactly when that byte would be outside the rate. -/
+theorem lastDraw (m w : Nat → Nat) (p pos : Nat)
+    (tail : ∀ i, 24 ≤ i → i < 32 → w i = m (pos+i)) :
+    w 24 = m (pos+24) ∧ (pos > p+111 ↔ pos+24 ≥ p+136) :=
+  ⟨tail 24 (by decide) (by decide), by omega⟩
+
+#print axioms lastDraw
 #print axioms drawOffset
 end MLDSA65.SamplePrefix
 #print axioms MLDSA65.SamplePrefix.clear52

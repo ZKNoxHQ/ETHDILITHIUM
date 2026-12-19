@@ -1,2 +1,5 @@
-wallet 1024 direct cold calls, previous mean 602695.74 current mean 598534.37 range 597542 599775 below 600000 1024 improved 1024
-fips 1024 direct cold calls, previous mean 603089.74 current mean 598928.37 range 597936 600169 below 600000 1022 improved 1024
+OK: 1024 wallet and 1024 FIPS calls succeeded with 610000 gas forwarded to the proxy
+wallet 1024 cold calls, previous mean 598534.37 current mean 580388.34 range 579575 581429 below 600000 1024 improved 1024
+fips 1024 cold calls, previous mean 598928.37 current mean 580782.34 range 579969 581823 below 600000 1024 improved 1024
+wallet_proxy 1024 cold calls, previous mean 614397.37 current mean 596251.34 range 595438 597292 below 600000 1024 improved 1024
+fips_proxy 1024 cold calls, previous mean 614836.37 current mean 596690.34 range 595877 597731 below 600000 1024 improved 1024

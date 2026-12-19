@@ -8,6 +8,7 @@ its children), checking every first call against the cold execution CSV.
 Neither transaction calldata nor fees for the measuring wrapper are included.
 """
 import argparse
+import os
 import csv
 import json
 from pathlib import Path
@@ -33,8 +34,10 @@ PROXY_CODE = (bytes.fromhex("365f5f375f5f365f7f") + SLOT.to_bytes(32, "big")
               + bytes.fromhex("545af43d5f5f3e6036573d5ffd5b3d5ff3"))
 
 
-def contracts(compiled):
-    code = {HELPER: unhex(Path("test/f1600_170.hex").read_text()), PROXY: PROXY_CODE}
+def contracts(compiled, *, previous=False):
+    new = not previous and os.getenv("MLDSA65_PACKED") == "1"
+    fixture = "test/f1600_65.hex" if new else "test/f1600_170.hex"
+    code = {HELPER: unhex(Path(fixture).read_text()), PROXY: PROXY_CODE}
     machine = pyrevm.EVM(spec_id="CANCUN")
     machine.insert_account_info(address(HELPER), pyrevm.AccountInfo(code=code[HELPER]))
     creation = unhex((compiled / "ZKNOX_dilithium65.bin").read_text())
@@ -103,7 +106,7 @@ def main():
     parser.add_argument("--previous", action="store_true", help="match the reference implementation")
     args = parser.parse_args()
     version = "previous_" if args.previous else "current_"
-    code = contracts(args.compiled)
+    code = contracts(args.compiled, previous=args.previous)
     with args.execution.open() as f:
         baseline = {row["input"]: row for row in csv.DictReader(f)}
     rows = []

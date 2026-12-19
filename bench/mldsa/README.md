@@ -19,10 +19,10 @@ See the [ML-DSA-65 Verity measurements and reproduction steps](../../verity/READ
 | Parameter set | Contract | Expanded key, bytes | Signature, bytes | Matrix runtime, bytes | Initcode with argument, bytes |
 |---|---|---:|---:|---:|---:|
 | ML-DSA-44 | [ZKNOX_dilithium](../../src/ZKNOX_dilithium.sol) | 21,216 | 2,420 | 23,334 | 42,829 |
-| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 23,487 | 38,366 |
+| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 23,487 | 37,365 |
 | ML-DSA-87 | [ZKNOX_dilithium87](../../src/ZKNOX_dilithium87.sol) | 67,680 | 4,627 | 24,516 | 44,709 |
 
-Use the existing Keccak-f[1600] helper address as the only constructor argument. Each verifier deploys its matrix kernel followed by a forward kernel of 15,983 bytes for levels 44 and 87 or 22,282 bytes for level 65. ML-DSA-65 reconstructs the matrix from a compressed template and expands the fused kernel once during creation. The ML-DSA-87 matrix runtime has 60 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
+Pass the Keccak-f[1600] helper address as the only constructor argument. To reproduce the V6 ML-DSA-65 gas figures, use `bash verity/test.sh` or set `MLDSA65_PACKED=1` for `upgrade65.py` and its follow-up measurements. The all-level replay defaults to the legacy helper. Each verifier deploys its matrix kernel followed by a forward kernel of 15,983 bytes for levels 44 and 87 or 20,817 bytes for level 65. ML-DSA-65 reconstructs the matrix from a compressed template and expands the fused kernel once during creation. The ML-DSA-87 matrix runtime has 60 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
 
 Both verify overloads, setKey and the storage layout are unchanged. Deploy the new implementation through its constructor to populate the immutable addresses. Check any implementation codehash allowlist and test the wallet's own upgrade authorization. ETHDilithium retains its original response decoder. The gas comparison covers the three FIPS verifiers.
 

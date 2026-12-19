@@ -53,7 +53,7 @@ verity_contract Response65 where
   -- The two copies of the delta occupy disjoint bytes, so their sum
   -- is also their OR. The scatter masks ignore the high two bytes.
   function gatherDelta (left : Uint256, mid : Uint256) : Uint256 := do
-    let delta := bitAnd (bitXor left mid) 0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff
+    let delta := bitAnd (bitXor left mid) 0xff0000ff0000ff0000ff0000ff000000ff000000ff0000ff0000ff00
     return (bitXor mid (mul delta 65537))
 
   -- In each 64-bit lane, fields i, i+4 and i+8 start at 40, 20 and 0.
@@ -75,6 +75,29 @@ verity_contract Response65 where
                           0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)
                     0xfffff00000000000000000ffff000000000000000f00000000000000ff
     return (add a (add b (add c d)))
+
+  -- Two products truncated to 256 bits and two cyclic products modulo
+  -- 2^244-1 put fields i, i+4, i+8 at 20, 0, 44 in each 64-bit lane.
+  function scatterWindow (w : Uint256) : Uint256 := do
+    let a := bitAnd (fullMulMod (bitAnd w 0xf00000ff0000000000ffff00fffff000fff0000000000000000000000000)
+                         0x10000000000000000000000100000000000000000000000 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)
+                    0xfff000000000ff000000000000000ffffff000000000000ffff
+    let b := bitAnd (mul (bitAnd w 0xff000000ff0000000000000000ffff000fffff)
+                         0x100000000000000000010000000000000000000000100000000000000010000)
+                    0xff0000ff00000000fff00000000000ffffff0000000000000000000000000000
+    let c := bitAnd (mul (bitAnd w 0xfff00000000000000000000000fff00000ff0000fff00000)
+                         0x1000000000000000000000010000000000000000000000100000000)
+                    0xfff000fffff000000ff000000000000000f000000000000000000000000000
+    let d := bitAnd (fullMulMod (bitAnd w 0xfffff00ffff000fff00000000000f00000fff000fffff00000000000000)
+                         0x10000000000000000000000100000000000000000000001000000000000 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)
+                    0xfff00fff00000000ffff000000fffff0ffffff0000
+    return (add a (add b (add c d)))
+
+  -- At the first invalid field one difference underflows. Both
+  -- differences then have bit 19 set. Two valid differences sum to
+  -- 2^20 - 394 and cannot both have that bit set.
+  function rangeFlags (fields : Uint256, bias : Uint256, high : Uint256, prior : Uint256) : Uint256 := do
+    return (bitOr prior (bitAnd (add fields bias) (sub high fields)))
 
   function tail4 (w : Uint256, modulus : Uint256) : Uint256 := do
     let a := fullMulMod (bitAnd w 0xff000fff0000ffff000f00000000000000000000000000000000000000000000)
@@ -191,6 +214,12 @@ verity_contract Sample65 where
 
   function reverseLanes (stream : Uint256) : Uint256 := do
     return (bitXor stream 0x0303030303030303030303030303030303030303030303030000000000000000)
+
+  function reverseFinalLanes (stream : Uint256) : Uint256 := do
+    return (bitXor stream 0x0303030303030303030303030303030303030303030303030300000000000000)
+
+  function withFinalSign (signs : Uint256, word : Uint256) : Uint256 := do
+    return (bitOr signs (bitAnd (shr 141 word) 0x800000000000000))
 
   function atLane (base : Uint256, index : Uint256) : Uint256 := do
     return (add base (shl 3 index))

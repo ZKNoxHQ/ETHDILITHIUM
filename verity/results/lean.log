@@ -3,6 +3,11 @@
  Quot.sound,
  fallbackOrder._native.bv_decide.ax_1_8]
 'MLDSA65.fallbackPad' depends on axioms: [propext, Classical.choice, Quot.sound, fallbackPad._native.bv_decide.ax_1_6]
+'MLDSA65.fusedOrder_ok' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fusedOrder_ok._native.bv_decide.ax_1_8]
+'MLDSA65.SamplePrefix.lastDraw' depends on axioms: [propext, Classical.choice, Quot.sound]
 'MLDSA65.SamplePrefix.drawOffset' depends on axioms: [propext]
 'MLDSA65.SamplePrefix.clear52' depends on axioms: [propext, Quot.sound]
 'MLDSA65.SamplePrefix.slide' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -12,6 +17,10 @@
  Classical.choice,
  Quot.sound,
  phase_offsets._native.bv_decide.ax_1_6]
+'MLDSA65.Decoder.range_flag' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ range_flag._native.bv_decide.ax_1_5]
 'MLDSA65.Decoder.delta' depends on axioms: [propext, Classical.choice, Quot.sound, delta._native.bv_decide.ax_1_5]
 'MLDSA65.Decoder.reuse' depends on axioms: [propext, Quot.sound]
 'MLDSA65.packedLifts' does not depend on any axioms

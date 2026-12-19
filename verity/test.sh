@@ -3,7 +3,7 @@
 # Run in a checkout with the baseline commit and initialized submodules.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-base=${1:-6af700c4432d28c0fd05eaaaeb0eb88ef7d63d99}
+base=${1:-1673abb0e3e1281b8d8f407ee68ccac1dc716b93}
 export FOUNDRY_PROFILE=default
 unset PYTHONOPTIMIZE
 logs="$PWD/out/verity-tests"
@@ -18,10 +18,12 @@ python3 verity/check_hints.py | tee "$logs/hints.log"
 python3 bench/mldsa/sample_compare.py | tee "$logs/sample.log"
 python3 bench/mldsa/forward_equivalence.py | tee "$logs/forward.log"
 python3 verity/check_packed.py | tee "$logs/packed.log"
+python3 test/f1600_replay/packed65.py | tee "$logs/helper.log"
+python3 verity/check_windows.py | tee "$logs/windows.log"
 python3 verity/check_phase.py | tee "$logs/phase.log"
 python3 verity/check_image.py | tee "$logs/image.log"
 python3 bench/mldsa/inheritance65.py 65 | tee "$logs/inheritance.log"
-python3 bench/mldsa/negative/run.py > "$logs/noble.json"
+MLDSA65_PACKED=1 python3 bench/mldsa/negative/run.py > "$logs/noble.json"
 forge test --match-path 'test/{dilithium65*,oracle_*,ecml_signer_compat*,noble_challenge*,shake_refill*,benchmarks*}.t.sol' -vv | tee "$logs/forge.log"
 node bench/mldsa/wallet_all.mjs
 tmp=$(mktemp -d)
@@ -44,6 +46,9 @@ for version in old new; do
           sstore2/=lib/sstore2/contracts/ src/ZKNOX_dilithium65.sol
     )
 done
+MLDSA65_PACKED=0 python3 bench/mldsa/upgrade65.py --level 65 "$tmp/old/compiled" "$tmp/new/compiled" \
+    "$logs/legacy.csv" | tee "$logs/legacy.log"
+export MLDSA65_PACKED=1
 python3 bench/mldsa/upgrade65.py --level 65 "$tmp/old/compiled" "$tmp/new/compiled" \
     "$logs/execution.csv" "$logs/receipts.csv" | tee "$logs/upgrade.log"
 python3 bench/mldsa/warm65.py --previous "$tmp/old/compiled" "$logs/execution.csv" "$logs/warm_previous.csv" | tee "$logs/warm_previous.log"

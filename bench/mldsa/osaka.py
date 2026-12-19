@@ -12,7 +12,7 @@ import socket
 from eth_abi import encode
 
 
-def receipts(output, versions, helper, helper_code, proxy, target, slot, payloads, predicted):
+def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -68,14 +68,15 @@ def receipts(output, versions, helper, helper_code, proxy, target, slot, payload
         assert "anvil" in version.lower() and rpc("eth_chainId") == "0x7a69"
         print(version, "Osaka local receipt cross-check")
         sender = rpc("eth_accounts")[0]
-        rpc("anvil_setCode", helper, "0x" + helper_code.hex())
+        for helper, runtime in helpers.values():
+            rpc("anvil_setCode", helper, "0x" + runtime.hex())
         rpc("anvil_setCode", target, "0x" + proxy.hex())
         sentinel = "0x" + format(0x6517, "064x")
         rpc("anvil_setStorageAt", target, "0x0", sentinel)
         rows = [[label] for label, _, _ in payloads]
         columns = ["input"]
         for impl, name, initcode in versions:
-            receipt = send(initcode + encode(["address"], [helper]))
+            receipt = send(initcode + encode(["address"], [helpers[impl][0]]))
             contract = receipt["contractAddress"]
             print(name, "creation gas", int(receipt["gasUsed"], 16))
             rpc("anvil_setStorageAt", target, hex(slot), "0x" + contract[2:].zfill(64))
@@ -110,6 +111,25 @@ def receipts(output, versions, helper, helper_code, proxy, target, slot, payload
             assert int(rpc("eth_getStorageAt", target, hex(slot), "latest"), 16) == int(
                 contract, 16
             )
+        # Run both constructor transactions as well. Unlike the preinstalled
+        # fixture above, these helpers have ordinary CREATE addresses.
+        if len(set(helpers.values())) > 1:
+            sample = next((data, result) for label, data, result in payloads if label == "Wallet32 0")
+            for impl, name, initcode in versions:
+                runtime = helpers[impl][1]
+                init = b"\x61" + len(runtime).to_bytes(2, "big") + bytes.fromhex("8061000b5f395ff3")
+                helper_receipt = send(init + runtime)
+                deployed = helper_receipt["contractAddress"]
+                assert rpc("eth_getCode", deployed, "latest") == "0x" + runtime.hex()
+                receipt = send(initcode + encode(["address"], [deployed]))
+                contract = receipt["contractAddress"]
+                rpc("anvil_setStorageAt", target, hex(slot), "0x" + contract[2:].zfill(64))
+                for to in (contract, target):
+                    got = rpc("eth_call", {"to": to, "data": "0x" + sample[0].hex()}, "latest")
+                    assert got == "0x" + sample[1].hex()
+                assert rpc("eth_getStorageAt", target, "0x0", "latest") == sentinel
+                h, v = (int(r["gasUsed"], 16) for r in (helper_receipt, receipt))
+                print(name, "fresh CREATE helper", h, "verifier", v, "total", h + v)
         with Path(output).open("w", newline="") as stream:
             writer = csv.writer(stream, lineterminator="\n")
             writer.writerow(columns)

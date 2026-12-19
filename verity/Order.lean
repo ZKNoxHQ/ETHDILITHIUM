@@ -86,3 +86,22 @@ theorem fallbackPad (w : BitVec 256) :
 #print axioms fallbackOrder
 #print axioms fallbackPad
 end MLDSA65
+
+namespace MLDSA65
+/-- The fused decoder uses the full-word borrow test and discards all
+    except the n low bytes by shifting into the high end of a word. -/
+def fusedOrder (n : Nat) (x : BitVec 256) : Bool :=
+  let u := (0x0101010101010101010101010101010101010101010101010101010101010101 : BitVec 256)
+  let y := x >>> 8
+  let d := x - y - u
+  (((~~~(x ^^^ (y ^^^ d))) &&& (u-1)) <<< (256 - n*8)) == 0
+
+set_option maxHeartbeats 32000000 in
+set_option maxRecDepth 8192 in
+theorem fusedOrder_ok (w : BitVec 256) :
+    (List.range 32).all (fun n => fusedOrder n w == strict n w) = true := by
+  simp [fusedOrder, strict, List.range_succ, adjacent]
+  all_goals bv_decide
+
+#print axioms fusedOrder_ok
+end MLDSA65

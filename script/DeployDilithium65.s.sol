@@ -6,7 +6,8 @@ import {ZKNOX_dilithium65} from "../src/ZKNOX_dilithium65.sol";
 import {console} from "forge-std/Test.sol";
 
 /// Deploys ZKNOX_dilithium65 (ML-DSA-65) bound to the Keccak-f[1600] helper
-/// already on the chain (F1600_HELPER, see DeployF1600Helper.s.sol), then
+/// already on the chain at F1600_HELPER (DeployF1600Helper65.s.sol for the
+/// packed helper, DeployF1600Helper.s.sol for the shared legacy helper), then
 /// checks it on the NIST KAT read from test/KAT/mldsa65_kat0.json.
 ///
 /// The verifier is the whole deployment: public keys live in the calldata of

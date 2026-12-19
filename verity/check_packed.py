@@ -46,7 +46,7 @@ def decoder_programs():
     code = bytes.fromhex((GEN / "packed.hex").read_text())
     # Consume the norm flag left on the stack. A valid row returns 2048
     # bytes. A nonzero flag jumps over that return and yields uint256(1).
-    valid = bytes.fromhex("6108005ff3")
+    valid = bytes.fromhex("6108006010f3")
     invalid = bytes.fromhex("5b60015f5260205ff3")
     dest = len(code) + 4 + len(valid)
     suffix = b"\x61" + dest.to_bytes(2, "big") + b"\x57" + valid + invalid
