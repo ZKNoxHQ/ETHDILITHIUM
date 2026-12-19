@@ -3,7 +3,7 @@
 # Run in a checkout with the baseline commit and initialized submodules.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-base=${1:-f18d9033b6373093a0ecc2dc5ce1ec8d396fabc0}
+base=${1:-6a5aec6984b6ae952dd03ceda486bab8ec6150d9}
 export FOUNDRY_PROFILE=default
 unset PYTHONOPTIMIZE
 logs="$PWD/out/verity-tests"
@@ -16,6 +16,8 @@ python3 bench/mldsa/decoder_compare.py | tee "$logs/decoder.log"
 python3 bench/mldsa/matrix_compare.py --level 65 | tee "$logs/matrix.log"
 python3 verity/check_hints.py | tee "$logs/hints.log"
 python3 bench/mldsa/sample_compare.py | tee "$logs/sample.log"
+python3 bench/mldsa/forward_equivalence.py | tee "$logs/forward.log"
+python3 verity/check_packed.py | tee "$logs/packed.log"
 python3 verity/check_phase.py | tee "$logs/phase.log"
 python3 verity/check_image.py | tee "$logs/image.log"
 python3 bench/mldsa/inheritance65.py 65 | tee "$logs/inheritance.log"

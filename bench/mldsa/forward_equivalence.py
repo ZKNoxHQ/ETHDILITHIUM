@@ -48,7 +48,7 @@ def octets(i):
     return [None] * (32 - width) + [(i, j) for j in reversed(range(width))]
 
 
-def evaluate(code):
+def evaluate(code, *, lifted=False):
     stack = []
     memory = [None] * 4104
     words = {}
@@ -66,7 +66,12 @@ def evaluate(code):
             k = 0x8E - op
             stack[k], stack[-1] = stack[-1], stack[k]
         elif op == 0x35:
-            stack.append(node("calldata", immediate(stack.pop())))
+            off = immediate(stack.pop())
+            x = node("calldata", off)
+            if lifted and off < 768:
+                bias = (7 if off < 256 else 2048)*Q*sum(1 << (64*i) for i in range(4))
+                x = node(1, x, node("const", bias))
+            stack.append(x)
         elif op == 0x51:
             ptr = immediate(stack.pop())
             stack.append(words[tuple(memory[ptr:ptr + 32])])
@@ -193,3 +198,11 @@ for off in range(0, 4096, 8):
     switched += check(old[-1][0], new[-1][0])
 assert switched == 128
 print("OK: 4096 deployed output bytes for input lanes below 2q, including 128 negative-root identities")
+
+# The linked version changes only the source of the 64 input words
+# after this check. The linker validates that no unread word is clobbered.
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "pythonref/ntt_mont"))
+from gen_forward65 import build
+assert evaluate(bytes.fromhex(build(3, lifted=True)), lifted=True) == bounded
+print("OK: 4096 identical output bytes for the level-65 stack schedule")

@@ -85,6 +85,10 @@ verity_contract Response65 where
     return (sub 0x000000000087e001000000000087e001000000000087e001000000000087e001
                 (bitAnd v 0x00000000000fffff00000000000fffff00000000000fffff00000000000fffff))
 
+  -- Fold the first NTT addition into the per-lane subtraction.
+  function unpackForward4 (v : Uint256, lifted : Uint256) : Uint256 := do
+    return (sub lifted (bitAnd v 0x00000000000fffff00000000000fffff00000000000fffff00000000000fffff))
+
   -- Six right-aligned cumulative lengths. A decreasing adjacent pair
   -- forces bit 7 in the first negative lane encountered from the right.
   -- Validate the counters themselves and the differences together.
@@ -94,7 +98,7 @@ verity_contract Response65 where
   function countsInvalid (counts : Uint256, d : Uint256) : Uint256 := do
     return (bitAnd (bitOr counts d) 0x808080808080)
 
-  -- Here x holds exactly n bytes, y = x >> 8, ones is n copies of
+  -- The row occupies the low n bytes of x, y = x >> 8, ones is n copies of
   -- 0x01 and mask = ones - 1. See Order.lean for the bit-vector proof.
   function ordered (x : Uint256, y : Uint256, ones : Uint256, mask : Uint256) : Bool := do
     let d := sub (sub x y) ones
@@ -160,7 +164,7 @@ verity_contract Sample65 where
   -- adjacent bytes exceed their thresholds.
   function rejected (stream : Uint256, carry : Uint256) : Uint256 := do
     let mask := 0x8080808080808080808080808080808080808080808080800000000000000000
-    return (bitAnd (bitAnd stream mask) (bitNot (add stream carry)))
+    return (bitAnd mask (bitAnd stream (bitNot (add carry stream))))
 
   function suffix (bad : Uint256) : Uint256 := do
     return (bitXor bad (sub bad 1))
@@ -171,14 +175,11 @@ verity_contract Sample65 where
 
   -- Term j of each multiplier projects sign bit j into the byte
   -- used as the MCOPY source address of that draw.
-  function scatterSigns (word : Uint256) : Uint256 := do
-    let a := mul (byte 0 word) 0x804020100804020100000000000000000000000000000000000000000000000
-    let b := mul (byte 1 word) 0x80402010080402010000000000000000000000000000000
-    let c := mul (byte 2 word) 0x8040201008040201000000000000000
+  function scatterSigns (word : Uint256, first : Uint256, second : Uint256, third : Uint256) : Uint256 := do
+    let a := mul (byte first word) 0x804020100804020100000000000000000000000000000000000000000000000
+    let b := mul (byte second word) 0x80402010080402010000000000000000000000000000000
+    let c := mul (byte third word) 0x8040201008040201000000000000000
     return (bitAnd (bitOr (bitOr a b) c) 0x808080808080808080808080808080808080808080808080000000000000000)
-
-  function advance (carry : Uint256) : Uint256 := do
-    return (sub carry 0x1818181818181818181818181818181818181818181818180000000000000000)
 
   function reverseLanes (stream : Uint256) : Uint256 := do
     return (bitXor stream 0x0303030303030303030303030303030303030303030303030000000000000000)

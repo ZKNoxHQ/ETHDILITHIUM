@@ -13,7 +13,7 @@ import {
     MATRIX65_SIZE,
     MATRIX65_HASH
 } from "./ZKNOX_matrix65.sol";
-import {FORWARD65_PACKED, FORWARD65_SIZE, FORWARD65_HASH, FORWARD65_BOUNDED_CODE} from "./ZKNOX_forward65.sol";
+import {FORWARD65_PACKED, FORWARD65_SIZE, FORWARD65_HASH} from "./ZKNOX_forward65.sol";
 import {_kernelImage, _equalLongChallenge} from "./ZKNOX_kernels.sol";
 import {
     dilithiumCore1Packed65,
@@ -21,8 +21,9 @@ import {
     checkPubKeyCalldata65,
     KEY_BYTES65
 } from "./ZKNOX_dilithium65_core_packed.sol";
-import {dilithiumCore1DotCalldata65} from "./ZKNOX_dilithium65_core_dot.sol";
-import {BadPubKeyBlob} from "./ZKNOX_dilithium_core_packed.sol";
+import {FUSED65_PACKED, FUSED65_SIZE, FUSED65_HASH} from "./ZKNOX_fused65.sol";
+import {_parseHintCalldata65} from "./ZKNOX_dilithium65_core_dot.sol";
+import {BadLength, BadPubKeyBlob} from "./ZKNOX_dilithium_core_packed.sol";
 import {
     _shake256Prefix64Compact,
     shake256AnyCompact,
@@ -74,11 +75,9 @@ contract ZKNOX_dilithium65 is ISigVerifier {
         if (helper.codehash != F1600_CODEHASH) revert BadHelper();
         f1600Helper = helper;
         matrix65 = _deployKernel65(_matrixImage65());
-        // This constructor can afford the literal forward image. Levels
-        // 44 and 87 keep their original compressed helper.
-        bytes memory fw = FORWARD65_BOUNDED_CODE;
-        if (keccak256(fw) != FORWARD65_HASH) revert HelperCallFailed();
-        forward65 = _deployKernel65(fw);
+        // Expand once at creation. The forward kernel decodes a packed
+        // response row or transforms the raw challenge in the sixth slot.
+        forward65 = _deployKernel65(_kernelImage(FUSED65_PACKED, FUSED65_SIZE, FUSED65_HASH));
     }
 
     /**
@@ -202,10 +201,21 @@ contract ZKNOX_dilithium65 is ISigVerifier {
         view
         returns (bool)
     {
-        (bool ok, uint256[][] memory z, uint256[6] memory hintMasks) = dilithiumCore1DotCalldata65(signature);
-        if (!ok) {
-            return false;
+        (bool ok, uint256[6] memory hintMasks) = _parseHintCalldata65(signature[3248:3309]);
+        if (!ok) return false;
+
+        // Reserve six transform slots followed by one matrix row, as in
+        // _unpackZRotCalldata65. The helper expands z directly in its own
+        // scratch space, so no unpacked responses cross the call boundary.
+        uint256[][] memory z;
+        uint256 zs;
+        assembly ("memory-safe") {
+            z := mload(0x40)
+            mstore(0x40, add(z, 0x7980))
+            mstore(z, 0)
+            zs := add(z, 192)
         }
+        if (!_responses65(signature[48:3248], zs, forward65)) return false;
 
         // The first 96 bytes of the sixth split slot are free until the
         // forward transform. The original challenge stays in calldata.
@@ -218,7 +228,13 @@ contract ZKNOX_dilithium65 is ISigVerifier {
         // This call writes the input of the sixth transform into its slot.
         _sampleChallengeInPlace65(z, challenge, f1600Helper);
 
-        bytes memory wPrimeBytes = _matrixCore65(pk, z, hintMasks, matrix65, forward65);
+        address fw = forward65;
+        assembly ("memory-safe") {
+            ok := staticcall(gas(), fw, add(zs, 22528), 2048, add(zs, 20480), 4096)
+            ok := and(ok, eq(returndatasize(), 4096))
+        }
+        if (!ok) revert HelperCallFailed();
+        bytes memory wPrimeBytes = _matrixRows65(pk, zs, hintMasks, matrix65);
 
         // Both external overloads have validated all headers. Retain the
         // slice bound for inheriting contracts calling verifyInternal.
@@ -309,20 +325,15 @@ function _sampleChallengeInPlace65(uint256[][] memory z, bytes memory challenge,
             /* Zero guard terminates both batches even if the 128 available stream bytes are rejected. */
             calldatacopy(add(p, 136), calldatasize(), 64)
             let pos := add(p, 8)
-            let carry := 0x302f2e2d2c2b2a292827262524232221201f1e1d1c1b1a190000000000000000
-            let signPtr := p
-            let dst := add(cb, 1632)
-            for {} lt(dst, add(cb, 2016)) {
-                dst := add(dst, 192)
-            } {
-                let signWord := mload(signPtr)
-                signPtr := add(signPtr, 3)
+            let signWord := mload(p)
+            {
+                let carry := 0x302f2e2d2c2b2a292827262524232221201f1e1d1c1b1a190000000000000000
                 let samples := mload(pos)
                 for {} 1 {} {
                     let rejected :=
                         and(
-                            and(samples, 0x8080808080808080808080808080808080808080808080800000000000000000),
-                            not(add(samples, carry))
+                            0x8080808080808080808080808080808080808080808080800000000000000000,
+                            and(samples, not(add(carry, samples)))
                         )
                     if iszero(rejected) {
                         break
@@ -345,156 +356,332 @@ function _sampleChallengeInPlace65(uint256[][] memory z, bytes memory challenge,
                         ),
                         0x0808080808080808080808080808080808080808080808080000000000000000
                     )
-                carry := sub(carry, 0x1818181818181818181818181818181818181818181818180000000000000000)
                 samples := xor(samples, 0x0303030303030303030303030303030303030303030303030000000000000000)
                 {
                     let j := byte(0, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 0), pj, 8)
+                    mcopy(add(cb, 1632), pj, 8)
                     mcopy(pj, byte(0, signs), 8)
                 }
                 {
                     let j := byte(1, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 56), pj, 8)
+                    mcopy(add(cb, 1688), pj, 8)
                     mcopy(pj, byte(1, signs), 8)
                 }
                 {
                     let j := byte(2, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 48), pj, 8)
+                    mcopy(add(cb, 1680), pj, 8)
                     mcopy(pj, byte(2, signs), 8)
                 }
                 {
                     let j := byte(3, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 40), pj, 8)
+                    mcopy(add(cb, 1672), pj, 8)
                     mcopy(pj, byte(3, signs), 8)
                 }
                 {
                     let j := byte(4, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 32), pj, 8)
+                    mcopy(add(cb, 1664), pj, 8)
                     mcopy(pj, byte(4, signs), 8)
                 }
                 {
                     let j := byte(5, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 88), pj, 8)
+                    mcopy(add(cb, 1720), pj, 8)
                     mcopy(pj, byte(5, signs), 8)
                 }
                 {
                     let j := byte(6, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 80), pj, 8)
+                    mcopy(add(cb, 1712), pj, 8)
                     mcopy(pj, byte(6, signs), 8)
                 }
                 {
                     let j := byte(7, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 72), pj, 8)
+                    mcopy(add(cb, 1704), pj, 8)
                     mcopy(pj, byte(7, signs), 8)
                 }
                 {
                     let j := byte(8, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 64), pj, 8)
+                    mcopy(add(cb, 1696), pj, 8)
                     mcopy(pj, byte(8, signs), 8)
                 }
                 {
                     let j := byte(9, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 120), pj, 8)
+                    mcopy(add(cb, 1752), pj, 8)
                     mcopy(pj, byte(9, signs), 8)
                 }
                 {
                     let j := byte(10, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 112), pj, 8)
+                    mcopy(add(cb, 1744), pj, 8)
                     mcopy(pj, byte(10, signs), 8)
                 }
                 {
                     let j := byte(11, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 104), pj, 8)
+                    mcopy(add(cb, 1736), pj, 8)
                     mcopy(pj, byte(11, signs), 8)
                 }
                 {
                     let j := byte(12, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 96), pj, 8)
+                    mcopy(add(cb, 1728), pj, 8)
                     mcopy(pj, byte(12, signs), 8)
                 }
                 {
                     let j := byte(13, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 152), pj, 8)
+                    mcopy(add(cb, 1784), pj, 8)
                     mcopy(pj, byte(13, signs), 8)
                 }
                 {
                     let j := byte(14, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 144), pj, 8)
+                    mcopy(add(cb, 1776), pj, 8)
                     mcopy(pj, byte(14, signs), 8)
                 }
                 {
                     let j := byte(15, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 136), pj, 8)
+                    mcopy(add(cb, 1768), pj, 8)
                     mcopy(pj, byte(15, signs), 8)
                 }
                 {
                     let j := byte(16, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 128), pj, 8)
+                    mcopy(add(cb, 1760), pj, 8)
                     mcopy(pj, byte(16, signs), 8)
                 }
                 {
                     let j := byte(17, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 184), pj, 8)
+                    mcopy(add(cb, 1816), pj, 8)
                     mcopy(pj, byte(17, signs), 8)
                 }
                 {
                     let j := byte(18, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 176), pj, 8)
+                    mcopy(add(cb, 1808), pj, 8)
                     mcopy(pj, byte(18, signs), 8)
                 }
                 {
                     let j := byte(19, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 168), pj, 8)
+                    mcopy(add(cb, 1800), pj, 8)
                     mcopy(pj, byte(19, signs), 8)
                 }
                 {
                     let j := byte(20, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 160), pj, 8)
+                    mcopy(add(cb, 1792), pj, 8)
                     mcopy(pj, byte(20, signs), 8)
                 }
                 {
                     let j := byte(21, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 216), pj, 8)
+                    mcopy(add(cb, 1848), pj, 8)
                     mcopy(pj, byte(21, signs), 8)
                 }
                 {
                     let j := byte(22, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 208), pj, 8)
+                    mcopy(add(cb, 1840), pj, 8)
                     mcopy(pj, byte(22, signs), 8)
                 }
                 {
                     let j := byte(23, samples)
                     let pj := add(cb, shl(3, j))
-                    mcopy(add(dst, 200), pj, 8)
+                    mcopy(add(cb, 1832), pj, 8)
+                    mcopy(pj, byte(23, signs), 8)
+                }
+                pos := add(pos, 24)
+            }
+            {
+                let carry := 0x1817161514131211100f0e0d0c0b0a0908070605040302010000000000000000
+                let samples := mload(pos)
+                for {} 1 {} {
+                    let rejected :=
+                        and(
+                            0x8080808080808080808080808080808080808080808080800000000000000000,
+                            and(samples, not(add(carry, samples)))
+                        )
+                    if iszero(rejected) {
+                        break
+                    }
+                    let mask := xor(rejected, sub(rejected, 1))
+                    pos := add(pos, 1)
+                    samples := xor(samples, and(xor(samples, or(shl(8, samples), byte(31, mload(pos)))), mask))
+                }
+                let signs :=
+                    and(
+                        or(
+                            or(
+                                mul(
+                                    byte(3, signWord),
+                                    0x0804020100804020100000000000000000000000000000000000000000000000
+                                ),
+                                mul(byte(4, signWord), 0x080402010080402010000000000000000000000000000000)
+                            ),
+                            mul(byte(5, signWord), 0x08040201008040201000000000000000)
+                        ),
+                        0x0808080808080808080808080808080808080808080808080000000000000000
+                    )
+                samples := xor(samples, 0x0303030303030303030303030303030303030303030303030000000000000000)
+                {
+                    let j := byte(0, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1824), pj, 8)
+                    mcopy(pj, byte(0, signs), 8)
+                }
+                {
+                    let j := byte(1, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1880), pj, 8)
+                    mcopy(pj, byte(1, signs), 8)
+                }
+                {
+                    let j := byte(2, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1872), pj, 8)
+                    mcopy(pj, byte(2, signs), 8)
+                }
+                {
+                    let j := byte(3, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1864), pj, 8)
+                    mcopy(pj, byte(3, signs), 8)
+                }
+                {
+                    let j := byte(4, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1856), pj, 8)
+                    mcopy(pj, byte(4, signs), 8)
+                }
+                {
+                    let j := byte(5, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1912), pj, 8)
+                    mcopy(pj, byte(5, signs), 8)
+                }
+                {
+                    let j := byte(6, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1904), pj, 8)
+                    mcopy(pj, byte(6, signs), 8)
+                }
+                {
+                    let j := byte(7, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1896), pj, 8)
+                    mcopy(pj, byte(7, signs), 8)
+                }
+                {
+                    let j := byte(8, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1888), pj, 8)
+                    mcopy(pj, byte(8, signs), 8)
+                }
+                {
+                    let j := byte(9, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1944), pj, 8)
+                    mcopy(pj, byte(9, signs), 8)
+                }
+                {
+                    let j := byte(10, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1936), pj, 8)
+                    mcopy(pj, byte(10, signs), 8)
+                }
+                {
+                    let j := byte(11, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1928), pj, 8)
+                    mcopy(pj, byte(11, signs), 8)
+                }
+                {
+                    let j := byte(12, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1920), pj, 8)
+                    mcopy(pj, byte(12, signs), 8)
+                }
+                {
+                    let j := byte(13, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1976), pj, 8)
+                    mcopy(pj, byte(13, signs), 8)
+                }
+                {
+                    let j := byte(14, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1968), pj, 8)
+                    mcopy(pj, byte(14, signs), 8)
+                }
+                {
+                    let j := byte(15, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1960), pj, 8)
+                    mcopy(pj, byte(15, signs), 8)
+                }
+                {
+                    let j := byte(16, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1952), pj, 8)
+                    mcopy(pj, byte(16, signs), 8)
+                }
+                {
+                    let j := byte(17, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 2008), pj, 8)
+                    mcopy(pj, byte(17, signs), 8)
+                }
+                {
+                    let j := byte(18, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 2000), pj, 8)
+                    mcopy(pj, byte(18, signs), 8)
+                }
+                {
+                    let j := byte(19, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1992), pj, 8)
+                    mcopy(pj, byte(19, signs), 8)
+                }
+                {
+                    let j := byte(20, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 1984), pj, 8)
+                    mcopy(pj, byte(20, signs), 8)
+                }
+                {
+                    let j := byte(21, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 2040), pj, 8)
+                    mcopy(pj, byte(21, signs), 8)
+                }
+                {
+                    let j := byte(22, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 2032), pj, 8)
+                    mcopy(pj, byte(22, signs), 8)
+                }
+                {
+                    let j := byte(23, samples)
+                    let pj := add(cb, shl(3, j))
+                    mcopy(add(cb, 2024), pj, 8)
                     mcopy(pj, byte(23, signs), 8)
                 }
                 pos := add(pos, 24)
             }
             refill := gt(pos, add(p, 135))
-            let signsLast := mload(p)
+            let signsLast := signWord
             {
                 let j := byte(0, mload(pos))
                 let pj := add(cb, shl(3, xor(j, 3)))
@@ -555,6 +742,40 @@ function _matrixCore65(
     }
     if (!ok) revert HelperCallFailed();
 
+    return _matrixRows65(key, zs, hintMasks, matrix);
+}
+
+/// @dev The checked signature slice covers all five rows. Each call includes
+/// four ignored bytes before its row so the helper can use constant offsets.
+/// A normal norm rejection is distinct from a failed or truncated call.
+function _responses65(bytes calldata response, uint256 zs, address forward) view returns (bool ok) {
+    if (response.length != 3200) revert BadLength();
+    assembly ("memory-safe") {
+        function decode(p, src, kernel) -> valid {
+            calldatacopy(p, src, 644)
+            let success := staticcall(gas(), kernel, p, 644, p, 4096)
+            valid := and(success, eq(returndatasize(), 4096))
+            if iszero(valid) {
+                if iszero(and(success, and(eq(returndatasize(), 32), eq(mload(p), 1)))) {
+                    mstore(0, 0x914d75c0) // HelperCallFailed()
+                    revert(28, 4)
+                }
+            }
+        }
+        let src := sub(response.offset, 4)
+        ok := decode(zs, src, forward)
+        if ok { ok := decode(add(zs, 4096), add(src, 640), forward) }
+        if ok { ok := decode(add(zs, 8192), add(src, 1280), forward) }
+        if ok { ok := decode(add(zs, 12288), add(src, 1920), forward) }
+        if ok { ok := decode(add(zs, 16384), add(src, 2560), forward) }
+    }
+}
+
+function _matrixRows65(bytes calldata key, uint256 zs, uint256[6] memory hintMasks, address matrix)
+    view
+    returns (bytes memory wPrimeBytes)
+{
+    bool ok = true;
     // The kernel consumes one hint mask in the first unused length word
     // of A and emits 128 packed bytes directly into the hash preimage.
     // The 32 bytes preceding the length word are reserved for mu.

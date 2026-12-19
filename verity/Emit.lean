@@ -176,31 +176,34 @@ partial def reduceTree (op : String) (xs : List E) : Except String E := do
     let r ← reduceTree op (xs.drop k)
     if op == "or" then inlineWord combine_model [l,r] else return .call "and" [l,r]
 
-def rowCase (n : Nat) : Except String (Nat × List S) := do
+def rowCase (n : Nat) : Except String S := do
   let mut code := [YulStmt.let_ "w" (.call "calldataload" [.ident "j"])]
   let xs := (List.range n).map fun i => YulExpr.ident s!"x{i}"
   for i in List.range n do
-    code := code ++ [.let_ s!"x{i}" (← inlineWord oneHot_model [.ident "w",.lit i])]
+    code := code ++ [.let_ s!"x{i}" (← inlineWord oneHot_model [.ident "w",.lit (32-n+i)])]
   let mut order := [YulExpr.ident "curr"]
   if n >= 5 then
     let ones := (256^n - 1) / 255
-    let x := YulExpr.ident "x"
-    code := code ++ [.let_ "x" (.call "shr" [.lit (256-8*n),.ident "w"]),
-                     .let_ "y" (.call "shr" [.lit 8,x])]
+    let x := YulExpr.ident "w"
+    code := code ++ [.let_ "y" (.call "shr" [.lit 8,x])]
     order := order ++ [← inlineWord ordered_model [x,.ident "y",.hex ones,.hex (ones-1)]]
   else
     for (prev,next) in xs.zip xs.tail do
       order := order ++ [← inlineWord increasing_model [next,prev]]
-  return (n, code ++ [.assign "curr" (← reduceTree "and" order), .assign "m" (← reduceTree "or" xs)])
+  return .if_ (.call "eq" [.ident "n", .lit n]) (code ++ [
+    .assign "curr" (← reduceTree "and" order), .assign "m" (← reduceTree "or" xs),
+    .assign "valid" (.ident "curr"), .leave])
 
 def dispatchRows : Except String (List S) := do
-  let slowEnd := YulExpr.call "add" [.ident "j", .ident "n"]
-  let slowPath := [YulStmt.letMany ["okSlow","maskSlow"] (.call "slow" [.ident "j",slowEnd,.ident "curr"]),
+  let stop := offset "j" 32
+  let start := YulExpr.call "sub" [stop, .ident "n"]
+  let slowPath := [YulStmt.letMany ["okSlow","maskSlow"] (.call "slow" [start,stop,.ident "curr"]),
                    .assign "curr" (.ident "okSlow"), .assign "m" (.ident "maskSlow")]
-  -- Split by parity so both tables try their common widths first.
-  let even := YulStmt.switch (.ident "n") (← [6,4,8,10,2,12].mapM rowCase) (some slowPath)
-  let odd := YulStmt.switch (.ident "n") (← [5,7,9,3,11,1,13].mapM rowCase) (some slowPath)
-  return [.switch (.call "and" [.ident "n",.lit 1]) [(0,[even])] (some [odd])]
+  -- Split by parity and leave on a match to avoid switch cleanup.
+  let odd ← [5,7,9,3,11,1,13].mapM rowCase
+  let even ← [6,4,8,10,2,12].mapM rowCase
+  return [.if_ (.call "and" [.ident "n",.lit 1]) (odd ++ slowPath ++ [
+    .assign "valid" (.ident "curr"), .leave])] ++ even ++ slowPath
 
 def emit (dir name : String) (code : List S) : IO Unit := do
   IO.FS.writeFile (dir ++ "/" ++ name ++ ".yul") (String.intercalate "\n" (ppStmts 0 code) ++ "\n")
@@ -224,27 +227,34 @@ def sample : Except String (List S) := do
   let bad ← inlineWord rejected_model [src,carry]
   let sel ← inlineWord suffix_model [.ident "rejected"]
   let moved ← inlineWord dropDraw_model [src,.ident "mask",.call "mload" [pos]]
-  let signs ← inlineWord scatterSigns_model [.ident "signWord"]
-  let step ← inlineWord advance_model [carry]
   let rev ← inlineWord reverseLanes_model [src]
   let lane ← inlineWord atLane_model [cb,.ident "j"]
   let finalLane ← inlineWord atLane_model [cb,.call "xor" [.ident "j",.lit 3]]
   let finalSign ← inlineWord lastSign_model [.ident "signsLast"]
-  let mut draws : List S := []
-  for i in List.range 24 do
-    let d := 8 * ((207+i) ^^^ 3) - 1632
-    draws := draws ++ [.block [
-      .let_ "j" (.call "byte" [.lit i,src]), .let_ "pj" lane,
-      .exprStmt (.call "mcopy" [.call "add" [.ident "dst",.lit d],.ident "pj",.lit 8]),
-      .exprStmt (.call "mcopy" [.ident "pj",.call "byte" [.lit i,.ident "signs"],.lit 8])]]
-  let batch : List S := [
-    .let_ "signWord" (.call "mload" [.ident "signPtr"]),
-    .assign "signPtr" (offset "signPtr" 3),
-    .let_ "samples" (.call "mload" [pos]),
-    .for_ [] (.lit 1) [] [
-      .let_ "rejected" bad, .if_ (.call "iszero" [.ident "rejected"]) [.exprStmt (.ident "break")],
-      .let_ "mask" sel, .assign "pos" (offset "pos" 1), .assign "samples" moved],
-    .let_ "signs" signs, .assign "carry" step, .assign "samples" rev]
+  -- Unrolling both batches keeps the carry masks, byte indices and
+  -- destination offsets constant. Read the sign word once, before
+  -- filtering draws. No sign bits beyond the first 49 are consumed.
+  let mut batches : List S := []
+  for k in List.range 2 do
+    let bits := (List.range 24).foldl
+      (fun x j => x + ((48-24*k-j) <<< (248-8*j))) 0
+    let signs ← inlineWord scatterSigns_model
+      [.ident "signWord",.lit (3*k),.lit (3*k+1),.lit (3*k+2)]
+    let mut draws : List S := []
+    for i in List.range 24 do
+      let d := 8 * ((207+24*k+i) ^^^ 3)
+      draws := draws ++ [.block [
+        .let_ "j" (.call "byte" [.lit i,src]), .let_ "pj" lane,
+        .exprStmt (.call "mcopy" [offset "cb" d,.ident "pj",.lit 8]),
+        .exprStmt (.call "mcopy" [.ident "pj",.call "byte" [.lit i,.ident "signs"],.lit 8])]]
+    let batch : List S := [
+      .let_ "carry" (.hex bits),
+      .let_ "samples" (.call "mload" [pos]),
+      .for_ [] (.lit 1) [] [
+        .let_ "rejected" bad, .if_ (.call "iszero" [.ident "rejected"]) [.exprStmt (.ident "break")],
+        .let_ "mask" sel, .assign "pos" (offset "pos" 1), .assign "samples" moved],
+      .let_ "signs" signs, .assign "samples" rev]
+    batches := batches ++ [.block (batch ++ draws ++ [.assign "pos" (offset "pos" 24)])]
   return [
     .assign "cNtt" (.call "add" [.ident "z",.hex 0x58a0]),
     .exprStmt (.call "mstore" [c,.lit 64]),
@@ -253,21 +263,18 @@ def sample : Except String (List S) := do
     .let_ "p" ptr,
     .assign "ok" (.call "staticcall" [.call "gas" [],.ident "helper",offset "challenge" 32,.lit 48,p,.lit 136]),
     .assign "ok" (.call "and" [.ident "ok",.call "eq" [.call "returndatasize" [],.lit 136]]),
-    .if_ (.ident "ok") [
+    .if_ (.ident "ok") ([
       .let_ "cb" (offset "cNtt" 32),
       .exprStmt (.call "mstore" [.lit 0,.hex (2^192 + 8380416 * 2^128)]),
       .comment "Zero guard terminates both batches even if the 128 available stream bytes are rejected.",
       .exprStmt (.call "calldatacopy" [offset "p" 136,.call "calldatasize" [],.lit 64]),
       .let_ "pos" (offset "p" 8),
-      .let_ "carry" (.hex 0x302f2e2d2c2b2a292827262524232221201f1e1d1c1b1a190000000000000000),
-      .let_ "signPtr" p, .let_ "dst" (offset "cb" 1632),
-      .for_ [] (.call "lt" [.ident "dst",offset "cb" 2016]) [.assign "dst" (offset "dst" 192)]
-        (batch ++ draws ++ [.assign "pos" (offset "pos" 24)]),
+      .let_ "signWord" (.call "mload" [p])] ++ batches ++ [
       .assign "refill" (.call "gt" [pos,offset "p" 135]),
-      .let_ "signsLast" (.call "mload" [p]), .block [
+      .let_ "signsLast" (.ident "signWord"), .block [
         .let_ "j" (.call "byte" [.lit 0,.call "mload" [pos]]), .let_ "pj" finalLane,
         .exprStmt (.call "mcopy" [offset "cb" 2016,.ident "pj",.lit 8]),
-        .exprStmt (.call "mcopy" [.ident "pj",finalSign,.lit 8])]]]
+        .exprStmt (.call "mcopy" [.ident "pj",finalSign,.lit 8])]])]
 
 
 /-! Each two-byte immediate is fully contained in a store. Offsets 32
@@ -312,6 +319,120 @@ def imageConstructor : Except String (List S) := do
     .exprStmt (.call "mcopy" [.ident "dst",.ident "recordPtr",
       .call "sub" [.call "mload" [.ident "image"],.lit 14333]])]
 
+
+/-! Packed front end for the level-65 forward transform. A 644-byte
+    call consists of four discarded bytes followed by a response row.
+    The extra bytes let every overlapping load start at a nonnegative
+    constant. Expand each 30-byte window directly into its final words.
+    The 2048-byte entry point for the challenge remains available. -/
+def packedWindow (i : Nat) : Except String S := do
+  let tail := i == 21
+  let read := fun j => YulExpr.call "calldataload" [.lit (30*i+j)]
+  let w ← if tail then inlineWord swapPairs_model [read 2, read 4]
+           else inlineWord gather_model [read 0,read 2,read 4]
+  let group ← if tail then inlineWord tail4_model [.ident "w",.hex (2^256-1)]
+              else inlineWord scatter_model [.ident "w"]
+  let u := 2^20
+  let hi := (u-197)*(1+u+u^2)
+  let bias := (hi-u-u^2+u^3+(if tail then 198*(u+u^2) else 0))*lanes
+  let check ← inlineWord normFlags_model [.ident "fieldsZ",.hex bias,.ident "bad"]
+  let mut body := [YulStmt.let_ "w" w,.let_ "fieldsZ" group]
+  for (shift,j) in ((if tail then [0] else [40,20,0] : List Nat).zipIdx) do
+    let x := if shift == 0 then YulExpr.ident "fieldsZ" else .call "shr" [.lit shift,.ident "fieldsZ"]
+    let index := 3*i+j
+    let multiple := if index < 8 then 7 else if index < 24 then 2048 else 0
+    let lifted := ((multiple+1)*8380417 + 2^19)*lanes
+    let out ← inlineWord unpackForward4_model [x, .hex lifted]
+    body := body ++ [.exprStmt (.call "mstore" [.lit (32*index),out])]
+  return .block (body ++ [.assign "bad" check])
+
+def normMask := (2^20+2^40+2^60)*lanes
+
+/-- Standalone Yul oracle. The linked EVM version falls through to the
+    NTT instead of returning the successful 2048-byte working buffer. -/
+def packedYul (blocks : List S) : List S :=
+  [.let_ "bad" (.lit 0)] ++ blocks ++
+  [.if_ (.call "and" [.ident "bad",.hex normMask]) [
+      .exprStmt (.call "mstore" [.lit 0,.lit 1]),
+      .exprStmt (.call "return" [.lit 0,.lit 32])],
+   .exprStmt (.call "return" [.lit 0,.lit 2048])]
+
+-- Emit only the pure subset present in the compiled expression tree.
+-- Constant work registers are below the accumulator. An inaccessible
+-- constant falls back to PUSH, which costs the same as DUP.
+abbrev Pool := List Nat
+def zConst (pool : Pool) (depth n : Nat) : Except String String := do
+  let i := pool.idxOf n
+  if i < pool.length && i+depth < 16 then return byteHex (0x80 + i+depth)
+  push n
+
+partial def zExpr (pool : Pool) (depth : Nat) : E → Except String String
+  | .lit n | .hex n => zConst pool depth n
+  | .ident "w" | .ident "fieldsZ" => do
+    unless 2 ≤ depth && depth ≤ 17 do throw "unreachable packed argument"
+    return byteHex (0x80 + depth-2)
+  | .call "calldataload" [.lit p] => do return (← push p) ++ "35"
+  | .call "mulmod" [x,y,m] => do
+    return (← zExpr pool depth m) ++ (← zExpr pool (depth+1) x) ++
+      (← zExpr pool (depth+2) y) ++ "09"
+  | .call op [a,b] => do
+    let some o := [("add","01"),("mul","02"),("sub","03"),("and","16"),
+                    ("or","17"),("xor","18"),("shr","1c")].lookup op
+      | throw ("unsupported packed op: " ++ op)
+    let (x,y) := if op == "shr" || op == "sub" || op == "add" then (b,a) else (a,b)
+    return (← zExpr pool depth x) ++ (← zExpr pool (depth+1) y) ++ o
+  | _ => throw "invalid packed word expression"
+
+partial def constantsOf : E → List Nat
+  | .hex n => [n]
+  | .call _ xs => xs.flatMap constantsOf
+  | _ => []
+
+def packedPool (blocks : List S) : Except String Pool := do
+  let some (.block [.let_ "w" w, .let_ "fieldsZ" g, .exprStmt (.call "mstore" [_,o]),
+        _,_,.assign "bad" f]) := blocks.head? | throw "no full packed window"
+  -- The last DUP slot is reachable only at depth two. Reserve it for
+  -- the first gather mask evaluated, then rank the rest by literal size.
+  let .call "add" [_,.call "add" [_,.call "and" [_,.hex first]]] := w
+    | throw "unexpected gather expression"
+  let some mask := (constantsOf o).getLast? | throw "missing coefficient mask"
+  let base := (8380417+2^19)*lanes
+  let pool := ((constantsOf f ++ constantsOf w ++ constantsOf g).eraseDups.erase first).erase mask
+  return [mask,base] ++ ((pool.mergeSort (fun a b => decide (a.log2 ≥ b.log2))).take 11) ++ [first]
+
+def packedBlock (pool : Pool) (stmt : S) : Except String String := do
+  let .block (.let_ "w" w :: .let_ "fieldsZ" g :: rest) := stmt
+    | throw "unexpected packed window"
+  let mut out ← zExpr pool 1 w
+  -- ADD and OR are commutative. Swap the last product with the dead
+  -- input word only when a final truncated MUL can consume it directly.
+  match g with
+  | .call "add" [a,.call "add" [.call "and" [.call "mul" [.call "and" [.ident "w",r],k],keep],
+                                  .call "add" [c,d]]] =>
+    out := out ++ (← zExpr pool 2 a) ++ (← zExpr pool 3 c) ++ "01" ++
+      (← zExpr pool 3 d) ++ "0190" ++ (← zExpr pool 3 r) ++ "16" ++
+      (← zExpr pool 3 k) ++ "02" ++ (← zExpr pool 3 keep) ++ "1601"
+  | .call "or" [_,_] =>
+    out := out ++ (← zExpr pool 2 g) ++ "9050"
+  | _ => throw "unexpected scatter expression"
+  for st in rest.dropLast do
+    let .exprStmt (.call "mstore" [.lit p,v]) := st | throw "unexpected response store"
+    out := out ++ (← zExpr pool 2 v) ++ (← push p) ++ "52"
+  let some (.assign "bad" (.call "or" [.ident "bad", .call "xor"
+      [.call "add" [.ident "fieldsZ",b], .call "sub" [hi,.ident "fieldsZ"]]])) := rest.getLast?
+    | throw "unexpected norm expression"
+  -- [bad, fields] -> [bad, fields, hi-fields] -> [bad, hi-fields, fields+b].
+  return out ++ "80" ++ (← zExpr pool 3 hi) ++ "0390" ++ (← zExpr pool 3 b) ++ "011817"
+
+def packedCode (blocks : List S) : Except String String := do
+  unless blocks.length == 22 do throw "incorrect packed input length"
+  let pool ← packedPool blocks
+  let mut out := ""
+  for n in pool.reverse do out := out ++ (← push n)
+  out := out ++ "5f"
+  for stmt in blocks do out := out ++ (← packedBlock pool stmt)
+  return out ++ (← push normMask) ++ "16"
+
 end Emit
 
 open Emit
@@ -329,3 +450,6 @@ def main (args : List String) : IO Unit := do
   emit dir "counts" [.let_ "d" widths, .let_ "badCounts" diff]
   emit dir "sample" (← unwrap sample)
   emit dir "image" (← unwrap imageConstructor)
+  let packed ← unwrap ((List.range 22).mapM packedWindow)
+  emit dir "packed" (packedYul packed)
+  IO.FS.writeFile (dir ++ "/packed.hex") ((← unwrap (packedCode packed)) ++ "\n")

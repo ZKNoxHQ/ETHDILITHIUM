@@ -3,8 +3,8 @@
 import Std.Tactic.BVDecide
 
 /-! Local arithmetic lemma for the specialized hint rows.
-    x is a right-aligned big-endian prefix. Word underflow at its high
-    end does not affect any observed bit. -/
+    The row is the low n bytes of x, in big-endian order. Arbitrary
+    preceding bytes do not affect any observed bit. -/
 
 namespace MLDSA65
 def packedOK (n : Nat) (x : BitVec 256) : Bool :=
@@ -23,7 +23,7 @@ def strict (n : Nat) (x : BitVec 256) : Bool :=
 set_option maxHeartbeats 2000000
 theorem validSizes (w : BitVec 256) :
     ([5,6,7,8,9,10,11,12,13] : List Nat).all (fun n =>
-      let x := w >>> (256-8*n)
+      let x := w
       packedOK n x == strict n x) = true := by
   simp [packedOK, strict, List.range_succ, adjacent]
   all_goals bv_decide

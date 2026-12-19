@@ -43,10 +43,10 @@ private theorem weq (x y : BitVec 256) : (word x == word y) = (y == x) := by
     exact congrArg word h.symm
 
 /-- At the arguments constructed by the row dispatcher, the executable
-    Verity predicate accepts exactly the strictly increasing byte prefixes. -/
+    Verity predicate accepts exactly the strictly increasing byte suffixes. -/
 theorem ordered_correct (w : BitVec 256) (n : Nat)
     (hn : n ∈ [5,6,7,8,9,10,11,12,13]) (s : Verity.ContractState) :
-    let x := w >>> (256-8*n)
+    let x := w
     let u := BitVec.ofNat 256 ((256^n - 1) / 255)
     Response65.ordered (word x) (word (x >>> 8)) (word u) (word (u-1)) s =
       .success (strict n x) s := by
@@ -91,6 +91,32 @@ theorem counts_correct (w : BitVec 256) (s : Verity.ContractState) :
       (bitAnd (bitOr (word x) (word d)) (word 0x808080808080)) s = _
     rw [wor, wand]
 
+/-- For any input and any bias, folding the addition into the unpacking
+    constant preserves the Verity result and state modulo 2^256. -/
+theorem unpackForward4_correct (v bias : Uint256) (s : Verity.ContractState) :
+    let base : Uint256 := 0x000000000087e001000000000087e001000000000087e001000000000087e001
+    Response65.unpackForward4 v (base + bias) s =
+      (do let z ← Response65.unpack4 v
+          pure (z + bias) : Verity.Contract Uint256) s := by
+  intro base
+  let x := bitAnd v 0x00000000000fffff00000000000fffff00000000000fffff00000000000fffff
+  change Verity.ContractResult.success ((base + bias) - x) s =
+    Verity.ContractResult.success ((base - x) + bias) s
+  apply congrArg (fun y => Verity.ContractResult.success y s)
+  apply Uint256.add_right_cancel (c := x)
+  rw [Uint256.sub_add_cancel_left, Uint256.add_comm (base - x) bias,
+      Uint256.add_assoc, Uint256.sub_add_cancel_left, Uint256.add_comm]
+
+-- Exact constants selected by packedWindow for the three ranges of words.
+theorem packedLifts :
+    [0, 7, 2048].all (fun (k : Nat) =>
+      let lanes := (2^256-1) / (2^64-1)
+      ((k+1)*8380417 + 2^19)*lanes ==
+        0x000000000087e001000000000087e001000000000087e001000000000087e001 + k*8380417*lanes) = true := by
+  decide
+
+#print axioms packedLifts
+#print axioms unpackForward4_correct
 #print axioms counts_correct
 #print axioms ordered_correct
 end MLDSA65

@@ -223,6 +223,19 @@ def put(offset):
     op(store)
 
 
+def twiddle(k):
+    # Exact Q0.64 recovery from nttInvPhaseTailTb. The upper half
+    # of each lane is scaled by q and rotated by one lane.
+    push(k)
+    op(mul)
+    dup("hi")
+    op(band)
+    dup("Qshift")
+    op(9)
+    dup("lo")
+    op(band)
+
+
 def butterfly(a, b, s, d, k=0, lift=0, diff_first=False, next_lift=0, dst=None):
     # With the right operand on top, the first result replaces the
     # left operand. The second result consumes the originals.
@@ -247,16 +260,7 @@ def butterfly(a, b, s, d, k=0, lift=0, diff_first=False, next_lift=0, dst=None):
         op(add)
     op(sub)
     if k:
-        # Exact Q0.64 recovery from nttInvPhaseTailTb. The upper half
-        # of each lane is scaled by q and rotated by one lane.
-        push(k)
-        op(mul)
-        dup("hi")
-        op(band)
-        dup("Qshift")
-        op(9)
-        dup("lo")
-        op(band)
+        twiddle(k)
         if next_lift:
             if next_lift > 80:
                 push(next_lift * Q * lanes)
@@ -320,6 +324,30 @@ for block in reversed(range(8)):
                 r = z + 4 * i
                 butterfly(name + str(j - 1), name + str(j), r, r + 2, tw[1 + i],
                           next_lift=80 if block == i == 0 else 0)
+    if level == "65" and block >= kept:
+        # Send each difference to memory while leaving all original
+        # operands in place. Two swaps then suffice for the four sums.
+        assert stack == [3, 2, 0, 1, 7, 6, 4, 5]
+        for i in range(4):
+            dup("max")
+            dup(1 + len(stack) - stack.index(i + 4))
+            dup(2 + len(stack) - stack.index(i))
+            if i >= 2:
+                dup("lift2")
+                op(add)
+            op(sub)
+            twiddle(tw[0])
+            put(offset + 32 * (i + 4))
+        for i in (0, 3, 1, 2):
+            if i in (0, 3):
+                swap(5)
+                stack[-1], stack[-6] = stack[-6], stack[-1]
+            assert set(stack[-2:]) == {i, i + 4}
+            del stack[-2:]
+            op(add)
+            put(offset + 32 * i)
+        assert not stack and h == len(fixed)
+        continue
     for i in (1, 2, 0, 3):
         lift = 0 if i < 2 or not block else 2
         if block >= kept and stack[-2:] == [i, i + 4]:
@@ -463,6 +491,63 @@ for col in columns:
     merge("r0", 0x200200400C02809, "sy", "res")
     take("res")
     put(offset(2))
+    if level == "65":
+        # Factor both pairs of odd outputs, with arithmetic modulo 2**256.
+        # Save two MULs per column, keeping both common products on stack.
+        assert stack[-4:] == ["d3", "d0", "d1", "d2"]
+        butterfly("d1", "d2", "p1", "b1")
+        # p0 = d0 + d3. Move p0 to the bottom, leaving d3 on top.
+        dup(3)
+        dup(5)
+        op(add)
+        swap(4)
+        # U = a * (p0 + p1). Replace d0 with U and form b0 = d0 - d3.
+        dup(5)
+        dup(4)
+        op(add)
+        push(a)
+        op(mul)
+        swap(4)
+        op(sub)
+        # [p0, U, p1, b1, b0]. V = b * (b0 - b1).
+        dup(2)
+        dup(2)
+        op(sub)
+        push(b)
+        op(mul)
+        # y1 = d * b0 + V, z1 = f * b1 + V.
+        swap(1)
+        push(d)
+        op(mul)
+        dup(2)
+        op(add)
+        swap(2)
+        push(f)
+        op(mul, add)
+        # [p0, U, p1, y1, z1]. Form y0 = U - c * p0.
+        swap(4)
+        push(c)
+        op(mul)
+        dup(4)
+        op(sub)
+        dup(1)
+        dup(3)
+        op(add)
+        put(offset(1))
+        op(sub)
+        put(offset(7))
+        # [z1, U, p1]. Form z0 = U + e * p1.
+        push(e)
+        op(mul, add)
+        dup(1)
+        dup(3)
+        op(add)
+        put(offset(3))
+        op(sub)
+        put(offset(5))
+        del stack[-4:]
+        assert h == len(fixed) + len(stack)
+        continue
     butterfly("d1", "d2", "p1", "d1")
     butterfly("d0", "d3", "p0", "d0")
     # Expand the final shared products by distributivity modulo 2**256.
@@ -781,6 +866,6 @@ def matrix_seed(code):
 
 if level == "65":
     seed = matrix_seed(code)
-    print('bytes constant MATRIX65_SEED = hex"' + pack(seed, 9).hex() + '";')
+    print('bytes constant MATRIX65_SEED = hex"' + pack(seed, 32).hex() + '";')
     print("bytes32 constant MATRIX65_SEED_HASH = 0x" + keccak(bytes(seed)).hex() + ";")
     print(f"uint256 constant MATRIX65_SEED_SIZE = {len(seed)};")

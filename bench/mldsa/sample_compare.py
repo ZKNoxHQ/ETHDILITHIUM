@@ -86,24 +86,27 @@ import re
 
 sampler = Path("src/ZKNOX_dilithium65.sol").read_text().split("function _sampleChallengeInPlace65")[1]
 packed = re.sub(r"\s+", "", sampler)
-part = packed.split("letsigns:=and(")[1].split("carry:=sub(")[0]
-factors = re.findall(r"mul\(byte\(([012]),signWord\),(0x[0-9a-f]+)\)", part)
-assert [n for n, _ in factors] == ["0", "1", "2"]
-mask = int(re.search(r",(0x[0-9a-f]+)\)$", part)[1], 16)
-for lane, (_, mult) in enumerate(factors):
-    for b in range(256):
-        expected = sum(((b >> j) & 1) << (251 - 64*lane - 8*j) for j in range(8))
-        assert ((b * int(mult, 16)) & mask) == expected
+parts = packed.split("letsigns:=and(")[1:]
+assert len(parts) == 2
+for batch, part in enumerate(parts):
+    part = part.split("samples:=xor(")[0]
+    factors = re.findall(r"mul\(byte\(([0-5]),signWord\),(0x[0-9a-f]+)\)", part)
+    assert [int(n) for n, _ in factors] == [3*batch+i for i in range(3)]
+    mask = int(re.search(r",(0x[0-9a-f]+)\)$", part)[1], 16)
+    for lane, (_, mult) in enumerate(factors):
+        for b in range(256):
+            expected = sum(((b >> j) & 1) << (251 - 64*lane - 8*j) for j in range(8))
+            assert ((b * int(mult, 16)) & mask) == expected
 
 # The tested bytes occupy the 24 most significant bytes of the word.
 # The least significant eight have a zero addend. Working from right
 # to left, each passing byte propagates zero carry. Thus the first
 # failing byte is detected exactly, regardless of earlier bytes.
-start = int(re.search(r"letcarry:=(0x[0-9a-f]+)", packed)[1], 16)
-step = int(re.search(r"carry:=sub\(carry,(0x[0-9a-f]+)\)", packed)[1], 16)
-assert "not(add(samples,carry))" in packed
-for batch in (0, 1):
-    values = (start - batch*step).to_bytes(32, "big")
+carries = re.findall(r"letcarry:=(0x[0-9a-f]+)", packed)
+assert len(carries) == 2
+assert packed.count("not(add(carry,samples))") == 2
+for batch, carry in enumerate(carries):
+    values = int(carry, 16).to_bytes(32, "big")
     assert values[24:] == bytes(8)
     for lane, addend in enumerate(values[:24]):
         bound = 207 + 24*batch + lane
@@ -111,4 +114,4 @@ for batch in (0, 1):
         for b in range(256):
             rejected = b & ~(b + addend) & 128
             assert bool(rejected) == (b > bound) == (b + addend >= 256)
-print("OK: 768 sign-byte projections and 12288 rejection/zero-carry cases")
+print("OK: 1536 sign-byte projections and 12288 rejection/zero-carry cases")

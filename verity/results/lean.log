@@ -1,4 +1,6 @@
 'MLDSA65.SamplePrefix.clear52' depends on axioms: [propext, Quot.sound]
+'MLDSA65.packedLifts' does not depend on any axioms
+'MLDSA65.unpackForward4_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
 'MLDSA65.counts_correct' depends on axioms: [propext, Classical.choice, Quot.sound, widths_ok._native.bv_decide.ax_1_8]
 'MLDSA65.ordered_correct' depends on axioms: [propext,
  Classical.choice,

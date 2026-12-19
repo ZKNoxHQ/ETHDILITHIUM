@@ -1,8 +1,8 @@
 Compiler run successful. Artifact(s) can be found in directory "out".
-MATRIX65_CODE 24218 bytes, keccak256 0xcd41886676ffe74c1768e661764fa26e0bde9af2091d3e310f917cd09bd365e7
+MATRIX65_CODE 24062 bytes, keccak256 0x4c9ec92a769d53422c16e5706f8197f40d922e6e15042ff8939bdff312670770
 OK: 2 matching extreme canonical differences
 OK: unrestricted 1026 matching 64-word outputs
 OK: canonical 1026 matching 64-word outputs
 OK: canonical split, unrestricted key 1026 matching 64-word outputs
 OK: 256 isolated hint bits, 3336 matching packed and full rows
-Row kernel execution gas, excluding intrinsic and caller overhead 40957
+Row kernel execution gas, excluding intrinsic and caller overhead 40865

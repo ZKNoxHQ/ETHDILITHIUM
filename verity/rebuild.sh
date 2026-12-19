@@ -42,7 +42,7 @@ lean -o Response65.olean Response65.lean
 if grep -q sorryAx axioms.log; then exit 1; fi
 lean --run Emit.lean generated
 cd "$root"
-cp "$build"/generated/{image.yul,sample.yul,phase.hex,phase.yul,windows.yul,tail.yul,rows.yul,counts.yul} verity/generated/
+cp "$build"/generated/{packed.hex,packed.yul,image.yul,sample.yul,phase.hex,phase.yul,windows.yul,tail.yul,rows.yul,counts.yul} verity/generated/
 python3 - <<'PYTHON'
 from pathlib import Path
 
@@ -56,10 +56,11 @@ for key in ("sample", "image"):
     source = source[:source.index(begin)+len(begin)]+"\n"+body+"\n        "+source[source.index(end):]
 target.write_text(source)
 PYTHON
-for unit in core_dot matrix65; do
+for unit in core_dot matrix65 fused65; do
     python3 "pythonref/ntt_mont/gen_$unit.py" 65 > "$build/$unit.sol"
 done
 cp "$build/core_dot.sol" src/ZKNOX_dilithium65_core_dot.sol
 cp "$build/matrix65.sol" src/ZKNOX_matrix65.sol
-forge fmt src/ZKNOX_dilithium65.sol src/ZKNOX_dilithium65_core_dot.sol src/ZKNOX_matrix65.sol
+cp "$build/fused65.sol" src/ZKNOX_fused65.sol
+forge fmt src/ZKNOX_fused65.sol src/ZKNOX_dilithium65.sol src/ZKNOX_dilithium65_core_dot.sol src/ZKNOX_matrix65.sol
 echo "Regenerated ML-DSA-65 from Verity $pin"

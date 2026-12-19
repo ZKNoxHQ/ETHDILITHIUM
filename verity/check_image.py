@@ -44,16 +44,17 @@ def program():
     body = (ROOT / "verity/generated/image.yul").read_text()
     # Deliberately use non-word-aligned, disjoint buffers. Return both
     # adjacent guard words to catch stores outside the runtime image.
-    source = """{
+    size = const("SIZE")
+    source = f"""{{
         let seed := 97
         let image := 12347
         mstore(seed, calldatasize())
         calldatacopy(add(seed,32),0,calldatasize())
-        mstore(image,24218)
-        mstore(add(image,24250),not(0))
-    """ + body + """
-        return(image,24282)
-    }"""
+        mstore(image,{size})
+        mstore(add(image,{size+32}),not(0))
+    """ + body + f"""
+        return(image,{size+64})
+    }}"""
     with TemporaryDirectory() as work:
         path = Path(work) / "Image.yul"
         path.write_text(source)
@@ -67,8 +68,8 @@ def main():
         raise RuntimeError("Run without -O so assertions are enabled")
     seed = decode(const("SEED"))
     expected = const("CODE")
-    assert len(seed) == const("SEED_SIZE") == 11256 and keccak(seed) == const("SEED_HASH")
-    assert len(expected) == const("SIZE") == 24218 and keccak(expected) == const("HASH")
+    assert len(seed) == const("SEED_SIZE") < 12218 and keccak(seed) == const("SEED_HASH")
+    assert len(expected) == const("SIZE") <= 24576 and keccak(expected) == const("HASH")
     assert decode(const("PACKED")) == expected
     evm = pyrevm.EVM(spec_id="CANCUN")
     target = "0x" + "22"*20

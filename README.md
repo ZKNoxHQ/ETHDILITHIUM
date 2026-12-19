@@ -48,10 +48,10 @@ Mean cold execution gas for 100 signed 32-byte digests with `verify(bytes,bytes3
 | Verifier | [7cf3811](https://github.com/ZKNoxHQ/ETHDILITHIUM/commit/7cf3811090c9fd675d10b377860d6c02a32d9340) | Current direct | Reduction | Current via ERC-1967 |
 |---|---:|---:|---:|---:|
 | ML-DSA-44 | 564,013.55 | 517,535.98 | 8.24% | 527,841.98 |
-| ML-DSA-65 | 657,362.28 | 615,224.27 | 6.41% | 631,087.27 |
+| ML-DSA-65 | 657,362.28 | 608,770.83 | 7.39% | 624,633.83 |
 | ML-DSA-87 | 908,899.64 | 863,406.57 | 5.01% | 891,782.57 |
 
-Compared with `b530378cbeba`, the [Verity changes](verity/README.md) save 2,817.40 execution gas on ML-DSA-65. The calldata floor leaves all 100 wallet receipts unchanged. Creation saves 324,722 gas. Measurements for 44 and 87 are from the original branch.
+The [third Verity pass](verity/README.md) saves 6,453.44 execution gas compared with `6a5aec6984b6` and 9,270.84 compared with `b530378cbeba` on ML-DSA-65. All 100 standalone wallet receipts remain at the calldata floor. Relative to the second pass, deployment costs 646,307 gas more and a norm failure in a late response row costs more to reject. Measurements for 44 and 87 are from the original branch.
 
 See [the reproduction commands](bench/mldsa/README.md) for paired execution and receipt measurements. `make bench` measures a Solidity caller and individual test inputs.
 
@@ -92,9 +92,9 @@ the SSTORE2 blob of ETHDilithium). The verifier runtime is 12,486 bytes.
 ## ML-DSA-65
 `src/ZKNOX_dilithium65.sol` verifies ML-DSA-65 (FIPS 204, k = 6, l = 5, tau = 49,
 gamma1 = 2^19, gamma2 = (q-1)/32, omega = 55, 3309-byte signatures) with the
-same machinery as the ML-DSA-44 verifier: the same NTT kernels and packed
-4x64-bit-lane layout, the same SHAKE256 helper binding. What is specific to
-the parameter set is in
+same 4x64-bit lane layout and SHAKE256 helper binding as ML-DSA-44.
+`src/ZKNOX_fused65.sol` contains the Verity response decoder linked to the
+forward NTT. The internal arithmetic references include
 `src/ZKNOX_dilithium65_core_dot.sol` (20-bit z decode by rotations, five-column
 dot matvec, DECISIONS.md ADR-013), `src/ZKNOX_dilithium65_core_packed.sol`
 (61-byte hints, 4-bit w1 with the gamma2 = (q-1)/32 Decompose, and the

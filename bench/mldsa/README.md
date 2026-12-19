@@ -1,6 +1,6 @@
 # ML-DSA verification on the EVM
 
-The three FIPS verifiers share a forward NTT kernel. Each parameter set has its own fused matrix product and inverse NTT kernel. The constructor deploys both kernels with immutable addresses. All transforms are recomputed from the existing expanded key and signature on every call. No per-key state or migration is required.
+ML-DSA-44 and 87 share a forward NTT kernel. ML-DSA-65 fuses response decoding and the forward NTT. Each parameter set has its own fused matrix product and inverse NTT kernel. The constructor deploys both kernels with immutable addresses. All transforms are recomputed from the existing expanded key and signature on every call. No per-key state or migration is required.
 
 ## Measuring this revision
 
@@ -8,7 +8,7 @@ See the [ML-DSA-65 Verity measurements and reproduction steps](../../verity/READ
 
 ### Specialized verification kernels
 
-- Both ports deploy the compressed forward schedule from 65. The response decoder maps a field f to q + gamma1 − f. Its 64-bit lanes lie in [8,249,346, 8,511,489] on 44 and [7,856,130, 8,904,705] on 87. The sampler produces canonical coefficients. Both therefore satisfy the strict bound of 2q required by the forward kernel.
+- Both ports deploy the standalone bounded forward schedule. The response decoder maps a field f to q + gamma1 − f. Its 64-bit lanes lie in [8,249,346, 8,511,489] on 44 and [7,856,130, 8,904,705] on 87. The sampler produces canonical coefficients. Both therefore satisfy the strict bound of 2q required by the forward kernel.
 - The response decoder handles twelve coefficients per full window, 27 bytes at 18 bits for 44 and 30 bytes at 20 bits for 87. The norm tests use the appropriate beta for each level. The original 44 decoder stays in the ETHDilithium path.
 - SampleInBall consumes batches of 20 accepted draws. A leading zero operation pads the 39 draws of 44. Level 87 uses exactly 60 draws. Both retain the full sponge refill path.
 - The matrix row kernel consumes its hint mask in the unused first header slot of the local copy. It returns 192 bytes of packed six-bit values on 44 or 128 bytes of four-bit values on 87 directly into the final SHAKE input. The 87 hint writer reuses a fixed four-iteration loop to fit under EIP-170.
@@ -19,10 +19,10 @@ See the [ML-DSA-65 Verity measurements and reproduction steps](../../verity/READ
 | Parameter set | Contract | Expanded key, bytes | Signature, bytes | Matrix runtime, bytes | Initcode with argument, bytes |
 |---|---|---:|---:|---:|---:|
 | ML-DSA-44 | [ZKNOX_dilithium](../../src/ZKNOX_dilithium.sol) | 21,216 | 2,420 | 23,334 | 42,829 |
-| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 24,218 | 42,346 |
+| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 24,062 | 41,567 |
 | ML-DSA-87 | [ZKNOX_dilithium87](../../src/ZKNOX_dilithium87.sol) | 67,680 | 4,627 | 24,516 | 44,709 |
 
-Use the existing Keccak-f[1600] helper address as the only constructor argument. Each verifier deploys its own matrix kernel followed by a 15,983-byte forward kernel. ML-DSA-65 reconstructs the matrix from a compressed template and embeds the forward image directly. The ML-DSA-87 matrix runtime has 60 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
+Use the existing Keccak-f[1600] helper address as the only constructor argument. Each verifier deploys its matrix kernel followed by a forward kernel of 15,983 bytes for levels 44 and 87 or 23,722 bytes for level 65. ML-DSA-65 reconstructs the matrix from a compressed template and expands the fused kernel once during creation. The ML-DSA-87 matrix runtime has 60 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
 
 Both verify overloads, setKey and the storage layout are unchanged. Deploy the new implementation through its constructor to populate the immutable addresses. Check any implementation codehash allowlist and test the wallet's own upgrade authorization. ETHDilithium retains its original response decoder. The gas comparison covers the three FIPS verifiers.
 
@@ -56,7 +56,7 @@ The suites of `test/oracle_*.t.sol` compare the three levels with references tha
 | `OracleSampleInBall` | `fips204.py` | 1,000 challenges per level |
 | `OracleE2E` | noble, cross-checked by `fips204.py` | 104 signature, message and context variants per level, both `verify` entries, SHAKE256 rate and 800-byte transcripts |
 
-The oracle harness deploys the same compressed forward image as the production verifiers. It uses the specialized FIPS decoder on level 44. SampleInBall checks the in-place sampler and the retained compact routine against the same independent vectors. The four-way Lean replay includes all 312 oracle variants.
+The oracle harness deploys the standalone forward transform used by levels 44 and 87. The [fused level-65 checks](../../verity/check_packed.py) compare both entries against this transform. It uses the specialized FIPS decoder on level 44. SampleInBall checks the in-place sampler and the retained compact routine against the same independent vectors. The four-way Lean replay includes all 312 oracle variants.
 
 Regenerate the deterministic vectors from a clean checkout and run the suites with the locked JavaScript dependencies.
 
@@ -75,6 +75,8 @@ forge test --match-path 'test/oracle_*' -vv
 
 ## Differential checks and batch costs
 
+The standalone forward microbenchmark in `stages.py` takes expanded inputs. Use the complete [Verity replay](../../verity/README.md) to measure the fused ML-DSA-65 path.
+
 Use Python 3.12 and put solc 0.8.30 on PATH. The following scripts operate locally. They compare full kernel outputs with the retained Solidity routines. The batch benchmark checks matching output hashes, measures both cold and warm starts and includes per-row copies. For each level it ends at the phase output to keep the arithmetic stages comparable. The matrix differential check additionally tests the complete deployed kernel against a scalar hint oracle. Caller memory is pre-expanded. Its results have a different scope from the validation execution table.
 
 ```bash
@@ -84,6 +86,7 @@ python bench/mldsa/inheritance65.py
 python pythonref/ntt_mont/check_hint16.py
 python bench/mldsa/forward_equivalence.py
 python bench/mldsa/forward_compare.py
+python verity/check_packed.py
 python bench/mldsa/decoder_compare.py
 python bench/mldsa/decoder4487_compare.py
 python bench/mldsa/sample_compare.py
@@ -104,11 +107,12 @@ set -e
 gen=pythonref/ntt_mont
 python "$gen/gen_ntt_dot.py" > src/ZKNOX_NTT_dilithium_dot.sol
 python "$gen/gen_forward65.py" > src/ZKNOX_forward65.sol
+python "$gen/gen_fused65.py" > src/ZKNOX_fused65.sol
 for level in 44 65 87; do
     python "$gen/gen_matrix65.py" "$level" > "src/ZKNOX_matrix$level.sol"
     python "$gen/gen_core_dot.py" "$level" > "src/ZKNOX_dilithium${level#44}_core_dot.sol"
 done
 python "$gen/gen_frames4487.py"
-forge fmt src/ZKNOX_NTT_dilithium_dot.sol src/ZKNOX_forward65.sol src/ZKNOX_matrix*.sol src/ZKNOX_dilithium*_core_dot.sol
+forge fmt src/ZKNOX_NTT_dilithium_dot.sol src/ZKNOX_forward65.sol src/ZKNOX_fused65.sol src/ZKNOX_matrix*.sol src/ZKNOX_dilithium*_core_dot.sol
 git diff -- src
 ```

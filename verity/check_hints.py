@@ -52,7 +52,7 @@ def compile_decoder():
     src = "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.25;\n" + core + """
 contract T {
     function hint(bytes calldata h) external pure returns(bool, uint256[6] memory) {
-        return _parseHintCalldata65(h);
+        return _parseHintCalldata65(h[32:]);
     }
 }
 """
@@ -74,7 +74,9 @@ def main():
     trials = Counter()
     for sig in cases():
         valid, masks = oracle(sig)
-        payload = selector + encode(["bytes"], [sig])
+        # The first row may read 31 bytes before h. Exercise a nonzero
+        # prefix by passing a longer byte slice to an inline harness.
+        payload = selector + encode(["bytes"], [b"\xa5"*32 + sig])
         ret = evm.message_call("0x"+"11"*20, address, payload, gas=7_000_000, is_static=True)
         assert ret[:32] == int(valid).to_bytes(32, "big"), sig.hex()
         if valid:

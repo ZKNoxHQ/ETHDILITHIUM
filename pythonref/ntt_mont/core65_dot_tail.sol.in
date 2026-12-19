@@ -94,12 +94,12 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
         ok := iszero(or(badCounts, gt(byte(31, counts), 55)))
         if ok {
             // Zero padding occupies [weight,55). Check it in two overlapping
-            // windows [0,32) and [23,55). Left-shift away every used byte.
-            // EVM shifts >= 256 yield zero, so a fully used window vanishes.
+            // windows [0,32) and [23,55). The second mask keeps the low
+            // min(256, 8*(55-weight)) bits, since shifts >= 256 yield zero.
             let weight := byte(31, counts)
             let bits := shl(3, weight)
             ok := iszero(
-                or(shl(bits, calldataload(start)), shl(mul(gt(bits, 184), sub(bits, 184)), calldataload(add(start, 23))))
+                or(shl(bits, calldataload(start)), and(not(shl(sub(440, bits), not(0))), calldataload(add(start, 23))))
             )
             // Generic rows include lengths 0 and 14..55. In a
             // strictly increasing row each one-hot bit exceeds the mask
@@ -153,25 +153,22 @@ function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint
                 // ROW_DISPATCH
                 valid := curr
             }
-            // The previous end is the next start, including for empty rows.
+            // Load a word ending at each cumulative count. The low n bytes
+            // are exactly the row. The signature has 3248 bytes before hBytes.
             let m
-            ok, m := row(start, byte(26, d), ok)
-            mstore(masks, m)
-            let e0 := add(start, byte(26, counts))
-            ok, m := row(e0, byte(27, d), ok)
-            mstore(add(masks, 32), m)
-            let e1 := add(start, byte(27, counts))
-            ok, m := row(e1, byte(28, d), ok)
-            mstore(add(masks, 64), m)
-            let e2 := add(start, byte(28, counts))
-            ok, m := row(e2, byte(29, d), ok)
-            mstore(add(masks, 96), m)
-            let e3 := add(start, byte(29, counts))
-            ok, m := row(e3, byte(30, d), ok)
-            mstore(add(masks, 128), m)
-            let e4 := add(start, byte(30, counts))
-            ok, m := row(e4, byte(31, d), ok)
+            let a := sub(start, 32)
+            ok, m := row(add(a, byte(31, counts)), byte(31, d), ok)
             mstore(add(masks, 160), m)
+            ok, m := row(add(a, byte(30, counts)), byte(30, d), ok)
+            mstore(add(masks, 128), m)
+            ok, m := row(add(a, byte(29, counts)), byte(29, d), ok)
+            mstore(add(masks, 96), m)
+            ok, m := row(add(a, byte(28, counts)), byte(28, d), ok)
+            mstore(add(masks, 64), m)
+            ok, m := row(add(a, byte(27, counts)), byte(27, d), ok)
+            mstore(add(masks, 32), m)
+            ok, m := row(add(a, byte(26, counts)), byte(26, counts), ok)
+            mstore(masks, m)
         }
     }
 }
