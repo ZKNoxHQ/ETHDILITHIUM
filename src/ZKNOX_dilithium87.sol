@@ -7,6 +7,7 @@
 pragma solidity ^0.8.25;
 
 import {
+    MATRIX87_BLOCK_BYTES,
     MATRIX87_SEED,
     MATRIX87_SEED_SIZE,
     MATRIX87_SEED_HASH,
@@ -60,6 +61,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
     bytes32 private constant ROTATED_CODEHASH87 = 0x06761ae3e9735f6f5975a80c0660d47b5c924fc0a92d922c2d23d0c8c048050b;
     bytes32 private constant V8_CODEHASH87 = 0x6ddf2ced9f45c4a38cc8f93e8a7c3c013e94a45b62c2c3896c7f269bb692b7dd;
     bytes32 private constant V9_CODEHASH87 = 0xb1b189d5daa3c09b526ca35ff5d782eed073108138a0c6188a3ebb89f47b23f9;
+    bytes32 private constant V10_CODEHASH87 = 0x3e87716e13b86e854910646d73f45764704a412f184c5ed1c6156da2b0cf140e;
     bytes32 private immutable selectedHash87;
 
     /// @notice the bound Keccak-f[1600] helper
@@ -78,7 +80,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
         bytes32 runtimeHash = helper.codehash;
         if (
             runtimeHash != F1600_CODEHASH && runtimeHash != ROTATED_CODEHASH87 && runtimeHash != V8_CODEHASH87
-                && runtimeHash != V9_CODEHASH87
+                && runtimeHash != V9_CODEHASH87 && runtimeHash != V10_CODEHASH87
         ) {
             revert BadHelper();
         }
@@ -492,9 +494,13 @@ function _matrixRowsAt87(bytes calldata key, uint256 zs, uint256 hintMasks, addr
 /// @dev Rebuild the first 62 dot-product blocks using a single template.
 /// The intermediate seed and the final runtime each have a pinned digest.
 function _matrixImage87() pure returns (bytes memory image) {
-    bytes memory seed = _inflate65(MATRIX87_SEED, MATRIX87_SEED_SIZE, MATRIX87_SEED_HASH);
-    image = _imageBuffer65(MATRIX87_SIZE);
+    bytes memory packed = MATRIX87_SEED;
+    // Keep the template beyond all 62 blocks until the final
+    // MCOPY moves the tail down in place.
+    image = _imageBuffer65(MATRIX87_BLOCK_BYTES);
+    bytes memory seed = _inflate65(packed, MATRIX87_SEED_SIZE, MATRIX87_SEED_HASH);
     assembly ("memory-safe") {
+        mstore(image, MATRIX87_SIZE)
         let dst := add(image, 32)
         let src := add(seed, 32)
         mcopy(dst, src, 111)

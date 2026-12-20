@@ -34,7 +34,7 @@ name = "Compiler"
 LAKE
 lean --version | grep 'version 4.36.0'
 lake build Verity.Macro Verity.Core.Model.DenoteFunctionCalls Compiler.CompilationModel Compiler.Yul.PrettyPrint
-cp "$src"/{Response65,Response44,Order,Order4487,Norm44,Norm87,Bridge,Emit,Emit44,ForwardImage,Image4487,Refill,Frames,ShakeTheta,ShakePacking,Draw4487,SamplePrefix,Compact65}.lean .
+cp "$src"/{Response65,Response44,Order,Order4487,Norm44,Norm87,Bridge,Emit,Emit44,ForwardImage,Image4487,Refill,Frames,HintDelta,Headers,ShakeTheta,ShakePacking,Draw4487,SamplePrefix,Compact65}.lean .
 export LEAN_PATH="$build/.lake/build/lib/lean:$build"
 {
     lean -o Order.olean Order.lean
@@ -55,10 +55,12 @@ export LEAN_PATH="$build/.lake/build/lib/lean:$build"
     lean ShakeTheta.lean
     lean ShakePacking.lean
     lean Frames.lean
+    lean HintDelta.lean
+    lean Headers.lean
 } | tee axioms.log
 if grep -q sorryAx axioms.log; then exit 1; fi
 cd "$root"
-cp "$build"/generated/{frames44.yul,frames65.yul,frames87.yul,packed.hex,packed.yul,forward.yul,refill.yul,image.yul,inflate.yul,sample.yul,draws.yul,draw.yul,draw.hex,phase.hex,phase.yul,windows.yul,tail.yul,rows.yul,counts.yul} verity/generated/
+cp "$build"/generated/{challengeLift.hex,challengeLift.yul,headers44.yul,headers65.yul,headers87.yul,frames44.yul,frames65.yul,frames87.yul,packed.hex,packed.yul,forward.yul,refill.yul,image.yul,inflate.yul,sample.yul,draws.yul,draw.yul,draw.hex,phase.hex,phase.yul,windows.yul,tail.yul,rows.yul,counts.yul} verity/generated/
 for level in 44 87; do
     cp "$build/generated/"{packed,draw}"$level".{hex,yul} "$build/generated/"{draws,image}"$level.yul" verity/generated/
 done

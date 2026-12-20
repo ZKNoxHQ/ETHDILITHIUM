@@ -1,6 +1,12 @@
 # VERSION.md — changelog
 
-## [unreleased] — 2026-12-20 — Verity V9 pour ML-DSA-44, 65 et 87
+## [unreleased] — 2026-12-20 — Verity V10 pour ML-DSA-44, 65 et 87
+
+La V10 économise 286 913 gas au déploiement des trois implémentations, des six noyaux et d’un seul module SHAKE. Sur les 100 condensats signés par niveau, la vérification à froid via ERC-1967 économise 84, 102 et 315 gas par rapport à `44f2d3e`. La limite de 600 000 gas transmis au proxy reste insuffisante pour ML-DSA-65. ML-DSA-87 reste au-dessus de 800 000 gas consommés.
+
+Le [rapport V10](verity/V10.md) détaille les mesures avec SHAKE V9 et V10, le surcoût des premiers rejets de norme pour les niveaux 44 et 65, et les vérifications de compatibilité. L’ABI, le stockage et le format des clés restent inchangés.
+
+## [V9] — 2026-12-20 — Verity V9 pour ML-DSA-44, 65 et 87
 
 Sur les 100 condensats signés par niveau, la V9 économise respectivement 2 514, 1 101 et 1 574 gas par vérification à froid par rapport à `a0bddbc`. Les trois implémentations, leurs six noyaux et le nouveau helper SHAKE commun coûtent ensemble 34 067 873 gas au déploiement, soit un gain de 366 508 gas.
 

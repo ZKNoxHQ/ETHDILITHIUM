@@ -473,6 +473,25 @@ def row4Offset : Nat := 0xc70639716326060cf3b00b13df378eca4cda4e10220992abf1094a
 theorem row4Bias : (row4Offset * 0x92e0bb0900ca2087) % (2^256) = (2^33)*lanes := by
   decide
 
+-- Both challenge paths arrive with the same 64 words at byte 32.
+-- Use the response lifts without the per-coefficient gamma subtraction.
+-- MLOAD leaves the live bias below the word. At the end of each run
+-- ADD consumes the bias directly, so no bias survives into the NTT.
+def challengeLift : Except String (List S × String) := do
+  let mut code := ""
+  let mut body := []
+  for (start,stop,bias) in [(0,8,7*8380417*lanes), (8,24,2048*8380417*lanes),
+                            (32,34,row4Offset)] do
+    code := code ++ (← push bias)
+    for i in [start:stop] do
+      let p := 32*(i+1)
+      let addr ← push p
+      let dup := if i+1 == stop then "" else "81"
+      code := code ++ addr ++ "51" ++ dup ++ "01" ++ addr ++ "52"
+      body := body ++ [YulStmt.exprStmt (.call "mstore"
+        [.lit p, .call "add" [.call "mload" [.lit p], .hex bias]])]
+  return (body,code)
+
 def packedWindow20 (lower i : Nat) : Except String S := do
   let tail := i == 21
   let read := fun j => YulExpr.call "calldataload" [.lit (30*i+j)]
@@ -652,6 +671,9 @@ open Emit
 def main (args : List String) : IO Unit := do
   let [dir] := args | throw (IO.userError "expected output directory")
   IO.FS.createDirAll dir
+  let (liftYul,liftCode) ← unwrap challengeLift
+  emit dir "challengeLift" liftYul
+  IO.FS.writeFile (dir ++ "/challengeLift.hex") (liftCode ++ "\n")
   emit dir "windows" (← unwrap ((List.range 7).mapM (fun i => window i false)))
   emit dir "tail" [← unwrap (window 0 true)]
   let phase ← unwrap matrixTail

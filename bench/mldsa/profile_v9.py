@@ -9,7 +9,7 @@ from statistics import mean
 from eth_abi import encode
 
 from osaka import anvil
-from warm65 import address, packed_image, payloads, PROXY, PROXY_CODE, SLOT, unhex
+from warm65 import address, helper_mode, packed_image, payloads, PROXY, PROXY_CODE, SLOT, unhex
 
 
 def profile(rpc, deploy, compiled, level, mode, rows, version):
@@ -65,16 +65,19 @@ def profile(rpc, deploy, compiled, level, mode, rows, version):
     return {key: mean(row[key] for row in traces) for key in traces[0]}
 
 
-def main(before, after, root):
+def main(before, after, root, revision="--v9"):
+    baseline, current = {"--v9": ("v8", "v9"), "--v10": ("v9", "v10")}[revision]
+    mode = helper_mode() or "1"
+    assert mode in ("1", baseline)
     with (root / "profile.csv").open("w") as stream:
         writer = csv.writer(stream, lineterminator="\n")
-        writer.writerow(["level", "stage", "v8_mean", "v9_mean", "saved", "v9_percent"])
+        writer.writerow(["level", "stage", baseline + "_mean", current + "_mean", "saved", current + "_percent"])
         for level in (44, 65, 87):
             with (root / str(level) / "execution.csv").open() as f:
                 rows = {r["input"]: r for r in csv.DictReader(f)}
             with anvil() as (rpc, deploy):
-                old = profile(rpc, deploy, before, level, "v8", rows, "previous")
-                new = profile(rpc, deploy, after, level, "1", rows, "current")
+                old = profile(rpc, deploy, before, level, baseline, rows, "previous")
+                new = profile(rpc, deploy, after, level, mode, rows, "current")
             for key, value in new.items():
                 writer.writerow([level, key, f"{old[key]:.2f}", f"{value:.2f}", f"{old[key]-value:.2f}",
                                  f"{value*100/new['total']:.2f}"])
@@ -84,4 +87,4 @@ def main(before, after, root):
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
-    main(*map(Path, sys.argv[1:]))
+    main(*map(Path, sys.argv[1:4]), *sys.argv[4:])

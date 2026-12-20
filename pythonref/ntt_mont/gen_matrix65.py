@@ -206,12 +206,12 @@ if kept:
     # most frequently used at high stack depth within DUP16 range.
     reg("lift6", 6 * Q * lanes)
     reg("lift12", 12 * Q * lanes)
+    reg("max", U)
     reg("phase_bias", phase_bias)
     reg("lift2", 2 * Q * lanes)
-    reg("Qshift", Q << 192)
-    reg("max", U)
-    reg("hi", U ^ (lanes * 0xFFFFFFFF))
     reg("lo", lanes * 0xFFFFFFFF)
+    reg("Qshift", Q << 192)
+    reg("hi", U ^ (lanes * 0xFFFFFFFF))
 else:
     # Each stored block has space for one more constant. Generate
     # repeated patterns by shifting and complementing earlier words.
@@ -262,7 +262,7 @@ def put(offset):
 def twiddle(k):
     # Exact Q0.64 recovery from nttInvPhaseTailTb. The upper half
     # of each lane is scaled by q and rotated by one lane.
-    if not kept and block and k == tw[0]:
+    if block >= kept and block and k == tw[0]:
         dup("root")
     else:
         push(k)
@@ -347,9 +347,14 @@ for block in reversed(range(8)):
     # uses ceil(2**64 * root / q) + 2048. Carry < 93q and rounding
     # leave phase error in (2**32, 2**64 / q), hence exact reduction.
     assert 2048 * Q > 2**32 and 2050 * 93 * Q < 2**64 // Q
-    if not kept:
-        # The last block uses the spare register for a common 80q lift.
+    if block >= kept:
+        # Reserve the modulus below the shared root. The final MULMOD
+        # consumes it directly. The last stored block at level 87 uses
+        # the spare register for a common 80q lift instead.
         if block:
+            dup("max")
+            fixed["outer_max"] = fixed["max"]
+            live("max")
             reg("root", tw[0])
         else:
             dup("lift2")
@@ -375,9 +380,10 @@ for block in reversed(range(8)):
         # Leave both operands on the stack for a later ADD.
         dup("max")
         dup(1 + len(stack) - stack.index(y))
-        dup(2 + len(stack) - stack.index(x))
         if lift:
             dup("lift2")
+        dup(2 + int(lift) + len(stack) - stack.index(x))
+        if lift:
             op(add)
         op(sub)
         twiddle(k)
@@ -518,8 +524,8 @@ for block in reversed(range(8)):
     sum_pair(3, 7, 3)
     write(3)
     sum_pair("s1", "s0", 0)
-    if not kept and block:
-        # Stack [root, column4, column0]. Store the sum first, then
+    if block:
+        # Stack [max, root, column4, column0]. Store the sum first, then
         # consume the cached twiddle directly on the last difference.
         assert stack == [4, 0]
         dup(1)
@@ -529,8 +535,6 @@ for block in reversed(range(8)):
         op(sub, mul)
         dup("hi")
         op(band)
-        dup("max")
-        swap(1)
         dup("Qshift")
         op(9)
         dup("lo")
@@ -538,6 +542,7 @@ for block in reversed(range(8)):
         put(offset + 128)
         stack.clear()
         del fixed["root"]
+        fixed["max"] = fixed.pop("outer_max")
     else:
         difference(0, 4, 4, tw[0])
         write(4)
@@ -966,10 +971,11 @@ def matrix_seed(code):
         packed.append(0)
         packed.extend(b"".join(f[j:j+3] for j in range(3, 30, 6)))
         packed.extend(f[30:])
-    return code[:HEADER] + template + packed + code[HEADER+stride*62:]
+    return code[:HEADER] + template + packed + code[HEADER+stride*62:], 62 * stride
 
 
-seed = matrix_seed(code)
+seed, block_bytes = matrix_seed(code)
+print(f"uint256 constant {name}_BLOCK_BYTES = {block_bytes};")
 print(f'bytes constant {name}_SEED = hex"' + pack_creation(seed).hex() + '";')
 print(f"bytes32 constant {name}_SEED_HASH = 0x" + keccak(bytes(seed)).hex() + ";")
 print(f"uint256 constant {name}_SEED_SIZE = {len(seed)};")

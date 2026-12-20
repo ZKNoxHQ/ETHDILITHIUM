@@ -3,7 +3,7 @@
 """Private 93-byte entry for the six packed ML-DSA-65 hint masks."""
 
 
-def hint_code(origin):
+def hint_code(origin, *, legacy=False):
     code = bytearray()
     labels = {}
     refs = []
@@ -31,8 +31,11 @@ def hint_code(origin):
     dest('hints')
     # The caller provides 32 bytes of ignored prefix, 55 index slots
     # and six cumulative counts. Subtract adjacent counts in parallel.
-    push((1<<256)//255)
-    op('80 6001 90 03')  # ones mask
+    if legacy:  # V9 bytecode reconstruction in the replay harness
+        push((1<<256)//255)
+        op('80 6001 90 03')  # ones mask
+    else:
+        push((1<<256)//255 - 1)  # low byte is zero
     op('6057 35 60d0 1c 80 6008 1c 81 03')  # c d
     op('80 82 17 65808080808080 16')
     op('6037 83 601f 1a 11 17')
@@ -54,7 +57,7 @@ def hint_code(origin):
     address('long')
     dest('ready')
     op('6001')
-    # [ones,mask,counts,widths,target,one] remain under each row.
+    # [mask,counts,widths,target,one] remain under each row.
     for i in range(6):
         address(i)
         op('83')
@@ -71,7 +74,11 @@ def hint_code(origin):
     op('35 90')
     # [ret,w,bits]. Validate the strict order using the low n
     # bytes only. No observation depends on the arbitrary prefix.
-    op('81 80 6008 1c 80 82 03 8b 90 03 18 18 19 88 16')
+    if legacy:
+        op('81 80 6008 1c 80 82 03 8b 90 03 18 18 19 88 16')
+    else:
+        # ~(x-y-ones) = y-x+mask. See HintDelta.orderMask.
+        op('81 80 6008 1c 81 81 03 8a 01 18 18 88 16')
     op('81 610100 03 1b')
     reject_if()
     # Each step is eight bytes. The target is a JUMPDEST for every

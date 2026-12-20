@@ -18,9 +18,13 @@ for level in (44, 87):
 /// @dev Rebuild the first 62 dot-product blocks using a single template.
 /// The intermediate seed and the final runtime each have a pinned digest.
 function _matrixImage{level}() pure returns (bytes memory image) {{
-    bytes memory seed = _inflate65(MATRIX{level}_SEED, MATRIX{level}_SEED_SIZE, MATRIX{level}_SEED_HASH);
-    image = _imageBuffer65(MATRIX{level}_SIZE);
+    bytes memory packed = MATRIX{level}_SEED;
+    // Keep the template beyond all 62 blocks until the final
+    // MCOPY moves the tail down in place.
+    image = _imageBuffer65(MATRIX{level}_BLOCK_BYTES);
+    bytes memory seed = _inflate65(packed, MATRIX{level}_SEED_SIZE, MATRIX{level}_SEED_HASH);
     assembly ("memory-safe") {{
+        mstore(image, MATRIX{level}_SIZE)
 {body}
     }}
     if (keccak256(image) != MATRIX{level}_HASH) revert HelperCallFailed();

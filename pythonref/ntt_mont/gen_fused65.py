@@ -3,7 +3,7 @@
 """Link the Verity response decoder with the statically scheduled forward NTT."""
 import sys
 from pathlib import Path
-from gen_forward65 import build, const
+from gen_forward65 import build
 from pack_kernel import pack_creation
 from eth_utils import keccak
 from hint65 import hint_code
@@ -50,14 +50,8 @@ def challenge(entry, suffix=""):
     assert len(out) == 21
     out.extend(draw)
     out.extend(b"\x5b")
-    # Reserve 32 bytes at the bottom of both NTT inputs for the sign
-    # table. The other 32 words need neither correction nor relocation.
-    row4 = (const("FW_BIAS") * pow(0x92E0BB0900CA2087, -1, 1 << 256)) % (1 << 256)
-    for start, end, bias in ((0, 8, const("Q4_7")), (8, 24, const("FW_PRE")), (32, 34, row4)):
-        out.extend(b"\x7f" + bias.to_bytes(32, "big"))
-        for j in range(start, end):
-            addr = push2(32*j + 32)
-            out.extend(addr + b"\x51\x81\x01" + addr + b"\x52")
+    # The Verity emitter shares the row-4 correction with the response path.
+    out.extend(bytes.fromhex((ROOT / "verity/generated/challengeLift.hex").read_text()))
     return bytes(out)
 
 
@@ -86,13 +80,15 @@ def link(packed, ntt, level="65"):
 def forward_seed(code):
     """Fold 56 full groups of four PUSH27 immediates in the forward NTT.
 
-    Each record stores u16 literal size, the literal, one DUP opcode,
-    and four 14-byte payloads. The next 138 bytes of output are generated
+    Collect all four 14-byte payloads per group at the front. The 56
+    literal records (u16 length, literal, DUP opcode) can then share
+    long MCOPY matches. Each 138-byte block of output is generated
     by the constructor. The final eight groups use mixed-width offsets
     and PUSH sizes and stay in the literal tail.
     """
     pos = 0
     data = bytearray()
+    roots = bytearray()
     for i in range(56):
         off = (63 - i) * 48
         p = code.index(b"\x02\x06\x61" + (off + 32).to_bytes(2, "big") + b"\x52", pos) - 27
@@ -108,13 +104,13 @@ def forward_seed(code):
             assert all(k[j] < 128 for j in (0, 8, 16, 24))
             assert code[p + a + 27:p + a + 33] == b"\x02\x06\x61" + (off + b).to_bytes(2, "big") + b"\x52"
             # The 13-byte shift in ForwardImage.lean recovers A B C D.
-            data.extend(k[:3] + k[16:19] + bytes(2) + k[8:11] + k[24:27])
+            roots.extend(k[:3] + k[16:19] + bytes(2) + k[8:11] + k[24:27])
         assert code[p + 68:p + 72] == link
         pos = p + 138
-    assert len(code) - pos >= 18  # word load on the last 14-byte payload
+    assert len(roots) == 56 * 56
     data.extend(code[pos:])
-    assert len(data) == len(code) - 56 * 79
-    return bytes(data)
+    assert len(roots) + len(data) == len(code) - 56 * 79
+    return bytes(roots + data)
 
 
 if __name__ == "__main__":

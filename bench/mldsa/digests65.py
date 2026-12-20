@@ -2,7 +2,6 @@
 """Paired cold execution over 1,024 additional deterministic Noble signatures."""
 import csv
 import json
-import os
 from pathlib import Path
 from statistics import mean
 import sys
@@ -11,14 +10,14 @@ from eth_abi import encode
 from eth_utils import keccak
 
 from limit65 import call, checked_limit
-from warm65 import IMPL, PROBES, PROXY, contracts, pair, unhex
+from warm65 import ARCHIVED, helper_mode, IMPL, PROBES, PROXY, contracts, pair, unhex
 
 
 def main(old, new, output, level=65):
     pk_bytes, sig_bytes = {44: (21216, 2420), 65: (38112, 3309), 87: (67680, 4627)}[level]
     print(f"ML-DSA-{level}")
     codes = [contracts(old, level, previous=True), contracts(new, level)]
-    packed = os.getenv('MLDSA65_PACKED') in ('1', 'v7', 'v8')
+    packed = helper_mode() == '1' or helper_mode() in ARCHIVED
     rows = []
     margins = {}
     for line in sys.stdin:

@@ -1,0 +1,12 @@
+Wallet32 direct max cold execution 802137 max forwarded 804979 margin counts {2842: 100}
+Wallet32 direct success at 799999 0 / 100
+Wallet32 direct success at 839999 100 / 100
+Wallet32 proxy max cold execution 830513 max forwarded 846102 margin counts {15570: 4, 15585: 3, 15577: 8, 15574: 9, 15582: 2, 15568: 3, 15580: 9, 15584: 5, 15578: 6, 15575: 6, 15567: 1, 15589: 4, 15581: 9, 15576: 5, 15586: 2, 15572: 4, 15587: 1, 15569: 3, 15579: 6, 15573: 5, 15583: 3, 15571: 1, 15565: 1}
+Wallet32 proxy success at 799999 0 / 100
+Wallet32 proxy success at 839999 0 / 100
+Digest32 direct max cold execution 802531 max forwarded 805402 margin counts {2871: 100}
+Digest32 direct success at 799999 0 / 100
+Digest32 direct success at 839999 100 / 100
+Digest32 proxy max cold execution 830967 max forwarded 846592 margin counts {15606: 3, 15621: 3, 15613: 7, 15610: 8, 15617: 8, 15604: 5, 15616: 7, 15619: 3, 15614: 6, 15609: 8, 15603: 1, 15612: 7, 15620: 4, 15625: 3, 15622: 2, 15608: 3, 15623: 1, 15605: 2, 15615: 8, 15618: 2, 15607: 3, 15611: 4, 15624: 1, 15601: 1}
+Digest32 proxy success at 799999 0 / 100
+Digest32 proxy success at 839999 0 / 100

@@ -31,8 +31,10 @@ def const(k):
 # Mode 3 keeps sums from scratch row zero until middle(0).
 # Exchange selected sums with the four most frequently used phase
 # constants. Keep all sums in DUP16 range until their last use.
-KEPT = (4, 3, 1, 2, 0, 6, 5, 7)
-ROTATE = {4: "low", 1: "scale", 2: "high", 0: "all", 6: "low", 5: "scale", 7: "high"}
+# The first column also keeps its difference for middle(1). Its
+# high-mask slot stays reachable at both uses of input 6.
+KEPT = (6, 4, 2, 1, 0, 5, 3, 7)
+ROTATE = {6: "high", 4: "low", 2: "scale", 1: "high", 0: "all", 5: "low", 3: "scale", 7: "high"}
 Q = 8380417
 M = const("DOT_M32")
 ALL = (1 << 256) - 1
@@ -172,11 +174,11 @@ def align(a, b):
 
 
 # First columns 2..7 feed only phase multipliers in the middle pass.
-# Evaluate 4808194 = -556/2841 mod q as an integer ratio. Scale the
-# other six residues by 2841 before phase extraction and compensate
+# Evaluate 4808194 = -3397/2285 mod q as an integer ratio. Scale the
+# other six residues by 2285 before phase extraction and compensate
 # with the inverse scale in the immediately following multipliers.
-S1 = 2841
-F1 = 556
+S1 = 2285
+F1 = 3397
 assert (4808194*S1+F1) % Q == 0
 
 
@@ -220,6 +222,10 @@ def first(j, fast, lifted):
 
     def write(v, i):
         if fast == 3 and index(v) == 2:
+            if i == 0 and j == KEPT[0]:
+                pair()
+                name(("kept", j), ("difference", j))
+                return
             # When the left operand is directly underneath the right,
             # store the difference of copies and add the originals.
             # Neither result needs a SWAP.
@@ -554,7 +560,7 @@ def opposite(k):
 SCALES = (
     ((677, 239), (2891, 2432), (4486, 4159), (1624, 1511)),
     ((3389, 2384), (7310, 2739), (3902, 21), (1315, -269)),
-    ((2190, 1169), (2319, 1762), (4766, 697), (1489, -29)),
+    ((2190, 1169), (5026, 205), (4766, 697), (1489, -29)),
     ((6391, 279), (5849, 3024), (2099, 624), (2647, 373)),
     ((3011, 1100), (3563, 1445), (3147, 2227), (1327, -360)),
     ((5646, 913), (1736, 153), (3319, 388), (3350, 893)),
@@ -630,6 +636,9 @@ def middle(j, fast, lifted=False):
     ]
 
     def x(k):
+        if fast == 3 and j == 1 and k == KEPT[0]:
+            dup(index(("difference", k)))
+            return
         if fast == 3 and j == 0 and k in KEPT:
             dup(index(("kept", k)))
             return
@@ -847,8 +856,12 @@ def build(fast, *, lifted=False):
         reg("q", Q)
         reg("all", ALL)
         reg("low", M)
-        reg("scale", Q << 192)
-        reg("high", ALL ^ M)
+        if fast == 3:
+            reg("high", ALL ^ M)
+            reg("scale", Q << 192)
+        else:
+            reg("scale", Q << 192)
+            reg("high", ALL ^ M)
     else:
         reg("high", ALL ^ M)
         reg("scale", Q << 192)
@@ -862,6 +875,9 @@ def build(fast, *, lifted=False):
         first(j, fast, lifted)
         if fast == 3 and j in KEPT:
             slot = ("kept", j)
+            if j == KEPT[0]:
+                live.append(slot)
+                slot = ("difference", j)
             if j in ROTATE:
                 # Swap each constant up as soon as its slot can hold a
                 # sum. This avoids spilling it as a large PUSH literal.

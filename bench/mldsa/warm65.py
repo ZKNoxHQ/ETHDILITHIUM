@@ -45,6 +45,8 @@ ARCHIVED = {
            "85194b76543d34418e186741914925afde0b9f4d21ed06c0ddecc26d0276867e"),
     "v8": ("6ddf2ced9f45c4a38cc8f93e8a7c3c013e94a45b62c2c3896c7f269bb692b7dd",
            "dbecdccef6df98907a184b88ab25dfe1655a1718cc1bb98ddbe8ccf58ed9d4ed"),
+    "v9": ("b1b189d5daa3c09b526ca35ff5d782eed073108138a0c6188a3ebb89f47b23f9",
+           "c256a74e6d7fafe85c5ff0cdca725846c43bb143a08f5014d2510b62e58c982f"),
 }
 
 

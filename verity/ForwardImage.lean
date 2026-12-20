@@ -36,13 +36,13 @@ theorem spread_lanes (a b c d : BitVec 23) (tail : BitVec 144) (trailer : BitVec
       0#1 ++ a ++ 0#41 ++ b ++ 0#41 ++ c ++ 0#41 ++ d ++ trailer := by
   bv_decide
 
--- With g records left, each input begins at gap+1, gap+15, gap+29
--- or gap+43 relative to dst. The last field is loaded before the store
--- to dst+104. Earlier records cannot overwrite the next record.
+-- Copy the 56 contiguous tables once to temporary scratch. Each
+-- remaining literal record then expands by 138 - 3 = 135 bytes.
+-- The two-byte length is consumed before copying a literal, and
+-- the one-byte link is read before writing the 138-byte block.
 theorem remaining_space (g : Nat) (hg : 1 ≤ g) :
-    let gap := g * 79 + 2
-    64 ≤ gap + 15 ∧ 100 ≤ gap + 29 ∧ 104 ≤ gap + 43 ∧
-    138 ≤ gap + 57 ∧ gap + 57 - 138 = (g-1)*79 := by
+    let gap := g * 135 + 2
+    138 ≤ gap + 1 ∧ gap + 1 - 138 = (g-1)*135 := by
   omega
 
 #print axioms spread_lanes
@@ -58,24 +58,23 @@ def forward : Except String (List S) := do
     .let_ "link" (.call "or" [.call "shl" [.lit 224,.hex 0x5200817a],
       .call "shl" [.lit 240,.call "byte" [.lit 0,.call "mload" [.ident "src"]]]])]
   for ((out,delta),i) in ([(0,32),(36,24),(72,8),(106,0)] : List (Nat × Nat)).zipIdx do
-    let input := YulExpr.call "mload" [offset "src" (1+14*i)]
-    -- The final record begins 81 bytes ahead of dst. Read its fourth
-    -- field before the connector at +104 overwrites bytes +124..135.
+    let input := YulExpr.call "mload" [offset "table" (14*i)]
     if i == 3 then
-      body := body ++ [.let_ "last" input, .exprStmt (.call "mstore"
+      body := body ++ [.exprStmt (.call "mstore"
         [offset "dst" 104,.call "shl" [.lit 240,.hex 0x527a]])]
     else if i > 0 then
       body := body ++ [.exprStmt (.call "mstore" [offset "dst" (out-4),.ident "link"])]
-    let value ← inlineWord spread_model [if i == 3 then .ident "last" else input, offset "base" delta]
+    let value ← inlineWord spread_model [input, offset "base" delta]
     body := body ++ [.exprStmt (.call "mstore" [offset "dst" out,value])]
   return [
-    .let_ "src" (offset "seed" 32),
+    .let_ "table" (offset "packed" 32),
+    .exprStmt (.call "mcopy" [.ident "table",offset "seed" 32,.lit 3136]),
+    .let_ "src" (offset "seed" 3168),
     .let_ "dst" (offset "image" 32),
     .for_ [.let_ "base" (.hex 0x0206610bd0)] (.call "gt" [.ident "base",.hex 0x0206610150])
       [.assign "base" (.call "sub" [.ident "base",.lit 48])]
-      (body ++ [.assign "src" (offset "src" 57),.assign "dst" (offset "dst" 138)]),
-    .exprStmt (.call "mcopy" [.ident "dst",.ident "src",
-      .call "sub" [.call "add" [offset "image" 32,.call "mload" [.ident "image"]],.ident "dst"]])]
+      (body ++ [.assign "table" (offset "table" 56),
+                .assign "src" (offset "src" 1),.assign "dst" (offset "dst" 138)])]
 
 #eval show IO Unit from do
   emit "generated" "forward" (← unwrap forward)

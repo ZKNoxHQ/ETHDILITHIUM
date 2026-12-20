@@ -50,13 +50,15 @@ def load_grev(e, addr):
     # Read each 16-bit pair with its upper and lower bytes exchanged.
     # The unaligned reads extend one byte past each end of the word.
     # Both external bytes are masked, even if a neighbour was overwritten.
+    # Select bytes from the two windows using their masked difference,
+    # leaving a stack slot for a repeated rho multiplier.
+    e.load(addr - 1)
+    e.dup(1)
     e.load(addr + 1)
+    e.xor()
     e.push(K8)
     e.and_()
-    e.load(addr - 1)
-    e.push(W256 ^ K8)
-    e.and_()
-    e.or_()
+    e.xor()
     swap_halves(e)
 
 
@@ -76,8 +78,8 @@ def swap_halves(e):
 class Packed(Base):
     """Cache repeated constants below the state, relative to its stack base."""
     base = 0
-    values = (160, 223, M64, W256 ^ K32, PAIR << 2, M64 << 128, K8, REP, M64 << 192,
-              W256 ^ K8, W256 ^ (PAIR << 129), REP ^ W256, W256 ^ K16, M02)
+    values = (160, 223, M64, W256 ^ K32, PAIR << 2, M64 << 128, PAIR << 38,
+              W256 ^ K16, K8, REP, REP ^ W256, W256 ^ (PAIR << 129), M64 << 192, M02)
 
     def initialize(self):
         self.base = 0
@@ -113,33 +115,40 @@ def pack_sponge(e, n=17, start=0):
     for k in range((start + pad) // 4, (n + pad + 3) // 4):
         addr = SCR + 32*k - 8*pad
         load_grev(e, addr)
-        e.store(addr)
+        if n == 17 and k == 4:
+            # Lane 16 is the only live cell of the last word. It maps
+            # directly to the top state word, so absorb it in place.
+            assert perm[-1][0] == 16
+            e.push(M64 << 192)
+            e.and_()
+            e.xor()
+        else:
+            e.store(addr)
+    if n < 17 and not start:
+        # The final partial window sets the terminal bit in lane 16.
+        e.push(0x80 << 216)
+        e.xor()
     # The G word uses only the low and third lanes. The other
     # row-1 lanes live in F. Skip swaps on untouched stack words.
     for i, lanes in enumerate(perm):
         cells = [(t, lane) for t, lane in enumerate(lanes)
-                 if (i or t % 2) and (start <= lane < n or (lane == 16 and not start))]
+                 if (i or t % 2) and start <= lane < min(n, 16)]
         if not cells:
             continue
         j = 6 - i
         if j:
             e.swap(j)
         for t, lane in cells:
-            if lane < n:
-                # The low cell can be taken from the high end of a
-                # shifted window. SHR avoids materializing a mask.
-                if t == 3:
-                    e.load(SCR + 8*lane)
-                    e.shr(192)
-                else:
-                    e.push(M64 << (192-64*t))
-                    e.load(SCR + 8*(lane-t))
-                    e.and_()
-                e.xor()
+            # The low cell can be taken from the high end of a
+            # shifted window. SHR avoids materializing a mask.
+            if t == 3:
+                e.load(SCR + 8*lane)
+                e.shr(192)
             else:
-                assert lane == 16 and not start
-                e.push(0x80 << (216-64*t))
-                e.xor()
+                e.push(M64 << (192-64*t))
+                e.load(SCR + 8*(lane-t))
+                e.and_()
+            e.xor()
         if j:
             e.swap(j)
 
@@ -272,9 +281,8 @@ def build():
     e.op(0x01, -1)
     e.push(0)
     e.store(OFF_SLOT)
-    e.dup(1)
     e.push(0x1F)
-    e.swap(1)
+    e.dup(2)
     e.push(SCR)
     e.op(0x01, -1)
     e.op(0x53, -2)

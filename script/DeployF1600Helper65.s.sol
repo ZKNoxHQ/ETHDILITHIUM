@@ -5,8 +5,8 @@ import {Script} from "../lib/forge-std/src/Script.sol";
 import {console} from "forge-std/Test.sol";
 
 /// Deploys the Keccak-f[1600] helper contract (raw runtime test/f1600_65.hex,
-/// 13,482 bytes, 2,696,400 gas code deposit) once per chain. All three
-/// V9 implementations bind it by code hash. Pass the printed address to
+/// 13,158 bytes, 2,631,600 gas code deposit) once per chain. All three
+/// V10 implementations bind it by code hash. Pass the printed address to
 /// the ML-DSA-44, 65 or 87 constructor. Run with --ffi.
 contract Script_Deploy_F1600_Helper65 is Script {
     function run() external returns (address helper) {
@@ -22,7 +22,7 @@ contract Script_Deploy_F1600_Helper65 is Script {
         vm.stopBroadcast();
         require(helper != address(0), "f1600-65: CREATE failed");
         require(
-            helper.codehash == 0xb1b189d5daa3c09b526ca35ff5d782eed073108138a0c6188a3ebb89f47b23f9,
+            helper.codehash == 0x3e87716e13b86e854910646d73f45764704a412f184c5ed1c6156da2b0cf140e,
             "unexpected code hash"
         );
         console.log("F1600 helper deployed at:", helper);

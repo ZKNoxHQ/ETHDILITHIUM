@@ -230,6 +230,31 @@ contract ArithmeticKernels44Test is ArithmeticFixture {
         legacy.verify("", "", sig, "");
     }
 
+    function test_v9HelperPinned() public {
+        string[] memory cmd = new string[](2);
+        cmd[0] = "cat";
+        cmd[1] = "test/f1600_65_v9.hex";
+        address rotated = address(0x4407);
+        vm.etch(rotated, vm.ffi(cmd));
+        ZKNOX_dilithium latest = new ZKNOX_dilithium(rotated);
+        assertEq(latest.f1600Helper(), rotated);
+        // Both SHAKE runtimes are supported at creation. Each verifier
+        // rejects switching to the other runtime on either overload.
+        bytes memory fastCode = rotated.code;
+        vm.etch(rotated, helper.code);
+        vm.etch(helper, fastCode);
+        bytes memory sig = new bytes(2420);
+        ZKNOX_dilithium legacy = ZKNOX_dilithium(verifier);
+        vm.expectRevert(ZKNOX_dilithium.BadHelper.selector);
+        latest.verify("", bytes32(0), sig);
+        vm.expectRevert(ZKNOX_dilithium.BadHelper.selector);
+        latest.verify("", "", sig, "");
+        vm.expectRevert(ZKNOX_dilithium.BadHelper.selector);
+        legacy.verify("", bytes32(0), sig);
+        vm.expectRevert(ZKNOX_dilithium.BadHelper.selector);
+        legacy.verify("", "", sig, "");
+    }
+
     function setUp() public {
         helper = F1600Helper.deploy(vm);
         _locate(address(new ZKNOX_dilithium(helper)));
@@ -317,6 +342,31 @@ contract ArithmeticKernels87Test is ArithmeticFixture {
         string[] memory cmd = new string[](2);
         cmd[0] = "cat";
         cmd[1] = "test/f1600_65_v8.hex";
+        address rotated = address(0x8707);
+        vm.etch(rotated, vm.ffi(cmd));
+        ZKNOX_dilithium87 latest = new ZKNOX_dilithium87(rotated);
+        assertEq(latest.f1600Helper(), rotated);
+        // Both SHAKE runtimes are supported at creation. Each verifier
+        // rejects switching to the other runtime on either overload.
+        bytes memory fastCode = rotated.code;
+        vm.etch(rotated, helper.code);
+        vm.etch(helper, fastCode);
+        bytes memory sig = new bytes(4627);
+        ZKNOX_dilithium87 legacy = ZKNOX_dilithium87(verifier);
+        vm.expectRevert(ZKNOX_dilithium87.BadHelper.selector);
+        latest.verify("", bytes32(0), sig);
+        vm.expectRevert(ZKNOX_dilithium87.BadHelper.selector);
+        latest.verify("", "", sig, "");
+        vm.expectRevert(ZKNOX_dilithium87.BadHelper.selector);
+        legacy.verify("", bytes32(0), sig);
+        vm.expectRevert(ZKNOX_dilithium87.BadHelper.selector);
+        legacy.verify("", "", sig, "");
+    }
+
+    function test_v9HelperPinned() public {
+        string[] memory cmd = new string[](2);
+        cmd[0] = "cat";
+        cmd[1] = "test/f1600_65_v9.hex";
         address rotated = address(0x8707);
         vm.etch(rotated, vm.ffi(cmd));
         ZKNOX_dilithium87 latest = new ZKNOX_dilithium87(rotated);

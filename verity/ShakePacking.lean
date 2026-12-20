@@ -21,6 +21,19 @@ def pairedReads (left : Octet) (x : Word) (right : Octet) : Word :=
   let minus := left ++ x.extractLsb' 8 248
   (plus &&& highBytes) ||| (minus &&& ~~~highBytes)
 
+-- V10 keeps one byte mask on the EVM stack and selects with XOR.
+def maskedDifference (left : Octet) (x : Word) (right : Octet) : Word :=
+  let plus := x.extractLsb' 0 248 ++ right
+  let minus := left ++ x.extractLsb' 8 248
+  minus ^^^ ((minus ^^^ plus) &&& highBytes)
+
+theorem equalToV9 (left right : Octet) (x : Word) :
+    maskedDifference left x right = pairedReads left x right := by
+  simp only [pairedReads, maskedDifference, highBytes]
+  bv_decide
+
+#print axioms equalToV9
+
 def swapHalves (x : Word) : Word :=
   x ^^^ (((x ^^^ (x >>> 16)) &&& ~~~highHalves) * 0x10001)
 

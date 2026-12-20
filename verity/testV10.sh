@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Run from a checkout at this revision or the source ZIP.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+unset PYTHONOPTIMIZE MLDSA65_BASE_V6 MLDSA_BASE_V7 MLDSA_BASE_V8 MLDSA_BASE_V9
+export FOUNDRY_PROFILE=default
+logs="$PWD/out/v10"
+mkdir -p "$logs/extras"
+extra=$logs/extras
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+base=44f2d3e8358fd598a1800b60e4533ce2e3cbb738
+if [[ -d referenceV9/src ]]; then
+    reference="$PWD/referenceV9"
+else
+    git archive "$base" src | tar -xf - -C "$tmp"
+    reference="$tmp"
+fi
+python3 bench/mldsa/forward_equivalence.py | tee "$extra/forward.log"
+python3 verity/check_windows.py | tee "$extra/windows.log"
+python3 verity/check_v10_words.py | tee "$extra/words.log"
+python3 verity/check_packed44.py | tee "$extra/permutation44.log"
+for n in 44 65 87; do
+    python3 verity/check_packed.py "$n" | tee "$extra/packed$n.log"
+    python3 verity/check_image.py "$n" | tee "$extra/image$n.log"
+    python3 bench/mldsa/matrix_equivalence.py "$reference/src/ZKNOX_matrix$n.sol" | tee "$extra/symbolic$n.log"
+    python3 bench/mldsa/matrix_compare.py --compact "$reference" --level "$n" | tee "$extra/matrix$n.log"
+done
+python3 verity/check_phase.py | tee "$extra/phase65.log"
+python3 bench/mldsa/phase4487.py | tee "$extra/phase4487.log"
+python3 verity/check_hints.py | tee "$extra/hints65.log"
+python3 verity/check_hints4487.py "$reference" | tee "$extra/hints4487.log"
+python3 verity/check_draw4487.py | tee "$extra/draw.log"
+python3 verity/refill_cost.py "$reference" | tee "$extra/refill.log"
+python3 test/f1600_replay/packed65.py | tee "$extra/helper.log"
+if [[ ${1:-} == --components ]]; then exit 0; fi
+if [[ ! -d js/node_modules ]]; then
+    (cd js && npm ci --ignore-scripts)
+fi
+MLDSA65_PACKED=v9 bash bench/mldsa/replay_all.sh --v10 "$reference" "$logs/reuse" | tee "$logs/reuse.log"
+MLDSA65_PACKED=0 python3 bench/mldsa/negative/run.py > "$extra/negative-original.json"
+MLDSA65_PACKED=0 python3 bench/mldsa/trace/compare.py | tee "$extra/trace-original.log"
+export MLDSA65_PACKED=1
+bash bench/mldsa/replay_all.sh --v10 "$reference" "$logs" | tee "$logs/replay.log"
+python3 bench/mldsa/negative/run.py > "$extra/negative.json"
+python3 bench/mldsa/trace/compare.py | tee "$extra/trace.log"
+forge test -vv | tee "$extra/forge.log"

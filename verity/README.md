@@ -1,6 +1,6 @@
 # ML-DSA-65 in Verity, seventh optimization pass
 
-> Archived V7 measurements. See the [V9 report](V9.md) for the current code and reproduction commands.
+> Archived V7 measurements. See the [V10 report](V10.md) for the current code and reproduction commands.
 
 The wallet overload consumes **593,187.67 gas on average through the ERC-1967 proxy** and **577,324.67 directly** on 100 signed 32-byte digests. Both overloads stayed below 600,000 gas on these inputs and on 1,024 additional signed digests. The measured savings are 829 gas with the same helper and 3,052 gas with the new helper. Passing 599,999 gas to the proxy still fails on every wallet input in the reference sample because nested calls retain gas. A standalone wallet transaction still costs 1,364,881.20 gas on average.
 
@@ -101,7 +101,7 @@ Both overloads of `verify`, `setKey`, custom errors, internal verification overl
 ## What changed
 
 - **Response decoding.** The [Verity emitter](Emit.lean) keeps a common modulus available to the last two products in each response row. The [packed decoder](generated/packed.yul) now adds the extra lift only to words 32 and 33. These changes save 55 gas per signature.
-- **Forward transform.** Six columns use the identity `4808194 × 2841 ≡ −556 (mod 8380417)` in the [generated schedule](../pythonref/ntt_mont/gen_forward65.py). The next multipliers compensate for the scale. The [symbolic comparison](../bench/mldsa/forward_equivalence.py) bounds rounding and carries, then verifies all 128 compact output words modulo the required 192 bits. The new schedule saves 774 gas over the five responses and one challenge.
+- **Forward transform.** Six columns use the identity `4808194 × 2285 ≡ −3397 (mod 8380417)` in the [generated schedule](../pythonref/ntt_mont/gen_forward65.py). The next multipliers compensate for the scale. The [symbolic comparison](../bench/mldsa/forward_equivalence.py) bounds rounding and carries, then verifies all 128 compact output words modulo the required 192 bits. The V10 schedule retains one further difference on the stack.
 - **SHAKE256.** The [helper](../pythonref/gen_f1600_65.py) keeps each lane rotated by 32 bits between absorption blocks and reverses the bytes within each half. The three calls on a 32-byte digest use 21,454, 21,718 and 147,545 gas inside the helper. Together they save 2,223 gas. The core adapts [evgk's pq-ratchets contribution](https://github.com/MuncleUscles/pq-ratchets/commit/4cbbf925e33218d49451dcee0a054873360b7002) under MIT.
 - **Creation.** The [Verity inflater](generated/inflate.yul) expands pairs of literal and back-reference records for both arithmetic kernels and the SHAKE deployment. The [matrix constructor](generated/image.yul) processes two adjacent groups together. It expands 7,984 packed bytes into a 10,525-byte template that reconstructs the original 23,487-byte runtime. The 16,074-byte forward image expands to 20,385 bytes. Both arithmetic images and the SHAKE runtime are checked against their expected hashes. The verifier reuses scratch memory after creating the matrix.
 

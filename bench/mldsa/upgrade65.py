@@ -117,17 +117,19 @@ def audit_kernel(code, *, prefix=False):
             hints = int.from_bytes(code[raw+6:raw+8], "big")
             if level == 65:
                 from hint65 import hint_code
-                assert code[hints:] == hint_code(hints)
+                args = (hints,)
             else:
                 from hint4487 import hint_code
-                assert code[hints:] == hint_code(hints, str(level))
+                args = (hints, str(level))
+            assert code[hints:] in (hint_code(*args), hint_code(*args, legacy=True))
             code = code[:hints]
             raw += 8
         packed_draws = code[raw+1:raw+5] == bytes.fromhex("36608014")
         # Identify the aligned V9 schedule by its last in-place adjustment.
         # The byte-for-byte reconstruction below still checks every draw,
         # constant and load/store address for the selected schedule.
-        aligned = packed_draws and code[shared-10:shared] == bytes.fromhex("61044051810161044052")
+        lift = packed_draws and code[shared-9:shared] == bytes.fromhex("610440510161044052")
+        aligned = lift or packed_draws and code[shared-10:shared] == bytes.fromhex("61044051810161044052")
         base = 32 if aligned else 16
         if packed_draws:
             def literal(n):
@@ -173,7 +175,15 @@ def audit_kernel(code, *, prefix=False):
         # The new packed response decoder uses the same offset as draws.
         scaled_first = aligned or packed_draws and code[shared-10:shared] == bytes.fromhex("61043051810161043052")
         inplace = scaled_first or packed_draws and code[shared-10:shared] == bytes.fromhex("6104f05181016104f052")
-        for i in range(24):
+        if lift:
+            # V10 consumes the last copy of each bias and uses minimal PUSH widths.
+            for lo, hi, bias in [(0, 8, lanes*8380417*7), (8, 24, lanes*8380417*2048),
+                                 (32, 34, ((lanes << 33)*pow(0x92E0BB0900CA2087, -1, 1 << 256)) % (1 << 256))]:
+                expected += literal(bias)
+                for i in range(lo, hi):
+                    off = literal(32*(i+1))
+                    expected += off + bytes.fromhex("51" if i+1 == hi else "5181") + b"\x01" + off + b"\x52"
+        for i in range(0 if lift else 24):
             if i in (0, 8):
                 expected += b"\x7f" + (lanes * 8380417 * (7 if i == 0 else 2048)).to_bytes(32, "big")
             off = b"\x61" + (32*i + base*inplace).to_bytes(2, "big")
@@ -181,7 +191,7 @@ def audit_kernel(code, *, prefix=False):
                 expected += b"\x61" + (32*i+base).to_bytes(2, "big") + bytes.fromhex("518101") + off + b"\x52"
             else:
                 expected += off + bytes.fromhex("358101") + off + b"\x52"
-        if packed_draws:
+        if packed_draws and not lift:
             bias4 = ((lanes << 33) * pow(0x92E0BB0900CA2087, -1, 1 << 256)) % (1 << 256)
             if not inplace:
                 expected += bytes.fromhex("6101006103106103005e")
@@ -198,6 +208,8 @@ def audit_kernel(code, *, prefix=False):
         peak, height = audit_kernel(decoder, prefix=True)
         assert height >= 1
         live = (9 if compact else 6) if packed_draws else 2
+        if lift:
+            live -= 3  # All three bias registers have been consumed.
         peak = max(peak, height + 1, live + 3,
                    max(live, height - 1) + audit_kernel(code[shared+1:]))
         assert peak <= 1024

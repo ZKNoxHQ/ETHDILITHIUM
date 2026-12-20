@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Regenerate ML-DSA-44/87 row calls and key shape checks, then run forge fmt.
+"""Regenerate ML-DSA-44/65/87 row calls and key shape checks, then run forge fmt.
 
 Only the bodies inside the marked regions are replaced. Run from the repo root.
 """
@@ -11,22 +11,9 @@ SPLIT = 3080
 
 
 def check_headers(polys, suffix):
-    # A balanced OR tree tests the entire 256-bit header at each offset.
-    def tree(words):
-        if len(words) == 1:
-            return words[0]
-        n = len(words) // 2
-        return f"or({tree(words[:n])}, {tree(words[n:])})"
-
-    checks = [
-        f"xor(calldataload(add(p, mul({i}, POLY_BYTES{suffix}))), 32)"
-        for i in range(1, polys)
-    ]
-    checks.insert(0, "xor(calldataload(p), 32)")
-    checks.append(f"xor(calldataload(add(p, mul(KEY_POLYS{suffix}, POLY_BYTES{suffix}))), 64)")
-    return f"""// Validate all {polys} polynomial lengths and the tr header.
-            let p := key.offset
-            ok := iszero({tree(checks)})"""
+    # Share the same tree between two consecutive groups of polynomials.
+    body = Path(f"verity/generated/headers{suffix or '44'}.yul").read_text().rstrip()
+    return f"// Validate all {polys} polynomial lengths and the tr header.\n" + body
 
 
 def decoder(level):
@@ -128,7 +115,9 @@ if __name__ == "__main__":
         left = host.index("        // Place the last input", start)
     right = host.index("        ok := decode", left)
     verifier65.write_text(host[:left] + "        " + decoder("65") + "\n" + host[right:])
-    files = [verifier65]
+    packed65 = Path("src/ZKNOX_dilithium65_core_packed.sol")
+    update(packed65, check_headers(36, "65"))
+    files = [verifier65, packed65]
     for suffix, rows, slots, width in [("", 4, 5, 192), ("87", 8, 8, 128)]:
         verifier = Path(f"src/ZKNOX_dilithium{suffix}.sol")
         packed = verifier.with_name(verifier.stem + "_core_packed.sol")

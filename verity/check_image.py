@@ -64,19 +64,25 @@ def inflate(data):
     return bytes(out)
 
 
-def program():
+def program(inplace):
     body = (ROOT / f"verity/generated/image{suffix}.yul").read_text()
-    # Deliberately use non-word-aligned, disjoint buffers. Return both
-    # adjacent guard words to catch stores outside the runtime image.
+    # Test the original disjoint layout as well as constructor aliasing.
+    # In the latter the seed tail extends beyond the emitted runtime.
     size = const("SIZE")
+    gap = (62*stride + 63) & ~31
+    assert const("BLOCK_BYTES") == 62 * stride
+    assert 61*stride == size - const("SEED_SIZE") + 31*37
+    image, seed = (97, 97 + gap) if inplace else (12347, 97)
+    guard = seed + const("SEED_SIZE") + 32 if inplace else image + size + 32
     source = f"""{{
-        let seed := 97
-        let image := 12347
+        let seed := {seed}
+        let image := {image}
         mstore(seed, calldatasize())
         calldatacopy(add(seed,32),0,calldatasize())
         mstore(image,{size})
-        mstore(add(image,{size+32}),not(0))
+        mstore({guard},not(0))
     """ + body + f"""
+        mstore(add(image,{size+32}),mload({guard}))
         return(image,{size+64})
     }}"""
     with TemporaryDirectory() as work:
@@ -93,7 +99,9 @@ def verify_forward(seed, expected):
     size = len(expected)
     body = (ROOT / "verity/generated/forward.yul").read_text()
     source = f"""{{
-        let image := 97
+        let packed := 97
+        mstore(packed,3154)
+        let image := add(packed,3218)
         let seed := add(image, 4424)
         mstore(sub(image,32),not(0))
         mstore(image,{size})
@@ -101,6 +109,7 @@ def verify_forward(seed, expected):
         calldatacopy(add(seed,32),0,calldatasize())
         mstore(add(image,{size+32}),not(0))
     """ + body + f"""
+        if iszero(eq(mload(packed),3154)) {{ revert(0,0) }}
         return(sub(image,32),{size+96})
     }}"""
     with TemporaryDirectory() as work:
@@ -121,20 +130,20 @@ def verify_forward(seed, expected):
     run(seed, expected)
     for value in (0x000000, 0x7fffff, 0x555555, 0x2aaaaa):
         changed, want = bytearray(seed), bytearray(expected)
-        src = dst = 0
+        src, dst = 3136, 0
         for group in range(56):
             length = int.from_bytes(seed[src:src+2], "big")
             src += 2 + length
             dst += length
-            assert src + 4424 - dst == (56-group)*79 + 2
+            assert src + 4424 - dst == (56-group)*135 + 2
             for index, off in enumerate((0, 36, 72, 106)):
                 for lane, field in enumerate((0, 8, 3, 11)):
                     v = ((value ^ (16*group + 4*index + lane)) & 0x7fffff).to_bytes(3, "big")
-                    p = src + 1 + index*14 + field
+                    p = group*56 + index*14 + field
                     q = dst + off + 8*lane
                     assert seed[p:p+3] == expected[q:q+3]
                     changed[p:p+3] = want[q:q+3] = v
-            src += 57
+            src += 1
             dst += 138
         assert src + 4424 == dst
         run(changed, want)
@@ -151,6 +160,7 @@ def main():
         return bytes.fromhex(re.search(rf'FUSED{level}_{name}\s*=\s*hex"([a-f0-9]+)"', fused)[1])
 
     packed = forward("PACKED")
+    assert len(packed) >= 3154
     raw = inflate(packed)
     want = forward("CODE")
     pin = re.search(rf'FUSED{level}_SEED_HASH\s*=\s*0x([a-f0-9]+)', fused)[1]
@@ -162,12 +172,14 @@ def main():
     assert len(expected) == const("SIZE") <= 24576 and keccak(expected) == const("HASH")
     assert decode(const("PACKED")) == expected
     evm = pyrevm.EVM(spec_id="CANCUN")
-    target = "0x" + "22"*20
-    evm.insert_account_info(target, pyrevm.AccountInfo(code=program()))
+    targets = ("0x" + "22"*20, "0x" + "33"*20)
+    for inplace, target in enumerate(targets):
+        evm.insert_account_info(target, pyrevm.AccountInfo(code=program(inplace)))
 
     def run(data, want):
-        out = evm.message_call("0x"+"11"*20, target, bytes(data), gas=5_000_000, is_static=True)
-        assert out == len(want).to_bytes(32, "big") + bytes(want) + b"\xff"*32
+        for target in targets:
+            out = evm.message_call("0x"+"11"*20, target, bytes(data), gas=5_000_000, is_static=True)
+            assert out == len(want).to_bytes(32, "big") + bytes(want) + b"\xff"*32
 
     run(seed, expected)
     print(f"OK: {len(const('SEED'))} packed bytes, {len(seed)} seed bytes, "
