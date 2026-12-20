@@ -70,6 +70,7 @@ def program(inplace):
     # In the latter the seed tail extends beyond the emitted runtime.
     size = const("SIZE")
     saved = (6 if level == 87 else 5) * (314 - 56)
+    saved += 26*59 if level == 44 else 12*43
     gap = (const("BLOCK_BYTES") + 63) & ~31
     assert const("BLOCK_BYTES") == 62 * stride + saved
     assert 61*stride + saved == size - const("SEED_SIZE") + 31*37 + 2
@@ -103,7 +104,7 @@ def verify_forward(seed, expected):
         let packed := 97
         mstore(packed,3154)
         let image := add(packed,3218)
-        let seed := add(image, 4424)
+        let seed := add(image, 4416)
         mstore(sub(image,32),not(0))
         mstore(image,{size})
         mstore(seed,calldatasize())
@@ -129,14 +130,25 @@ def verify_forward(seed, expected):
         assert output == guard + size.to_bytes(32, "big") + bytes(want) + guard
 
     run(seed, expected)
+    # The constructor must overwrite every filler byte and stop at
+    # each descriptor boundary even if the following bytes are live.
+    changed = bytearray(seed)
+    previous = 0
+    for pos in (3136, 3140):
+        start, stop = unpack_from(">HH", seed, pos)
+        assert previous <= start < start+18 < stop <= len(seed)-3144-32
+        assert (stop-start) % 18 == 0
+        changed[3144+start+18:3144+stop] = bytes([0xff]) * (stop-start-18)
+        previous = stop
+    run(changed, expected)
     for value in (0x000000, 0x7fffff, 0x555555, 0x2aaaaa):
         changed, want = bytearray(seed), bytearray(expected)
-        src, dst = 3136, 0
+        src, dst = 3144, 0
         for group in range(56):
             length = int.from_bytes(seed[src:src+2], "big")
             src += 2 + length
             dst += length
-            assert src + 4424 - dst == (56-group)*135 + 2
+            assert src + 4416 - dst == (56-group)*135 + 2
             for index, off in enumerate((0, 36, 72, 106)):
                 for lane, field in enumerate((0, 8, 3, 11)):
                     v = ((value ^ (16*group + 4*index + lane)) & 0x7fffff).to_bytes(3, "big")
@@ -146,7 +158,7 @@ def verify_forward(seed, expected):
                     changed[p:p+3] = want[q:q+3] = v
             src += 1
             dst += 138
-        assert src + 4424 == dst
+        assert src + 4416 == dst
         run(changed, want)
     print("OK: 224 PUSH27 words, four alternate tables and in-place guard words")
 
@@ -179,7 +191,9 @@ def verify_inverse(seed, expected, run):
                 p += op-95
         assert p == dst+314 and roots == 9 and addresses == 16
         src, dst = src+56, p
-    assert seed[src:] == expected[dst:]
+    width, count, rest = (59, 26, 62) if level == 44 else (43, 12, 43)
+    assert seed[src:-rest] == expected[dst:-(count*width + rest)]
+    assert seed[-rest:] == expected[-rest:]
     for value in (0, 0xffffffffffffffff, 0x5555555555555555, 0xaaaaaaaaaaaaaaaa):
         changed, want = bytearray(seed), bytearray(expected)
         for pos, off in fields:
@@ -203,7 +217,7 @@ def main():
     raw = inflate(packed)
     want = forward("CODE")
     pin = re.search(rf'FUSED{level}_SEED_HASH\s*=\s*0x([a-f0-9]+)', fused)[1]
-    assert len(raw) + 56 * 79 == len(want) and keccak(raw).hex() == pin
+    assert len(raw) + 56 * 79 - 8 == len(want) and keccak(raw).hex() == pin
     verify_forward(raw, want)
     print(f"OK: {len(packed)} packed bytes, {len(raw)} seed bytes, {len(want)} fused runtime bytes")
     expected = const("CODE")

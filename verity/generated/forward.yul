@@ -1,6 +1,26 @@
 let table := add(packed, 32)
 mcopy(table, add(seed, 32), 3136)
-let src := add(seed, 3168)
+let src := add(seed, 3176)
+for {
+    let descriptor := add(seed, 3168)
+} lt(descriptor, src) {
+    descriptor := add(descriptor, 4)
+} {
+    let cursor := add(src, shr(240, mload(descriptor)))
+    let limit := add(src, shr(240, mload(add(descriptor, 2))))
+    let saved := mload(limit)
+    let w := mload(cursor)
+    for {
+        cursor := add(cursor, 18)
+    } lt(cursor, limit) {
+        cursor := add(cursor, 18)
+    } {
+        let wrap := shl(134, iszero(and(w, 0x1f00000000000000000000000000000000)))
+        w := add(add(w, 0x0100000000fffffffffffffff800000000000000000000000000000000), wrap)
+        mstore(cursor, w)
+    }
+    mstore(limit, saved)
+}
 let dst := add(image, 32)
 for {
     let base := 0x0206610bd0

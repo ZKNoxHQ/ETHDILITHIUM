@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Exercise the V11 signature staging Yul in dirty memory with a frame oracle."""
+"""Exercise the V12 signature staging Yul in dirty memory with a frame oracle."""
 from random import Random
 
 import pyrevm
@@ -25,7 +25,7 @@ def test(level, k, rows, c, step, pad, hint, cap):
     source = (GEN.parents[1] / "src" / f"ZKNOX_dilithium{suffix}.sol").read_text()
     block = source.split(f"// BEGIN VERITY SIGNATURE{level}")[1].split(f"// END VERITY SIGNATURE{level}")[0]
     generated = (GEN / f"signature{level}.yul").read_text()
-    assert "".join(block[block.index("function decode("):].split()) == "".join(generated.split())
+    assert "".join(block.split()) == "".join(generated.split())
     # Return the free pointer, challenge pointer and output arena on success.
     host = compile_yul(f"""
         {block}

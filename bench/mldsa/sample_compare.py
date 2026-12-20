@@ -86,7 +86,7 @@ draw = bytes.fromhex(Path("verity/generated/draw.hex").read_text())
 import re
 fused = Path("src/ZKNOX_fused65.sol").read_text()
 assert draw in bytes.fromhex(re.search(r'FUSED65_CODE\s*=\s*hex"([0-9a-f]+)"', fused)[1])
-evm.insert_account_info(address(12348), pyrevm.AccountInfo(code=draw + bytes.fromhex("6108006010f3")))
+evm.insert_account_info(address(12348), pyrevm.AccountInfo(code=draw + bytes.fromhex("6108006020f3")))
 rng = Random(65100)
 selector = keccak(text='eval(bytes,uint256)')[:4]
 
@@ -161,26 +161,21 @@ for batch, part in enumerate(parts):
             expected = sum(((b >> j) & 1) << (251 - 64*lane - 8*j) for j in range(8))
             assert ((b * int(mult, 16)) & mask) == expected
 
-# The tested bytes occupy the 24 most significant bytes of the word.
-# The least significant eight have a zero addend. Working from right
-# to left, each passing byte propagates zero carry. Thus the first
-# failing byte is detected exactly, regardless of earlier bytes.
-carries = re.findall(r"letcarry:=(0x[0-9a-f]+)", packed)
-assert len(carries) == 2
-assert packed.count("not(add(bounds,window))") == 1
-assert packed.count("filterDraws(pos,carry)") == 2
-assert "refill:=gt(pos,add(p,111))" in packed
+# Every passing byte has zero borrow, so the rightmost failing byte
+# is detected exactly. The last eight bounds are 255 and always pass.
+limits = re.findall(r"filterDraws\(pos,(0x[0-9a-f]+)\)", packed)
+assert len(limits) == 2
+assert packed.count("and(window,sub(bounds,window))") == 1
+assert packed.count("0x" + "80"*32 + ",and(window,sub(bounds,window))") == 1
 # The final sign moves from bit 200 to bit 59 (byte 24, bit 3).
 shift, mask = re.search(r"or\(signs,and\(shr\((\d+),signWord\),(0x[0-9a-f]+)\)\)", packed).groups()
 for b in range(256):
     assert (((b << 200) >> int(shift)) & int(mask, 16)) == ((b & 1) << 59)
-for batch, carry in enumerate(carries):
-    values = int(carry, 16).to_bytes(32, "big")
-    assert values[24:] == bytes(8)
-    for lane, addend in enumerate(values[:24]):
-        bound = 207 + 24*batch + lane
-        assert addend == 255-bound
+for batch, limit in enumerate(limits):
+    values = int(limit, 16).to_bytes(32, "big")
+    for lane, bound in enumerate(values):
+        assert bound == (207 + 24*batch + lane if lane < 24 else 255)
         for b in range(256):
-            rejected = b & ~(b + addend) & 128
-            assert bool(rejected) == (b > bound) == (b + addend >= 256)
-print("OK: 1536 sign-byte projections and 12288 rejection/zero-carry cases")
+            rejected = b & (bound - b) & 128
+            assert bool(rejected) == (b > bound) == (b + (255 - bound) >= 256)
+print("OK: 1536 sign-byte projections and 16384 rejection/zero-borrow cases")

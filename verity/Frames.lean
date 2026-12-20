@@ -77,6 +77,19 @@ theorem stageBounds (rows step c cap j : Nat) (hj : j < rows)
 
 #print axioms stageBounds
 
+-- Only the exceptional branch needs the first return word. STATICCALL
+-- already provided the success flag. Read scratch only after checking
+-- the length. A reverting kernel can never signal a normal rejection.
+def marker : Except String S := do
+  let valid ← inlineWord validOutput_model [.ident "success",
+    .call "eq" [.call "returndatasize" [],.lit 32]]
+  return .funcDef "verifyMarker" ["success"] [] [
+    .if_ valid [
+      .exprStmt (.call "returndatacopy" [.lit 0,.lit 0,.lit 32]),
+      .if_ (.call "eq" [.call "mload" [.lit 0],.lit 1]) [.leave]],
+    .exprStmt (.call "mstore" [.lit 0,.hex 0x914d75c0]),
+    .exprStmt (.call "revert" [.lit 28,.lit 4])]
+
 def checkedFrame (dst input : E) (size out : Nat) : Except String S := do
   let valid ← inlineWord validOutput_model [.ident "success",
     .call "eq" [.call "returndatasize" [],.lit out]]
@@ -85,7 +98,7 @@ def checkedFrame (dst input : E) (size out : Nat) : Except String S := do
     .let_ "success" (.call "staticcall" [.call "gas" [], .ident "kernel",
       input, .lit size, .ident "p", .lit out]),
     .if_ (.call "iszero" [valid]) [
-      .exprStmt (.call "verifyMarker" [.ident "success",.ident "p"]), .leave]]
+      .exprStmt (.call "verifyMarker" [.ident "success"]), .leave]]
 
 def signature (rows step pad k c hint cap : Nat) : Except String (List S) := do
   let base := rows * 3080
@@ -101,7 +114,7 @@ def signature (rows step pad k c hint cap : Nat) : Except String (List S) := do
   for j in List.range rows do
     body := body ++ [← checkedFrame (offset "first" (j*3080))
       (offset "first" (base + 32 + c - pad + j*step)) (step+pad) 3080]
-  return [.funcDef "decode" ["first","src","kernel"] ["ptr"] (body ++ [
+  return [← marker, .funcDef "decode" ["first","src","kernel"] ["ptr"] (body ++ [
     .exprStmt (.call "mstore" [.lit 64, offset "first" cap]),
     .exprStmt (.call "mstore" [offset "first" base, .lit c]),
     .assign "ptr" (offset "first" base)])]

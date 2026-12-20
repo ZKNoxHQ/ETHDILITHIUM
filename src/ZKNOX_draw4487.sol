@@ -18,14 +18,14 @@ function _prepareChallenge44(uint256 slot, bytes memory challenge, address helpe
         let p := add(slot, 1848)
         ok := staticcall(gas(), helper, add(challenge, 32), 32, p, 136)
         ok := and(ok, eq(returndatasize(), 136))
-        function filterDraws(start, bounds) -> cursor, window {
+        function filterDraws(start, bounds) -> window, cursor {
             cursor := start
             window := mload(start)
             for {} 1 {} {
                 let rejected :=
                     and(
                         0x8080808080808080808080808080808080808080808080808080808080808080,
-                        and(window, not(add(bounds, window)))
+                        and(window, sub(bounds, window))
                     )
                 if iszero(rejected) {
                     leave
@@ -43,8 +43,8 @@ function _prepareChallenge44(uint256 slot, bytes memory challenge, address helpe
             let pos := add(p, 8)
             let signWord := mload(p)
             {
-                let next, samples :=
-                    filterDraws(pos, 0x262524232221201f1e1d1c1b1a191817161514131211100f0000000000000000)
+                let samples, next :=
+                    filterDraws(pos, 0xd9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0ffffffffffffffff)
                 pos := next
                 mstore(
                     cb,
@@ -72,8 +72,8 @@ function _prepareChallenge44(uint256 slot, bytes memory challenge, address helpe
                 pos := add(pos, 24)
             }
             {
-                let next, samples :=
-                    filterDraws(pos, 0x0e0d0c0b0a090807060504030201000000000000000000000000000000000000)
+                let samples, next :=
+                    filterDraws(pos, 0xf1f2f3f4f5f6f7f8f9fafbfcfdfeffffffffffffffffffffffffffffffffffff)
                 pos := next
                 mstore(
                     add(cb, 64),
@@ -121,14 +121,14 @@ function _prepareChallenge87(uint256 slot, bytes memory challenge, address helpe
         let p := add(slot, 1848)
         ok := staticcall(gas(), helper, add(challenge, 32), 64, p, 136)
         ok := and(ok, eq(returndatasize(), 136))
-        function filterDraws(start, bounds) -> cursor, window {
+        function filterDraws(start, bounds) -> window, cursor {
             cursor := start
             window := mload(start)
             for {} 1 {} {
                 let rejected :=
                     and(
                         0x8080808080808080808080808080808080808080808080808080808080808080,
-                        and(window, not(add(bounds, window)))
+                        and(window, sub(bounds, window))
                     )
                 if iszero(rejected) {
                     leave
@@ -146,8 +146,8 @@ function _prepareChallenge87(uint256 slot, bytes memory challenge, address helpe
             let pos := add(p, 8)
             let signWord := mload(p)
             {
-                let next, samples :=
-                    filterDraws(pos, 0x3b3a393837363534333231302f2e2d2c2b2a292827262524232221201f1e1d1c)
+                let samples, next :=
+                    filterDraws(pos, 0xc4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3)
                 pos := next
                 mstore(
                     cb,
@@ -178,8 +178,8 @@ function _prepareChallenge87(uint256 slot, bytes memory challenge, address helpe
                 pos := add(pos, 32)
             }
             {
-                let next, samples :=
-                    filterDraws(pos, 0x1b1a191817161514131211100f0e0d0c0b0a0908070605040302010000000000)
+                let samples, next :=
+                    filterDraws(pos, 0xe4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeffffffffff)
                 pos := next
                 mstore(
                     add(cb, 64),

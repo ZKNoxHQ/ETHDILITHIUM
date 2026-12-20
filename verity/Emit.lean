@@ -210,6 +210,43 @@ def unwrap {α} : Except String α → IO α
   | .error msg => throw (IO.userError msg)
 
 open MLDSA65.Sample65
+-- Precompute the complement of the old carry word once per batch.
+-- All 32 byte positions, including any unused suffix, are covered.
+def drawBounds (weight start n : Nat) : Nat :=
+  let carry := (List.range n).foldl
+    (fun x j => x + ((weight-1-start-j) <<< (248-8*j))) 0
+  2^256 - 1 - carry
+
+theorem thresholdDiff (carry window : BitVec 256) :
+    (~~~carry) - window = ~~~(carry + window) := by
+  rw [BitVec.not_eq_neg_add, BitVec.not_eq_neg_add, BitVec.neg_add]
+  simp only [BitVec.sub_eq_add_neg, BitVec.add_assoc]
+  rw [BitVec.add_comm (-1#256) (-window)]
+
+#print axioms thresholdDiff
+
+-- The unused low bytes have zero carry. They cannot raise a flag
+-- even when all 32 byte positions share the same high-bit mask.
+theorem inactiveSuffix (carry window : BitVec 256) {n : Nat}
+    (hn : n ≤ 256) (h : carry.setWidth n = 0#n) :
+    (window &&& ((~~~carry) - window)).setWidth n = 0 := by
+  rw [thresholdDiff, BitVec.setWidth_and, BitVec.setWidth_not hn,
+      BitVec.setWidth_add _ _ hn, h, BitVec.zero_add, BitVec.and_not_self]
+#print axioms inactiveSuffix
+
+def drawFilter : Except String S := do
+  let bad ← inlineWord rejected_model [.ident "window",.ident "bounds"]
+  let sel ← inlineWord suffix_model [.ident "rejected"]
+  let moved ← inlineWord dropDraw_model [.ident "window",.ident "mask",.call "mload" [.ident "cursor"]]
+  -- Returning the window first saves a SWAP at each call site.
+  return YulStmt.funcDef "filterDraws" ["start","bounds"] ["window","cursor"] [
+    .assign "cursor" (.ident "start"), .assign "window" (.call "mload" [.ident "start"]),
+    .for_ [] (.lit 1) [] [
+      .let_ "rejected" bad, .if_ (.call "iszero" [.ident "rejected"]) [.leave],
+      .exprStmt (.call "mstore" [.ident "cursor",.ident "window"]),
+      -- This operand order avoids a SWAP in the via-IR rejection loop.
+      .let_ "mask" sel, .assign "cursor" (.call "add" [.lit 1,.ident "cursor"]), .assign "window" moved]]
+
 /-! Stream sampling of 49 challenge coefficients into the sixth forward
     input. Byte removal always uses the rightmost rejected draw, which
     would still fail at every earlier threshold. -/
@@ -218,31 +255,18 @@ def sample (packed : Bool) : Except String (List S) := do
   let p := YulExpr.ident "p"
   let cb := YulExpr.ident "cb"
   let c := YulExpr.ident "cNtt"
-  let carry := YulExpr.ident "carry"
   let pos := YulExpr.ident "pos"
   let ptr ← inlineWord scratch_model [c]
-  let bad ← inlineWord rejected_model [.ident "window",.ident "bounds"]
-  let sel ← inlineWord suffix_model [.ident "rejected"]
-  let moved ← inlineWord dropDraw_model [.ident "window",.ident "mask",.call "mload" [.ident "cursor"]]
-  -- Reject only among the high 24 bytes. Each slide leaves the low eight
-  -- equal to the original stream starting at cursor + 24 (SamplePrefix).
-  let filterDraws := YulStmt.funcDef "filterDraws" ["start","bounds"] ["cursor","window"] [
-    .assign "cursor" (.ident "start"), .assign "window" (.call "mload" [.ident "start"]),
-    .for_ [] (.lit 1) [] [
-      .let_ "rejected" bad, .if_ (.call "iszero" [.ident "rejected"]) [.leave],
-      .exprStmt (.call "mstore" [.ident "cursor",.ident "window"]),
-      -- This operand order avoids a SWAP in the via-IR rejection loop.
-      .let_ "mask" sel, .assign "cursor" (.call "add" [.lit 1,.ident "cursor"]), .assign "window" moved]]
+  let filterDraws ← drawFilter
   let lane ← inlineWord atLane_model [cb,.ident "j"]
   let finalLane ← inlineWord atLane_model [cb,.call "xor" [.ident "j",.lit 3]]
   let finalSign ← inlineWord lastSign_model [.ident "signsLast"]
-  -- Unrolling both batches keeps the carry masks, byte indices and
+  -- Unrolling both batches keeps the rejection bounds, byte indices and
   -- destination offsets constant. Read the sign word once, before
   -- filtering draws. No sign bits beyond the first 49 are consumed.
   let mut batches : List S := []
   for k in List.range 2 do
-    let bits := (List.range 24).foldl
-      (fun x j => x + ((48-24*k-j) <<< (248-8*j))) 0
+    let bounds := drawBounds 49 (24*k) 24
     let signs ← inlineWord scatterSigns_model
       [.ident "signWord",.lit (3*k),.lit (3*k+1),.lit (3*k+2)]
     let mut draws : List S := []
@@ -268,8 +292,7 @@ def sample (packed : Bool) : Except String (List S) := do
     let finalBatch := packed && k == 1
     let rev ← inlineWord (if finalBatch then reverseFinalLanes_model else reverseLanes_model) [src]
     let batch : List S := [
-      .let_ "carry" (.hex bits),
-      .letMany ["next","samples"] (.call "filterDraws" [pos,carry]), .assign "pos" (.ident "next"),
+      .letMany ["samples","next"] (.call "filterDraws" [pos,.hex bounds]), .assign "pos" (.ident "next"),
       .let_ "signs" signs, .assign "samples" rev]
     let advance : List S := if finalBatch then [] else [.assign "pos" (offset "pos" 24)]
     batches := batches ++ [.block (batch ++ draws ++ advance)]
@@ -332,40 +355,54 @@ def drawProgram : Except String (List S) := do
     code := code ++ [.block body]
   return code
 
-/-- Lower the two-copy pattern directly. Place the sign source beneath
-    pj, leaving three operands for the last MCOPY without a SWAP. -/
-def drawCode (code : List S) : Except String String := do
+/-- The suffix of the unaligned MLOAD has the eight index bits
+    above three bits from the next index. The mask discards the carry
+    and every preceding byte, including arbitrary scratch contents. -/
+theorem drawSlice (prev : BitVec 256) (x : BitVec 8) (carry : BitVec 3) :
+    (((prev <<< 11) ||| (x.zeroExtend 256 <<< 3) ||| carry.zeroExtend 256) &&&
+      0x7f8#256) = x.zeroExtend 256 <<< 3 := by
+  bv_decide
+
+/-- Pre-shift the entire sample word at 2080, directly after the 64
+    coefficient words. A load at 2049+i ends at byte i of that word.
+    Only byte zero can lose high bits, so keep its explicit shift. -/
+def drawCodeFor (first second : Nat) (code : List S) : Except String String := do
   let .exprStmt (.call "mstore" [.lit 0,.hex table]) :: batches := code
     | throw "missing sign table"
-  let mut out := (← push table) ++ "5f5260036008"
+  unless (table >>> 136) <<< 136 == table do throw "unexpected sign table"
+  let mut out := (← push (table >>> 136)) ++ "60881b5f526107f860036008"
   unless batches.length == 2 do throw "expected two batches"
   for (batch,k) in batches.zipIdx do
     let .block (.let_ "samples" (.call "calldataload" [.lit xs]) ::
                 .let_ "signs" (.call "calldataload" [.lit bs]) :: draws) := batch
       | throw "missing draw headers"
-    unless draws.length == 24+k do throw "unexpected draw count"
-    -- Keep shift and width across all 49 draws. The second batch
-    -- simply reaches past the first pair of consumed words.
+    unless draws.length == (if k == 0 then first else second) && draws.length ≤ 32 do
+      throw "unexpected draw count"
+    -- Stack holds mask, shift, width and both input words per batch.
     let width := if k == 0 then "82" else "84"
     let shift := if k == 0 then "86" else "88"
-    out := out ++ (← push xs) ++ "35" ++ (← push bs) ++ "35"
+    let mask := if k == 0 then "87" else "89"
+    let byThree := if k == 0 then "83" else "85"
+    out := out ++ (← push xs) ++ "3580" ++ byThree ++ "1b61082052" ++ (← push bs) ++ "35"
     for draw in draws do
       let .block [.let_ "pj" (.call "add" [.lit base, .call "shl" [.lit 3,
                        .call "byte" [.lit i,.ident "samples"]]]),
                   .exprStmt (.call "mcopy" [.lit dst,.ident "pj",.lit 8]),
                   .exprStmt (.call "mcopy" [.ident "pj",.call "byte" [.lit j,.ident "signs"],.lit 8])] := draw
         | throw "unexpected draw"
-      -- [3,8,...,samples,signs] -> [...,8,sign,pj] -> [...,8,sign,pj,8,pj,dst].
-      -- The same constants are also available as byte indices 3 and 8.
-      let pj ← push j
-      let pi ← push i
-      let signIndex := if j == 3 then (if k == 0 then "85" else "87")
-                       else if j == 8 then "81" else pj
-      let drawIndex := if i == 3 then shift else if i == 8 then "82" else pi
-      out := out ++ width ++ "81" ++ signIndex ++ "1a83" ++ drawIndex ++ "1a" ++ shift ++ "1b"
+      unless i == j && i < draws.length && dst + 8 ≤ 2080 do throw "invalid draw window"
+      let signIndex ← if j == 3 then pure (if k == 0 then "85" else "87")
+                      else if j == 8 then pure "81" else push j
+      out := out ++ width ++ "81" ++ signIndex ++ "1a"
+      if i == 0 then
+        out := out ++ "835f1a" ++ shift ++ "1b"
+      else
+        out := out ++ (← push (2049+i)) ++ "51" ++ mask ++ "16"
       if base != 0 then out := out ++ (← push base) ++ "01"
       out := out ++ "8281" ++ (← push dst) ++ "5e5e"
   return out
+
+def drawCode := drawCodeFor 24 25
 
 /-! Each record copies a literal followed by an earlier slice of the output.
     pack_creation pads the stream to an even number of records. The host
@@ -424,6 +461,47 @@ theorem inverseSpace (g extra : Nat) (hg : 1 ≤ g) :
     314 ≤ gap ∧ gap + 56 - 314 = (g - 1) * 258 + 31 * 37 + extra := by
   omega
 
+/-- The second word of a 43-byte packing row overwrites 21 bytes in
+    the following row. The last literal tail has 43 bytes and is copied
+    after the loop. The 59-byte variant has no such overrun. -/
+theorem phaseTailSpace (g : Nat) (hg : 1 ≤ g) :
+    32 + 32 ≤ g * 43 + 43 ∧ 27 + 32 ≤ g * 59 := by
+  omega
+
+/-- Derive the regular packing rows from the final literal template.
+    The mutable address fields are in the first word. The 43-byte
+    schedule also varies one shift immediate and its SHR/SHL opcode. -/
+def phaseTail (is44 : Bool) : List S := Id.run do
+  let width := if is44 then 59 else 43
+  let count := if is44 then 26 else 12
+  let rest := if is44 then 62 else 43
+  let delta := if is44 then 6*2^240 - 2^208 + 64*2^144 + 64*2^56
+    else 8*2^240 + 128*(2^208 + 2^160 + 2^104 + 2^56)
+  let fixed := YulExpr.call "mload" [.call "sub" [.ident "rows",.lit (if is44 then 32 else 11)]]
+  let mut pre : List S := [
+    .let_ "limit" (.call "sub" [.call "add" [offset "image" 32,.call "mload" [.ident "image"]],.lit rest]),
+    .let_ "rows" (.call "sub" [.ident "limit",.lit (width*count)]),
+    .exprStmt (.call "mcopy" [.ident "dst",.ident "recordPtr",.call "sub" [.ident "rows",.ident "dst"]]),
+    .assign "recordPtr" (.call "add" [.ident "recordPtr",.call "sub" [.ident "rows",.ident "dst"]]),
+    .let_ "word" (.call "mload" [.call "sub" [.ident "rows",.lit width]])]
+  let mut body : List S := [
+    .assign "word" (.call "add" [.ident "word",.hex delta]),
+    .exprStmt (.call "mstore" [.ident "rows",.ident "word"])]
+  if is44 then
+    pre := pre ++ [.let_ "fixedPart" fixed]
+    body := body ++ [.exprStmt (.call "mstore" [offset "rows" 27,.ident "fixedPart"])]
+  else
+    pre := pre ++ [
+      .let_ "fixedPart" (.call "shr" [.lit 16,.call "shl" [.lit 16,fixed]]),
+      .let_ "shifts" (.call "shl" [.lit 64,.hex 0x031b0a1c061c021c021b0b1c071c031c011b0c1c081c041c])]
+    let pair := YulExpr.call "shl" [.lit 240,.call "shr" [.lit 240,.ident "shifts"]]
+    body := body ++ [
+      .exprStmt (.call "mstore" [offset "rows" 32,.call "or" [pair,.ident "fixedPart"]]),
+      .assign "shifts" (.call "shl" [.lit 16,.ident "shifts"])]
+  return pre ++ [
+    .for_ [] (.call "lt" [.ident "rows",.ident "limit"]) [.assign "rows" (offset "rows" width)] body,
+    .exprStmt (.call "mcopy" [.ident "limit",.ident "recordPtr",.lit rest])]
+
 /-- Copy the literal prefix including the first 314-byte inverse block.
     Later blocks replace sixteen high address bytes and nine PUSH8 words.
     The two repeated words read the original 56-byte record again. -/
@@ -442,9 +520,7 @@ def inverseTail (stop : Nat) : List S := Id.run do
     .assign "recordPtr" (.call "add" [.ident "recordPtr",.ident "prefix"]),
     .for_ [.let_ "lane" (.lit 6)] (.call "gt" [.ident "lane",.lit stop])
       [.assign "lane" (.call "sub" [.ident "lane",.lit 1]),
-       .assign "dst" (offset "dst" 314),.assign "recordPtr" (offset "recordPtr" 56)] body,
-    .exprStmt (.call "mcopy" [.ident "dst",.ident "recordPtr",
-      .call "sub" [.call "add" [offset "image" 32,.call "mload" [.ident "image"]],.ident "dst"]])]
+       .assign "dst" (offset "dst" 314),.assign "recordPtr" (offset "recordPtr" 56)] body]
 
 /-! Each two-byte immediate is fully contained in a store. Offsets 32
     and 62 overlap in two invariant bytes. The last three stores insert
@@ -486,7 +562,7 @@ def imageConstructor : Except String (List S) := do
     .let_ "recordPtr" (offset "src" 363),
     .for_ [.let_ "i" (.lit 0)] (.call "lt" [.ident "i",.lit 62])
       [.assign "i" (offset "i" 2),.assign "dst" (offset "dst" 508),
-       .assign "recordPtr" (offset "recordPtr" 37)] body] ++ inverseTail 1
+       .assign "recordPtr" (offset "recordPtr" 37)] body] ++ inverseTail 1 ++ phaseTail false
 
 
 /-! Packed front end for the level-65 and level-87 forward transforms. A 644-byte
@@ -507,11 +583,15 @@ theorem row4Bias : (row4Offset * 0x92e0bb0900ca2087) % (2^256) = (2^33)*lanes :=
 -- MLOAD leaves the live bias below the word. At the end of each run
 -- ADD consumes the bias directly, so no bias survives into the NTT.
 def challengeLift : Except String (List S × String) := do
-  let mut code := ""
+  -- Both lane biases share a single literal. Preserve q in all
+  -- four lanes while consuming 7q, then shift it left by eleven.
+  let mut code ← push (8380417*lanes)
   let mut body := []
   for (start,stop,bias) in [(0,8,7*8380417*lanes), (8,24,2048*8380417*lanes),
                             (32,34,row4Offset)] do
-    code := code ++ (← push bias)
+    if start == 0 then code := code ++ "80600702"
+    else if start == 8 then code := code ++ "600b1b"
+    else code := code ++ (← push bias)
     for i in [start:stop] do
       let p := 32*(i+1)
       let addr ← push p

@@ -69,7 +69,24 @@ def forward : Except String (List S) := do
   return [
     .let_ "table" (offset "packed" 32),
     .exprStmt (.call "mcopy" [.ident "table",offset "seed" 32,.lit 3136]),
-    .let_ "src" (offset "seed" 3168),
+    -- Two u16 range pairs describe runs of 18-byte draw sequences.
+    -- Each step increments both indices. Destinations advance by -8
+    -- inside a word or +56 at its boundary. Restore the 14 bytes
+    -- overwritten by the last unaligned MSTORE in each run.
+    .let_ "src" (offset "seed" 3176),
+    .for_ [.let_ "descriptor" (offset "seed" 3168)]
+      (.call "lt" [.ident "descriptor",.ident "src"])
+      [.assign "descriptor" (offset "descriptor" 4)] [
+        .let_ "cursor" (.call "add" [.ident "src",.call "shr" [.lit 240,.call "mload" [.ident "descriptor"]]]),
+        .let_ "limit" (.call "add" [.ident "src",.call "shr" [.lit 240,.call "mload" [offset "descriptor" 2]]]),
+        .let_ "saved" (.call "mload" [.ident "limit"]),
+        .let_ "w" (.call "mload" [.ident "cursor"]),
+        .for_ [.assign "cursor" (offset "cursor" 18)] (.call "lt" [.ident "cursor",.ident "limit"])
+          [.assign "cursor" (offset "cursor" 18)] [
+            .let_ "wrap" (.call "shl" [.lit 134,.call "iszero" [.call "and" [.ident "w",.hex (31 * 2^128)]]]),
+            .assign "w" (.call "add" [.call "add" [.ident "w",.hex (2^224 + 2^192 - 8*2^128)],.ident "wrap"]),
+            .exprStmt (.call "mstore" [.ident "cursor",.ident "w"])],
+        .exprStmt (.call "mstore" [.ident "limit",.ident "saved"])],
     .let_ "dst" (offset "image" 32),
     .for_ [.let_ "base" (.hex 0x0206610bd0)] (.call "gt" [.ident "base",.hex 0x0206610150])
       [.assign "base" (.call "sub" [.ident "base",.lit 48])]

@@ -76,6 +76,7 @@ function _matrixCore{level}(
 
 /// @dev The first header in the copied key row is available for UseHint.
 /// Read mask i before writing row i. Later masks are outside this write.
+/// Keep the first t1 length header and refresh only the coefficients.
 function _matrixRowsAt{level}(
     bytes calldata key, uint256 zs, uint256 hintMasks, address matrix, uint256 preimage
 ) view {{
@@ -88,9 +89,12 @@ function _matrixRowsAt{level}(
         call = f"staticcall(gas(), matrix, zs, {slots*(SPLIT+POLY)}, add(preimage, {64+width*i}), {width})"
         if i:
             call = f"and(ok, {call})"
+        # Matrix calls return into a separate arena, so the first t1
+        # header (always 32 words) remains live across every row.
+        skip = 32 if i else 0
         text += f"""        mstore(base, mload(add(hintMasks, {32*i})))
         calldatacopy(add(base, 32), add(k, {step*i+32}), {step-32})
-        calldatacopy(add(base, {step}), add(k, {step*rows+POLY*i}), {POLY})
+        calldatacopy(add(base, {step+skip}), add(k, {step*rows+POLY*i+skip}), {POLY-skip})
         ok := {call}
         ok := and(ok, eq(returndatasize(), {width}))
 """
@@ -129,7 +133,7 @@ if __name__ == "__main__":
         p = Path(f"src/ZKNOX_dilithium{suffix}.sol")
         src = p.read_text()
         block = src.index("// BEGIN VERITY SIGNATURE" + level)
-        left = src.index("function decode(", block)
+        left = src.index("function verifyMarker(", block)
         right = src.index("// END VERITY SIGNATURE" + level, left)
         body = Path(f"verity/generated/signature{level}.yul").read_text().rstrip()
         p.write_text(src[:left] + body + "\n            " + src[right:])

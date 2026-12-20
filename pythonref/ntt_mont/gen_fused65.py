@@ -110,7 +110,26 @@ def forward_seed(code):
     assert len(roots) == 56 * 56
     data.extend(code[pos:])
     assert len(roots) + len(data) == len(code) - 56 * 79
-    return bytes(roots + data)
+    # Keep one template per regular draw run. Fill the space the
+    # constructor overwrites from the root prefix, so the existing
+    # MCOPY encoder can reference it without new literal bytes.
+    # The two ranges are offsets in the original literal stream.
+    runs = bytearray()
+    for prefix in (0x82, 0x84):
+        anchor = bytes([prefix, 0x81, 0x60, 9, 0x1a, 0x61, 8, 10])
+        start = data.index(anchor)
+        word = int.from_bytes(data[start:start+18], "big")
+        end = start + 18
+        while data[end:end+3] == anchor[:3]:
+            bump = 56 if word >> 16 & 31 == 0 else -8
+            word += (1 << 112) + (1 << 80) + (bump << 16)
+            if word != int.from_bytes(data[end:end+18], "big"):
+                break
+            end += 18
+        assert end > start+18 and end+32 <= len(data)
+        data[start+18:end] = roots[:end-start-18]
+        runs.extend(start.to_bytes(2, "big") + end.to_bytes(2, "big"))
+    return bytes(roots + runs + data)
 
 
 if __name__ == "__main__":

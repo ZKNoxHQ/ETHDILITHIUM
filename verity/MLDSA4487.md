@@ -1,6 +1,6 @@
 # ML-DSA-44 and ML-DSA-87 with the V7 Verity kernels
 
-> Archived V7 measurements. See the [V11 report](V11.md) for the current code and reproduction commands.
+> Archived V7 measurements. See the [V12 report](V12.md) for the current code and reproduction commands.
 
 These measurements compare the previous 44/87 port (`e450a08509e1`) with the V7 port. Both use the same expanded keys, signature encodings and public interfaces. The V7 SHAKE helper can be shared by 44, 65 and 87. Each verifier also accepts the original helper at creation. Its immutable runtime hash is checked again by both public overloads. Upgrading a verifier does not require migrating keys or writing any new proxy state.
 

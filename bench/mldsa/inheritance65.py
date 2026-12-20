@@ -75,6 +75,13 @@ cases = [
     (key, msg, bad_hint, 0),
     (key[:-1], msg, bad_hint, 0),
     (key + b"!", msg, sig, 1),
+    # These are slice bounds on the inherited path. External callers
+    # retain the exact-length rule and their distinct error behavior.
+    (key, msg, sig + b"!", 1),
+    (key, msg, b"", 2),
+    (key, msg, sig[:1], 2),
+    (key, msg, sig[:-1], 2),
+    (key, msg, bad_hint[:-1], 2),
 ]
 for n in (0, 1, len(key) - 96, len(key) - 64, len(key) - 1):
     cases.append((key[:n], msg, sig, 2))
@@ -82,4 +89,4 @@ for pk, message, signature, result in cases:
     data = sel + encode(["bytes"] * 3, [pk, message, signature])
     got = evm.message_call(caller, target, data, gas=7000000)
     assert got == encode(["uint256"], [result]), (len(pk), result, got.hex())
-print(f"ML-DSA-{level}, derived initcode {len(bytecode)+32} bytes. OK: 10 inherited calls including early rejection and the original tr slice bounds")
+print(f"ML-DSA-{level}, derived initcode {len(bytecode)+32} bytes. OK: {len(cases)} inherited calls including early rejection, signature and tr slice bounds")

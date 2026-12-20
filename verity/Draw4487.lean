@@ -15,12 +15,6 @@ open Verity.EVM.Uint256
 verity_contract Draw4487 where
   storage
 
-  -- Suffix bytes outside the batch have a zero addend. They cannot
-  -- produce a carry or a spurious rejection.
-  function rejectMask (stream : Uint256, carry : Uint256) : Uint256 := do
-    let mask := 0x8080808080808080808080808080808080808080808080808080808080808080
-    return (bitAnd mask (bitAnd stream (bitNot (add carry stream))))
-
   -- Each source sign is projected onto bit 3 of its address byte.
   -- When j=31, its input bit is bit 7 and its target is bit 3.
   -- Delay the final right shift until after multiplying the last byte.
@@ -56,25 +50,13 @@ def sample (cfg : Level) : Except String (List S) := do
   let src := YulExpr.ident "samples"
   let p := YulExpr.ident "p"
   let pos := YulExpr.ident "pos"
-  let bad ← inlineWord rejectMask_model [.ident "window",.ident "bounds"]
-  let sel ← inlineWord suffix_model [.ident "rejected"]
-  let moved ← inlineWord dropDraw_model [.ident "window",.ident "mask",.call "mload" [.ident "cursor"]]
-  -- Share the rejection loop between batches. Zero suffix bounds leave
-  -- unread bytes untouched when the window slides (see slide below).
-  let filterDraws := YulStmt.funcDef "filterDraws" ["start","bounds"] ["cursor","window"] [
-    .assign "cursor" (.ident "start"), .assign "window" (.call "mload" [.ident "start"]),
-    .for_ [] (.lit 1) [] [
-      .let_ "rejected" bad, .if_ (.call "iszero" [.ident "rejected"]) [.leave],
-      .exprStmt (.call "mstore" [.ident "cursor",.ident "window"]),
-      -- This operand order avoids a SWAP in the via-IR rejection loop.
-      .let_ "mask" sel, .assign "cursor" (.call "add" [.lit 1,.ident "cursor"]), .assign "window" moved]]
+  let filterDraws ← drawFilter
   let mut batches : List S := []
   for k in List.range 2 do
     let n := cfg.count k
     let start := k*cfg.width
     unless start % 8 == 0 && n ≤ 32 && n > 0 do throw "invalid draw batch"
-    let bits := (List.range n).foldl
-      (fun x j => x + ((cfg.weight-1-start-j) <<< (248-8*j))) 0
+    let bounds := drawBounds cfg.weight start n
     let byteStart := start/8
     let signArgs := YulExpr.ident "signWord" :: (List.range ((n+7)/8)).map (fun j => .lit (byteStart+j))
     let signs ← inlineWord (if n ≤ 16 then spread16_model else
@@ -86,7 +68,7 @@ def sample (cfg : Level) : Except String (List S) := do
     let physical ← inlineWord physical_model [src,.hex inc]
     let advance : List S := if k == 0 then [.assign "pos" (offset "pos" n)] else []
     batches := batches ++ [.block ([
-      .letMany ["next","samples"] (.call "filterDraws" [pos,.hex bits]),
+      .letMany ["samples","next"] (.call "filterDraws" [pos,.hex bounds]),
       .assign "pos" (.ident "next"),
       .exprStmt (.call "mstore" [offset "cb" (64*k),physical]),
       .exprStmt (.call "mstore" [offset "cb" (64*k+32),signs])] ++ advance)]
@@ -123,39 +105,7 @@ def drawProgram (cfg : Level) : Except String (List S) := do
     code := code ++ [.block body]
   return code
 
-/-- Lower the two-copy pattern directly. Place the sign source beneath
-    pj, leaving three operands for the last MCOPY without a SWAP. -/
-def drawCode (cfg : Level) (code : List S) : Except String String := do
-  let .exprStmt (.call "mstore" [.lit 0,.hex table]) :: batches := code
-    | throw "missing sign table"
-  let mut out := (← push table) ++ "5f5260036008"
-  unless batches.length == 2 do throw "expected two batches"
-  for (batch,k) in batches.zipIdx do
-    let .block (.let_ "samples" (.call "calldataload" [.lit xs]) ::
-                .let_ "signs" (.call "calldataload" [.lit bs]) :: draws) := batch
-      | throw "missing draw headers"
-    unless draws.length == cfg.count k do throw "unexpected draw count"
-    -- Retain the two constants and reach past the previous batch's words.
-    let width := if k == 0 then "82" else "84"
-    let shift := if k == 0 then "86" else "88"
-    out := out ++ (← push xs) ++ "35" ++ (← push bs) ++ "35"
-    for draw in draws do
-      let .block [.let_ "pj" (.call "add" [.lit base, .call "shl" [.lit 3,
-                       .call "byte" [.lit i,.ident "samples"]]]),
-                  .exprStmt (.call "mcopy" [.lit dst,.ident "pj",.lit 8]),
-                  .exprStmt (.call "mcopy" [.ident "pj",.call "byte" [.lit j,.ident "signs"],.lit 8])] := draw
-        | throw "unexpected draw"
-      -- [3,8,...,samples,signs] -> [...,8,sign,pj] -> [...,8,sign,pj,8,pj,dst].
-      -- The same constants are also available as byte indices 3 and 8.
-      let pj ← push j
-      let pi ← push i
-      let signIndex := if j == 3 then (if k == 0 then "85" else "87")
-                       else if j == 8 then "81" else pj
-      let drawIndex := if i == 3 then shift else if i == 8 then "82" else pi
-      out := out ++ width ++ "81" ++ signIndex ++ "1a83" ++ drawIndex ++ "1a" ++ shift ++ "1b"
-      if base != 0 then out := out ++ (← push base) ++ "01"
-      out := out ++ "8281" ++ (← push dst) ++ "5e5e"
-  return out
+def drawCode (cfg : Level) := drawCodeFor (cfg.count 0) (cfg.count 1)
 
 /-- Shifting a lane index by three is a byte offset for an eight-byte MCOPY. -/
 theorem laneScale (x : BitVec 256) : x * 8#256 = x <<< 3 := by

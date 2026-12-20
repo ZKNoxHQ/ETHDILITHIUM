@@ -78,7 +78,7 @@ def swap_halves(e):
 class Packed(Base):
     """Cache repeated constants below the state, relative to its stack base."""
     base = 0
-    values = (160, 223, 215, M64, PAIR << 2, M64 << 128, PAIR << 38,
+    values = (160, 223, 215, PAIR << 2, M64 << 128, PAIR << 38,
               W256 ^ K16, K8, REP, REP ^ W256, W256 ^ (PAIR << 129), M64 << 192, M02)
 
     def initialize(self):
@@ -102,7 +102,6 @@ class Packed(Base):
 # that sentinel after the last round. The loop offset lives at [288,320).
 SCR = 80
 OFF_SLOT = 288
-RAW_MASK = 800
 order = 'geadcfb'
 perm = [list(reversed([d['lane'] for d in x['sublanes']])) for x in packed(order, 0)]
 
@@ -113,17 +112,20 @@ def pack_sponge(e, n=17, start=0):
     # at byte 72 and leaves the theta sentinel at [64,72) intact.
     pad = 0 if n == 17 else 1
     assert (start + pad) % 4 == 0 or start == 0
-    for k in range((start + pad) // 4, (n + pad + 3) // 4):
-        addr = SCR + 32*k - 8*pad
-        load_grev(e, addr)
-        if n == 17 and k == 4:
-            # Lane 16 is the only live cell of the last word. It maps
-            # directly to the top state word, so absorb it in place.
-            assert perm[-1][0] == 16
-            e.push(M64 << 192)
-            e.and_()
-            e.xor()
-        else:
+    if n < 17:
+        for k in range((start + pad) // 4, (n + pad + 3) // 4):
+            addr = SCR + 32*k - 8
+            load_grev(e, addr)
+            e.store(addr)
+    else:
+        # Keep the last reversed lane on the stack. Window 8 must
+        # precede windows 0 and 4, which absorb lanes 11 and 10.
+        load_grev(e, SCR + 128)
+        e.push(M64 << 192)
+        e.and_()
+        e.xor()
+        for addr in (SCR + 64, SCR + 96):
+            load_grev(e, addr)
             e.store(addr)
     if n < 17 and not start:
         # The final partial window sets the terminal bit in lane 16.
@@ -132,7 +134,8 @@ def pack_sponge(e, n=17, start=0):
         e.xor()
     # The G word uses only the low and third lanes. The other
     # row-1 lanes live in F. Skip swaps on untouched stack words.
-    for i, lanes in enumerate(perm):
+    for i in ((1, 3, 0, 2, 4, 5, 6) if n == 17 else range(7)):
+        lanes = perm[i]
         cells = [(t, lane) for t, lane in enumerate(lanes)
                  if (i or t % 2) and start <= lane < min(n, 16)]
         if not cells:
@@ -140,6 +143,17 @@ def pack_sponge(e, n=17, start=0):
         j = 6 - i
         if j:
             e.swap(j)
+        if n == 17 and i in (1, 3):
+            # First use of windows 0 and 4 consumes the reversed
+            # word directly. Keep a copy for later cells.
+            t, lane = cells.pop()
+            assert t == 3 and lane in (0, 4)
+            addr = SCR + 8*lane
+            load_grev(e, addr)
+            e.dup(1)
+            e.store(addr)
+            e.shr(192)
+            e.xor()
         for t, lane in cells:
             # The low cell can be taken from the high end of a
             # shifted window. SHR avoids materializing a mask.
@@ -160,7 +174,7 @@ def half_swap(e):
     e.dup(1)
     e.shr(32)
     e.xor()
-    e.load(RAW_MASK)
+    e.copy(0)
     e.and_()
     e.mul((1 << 32) + 1)
     e.xor()
@@ -172,18 +186,28 @@ def build():
     # The unaligned theta load at 48 sees the sentinel as bit 127.
     # The rho store at 24 ends at 56 with its low 101 bits clear.
     # No other round or absorb write reaches [48,72).
-    e.push(1 << 63)
-    e.store(40)
+    e.push(0x80)
+    e.push(64)
+    e.op(0x53, -2)
+    # Single-block inputs with room for the delimiter in the first
+    # thirteen lanes start from the zero state. Build the first seven
+    # words directly, skipping the initial zero pushes, swaps and XORs.
+    e.push(104)
+    e.op(0x36, 1)
+    e.op(0x10, -1)
+    e.jumpi("FRESH")
     # An 800-byte message selects the raw permutation of 25 clean lanes.
     e.op(0x36, 1)
     e.push(800)
     e.op(0x03, -1)
     e.jumpi("SPONGE")
-    # Keep the byte mask outside the core and its offset slot. Both
-    # raw conversions reuse it without six out-of-reach PUSH28s.
+    # Reserve G's stack slot for the mask while converting the
+    # other words. Convert G last, then put it back in its own slot.
     e.push(W256 ^ K32)
-    e.store(RAW_MASK)
-    for t, lanes in enumerate(perm):
+    e.dup(1)
+    e.store(OFF_SLOT + 32)
+    for t in (*range(1, 7), 0):
+        lanes = perm[t]
         first = True
         for i, lane in enumerate(lanes):
             if t == 0 and i in (0, 2):
@@ -195,18 +219,13 @@ def build():
                 e.or_()
             first = False
         half_swap(e)
+    e.swap(7)
+    e.op(0x50, -1)
     e.jump("R0")
 
     e.h = e.base
     # The fresh EVM frame provides offset zero. The core preserves the offset.
     e.label("SPONGE")
-    # Single-block inputs with room for the delimiter in the first
-    # thirteen lanes start from the zero state. Build the first seven
-    # words directly, skipping the initial zero pushes, swaps and XORs.
-    e.push(104)
-    e.op(0x36, 1)
-    e.op(0x10, -1)
-    e.jumpi("FRESH")
     for _ in range(7):
         e.push(0)
     # A full block records the next offset. A partial block consumes the
@@ -245,7 +264,13 @@ def build():
     e.push(800)
     e.op(0x03, -1)
     e.jumpi('OUTPUT')
-    for t in reversed(range(len(perm))):
+    # Move G and E to the top, keeping both masks in their slots
+    # until RETURN. The saved mask is read before output overwrites it.
+    e.load(OFF_SLOT + 32)
+    e.swap(7)
+    e.push(M64)
+    e.swap(7)
+    for t in (1, 0, *reversed(range(2, 7))):
         half_swap(e)
         for k, lane in enumerate(perm[t]):
             if t == 0 and k in (0, 2):
@@ -254,7 +279,7 @@ def build():
                 e.dup(1)
             e.shr(192 - 64 * k)
             if k:
-                e.push(M64)
+                e.copy(1)
                 e.and_()
             e.store(32 * lane)
     e.op(0x36, 1)

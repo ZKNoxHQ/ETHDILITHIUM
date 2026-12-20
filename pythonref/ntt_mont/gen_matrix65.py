@@ -221,14 +221,9 @@ else:
     op(0x19)
     live("max")
     reg("lift2", 2 * Q * lanes)
-    # DME contains the low-32-bit mask in two consecutive lanes.
-    # Doubling the pair gives the full four-lane mask.
-    assert const("DME") * (1 + (1 << 128)) == lanes * 0xFFFFFFFF
-    dup("DME")
-    dup(1)
-    dup("shift128")
-    op(0x1B, 0x17)
-    live("lo")
+    # A single PUSH28 is 12 gas cheaper than assembling the mask
+    # from two halves in each row. The complement remains shared.
+    reg("lo", 0xFFFFFFFF * lanes)
     dup("lo")
     op(0x19)
     live("hi")
@@ -570,7 +565,7 @@ for block in reversed(range(8)):
 
 # Exact signed products in the same order as the last octet of the
 # Solidity inverse. Each y goes to its own Q0.64 output slot.
-# This order needs just six swaps to assemble both blocks at level 65.
+# This order needs just five swaps to assemble both blocks at level 65.
 columns = (4, 3, 1, 6, 0, 2, 5, 7)
 a, b = 0x525C176120194411, 0x1FFBFFBFF7FE7FB0
 c, d = 0x7FA4B82EC240328, 0x3FFFFF7FDFF90
@@ -645,15 +640,19 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
         else:
             fetch(y, offset(1))
             fetch(x, offset(0))
+    # In column 6, d0 and then p0 can use the deep y slot. Leave
+    # kept07 in place until the very last use of p0. This needs one
+    # SWAP instead of moving both words before the first butterfly.
+    delayed = bool(kept) and col == 6
     if col >= 4 and x not in fixed:
         assert stack[-1] == x
         factor_word(80 * Q * lanes)
         op(add)
-        if stack[-2] != y:
+        if stack[-2] != y and not delayed:
             swap(1)
             stack[-2], stack[-1] = stack[-1], stack[-2]
     if stack[-1] == x:
-        assert stack[-2] == y
+        assert stack[-2] == y or delayed
         left_on_top(0, y)
     else:
         assert stack[-2] == x
@@ -710,7 +709,11 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
     assert stack[-1] == "s1"
     op(add)
     stack[-1] = "ss0"
-    assert stack[-8:] == ["p0", "b0", "d1", "y2", "x2", "bias", "ss1", "ss0"]
+    if delayed:
+        assert stack[-8] == "kept07"
+    else:
+        assert stack[-8] == "p0"
+    assert stack[-7:] == ["b0", "d1", "y2", "x2", "bias", "ss1", "ss0"]
     # The all-positive sum alone needs removal of the shared lifts.
     copy_pair("ss0", "ss1", add, "sum")
     take("sum")
@@ -749,7 +752,7 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
     op(mul)
     factor_word(phase_bias) if saved else dup("phase_bias")
     op(add)
-    assert stack[-6:] == ["p0", "b0", "p1", "b1", "V", "U"]
+    assert stack[-6:] == ["kept07" if delayed else "p0", "b0", "p1", "b1", "V", "U"]
     # y1 = d * b0 + V, z1 = f * b1 + V.
     swap(4)
     factor_word(d)
@@ -761,6 +764,11 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
     op(mul, add)
     # [p0, U, p1, y1, z1]. Form y0 = U - c * p0.
     swap(4)
+    if delayed:
+        idx = stack.index("p0")
+        # These six symbolic names now stand for five live words.
+        swap(len(stack) - idx - 2)
+        stack[idx] = "kept07"
     factor_word(c)
     op(mul)
     dup(4)
@@ -815,11 +823,6 @@ if level == "44":
     for bits in range(256):
         target = sum(((bits >> i) & 1) << shift for i, shift in enumerate(offsets))
         assert ((bits * spread) & (flags)) == target
-    push(base)
-    op(load)
-    live("h")
-    reg("S", spread)
-    reg("flags", flags)
     reg("lo32", 0xFFFFFFFF * lanes)
     reg("hi7", 127 * lanes << 32)
     reg("lo7", 127 * lanes << 8)
@@ -865,11 +868,20 @@ if level == "44":
         assert (wrap << (lane+7) & U) >> 208 == int.from_bytes((44 << (6*i)).to_bytes(6, "little"), "big")
     assert sum((wrap << (lane+7)) % (1 << 208) for lane in offsets) < 1 << 208
     reg("wrap", wrap)
+    # Keep the byte source and both hint constants above the pack
+    # masks. Consume each on its final use, in the last octet.
+    reg("flags", flags)
+    reg("S", spread)
+    push(base)
+    op(load)
+    live("h")
     for i in range(32):
-        dup("h")
+        if i != 31:
+            dup("h")
         push(31 - i)
         op(0x1A)
-        dup("S")
+        if i != 31:
+            dup("S")
         op(mul)
         dup("flags")
         op(band)
@@ -889,7 +901,11 @@ if level == "44":
         # v = (((f-1) mod 88) XOR hint) + 1 in [1,88]. Only v=88
         # sets bit 7 of v+40. XOR its packed correction after encoding.
         op(add, 0x18)
-        dup("flags")
+        if i != 31:
+            dup("flags")
+        else:
+            for name in ("h", "S", "flags"):
+                del fixed[name]
         op(add)
         dup(1)
         dup("40")
@@ -1026,7 +1042,26 @@ def matrix_seed(code):
         src += 314
     # Leave space for the expansion of all inverse blocks in front of
     # the seed. None of the writes can overrun a future 56-byte record.
-    return code[:HEADER] + template + packed + code[src:], 62 * stride + lanes * (314 - 56)
+    # The final packing loop advances its memory operands by a fixed
+    # displacement. Keep the first regular entry and the irregular last
+    # one. The constructor reconstructs the middle entries in place.
+    if level == "44":
+        width, count, rest = 59, 26, 62
+        delta = (6 << 240) - (1 << 208) + (64 << 144) + (64 << 56)
+    else:
+        width, count, rest = 43, 12, 43
+        delta = (8 << 240) + sum(128 << (8 * (31-p)) for p in (5, 11, 18, 24))
+        shifts = bytes.fromhex("031b0a1c061c021c021b0b1c071c031c011b0c1c081c041c")
+    cut = len(code) - rest - width * count
+    assert cut - width >= src
+    check = code[cut-width:cut]
+    for i in range(count):
+        check[:32] = (int.from_bytes(check[:32], "big") + delta).to_bytes(32, "big")
+        if level != "44":
+            check[32:34] = shifts[2*i:2*i+2]
+        assert check == code[cut+i*width:cut+(i+1)*width]
+    reserve = 62 * stride + lanes * (314 - 56) + width * count
+    return code[:HEADER] + template + packed + code[src:cut] + code[-rest:], reserve
 
 
 seed, block_bytes = matrix_seed(code)

@@ -63,6 +63,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
     bytes32 private constant V9_CODEHASH87 = 0xb1b189d5daa3c09b526ca35ff5d782eed073108138a0c6188a3ebb89f47b23f9;
     bytes32 private constant V10_CODEHASH87 = 0x3e87716e13b86e854910646d73f45764704a412f184c5ed1c6156da2b0cf140e;
     bytes32 private constant V11_CODEHASH87 = 0x3887c9b449193b5816638742deb138713fa49577974539fbcc9277daf9bd7722;
+    bytes32 private constant V12_CODEHASH87 = 0x0ed45f823cd9a23087461dca35288173381ed0b62915045407264162a732ed72;
     bytes32 private immutable selectedHash87;
 
     /// @notice the bound Keccak-f[1600] helper
@@ -84,6 +85,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
         if (
             runtimeHash != F1600_CODEHASH && runtimeHash != ROTATED_CODEHASH87 && runtimeHash != V8_CODEHASH87
                 && runtimeHash != V9_CODEHASH87 && runtimeHash != V10_CODEHASH87 && runtimeHash != V11_CODEHASH87
+                && runtimeHash != V12_CODEHASH87
         ) {
             revert BadHelper();
         }
@@ -156,7 +158,8 @@ contract ZKNOX_dilithium87 is ISigVerifier {
             calldatacopy(add(add(ptr, 66), ctx.length), m.offset, m.length)
             let len := add(66, add(ctx.length, m.length))
             mstore(transcript, len)
-            mstore(0x40, add(ptr, and(add(len, 31), not(31))))
+            // The following byte-addressed arena needs no word alignment.
+            mstore(0x40, add(ptr, len))
         }
 
         return _verifyTranscript(pk, transcript, signature, true);
@@ -185,7 +188,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
             mstore(transcript, 98)
             mstore(add(transcript, 96), 0)
             mstore(add(transcript, 98), m)
-            mstore(0x40, add(transcript, 160))
+            mstore(0x40, add(transcript, 130)) // 32-byte length and 98 bytes of data
         }
 
         if (_verifyTranscript(pk, transcript, signature, true)) {
@@ -208,6 +211,11 @@ contract ZKNOX_dilithium87 is ISigVerifier {
         view
         returns (bool)
     {
+        // Both external overloads already check the exact length.
+        // Preserve the original minimum slice bound for inherited calls.
+        assembly ("memory-safe") {
+            if lt(signature.length, 4627) { revert(0, 0) }
+        }
         return _verifyTranscript(pk, abi.encodePacked(bytes32(0), bytes32(0), mPrime), signature, false);
     }
 
@@ -229,16 +237,19 @@ contract ZKNOX_dilithium87 is ISigVerifier {
         bool ok;
         address fw = forward87;
         assembly ("memory-safe") {
-            if lt(signature.length, 4627) { revert(0, 0) }
             preimage := mload(0x40)
             zs := add(preimage, 1088)
             masks := sub(zs, 256)
             // BEGIN VERITY SIGNATURE87
-            function verifyMarker(success, p) {
-                if iszero(and(success, and(eq(returndatasize(), 32), eq(mload(p), 1)))) {
-                    mstore(0, 0x914d75c0) // HelperCallFailed()
-                    revert(28, 4)
+            function verifyMarker(success) {
+                if and(success, eq(returndatasize(), 32)) {
+                    returndatacopy(0, 0, 32)
+                    if eq(mload(0), 1) {
+                        leave
+                    }
                 }
+                mstore(0, 0x914d75c0)
+                revert(28, 4)
             }
             function decode(first, src, kernel) -> ptr {
                 calldatacopy(sub(first, 256), add(src, 4512), 115)
@@ -246,7 +257,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                     let p := sub(first, 256)
                     let success := staticcall(gas(), kernel, p, 115, p, 256)
                     if iszero(and(success, eq(returndatasize(), 256))) {
-                        verifyMarker(success, p)
+                        verifyMarker(success)
                         leave
                     }
                 }
@@ -255,7 +266,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                     let p := first
                     let success := staticcall(gas(), kernel, add(first, 21652), 644, p, 3080)
                     if iszero(and(success, eq(returndatasize(), 3080))) {
-                        verifyMarker(success, p)
+                        verifyMarker(success)
                         leave
                     }
                 }
@@ -263,7 +274,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                     let p := add(first, 3080)
                     let success := staticcall(gas(), kernel, add(first, 22292), 644, p, 3080)
                     if iszero(and(success, eq(returndatasize(), 3080))) {
-                        verifyMarker(success, p)
+                        verifyMarker(success)
                         leave
                     }
                 }
@@ -271,7 +282,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                     let p := add(first, 6160)
                     let success := staticcall(gas(), kernel, add(first, 22932), 644, p, 3080)
                     if iszero(and(success, eq(returndatasize(), 3080))) {
-                        verifyMarker(success, p)
+                        verifyMarker(success)
                         leave
                     }
                 }
@@ -279,7 +290,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                     let p := add(first, 9240)
                     let success := staticcall(gas(), kernel, add(first, 23572), 644, p, 3080)
                     if iszero(and(success, eq(returndatasize(), 3080))) {
-                        verifyMarker(success, p)
+                        verifyMarker(success)
                         leave
                     }
                 }
@@ -287,7 +298,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                     let p := add(first, 12320)
                     let success := staticcall(gas(), kernel, add(first, 24212), 644, p, 3080)
                     if iszero(and(success, eq(returndatasize(), 3080))) {
-                        verifyMarker(success, p)
+                        verifyMarker(success)
                         leave
                     }
                 }
@@ -295,7 +306,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                     let p := add(first, 15400)
                     let success := staticcall(gas(), kernel, add(first, 24852), 644, p, 3080)
                     if iszero(and(success, eq(returndatasize(), 3080))) {
-                        verifyMarker(success, p)
+                        verifyMarker(success)
                         leave
                     }
                 }
@@ -303,7 +314,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                     let p := add(first, 18480)
                     let success := staticcall(gas(), kernel, add(first, 25492), 644, p, 3080)
                     if iszero(and(success, eq(returndatasize(), 3080))) {
-                        verifyMarker(success, p)
+                        verifyMarker(success)
                         leave
                     }
                 }
@@ -319,9 +330,12 @@ contract ZKNOX_dilithium87 is ISigVerifier {
         uint256 size = _prepareChallenge87(slot, challenge, f1600Helper);
         assembly ("memory-safe") {
             ok := staticcall(gas(), fw, add(slot, 2048), size, slot, 3080)
-            ok := and(ok, eq(returndatasize(), 3080))
+            if iszero(and(ok, eq(returndatasize(), 3080))) {
+                mstore(0, 0x914d75c0)
+                revert(28, 4)
+            }
         }
-        if (!ok) revert HelperCallFailed();
+
         _matrixRowsAt87(pk, zs, masks, matrix87, preimage);
 
         // Both external overloads have validated all headers. Retain the
@@ -339,18 +353,23 @@ contract ZKNOX_dilithium87 is ISigVerifier {
             // Write the first 64 output bytes directly in front of w1.
             assembly ("memory-safe") {
                 ok := staticcall(gas(), helper, add(transcript, 32), mload(transcript), preimage, 64)
-                ok := and(ok, eq(returndatasize(), 136))
+                if iszero(and(ok, eq(returndatasize(), 136))) {
+                    mstore(0, 0x914d75c0)
+                    revert(28, 4)
+                }
             }
-            if (!ok) revert HelperCallFailed();
         }
         bool matchHash;
         assembly ("memory-safe") {
             ok := staticcall(gas(), helper, preimage, 1088, 0, 64)
-            ok := and(ok, eq(returndatasize(), 136))
+            if iszero(and(ok, eq(returndatasize(), 136))) {
+                mstore(0, 0x914d75c0)
+                revert(28, 4)
+            }
             let tail := xor(mload(32), calldataload(add(signature.offset, 32)))
             matchHash := iszero(or(xor(mload(0), calldataload(signature.offset)), tail))
         }
-        if (!ok) revert HelperCallFailed();
+
         return matchHash;
     }
 
@@ -508,6 +527,7 @@ function _matrixCore87(
 
 /// @dev The first header in the copied key row is available for UseHint.
 /// Read mask i before writing row i. Later masks are outside this write.
+/// Keep the first t1 length header and refresh only the coefficients.
 function _matrixRowsAt87(bytes calldata key, uint256 zs, uint256 hintMasks, address matrix, uint256 preimage) view {
     bool ok;
     assembly ("memory-safe") {
@@ -520,37 +540,37 @@ function _matrixRowsAt87(bytes calldata key, uint256 zs, uint256 hintMasks, addr
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 32)))
         calldatacopy(add(base, 32), add(k, 7424), 7360)
-        calldatacopy(add(base, 7392), add(k, 60192), 1056)
+        calldatacopy(add(base, 7424), add(k, 60224), 1024)
         ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(preimage, 192), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 64)))
         calldatacopy(add(base, 32), add(k, 14816), 7360)
-        calldatacopy(add(base, 7392), add(k, 61248), 1056)
+        calldatacopy(add(base, 7424), add(k, 61280), 1024)
         ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(preimage, 320), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 96)))
         calldatacopy(add(base, 32), add(k, 22208), 7360)
-        calldatacopy(add(base, 7392), add(k, 62304), 1056)
+        calldatacopy(add(base, 7424), add(k, 62336), 1024)
         ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(preimage, 448), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 128)))
         calldatacopy(add(base, 32), add(k, 29600), 7360)
-        calldatacopy(add(base, 7392), add(k, 63360), 1056)
+        calldatacopy(add(base, 7424), add(k, 63392), 1024)
         ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(preimage, 576), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 160)))
         calldatacopy(add(base, 32), add(k, 36992), 7360)
-        calldatacopy(add(base, 7392), add(k, 64416), 1056)
+        calldatacopy(add(base, 7424), add(k, 64448), 1024)
         ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(preimage, 704), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 192)))
         calldatacopy(add(base, 32), add(k, 44384), 7360)
-        calldatacopy(add(base, 7392), add(k, 65472), 1056)
+        calldatacopy(add(base, 7424), add(k, 65504), 1024)
         ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(preimage, 832), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 224)))
         calldatacopy(add(base, 32), add(k, 51776), 7360)
-        calldatacopy(add(base, 7392), add(k, 66528), 1056)
+        calldatacopy(add(base, 7424), add(k, 66560), 1024)
         ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(preimage, 960), 128))
         ok := and(ok, eq(returndatasize(), 128))
     }
@@ -765,7 +785,22 @@ function _matrixImage87() pure returns (bytes memory image) {
             mcopy(add(dst, 229), add(recordPtr, 48), 8)
             mcopy(add(dst, 249), add(recordPtr, 32), 8)
         }
-        mcopy(dst, recordPtr, sub(add(add(image, 32), mload(image)), dst))
+        let limit := sub(add(add(image, 32), mload(image)), 43)
+        let rows := sub(limit, 516)
+        mcopy(dst, recordPtr, sub(rows, dst))
+        recordPtr := add(recordPtr, sub(rows, dst))
+        let word := mload(sub(rows, 43))
+        let fixedPart := shr(16, shl(16, mload(sub(rows, 11))))
+        let shifts := shl(64, 0x031b0a1c061c021c021b0b1c071c031c011b0c1c081c041c)
+        for {} lt(rows, limit) {
+            rows := add(rows, 43)
+        } {
+            word := add(word, 0x08000000800000000000800000000000008000000000008000000000000000)
+            mstore(rows, word)
+            mstore(add(rows, 32), or(shl(240, shr(240, shifts)), fixedPart))
+            shifts := shl(16, shifts)
+        }
+        mcopy(limit, recordPtr, 43)
     }
     if (keccak256(image) != MATRIX87_HASH) revert HelperCallFailed();
 }

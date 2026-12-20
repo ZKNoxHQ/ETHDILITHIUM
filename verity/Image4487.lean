@@ -57,7 +57,7 @@ def imageFor (headSize strideBytes stop : Nat) (keys splits outputs roots stores
     .let_ "recordPtr" (offset "src" (headSize+strideBytes)),
     .for_ [.let_ "i" (.lit 0)] (.call "lt" [.ident "i",.lit 62])
       [.assign "i" (offset "i" 2),.assign "dst" (offset "dst" (2*strideBytes)),
-       .assign "recordPtr" (offset "recordPtr" 37)] body] ++ inverseTail stop
+       .assign "recordPtr" (offset "recordPtr" 37)] body] ++ inverseTail stop ++ phaseTail (strideBytes == 230)
 
 
 def image44 := imageFor 109 230 1

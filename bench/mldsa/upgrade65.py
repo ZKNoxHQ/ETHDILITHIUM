@@ -137,8 +137,15 @@ def audit_kernel(code, *, prefix=False):
                 return bytes([0x5f + size]) + n.to_bytes(size, "big")
 
             # Fresh memory: signs at offsets 0, 8 and 256 zero lanes at base.
-            draws = bytearray(literal((1 << 192) + (8380416 << 128)) + bytes.fromhex("5f52"))
-            compact = code[raw+21+len(draws):raw+25+len(draws)] == bytes.fromhex("60036008")
+            table = (1 << 192) + (8380416 << 128)
+            # V12 reconstructs the sign literal and retains a byte-offset mask.
+            shifted = code[raw+21] == 0x67
+            if shifted:
+                assert lift and table % (1 << 136) == 0
+                draws = bytearray(literal(table >> 136) + literal(136) + bytes.fromhex("1b5f52") + literal(255 << 3))
+            else:
+                draws = bytearray(literal(table) + bytes.fromhex("5f52"))
+            compact = shifted or code[raw+21+len(draws):raw+25+len(draws)] == bytes.fromhex("60036008")
             if compact:
                 draws.extend(literal(3))
             draws.extend(literal(8))
@@ -151,7 +158,11 @@ def audit_kernel(code, *, prefix=False):
             for k, count in enumerate((first, tau - first)):
                 if k and not compact:
                     draws.extend(bytes.fromhex("5050"))
-                draws.extend(literal(64*k) + b"\x35" + literal(64*k+32) + b"\x35")
+                draws.extend(literal(64*k) + b"\x35")
+                if shifted:
+                    # Pre-shift each sample word into the first free memory word.
+                    draws.extend(dup(1) + dup(4+2*k) + b"\x1b" + literal(base+2048) + b"\x52")
+                draws.extend(literal(64*k+32) + b"\x35")
                 for i in range(count):
                     n = first*k+i
                     depth = 3 + (2*k if compact else 0)
@@ -162,8 +173,12 @@ def audit_kernel(code, *, prefix=False):
                             sign, index = dup(depth+3), shift
                         elif i == 8:
                             sign, index = dup(2), dup(3)
-                    draws.extend(dup(depth) + dup(2) + sign + bytes.fromhex("1a83")
-                                 + index + b"\x1a" + shift + b"\x1b")
+                    draws.extend(dup(depth) + dup(2) + sign + b"\x1a")
+                    if shifted and i:
+                        # The unaligned load ends at byte i of the shifted word.
+                        draws.extend(literal(base+2048-31+i) + b"\x51" + dup(depth+5) + b"\x16")
+                    else:
+                        draws.extend(dup(4) + index + b"\x1a" + shift + b"\x1b")
                     if n >= tau - 4:
                         draws.extend(literal(base) + b"\x01")
                     draws.extend(bytes.fromhex("8281") + literal(base + 8*((256-tau+n) ^ 3)) + bytes.fromhex("5e5e"))
@@ -179,7 +194,12 @@ def audit_kernel(code, *, prefix=False):
             # V10 consumes the last copy of each bias and uses minimal PUSH widths.
             for lo, hi, bias in [(0, 8, lanes*8380417*7), (8, 24, lanes*8380417*2048),
                                  (32, 34, ((lanes << 33)*pow(0x92E0BB0900CA2087, -1, 1 << 256)) % (1 << 256))]:
-                expected += literal(bias)
+                if shifted and lo == 0:
+                    expected += literal(lanes*8380417) + dup(1) + literal(7) + b"\x02"
+                elif shifted and lo == 8:
+                    expected += literal(11) + b"\x1b"
+                else:
+                    expected += literal(bias)
                 for i in range(lo, hi):
                     off = literal(32*(i+1))
                     expected += off + bytes.fromhex("51" if i+1 == hi else "5181") + b"\x01" + off + b"\x52"
@@ -210,6 +230,7 @@ def audit_kernel(code, *, prefix=False):
         live = (9 if compact else 6) if packed_draws else 2
         if lift:
             live -= 3  # All three bias registers have been consumed.
+            live += int(shifted)  # V12 keeps the byte-offset mask.
         peak = max(peak, height + 1, live + 3,
                    max(live, height - 1) + audit_kernel(code[shared+1:]))
         assert peak <= 1024

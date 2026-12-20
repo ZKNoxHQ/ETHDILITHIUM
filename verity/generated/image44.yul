@@ -91,4 +91,18 @@ for {
     mcopy(add(dst, 229), add(recordPtr, 48), 8)
     mcopy(add(dst, 249), add(recordPtr, 32), 8)
 }
-mcopy(dst, recordPtr, sub(add(add(image, 32), mload(image)), dst))
+let limit := sub(add(add(image, 32), mload(image)), 62)
+let rows := sub(limit, 1534)
+mcopy(dst, recordPtr, sub(rows, dst))
+recordPtr := add(recordPtr, sub(rows, dst))
+let word := mload(sub(rows, 59))
+let fixedPart := mload(sub(rows, 32))
+for {
+} lt(rows, limit) {
+    rows := add(rows, 59)
+} {
+    word := add(word, 0x05ffffffff0000000000000040000000000000000000004000000000000000)
+    mstore(rows, word)
+    mstore(add(rows, 27), fixedPart)
+}
+mcopy(limit, recordPtr, 62)

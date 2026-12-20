@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from statistics import mean
 
-from eth_abi import encode
+from eth_abi import decode, encode
 
 from osaka import anvil
 from warm65 import address, helper_mode, packed_image, payloads, PROXY, PROXY_CODE, SLOT, unhex
@@ -55,6 +55,12 @@ def profile(rpc, deploy, compiled, level, mode, rows, version):
             seen.append(stage)
         assert seen == (["hints"] + ["responses"] * cols + ["shake_seed", "challenge_ntt"]
                         + ["matrix"] * k + ["shake_mu", "shake_final"])
+        # Reconstruct the signed input from the live bytes of the staged frames.
+        # The hint and response kernels ignore overlapping prefixes.
+        _, _, signature = decode(["bytes", "bytes32", "bytes"], data[4:])
+        hints, *responses, seed = [unhex(c["input"]) for c in impl["calls"][:cols + 2]]
+        pad = 6 if level == 44 else 4
+        assert seed + b"".join(row[pad:] for row in responses) + hints[32:] == signature, (level, label)
         # Charge call opcodes, access costs, memory expansion and glue to the caller.
         stages["host"] = direct - sum(stages.values())
         stages["proxy"] = total - direct
@@ -66,7 +72,10 @@ def profile(rpc, deploy, compiled, level, mode, rows, version):
 
 
 def main(before, after, root, revision="--v9"):
-    baseline, current = {"--v9": ("v8", "v9"), "--v10": ("v9", "v10"), "--v11": ("v10", "v11")}[revision]
+    baseline, current = {
+        "--v9": ("v8", "v9"), "--v10": ("v9", "v10"),
+        "--v11": ("v10", "v11"), "--v12": ("v11", "v12"),
+    }[revision]
     mode = helper_mode() or "1"
     assert mode in ("1", baseline)
     with (root / "profile.csv").open("w") as stream:

@@ -204,11 +204,11 @@ verity_contract Sample65 where
   function scratch (cPtr : Uint256) : Uint256 := do
     return (sub cPtr 168)
 
-  -- The lowest flagged byte has no carry in, even when multiple
-  -- adjacent bytes exceed their thresholds.
-  function rejected (stream : Uint256, carry : Uint256) : Uint256 := do
-    let mask := 0x8080808080808080808080808080808080808080808080800000000000000000
-    return (bitAnd mask (bitAnd stream (bitNot (add carry stream))))
+  -- Each byte of bounds is the largest accepted index, or 255 for an
+  -- unused byte. The rightmost rejection has no borrow from its suffix.
+  function rejected (stream : Uint256, bounds : Uint256) : Uint256 := do
+    let mask := 0x8080808080808080808080808080808080808080808080808080808080808080
+    return (bitAnd mask (bitAnd stream (sub bounds stream)))
 
   function suffix (bad : Uint256) : Uint256 := do
     return (bitXor bad (sub bad 1))
