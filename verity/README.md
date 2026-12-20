@@ -1,6 +1,6 @@
 # ML-DSA-65 in Verity, seventh optimization pass
 
-> Archived V7 measurements. See the [V17 report](V17.md) for the current code and reproduction commands.
+> Archived V7 measurements. See the [V18 report](V18.md) for the current code and reproduction commands.
 
 The wallet overload consumes **593,187.67 gas on average through the ERC-1967 proxy** and **577,324.67 directly** on 100 signed 32-byte digests. Both overloads stayed below 600,000 gas on these inputs and on 1,024 additional signed digests. The measured savings are 829 gas with the same helper and 3,052 gas with the new helper. Passing 599,999 gas to the proxy still fails on every wallet input in the reference sample because nested calls retain gas. A standalone wallet transaction still costs 1,364,881.20 gas on average.
 

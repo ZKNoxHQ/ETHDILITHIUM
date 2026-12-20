@@ -507,10 +507,20 @@ theorem inverseSpace (g extra : Nat) (hg : 1 ≤ g) :
     334 ≤ gap ∧ gap + 104 - 334 = (g - 1) * 230 + 31 * 37 + extra := by
   omega
 
-/-- The shorter level-87 schedule needs 226 bytes per block. -/
+/-- The level-87 bulk inverse leaves all four sums below the products.
+    SWAP3 pairs both odd columns. No exchange follows the first pair. -/
+theorem inversePairs87 {α : Type} (s0 s1 s2 s3 c1 c3 c5 c7 : α) (tail : List α) :
+    let paired := inverseSwap 3 (c5 :: c7 :: c1 :: c3 :: s3 :: s2 :: s1 :: s0 :: tail)
+    paired.take 2 = [c3,c7] ∧
+    paired.drop 2 = c1 :: c5 :: s3 :: s2 :: s1 :: s0 :: tail := by
+  exact ⟨rfl, rfl⟩
+
+#print axioms inversePairs87
+
+/-- The shorter level-87 schedule needs 224 bytes per block. -/
 theorem inverseSpace87 (g extra : Nat) (hg : 1 ≤ g) :
-    let gap := g * 226 + 31 * 37 + extra
-    330 ≤ gap ∧ gap + 104 - 330 = (g - 1) * 226 + 31 * 37 + extra := by
+    let gap := g * 224 + 31 * 37 + extra
+    328 ≤ gap ∧ gap + 104 - 328 = (g - 1) * 224 + 31 * 37 + extra := by
   omega
 
 /-- The second word of a 43-byte packing row overwrites 21 bytes in
@@ -575,17 +585,17 @@ def phaseTail (is44 : Bool) : List S := Id.run do
     .for_ [] (.call "lt" [.ident "rows",.ident "limit"]) [.assign "rows" (offset "rows" width)] body,
     .exprStmt (.call "mcopy" [.ident "limit",.ident "recordPtr",.lit rest])]
 
-/-- The first stored block (330 bytes on 87, 334 elsewhere) is the relocation template.
+/-- The first stored block (328 bytes on 87, 334 elsewhere) is the relocation template.
     Replace sixteen high address bytes and thirteen PUSH8 operands
     from one 104-byte record per additional block. The two live
     blocks on 44 and 65 use the original separate reductions. -/
 def inverseTail (stop : Nat) : List S := Id.run do
-  let width := if stop == 0 then 330 else 334
+  let width := if stop == 0 then 328 else 334
   let addresses := if stop == 0 then
-    [11,17,21,31,101,107,111,121,205,210,227,232,273,305,315,327]
+    [11,17,21,27,31,41,111,121,204,209,225,230,271,303,313,325]
     else [11,17,23,33,103,109,115,125,209,214,231,236,277,309,319,331]
   let roots := if stop == 0 then
-    [2,42,53,71,82,132,143,161,172,245,256,277,288]
+    [2,52,63,81,92,132,143,161,172,243,254,275,286]
     else [2,44,55,73,84,136,147,165,176,249,260,281,292]
   let mut body : List S := [.exprStmt (.call "mcopy"
     [.ident "dst",.call "sub" [.ident "dst",.lit width],.lit width])]

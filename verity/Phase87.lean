@@ -61,8 +61,9 @@ def build : Except String (List S × String) := do
   for j in [1:8] do
     unless (31 * lanes <<< 59) >>> (8*j) == (masks[j]!).2 do throw "bad mask"
     code := code ++ "8060081c"
-  -- Divide keep by 30 and duplicate each flag into the adjacent byte.
-  code := code ++ (← push factor) ++ (← push (30*flags)) ++ "601e810461010102"
+  -- The shorter inverse leaves enough room for a direct hint literal.
+  -- Reuse the Yul value instead of dividing and multiplying on each row.
+  code := code ++ (← push factor) ++ (← push (30*flags)) ++ (← push (257*flags))
   ast := ast ++ [.let_ "bits" (.call "calldataload" [.lit 24640])]
   code := code ++ (← push 24640) ++ "35"
   let transpose := ((← matrixTail).drop 8).take 4

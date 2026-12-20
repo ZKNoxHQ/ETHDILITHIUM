@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Compare packed row outputs against V16 with unrestricted kernel inputs."""
+"""Compare packed row outputs against V17 with unrestricted kernel inputs."""
 from pathlib import Path
 from random import Random
 import sys
@@ -45,4 +45,4 @@ if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
     for level in (44, 65, 87):
-        check(level, Path(sys.argv[1]) if len(sys.argv) > 1 else Path("referenceV16"))
+        check(level, Path(sys.argv[1]) if len(sys.argv) > 1 else Path("referenceV17"))

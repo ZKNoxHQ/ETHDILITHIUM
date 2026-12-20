@@ -4,20 +4,20 @@ All three parameter sets fuse hint decoding, response decoding, norm checks and 
 
 ## Measuring this revision
 
-The [V17 report](../../verity/V17.md) lists dependencies, gas totals and coverage. The paired replay compares all three levels with `08112a3`, using identical inputs directly and through a minimal ERC-1967 proxy on Osaka. It checks all four ABIs and storage layouts, receipts, warm calls and forwarding limits. It uses `referenceV16/src` from the ZIP or the baseline Git commit. The optional positional arguments are a baseline checkout or Git ref and an output path.
+The [V18 report](../../verity/V18.md) lists dependencies, gas totals and coverage. The paired replay compares all three levels with `9ccc3f8`, using identical inputs directly and through a minimal ERC-1967 proxy on Osaka. It checks all four ABIs and storage layouts, receipts, warm calls and forwarding limits. It uses `referenceV17/src` from the ZIP or the baseline Git commit. The optional positional arguments are a baseline checkout or Git ref and an output path.
 
 ```bash
-base=08112a32ebc4f543603c1e4d2b550d63aef31ad4
-if [ -d referenceV16/src ]; then base=referenceV16; fi
-MLDSA65_PACKED=1 bash bench/mldsa/replay_all.sh --v17 "$base" out/v17
-MLDSA65_PACKED=v16 bash bench/mldsa/replay_all.sh --v17 "$base" out/v17/reuse
-python bench/mldsa/check_v17.py out/v17 | cmp - verity/resultsV17/budgets.csv
-python bench/mldsa/targets.py out/v17 | cmp - verity/resultsV17/targets.csv
-python bench/mldsa/distribution87.py out/v17 | cmp - verity/resultsV17/distribution87.csv
-python bench/mldsa/segments87.py | cmp - verity/resultsV17/segments87.csv
+base=9ccc3f8e1633654249bc42562a13aba1f8c83883
+if [ -d referenceV17/src ]; then base=referenceV17; fi
+MLDSA65_PACKED=1 bash bench/mldsa/replay_all.sh --v18 "$base" out/v18
+MLDSA65_PACKED=v17 bash bench/mldsa/replay_all.sh --v18 "$base" out/v18/reuse
+python bench/mldsa/check_v18.py out/v18 | cmp - verity/resultsV18/budgets.csv
+python bench/mldsa/targets.py out/v18 | cmp - verity/resultsV18/targets.csv
+python bench/mldsa/distribution87.py out/v18 | cmp - verity/resultsV18/distribution87.csv
+python bench/mldsa/segments87.py | cmp - verity/resultsV18/segments87.csv
 ```
 
-The V17 replay with the latest helper also uses Anvil call traces for [stage attribution](../../verity/resultsV17/profile.csv). Each verification starts cold. The host column includes memory expansion, account access and call overhead.
+The V18 replay with the latest helper also uses Anvil call traces for [stage attribution](../../verity/resultsV18/profile.csv). Each verification starts cold. The host column includes memory expansion, account access and call overhead.
 
 ### Specialized verification kernels
 
@@ -30,11 +30,11 @@ The V17 replay with the latest helper also uses Anvil call traces for [stage att
 
 | Parameter set | Contract | Expanded key, bytes | Signature, bytes | Matrix runtime, bytes | Initcode with argument, bytes |
 |---|---|---:|---:|---:|---:|
-| ML-DSA-44 | [ZKNOX_dilithium](../../src/ZKNOX_dilithium.sol) | 21,216 | 2,420 | 23,239 | 25,532 |
-| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 23,622 | 26,682 |
-| ML-DSA-87 | [ZKNOX_dilithium87](../../src/ZKNOX_dilithium87.sol) | 67,680 | 4,627 | 24,531 | 29,202 |
+| ML-DSA-44 | [ZKNOX_dilithium](../../src/ZKNOX_dilithium.sol) | 21,216 | 2,420 | 23,239 | 25,580 |
+| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 23,622 | 26,730 |
+| ML-DSA-87 | [ZKNOX_dilithium87](../../src/ZKNOX_dilithium87.sol) | 67,680 | 4,627 | 24,538 | 29,292 |
 
-Pass the Keccak-f[1600] helper address as the only constructor argument. The V17 replay uses the new V17 SHAKE helper. Use `MLDSA65_PACKED=v16` to reuse V16. All three verifiers also accept V15, V12, V11, V10, V9, V8, V7 and the original helper. Level 65 also supports V6. Each verifier deploys its matrix kernel followed by a fused kernel of 21,084, 21,539 or 24,135 bytes respectively. Both kernels are reconstructed from compressed templates. The ML-DSA-87 matrix runtime has 45 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
+Pass the Keccak-f[1600] helper address as the only constructor argument. The V18 replay uses the new V18 SHAKE helper. Use `MLDSA65_PACKED=v17` to reuse V17. All three verifiers also accept V16, V15, V12, V11, V10, V9, V8, V7 and the original helper. Level 65 also supports V6. Each verifier deploys its matrix kernel followed by a fused kernel of 21,084, 21,539 or 24,135 bytes respectively. Both kernels are reconstructed from compressed templates. The ML-DSA-87 matrix runtime has 38 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
 
 Both verify overloads, setKey and the storage layout are unchanged. Deploy the new implementation through its constructor to populate the immutable addresses. Check any implementation codehash allowlist and test the wallet's own upgrade authorization. ETHDilithium retains its original response decoder. The gas comparison covers the three FIPS verifiers.
 
@@ -56,6 +56,10 @@ pythonref/myenv/bin/python -m pip install -r pythonref/requirements.txt
 forge test -vv
 ```
 
+## Upgrade from the upstream oracle commit
+
+Run `bash bench/mldsa/upgrade_87a400f.sh` to check a single upgrade from `87a400fc5c7561210e7436224762e9fc82953232` with the original V12 helper and with V18. The [paired results](../../verity/V18.md) separate execution gas from transaction receipts. The script compares four ABIs and storage layouts, checks exact return and revert data, and replays 335 calls per level directly and through ERC-1967.
+
 ## Independent oracle tests
 
 The suites of `test/oracle_*.t.sol` compare the three levels with references that share no code with the verifiers: [`pythonref/oracle/fips204.py`](../../pythonref/oracle/fips204.py), written from FIPS 204 with the Python standard library only, and noble post-quantum. Inputs are signature-shaped buffers whose foreign bytes are random. Since the Verity ports, `_verifyTranscript*` decodes hints and responses in the fused forward kernel and draws the challenge with `_prepareChallenge*`. `OracleW1Boundary`, `OracleZDecoder`, `OracleSampleInBall`, `OracleSampleInBallStream` and `OracleHints` at 65 and 87 therefore exercise the retained Solidity stages (`_unpackZRotCalldata*`, `_sampleChallengeInPlace*`, `_matrixCore*`, `_parseHintCalldata65/87`), except for the matrix kernel and `_matrixRowsAt*`. `OracleHints` at 44 also covers the hint parser of the ETH verifier. `OracleChallengeStream`, `OracleHintFrame` and `OracleResponseRows` call the production entries with the layout of `_verifyTranscript*`.
@@ -71,10 +75,10 @@ The suites of `test/oracle_*.t.sol` compare the three levels with references tha
 | `OracleChallengeStream` | `fips204.py` (`sample_in_ball_stream`) | the same 400 crafted first blocks through `_prepareChallenge*` and the 128-byte draw entry or the 2048-byte refill entry of the fused kernel, in poisoned scratch; the output must equal the kernel's raw entry on the compact sampler's polynomial, itself checked against the model digest |
 | `OracleHintFrame` | `fips204.py` | the 600 encodings of `OracleHints` as hint frames of the fused kernel behind a random 32-byte prefix: the marker 1 or the k masks |
 | `OracleResponseRows` | FIPS 204 norm bound | seven invalid values and seven valid limits at every field position through the response entry of the fused kernel, ignored prefix stirred, rows made of limits; accepted rows must equal the raw entry on the lanes q + gamma1 - f |
-| `HelperMatrixE2E` | noble | the `OracleE2E` variants under every Keccak-f[1600] runtime the constructor accepts: eight at 65, seven at 44 and 87, V6 refused |
+| `HelperMatrixE2E` | noble | the `OracleE2E` variants under every Keccak-f[1600] runtime the constructor accepts: 12 at 65 and 11 at 44 and 87, with V6 refused by the latter two |
 | `VerifyInternalDirty` | noble | the `OracleE2E` variants through `verifyInternal` of an inheriting contract, 128 KiB of junk above the free pointer, two verifications per frame |
 
-`HelperMatrixShakeTest` compares the eight accepted runtimes with the Solidity sponge of `ZKNOX_shake.sol` on 1,404 SHAKE256 input lengths (every length up to 1,100 except 800, every rate boundary up to 64 blocks, longer pseudo-random lengths) and with the original helper on 64 raw permutation states.
+`HelperMatrixShakeTest` compares all 12 runtimes with the Solidity sponge of `ZKNOX_shake.sol` on 1,404 SHAKE256 input lengths (every length up to 1,100 except 800, every rate boundary up to 64 blocks, longer pseudo-random lengths) and with the original helper on 64 raw permutation states.
 
 The oracle harness deploys the fused kernel for each level. The [packed checks](../../verity/check_packed.py) compare the raw and packed response entries against the standalone bounded forward transform. SampleInBall checks the in-place sampler and the retained compact routine against the same independent vectors. The four-way Lean replay includes all 312 oracle variants.
 

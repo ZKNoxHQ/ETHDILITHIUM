@@ -20,10 +20,12 @@ interface IMatrixVerifier {
 }
 
 /// Every Keccak-f[1600] runtime accepted by the constructors: the original
-/// helper and V6 (65 only) through V12. The verifiers pin whichever image they
-/// receive, so each one is a production configuration.
+/// helper, V6 (65 only), V7 through V12, V15 through V18.
+/// The verifiers pin each image at deployment.
 abstract contract HelperImages is Test {
-    function _images() internal pure returns (string[8] memory) {
+    uint256 internal constant IMAGE_COUNT = 12;
+
+    function _images() internal pure returns (string[IMAGE_COUNT] memory) {
         return [
             "test/f1600_170.hex",
             "test/f1600_65_v6.hex",
@@ -32,6 +34,10 @@ abstract contract HelperImages is Test {
             "test/f1600_65_v9.hex",
             "test/f1600_65_v10.hex",
             "test/f1600_65_v11.hex",
+            "test/f1600_65_v12.hex",
+            "test/f1600_65_v15.hex",
+            "test/f1600_65_v16.hex",
+            "test/f1600_65_v17.hex",
             "test/f1600_65.hex"
         ];
     }
@@ -75,8 +81,8 @@ contract HelperMatrixShakeTest is HelperImages {
 
     function test_everyAcceptedHelperIsShake256() public {
         vm.pauseGasMetering();
-        address[8] memory h;
-        for (uint256 i; i < 8; ++i) {
+        address[IMAGE_COUNT] memory h;
+        for (uint256 i; i < IMAGE_COUNT; ++i) {
             h[i] = _etch(i);
         }
         uint256[] memory lens = new uint256[](1100 + 56 * 5 + 24);
@@ -99,7 +105,7 @@ contract HelperMatrixShakeTest is HelperImages {
         for (uint256 t; t < n; ++t) {
             bytes memory m = _msg(lens[t]);
             bytes32 expected = keccak256(_ref(m));
-            for (uint256 i; i < 8; ++i) {
+            for (uint256 i; i < IMAGE_COUNT; ++i) {
                 assertEq(keccak256(_call(h[i], m, 136)), expected, _images()[i]);
             }
             // Every allocation of this iteration is dead: keep memory bounded.
@@ -116,11 +122,11 @@ contract HelperMatrixShakeTest is HelperImages {
                 }
             }
             bytes32 expected = keccak256(_call(h[0], state, 800));
-            for (uint256 i = 1; i < 8; ++i) {
+            for (uint256 i = 1; i < IMAGE_COUNT; ++i) {
                 assertEq(keccak256(_call(h[i], state, 800)), expected, _images()[i]);
             }
         }
-        console.log("SHAKE256 lengths", n, "x 8 helpers, raw states 64");
+        console.log("SHAKE256 lengths", n, "x 12 helpers, raw states 64");
     }
 }
 
@@ -182,7 +188,7 @@ abstract contract HelperMatrixE2E is HelperImages {
         vm.pauseGasMetering();
         string memory js = vm.readFile(string.concat("test/KAT/oracle/e2e", vm.toString(LEVEL), ".json"));
         uint256 accepted;
-        for (uint256 i; i < 8; ++i) {
+        for (uint256 i; i < IMAGE_COUNT; ++i) {
             address h = _etch(i);
             if (i == 1 && LEVEL != 65) {
                 vm.expectRevert();
@@ -194,7 +200,7 @@ abstract contract HelperMatrixE2E is HelperImages {
             assertEq(bad, 0, _images()[i]);
             accepted++;
         }
-        assertEq(accepted, LEVEL == 65 ? 8 : 7);
+        assertEq(accepted, LEVEL == 65 ? IMAGE_COUNT : IMAGE_COUNT - 1);
     }
 }
 

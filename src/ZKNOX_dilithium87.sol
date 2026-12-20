@@ -62,6 +62,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
     bytes32 private constant V15_CODEHASH87 = 0x03440886b64c40b07f7984f9a69ffefaf038104d2007f2480f372b38a58d9e3c;
     bytes32 private constant V16_CODEHASH87 = 0x63eabb9d6c6b4fa3fc89423c512c0e856547e02b2837863e8dd81a6a84c88832;
     bytes32 private constant V17_CODEHASH87 = 0x550a3625f89d1b760cdf66220ad55b3a6b2d575a4a6f7d8d547c30edf8baa977;
+    bytes32 private constant V18_CODEHASH87 = 0x30fabad0f5439e268ef2af338d92c011f1f06d8ee57fd3de9e61e4f937b75d54;
     bytes32 private immutable selectedHash87;
 
     /// @notice the bound Keccak-f[1600] helper
@@ -84,7 +85,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
             runtimeHash != F1600_CODEHASH && runtimeHash != ROTATED_CODEHASH87 && runtimeHash != V8_CODEHASH87
                 && runtimeHash != V9_CODEHASH87 && runtimeHash != V10_CODEHASH87 && runtimeHash != V11_CODEHASH87
                 && runtimeHash != V12_CODEHASH87 && runtimeHash != V15_CODEHASH87 && runtimeHash != V16_CODEHASH87
-                && runtimeHash != V17_CODEHASH87
+                && runtimeHash != V17_CODEHASH87 && runtimeHash != V18_CODEHASH87
         ) {
             revert BadHelper();
         }
@@ -1323,39 +1324,39 @@ function _matrixImage87() pure returns (bytes memory image) {
             let lane := 6
         } gt(lane, 0) {
             lane := sub(lane, 1)
-            dst := add(dst, 330)
+            dst := add(dst, 328)
             recordPtr := add(recordPtr, 104)
         } {
-            mcopy(dst, sub(dst, 330), 330)
+            mcopy(dst, sub(dst, 328), 328)
             mstore8(add(dst, 11), lane)
             mstore8(add(dst, 17), lane)
             mstore8(add(dst, 21), lane)
+            mstore8(add(dst, 27), lane)
             mstore8(add(dst, 31), lane)
-            mstore8(add(dst, 101), lane)
-            mstore8(add(dst, 107), lane)
+            mstore8(add(dst, 41), lane)
             mstore8(add(dst, 111), lane)
             mstore8(add(dst, 121), lane)
-            mstore8(add(dst, 205), lane)
-            mstore8(add(dst, 210), lane)
-            mstore8(add(dst, 227), lane)
-            mstore8(add(dst, 232), lane)
-            mstore8(add(dst, 273), lane)
-            mstore8(add(dst, 305), lane)
-            mstore8(add(dst, 315), lane)
-            mstore8(add(dst, 327), lane)
+            mstore8(add(dst, 204), lane)
+            mstore8(add(dst, 209), lane)
+            mstore8(add(dst, 225), lane)
+            mstore8(add(dst, 230), lane)
+            mstore8(add(dst, 271), lane)
+            mstore8(add(dst, 303), lane)
+            mstore8(add(dst, 313), lane)
+            mstore8(add(dst, 325), lane)
             mcopy(add(dst, 2), recordPtr, 8)
-            mcopy(add(dst, 42), add(recordPtr, 8), 8)
-            mcopy(add(dst, 53), add(recordPtr, 16), 8)
-            mcopy(add(dst, 71), add(recordPtr, 24), 8)
-            mcopy(add(dst, 82), add(recordPtr, 32), 8)
+            mcopy(add(dst, 52), add(recordPtr, 8), 8)
+            mcopy(add(dst, 63), add(recordPtr, 16), 8)
+            mcopy(add(dst, 81), add(recordPtr, 24), 8)
+            mcopy(add(dst, 92), add(recordPtr, 32), 8)
             mcopy(add(dst, 132), add(recordPtr, 40), 8)
             mcopy(add(dst, 143), add(recordPtr, 48), 8)
             mcopy(add(dst, 161), add(recordPtr, 56), 8)
             mcopy(add(dst, 172), add(recordPtr, 64), 8)
-            mcopy(add(dst, 245), add(recordPtr, 72), 8)
-            mcopy(add(dst, 256), add(recordPtr, 80), 8)
-            mcopy(add(dst, 277), add(recordPtr, 88), 8)
-            mcopy(add(dst, 288), add(recordPtr, 96), 8)
+            mcopy(add(dst, 243), add(recordPtr, 72), 8)
+            mcopy(add(dst, 254), add(recordPtr, 80), 8)
+            mcopy(add(dst, 275), add(recordPtr, 88), 8)
+            mcopy(add(dst, 286), add(recordPtr, 96), 8)
         }
         mcopy(dst, recordPtr, sub(add(add(image, 32), mload(image)), dst))
     }

@@ -86,7 +86,7 @@ if __name__ == "__main__":
         assert lines[1].split()[-1] == archived[2].split()[-1], (level, lines[1])
         assert lines[1].split()[3] == "V16"
         mode = {"V16": "v16", "V17": "1"}[lines[2].split()[3]]
-        assert lines[2].split()[-1] == keccak(packed_image(mode)).hex(), lines[2]
+        assert lines[2].split()[-1] == keccak(packed_image("v17" if mode == "1" else mode)).hex(), lines[2]
         modes.add(mode)
     assert len(modes) == 1
     if modes in ({"1"}, {"v16"}):

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Compare the rare SampleInBall fallback against V16 with identical mocked streams."""
+"""Compare the rare SampleInBall fallback against V17 with identical mocked streams."""
 from pathlib import Path
 import sys
 import json
@@ -36,11 +36,11 @@ def run(reference):
                 assert len(raw) == 2048 and sha256(raw).digest()[:8] == digests[8*i:8*i+8]
                 costs.append(vm.result.gas_used)
             delta.append(costs[1] - costs[0])
-        print(f"ML-DSA-{level} crafted refills {len(delta)}, V17 minus V16 gas with the same mock "
+        print(f"ML-DSA-{level} crafted refills {len(delta)}, V18 minus V17 gas with the same mock "
               f"mean {mean(delta):+.2f}, range [{min(delta):+}, {max(delta):+}]")
 
 
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
-    run(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "referenceV16")
+    run(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "referenceV17")

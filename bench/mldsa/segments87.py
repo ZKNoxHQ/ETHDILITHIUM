@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 """Measure the ML-DSA-87 matrix stages and SHAKE round bodies in isolation.
 
-Run from the root with a completed V17 paired replay. By default the old
-matrix comes from the source ZIP's referenceV16 directory or Git history.
+Run from the root with a completed V18 paired replay. By default the old
+matrix comes from the source ZIP's referenceV17 directory or Git history.
 The sums are checked against the actual cold Anvil call traces.
 """
 import csv
@@ -18,7 +18,7 @@ import pyrevm
 from matrix_compare import generated
 
 sys.path.insert(0, str(Path("pythonref").resolve()))
-import gen_f1600_65_v16 as before
+import gen_f1600_65_v17 as before
 import gen_f1600_65 as after
 
 
@@ -82,16 +82,16 @@ def measure(root, generator, fixture):
 
 
 def main(reference, profile):
-    values = (measure(reference, before, Path("test/f1600_65_v16.hex")),
+    values = (measure(reference, before, Path("test/f1600_65_v17.hex")),
               measure(Path("."), after, Path("test/f1600_65.hex")))
     with profile.open() as stream:
         traces = {r["stage"]: r for r in csv.DictReader(stream) if r["level"] == "87"}
-    for m, k in zip(values, ("v16_mean", "v17_mean"), strict=True):
+    for m, k in zip(values, ("v17_mean", "v18_mean"), strict=True):
         assert sum(list(m.values())[:3]) == float(traces["matrix"][k])
         assert sum(list(m.values())[3:]) == sum(float(traces[name][k])
                                                 for name in ("shake_seed", "shake_mu", "shake_final"))
     writer = csv.writer(sys.stdout, lineterminator="\n")
-    writer.writerow(["segment", "v16", "v17", "saved"])
+    writer.writerow(["segment", "v17", "v18", "saved"])
     for name in values[0]:
         x, y = (v[name] for v in values)
         writer.writerow([name, x, y, x-y])
@@ -100,11 +100,11 @@ def main(reference, profile):
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
-    profile = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("verity/resultsV17/profile.csv")
-    if len(sys.argv) > 1 or Path("referenceV16/src").is_dir():
-        main(Path(sys.argv[1]) if len(sys.argv) > 1 else Path("referenceV16"), profile)
+    profile = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("verity/resultsV18/profile.csv")
+    if len(sys.argv) > 1 or Path("referenceV17/src").is_dir():
+        main(Path(sys.argv[1]) if len(sys.argv) > 1 else Path("referenceV17"), profile)
     else:
-        base = "08112a32ebc4f543603c1e4d2b550d63aef31ad4"
+        base = "9ccc3f8e1633654249bc42562a13aba1f8c83883"
         with tempfile.TemporaryDirectory() as tmp:
             path = "src/ZKNOX_matrix87.sol"
             (Path(tmp) / "src").mkdir()

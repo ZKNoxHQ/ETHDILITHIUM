@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Replay both SHAKE and raw entries of the shared V17 SHAKE helper."""
+"""Replay both SHAKE and raw entries of the shared V18 SHAKE helper."""
 
 import hashlib
 from pathlib import Path
@@ -22,7 +22,7 @@ def load(tag):
     assert len(code) <= 24576
     print(tag, len(code), 'runtime bytes, Keccak-256', keccak(code).hex())
     init = b'\x61' + len(code).to_bytes(2, 'big') + bytes.fromhex('8061000b5f395ff3') + code
-    if tag in ('65_v16', '65'):
+    if tag in ('65_v17', '65'):
         fixture = (ROOT / f'test/f1600_{tag}_init.hex').read_bytes()
         assert fixture == check_output([sys.executable, '-B', ROOT / f'pythonref/gen_f1600_{tag}.py', '--init'])
         init = bytes.fromhex(fixture.decode())
@@ -46,9 +46,9 @@ def load(tag):
 
 
 def main():
-    old, new = load('65_v16'), load('65')
-    assert keccak(old).hex() == '63eabb9d6c6b4fa3fc89423c512c0e856547e02b2837863e8dd81a6a84c88832'
-    assert keccak(new).hex() == '550a3625f89d1b760cdf66220ad55b3a6b2d575a4a6f7d8d547c30edf8baa977'
+    old, new = load('65_v17'), load('65')
+    assert keccak(old).hex() == '550a3625f89d1b760cdf66220ad55b3a6b2d575a4a6f7d8d547c30edf8baa977'
+    assert keccak(new).hex() == '30fabad0f5439e268ef2af338d92c011f1f06d8ee57fd3de9e61e4f937b75d54'
     vm = pyrevm.EVM(spec_id='CANCUN')
     addresses = ['0x' + x * 20 for x in ('11', '22', '33')]
     for target, code in zip(addresses, (old, new)):
@@ -97,6 +97,19 @@ def main():
             print('SHAKE256', n, 'bytes, previous and current frame gas', a, b)
             savings[n] = a - b
     print('OK:', len(sizes), 'SHAKE256 messages')
+    # The unrolled absorb paths read overlapping 32-byte windows across
+    # each 136-byte rate boundary. Isolate every input byte in turn,
+    # then exercise all the lanes at once with dense and random data.
+    for n in (832, 1088):
+        samples = [bytes(n), b'\xff' * n]
+        samples.extend(bytes(i) + b'\x81' + bytes(n-i-1) for i in range(n))
+        samples.extend(rng.randbytes(n) for _ in range(1024))
+        for i, data in enumerate(samples):
+            previous, a = measure(addresses[0], data)
+            current, b = measure(addresses[1], data)
+            assert current == previous == hashlib.shake_256(data).digest(136), (n, i)
+            assert a - b == savings[n], (n, i, a, b)
+        print('OK:', len(samples), 'additional SHAKE256 messages of length', n)
     for level, challenge, final in [(44, 32, 832), (65, 48, 832), (87, 64, 1088)]:
         print(level, 'SHAKE frame gas saved', savings[challenge] + savings[98] + savings[final])
 

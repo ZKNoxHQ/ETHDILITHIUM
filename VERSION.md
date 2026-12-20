@@ -1,5 +1,13 @@
 # VERSION.md — changelog
 
+## [unreleased] — 2026-12-20 — Verity V18 et tests de production
+
+La V18 intègre le commit `87a400f` de `mldsa-verity`. Les 19 nouveaux tests couvrent les trois niveaux. Le test des modules SHAKE compare désormais les 12 versions acceptées au niveau 65 et les 11 acceptées aux niveaux 44 et 87.
+
+Sur 100 condensats signés de 32 octets, ML-DSA-87 consomme en moyenne 820 960,96 gas à froid via ERC-1967. La baisse atteint 7 696,72 gas depuis le commit distant et 680 gas depuis la V17. Les changements apportés à la matrice économisent 560 gas et ceux de SHAKE 120 gas. Le seuil de 800 000 gas reste à atteindre via le proxy.
+
+Le [rapport V18](verity/V18.md) compare les déploiements et les coûts avec réutilisation des modules existants. L’API, le format des clés et le stockage restent inchangés.
+
 ## [87a400f] — 2026-12-20 — Tests des chemins de production Verity
 
 Depuis les portages Verity, `_verifyTranscript*` décode les indices et les réponses dans le noyau avant fusionné et tire le défi par `_prepareChallenge*`. Les suites `OracleW1Boundary`, `OracleZDecoder`, `OracleSampleInBall`, `OracleSampleInBallStream` et `OracleHints` 65/87 passent par les étapes Solidity conservées, que la production n’appelle plus. Avec le seuil de recharge retardé d’un octet dans les trois `_prepareChallenge*`, les 294 tests passaient encore.
@@ -14,7 +22,7 @@ Cinq fichiers de tests visent le code exécuté, sans changer `src/` :
 
 `bench/mldsa/check.sh` et `bench/mldsa/README.md` intègrent ces suites.
 
-## [unreleased] — 2026-12-20 — Verity V17 pour ML-DSA-44, 65 et 87
+## [V17] — 2026-12-20 — Verity V17 pour ML-DSA-44, 65 et 87
 
 Sur les 100 condensats signés de 32 octets du benchmark, ML-DSA-87 passe de 822 756,96 à 821 640,96 gas à froid via ERC-1967. La matrice économise 816 gas par vérification et SHAKE en économise 300. Le seuil de 800 000 gas reste à atteindre via le proxy. L’implémentation accepte aussi le module SHAKE V16.
 

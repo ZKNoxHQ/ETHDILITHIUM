@@ -154,4 +154,33 @@ theorem finalHalf :
 #print axioms readWindow
 #print axioms preservedWindow
 #print axioms finalHalf
+
+-- Layout of OUTPUT in gen_f1600_65.py, in eight-byte lanes. Track
+-- source indices only. 25 denotes a zero or an unused slot in G.
+private def squeezeStores : List (Nat × List Nat) :=
+  let g := [25, 6, 25, 5]
+  let e := [19, 11, 23, 0]
+  let a := [15, 12, 24, 1]
+  let d := [18, 10, 22, 4]
+  let c := [17, 14, 21, 3]
+  let f := [7, 9, 6, 8]
+  let b := [16, 13, 20, 2]
+  let shl64 := fun (w : List Nat) => w.drop 1 ++ [25]
+  [(8,g), (5,g), (4,d), (3,c), (2,b), (1,a), (0,e),
+   (10,f), (14,f), (11,f), (16,shl64 d), (17,shl64 e),
+   (18,a), (20,shl64 b), (21,shl64 c), (22,a), (23,b)]
+
+private def squeezedIndex (i : Nat) : Nat :=
+  squeezeStores.foldl (fun old p =>
+    if p.1 ≤ i ∧ i < p.1 + 4 then p.2[i - p.1]! else old) 25
+
+-- Each transformed window writes to [4*j, 4+4*j). The next
+-- source starts after every earlier write. load_grev masks both
+-- neighbouring bytes. Only one lane of the fifth word is returned.
+theorem squeezeWindows : ∀ i : Fin 17,
+    let base := [3, 7, 14, 19, 23][i.val / 4]!
+    4 * (i.val / 4) ≤ base ∧ squeezedIndex (base + i.val % 4) = i.val := by
+  decide
+
+#print axioms squeezeWindows
 end MLDSA.ShakePacking

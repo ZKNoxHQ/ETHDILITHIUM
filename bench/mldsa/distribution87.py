@@ -22,10 +22,10 @@ def samples(root):
         yield name, [int(r[field]) for r in selected] + [int(r[key]) for r in extra]
 
 
-def compare(current, previous):
+def compare(current, previous, baseline="V17", latest="V18"):
     out = csv.writer(sys.stdout, lineterminator="\n")
     out.writerow(["revision", "metric", "n", "mean", "min", "p50", "p95", "p99", "max", "below_800k"])
-    for revision, root in (("V16", previous), ("V17", current)):
+    for revision, root in ((baseline, previous), (latest, current)):
         data = dict(samples(root))
         for d, p, f in zip(*data.values(), strict=True):
             assert p - d == 28376 and p <= f
@@ -40,4 +40,11 @@ def compare(current, previous):
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
-    compare(Path(sys.argv[1]) if len(sys.argv) > 1 else verity / "resultsV17", verity / "resultsV16")
+    current = Path(sys.argv[1]) if len(sys.argv) > 1 else verity / "resultsV18"
+    with (current / "profile.csv").open() as stream:
+        columns = next(csv.reader(stream))
+    if columns[2:4] == ["v16_mean", "v17_mean"]:
+        compare(current, verity / "resultsV16", "V16", "V17")
+    else:
+        assert columns[2:4] == ["v17_mean", "v18_mean"]
+        compare(current, verity / "resultsV17")

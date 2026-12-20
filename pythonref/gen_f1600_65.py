@@ -216,11 +216,24 @@ def block_words(e, block):
         return SCR + 8*lane
 
     pending = set(range((start + 3)//4, (start + 20)//4))
-    for i in ((1, 3, 0, 2, 4, 5, 6) if block else range(7)):
+    # The first block builds the initial stack in order. Later blocks
+    # swap a word to the top and restore it after XOR. Choose the order
+    # by the starting lane of each rate block, so more lanes can consume
+    # a freshly reversed word before its spill. The order repeats every
+    # four blocks because 17 = 1 mod 4.
+    orders = ((5, 3, 1, 6, 4, 2, 0), (2, 6, 4, 5, 3, 1, 0),
+              (5, 1, 6, 4, 3, 2, 0), (3, 4, 6, 2, 1, 0, 5))
+    order = orders[block % 4] if block else range(7)
+    assert sorted(order) == list(range(7))
+    for i in order:
         if block and i != 6:
             e.swap(6-i)
         first = not block
-        for t, lane in enumerate(perm[i]):
+        # In block four, F can consume lane 6 directly before lane 7
+        # forces the window into memory. The XOR order is immaterial.
+        slots = (2, 0, 1, 3) if block == 4 and i == 5 else range(4)
+        for t in slots:
+            lane = perm[i][t]
             if (i == 0 and t % 2 == 0) or lane > 16:
                 continue
             word, slot = divmod(start + lane, 4)
@@ -456,25 +469,46 @@ def build():
     e.h = e.base + 6
     e.label("OUTPUT")
     # SWAP7 left B below the six other words. Read it in place.
-    # Start on lane 6. Write lanes 5..0 from the low end of each
-    # packed word, then 7..16 from the high end. Overlapping MSTOREs
-    # touch only lanes that have yet to be filled.
+    # Write lane 6 from G, then the low lanes 5 through 0, and lane 7
+    # from the top of F. Each store leaves the earlier lanes intact.
     e.dup(6)
     e.store(64)
-    for lane in (*reversed(range(6)), *range(7, 17)):
-        t, k = next((t, ls.index(lane)) for t, ls in enumerate(perm) if lane in ls and (t or lane not in (8, 9)))
+    # Keep the five squeeze windows independent until byte reversal.
+    # The second slot of F gives lane 9 at 120, then its low slot
+    # supplies lane 8 at 112 without disturbing lane 7 at 80.
+    # A supplies lane 12 at 152 in the same second-slot alignment.
+    # Consume F and C in their last stores to save two DUPs.
+    for lane in reversed(range(6)):
+        t = next(i for i, ls in enumerate(perm) if ls[3] == lane)
         e.dup(7 if t == 6 else 6 - t)
-        if lane < 6:
-            assert k == 3
-            e.store(8*lane)
-        else:
-            e.shl(64*k)
-            e.store(24 + 8*lane)
-    for i in range(5):
-        load_grev(e, 24 + 32*i)
-        e.store(24 + 32*i)
+        e.store(8*lane)
+    e.dup(1)
+    e.store(80)
+    e.dup(1)
+    e.store(112)
+    e.store(88)
+    e.dup(2)
+    e.shl(64)
+    e.store(128)
+    e.dup(4)
+    e.shl(64)
+    e.store(136)
+    e.dup(3)
+    e.store(144)
+    e.dup(6)
+    e.shl(64)
+    e.store(160)
+    e.shl(64)
+    e.store(168)
+    e.dup(2)
+    e.store(176)
+    e.dup(5)
+    e.store(184)
+    for i, addr in enumerate((24, 56, 112, 152, 184)):
+        load_grev(e, addr)
+        e.store(32*i)
     e.push(136)
-    e.push(24)
+    e.push(0)
     e.op(0xF3, -2)
     e.h = e.base + 8
     e.label("SHORT")

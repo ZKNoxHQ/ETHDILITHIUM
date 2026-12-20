@@ -328,11 +328,15 @@ for block in reversed(range(8)):
     # The other levels use four unsigned lifts and keep two blocks.
     assert 2048 * Q > 2**32 and 2050 * 106 * Q < 2**64 // Q
     if block >= kept:
-        # Reserve a shared root with its modulus.
+        # Put the shared root below the modulus in block zero so the
+        # retained sum can replace the root with a single SWAP3.
+        if not block:
+            reg("root", tw[0])
         dup("max")
         fixed["outer_max"] = fixed["max"]
         live("max")
-        reg("root", tw[0])
+        if block:
+            reg("root", tw[0])
 
     def left(i):
         fetch(f"x{i}", offset + 64 * i)
@@ -399,19 +403,29 @@ for block in reversed(range(8)):
             dup("lo")
             op(band)
         def pair(i):
-            # Leave s0, s1, d0, max, d1.
-            left(i)
-            left(i + 1)
+            # At 87 load all four left inputs first. Each sum replaces
+            # its left input and stays below both pairs of products.
+            if kept:
+                left(i)
+                left(i + 1)
+            elif not i:
+                for j in range(4):
+                    left(j)
             for k in (0, 1):
                 if k:
                     dup("max")
                 right(i + k)
-                dup(3 + k)
+                depth = (3 if kept else 5) + k
+                dup(depth)
                 dup(2)
                 op(add)
-                swap(3 + k)
+                swap(depth)
                 op(sub)
-            del stack[-4:]
+            if kept:
+                del stack[-4:]
+            else:
+                del stack[-2:]
+                stack[i:i+2] = [f"s{i}", f"s{i+1}"]
             a, b, c = root(tw[3 + i]), root(tw[4 + i]), root(tw[1 + i // 2])
             dup("max")
             dup(4)
@@ -434,14 +448,22 @@ for block in reversed(range(8)):
             if not i:
                 dup("lift8" if kept else "lift6")
                 op(add)
-            stack.extend(("s" + str(i), "s" + str(i + 1), 3 + 2 * i, 1 + 2 * i))
+            if kept:
+                stack.extend((f"s{i}", f"s{i+1}"))
+            stack.extend((3 + 2 * i, 1 + 2 * i))
         pair(0)
         pair(2)
         # Pair the two products of columns 3 and 7 before columns
         # 1 and 5. Each difference goes straight to memory, then
-        # ADD consumes the adjacent operands. Three swaps suffice.
-        assert stack == ["s0", "s1", 3, 1, "s2", "s3", 7, 5]
-        for n, moves in ((3, (3, 5)), (1, (2,))):
+        # ADD consumes the adjacent operands. At 87 SWAP3 alone
+        # makes both pairs adjacent above the four undisturbed sums.
+        if kept:
+            assert stack == ["s0", "s1", 3, 1, "s2", "s3", 7, 5]
+            schedule = ((3, (3, 5)), (1, (2,)))
+        else:
+            assert stack == ["s0", "s1", "s2", "s3", 3, 1, 7, 5]
+            schedule = ((3, (3,)), (1, ()))
+        for n, moves in schedule:
             for depth in moves:
                 swap(depth)
                 stack[-1], stack[-depth - 1] = stack[-depth - 1], stack[-1]
@@ -490,20 +512,25 @@ for block in reversed(range(8)):
         op(add)
         swap(2)
         op(add)
-        dup(1)
-        dup(3)
-        op(add)
         if block:
+            dup(1)
+            dup(3)
+            op(add)
             put(offset)
             op(sub, mul)
             recover()
             put(offset + 32 * 4)
         else:
-            # [max, root, ss1, ss0, sum] becomes
-            # [sum, max, root, ss1, ss0]. Leave 0 and 4 live.
-            for depth in (4, 3, 2, 1):
-                swap(depth)
-            op(sub, mul)
+            # [root, max, ss1, ss0] -> [root, max, difference, sum].
+            # SWAP3 leaves [sum, max, difference, root] so MUL and
+            # recovery consume their operands directly.
+            dup(2)
+            dup(2)
+            op(sub)
+            swap(2)
+            op(add)
+            swap(3)
+            op(mul)
             recover()
             fixed["kept00"] = h - 2
             fixed["kept04"] = h - 1
@@ -612,6 +639,17 @@ e, f = 0x63421CC0ABF17B07, 0x3FFBFF7FE7FAFEF0
 assert b + d == f - b
 saved = ()
 if level == "87":
+    # Verify the rounded coefficients after expanding the shared
+    # products. The even two-term pairs share their off-diagonal.
+    # The odd rows select one of six distinct factors for each input.
+    unit = 1 << 64
+    shared = 0x668CF871024FB1E8
+    for t in (0xFF00000200801C07, 0x16D1F44F6FF35E0, shared,
+              shared + 0x200200400C02809, shared + 0x200200400C02808,
+              a - c + b + d, a - c - b - d, a + b, a - b,
+              a + e + f - b, a + e - f + b):
+        r = (t * Q + unit//2) // unit
+        assert 0 <= t < unit and abs(t * Q - r * unit) <= Q
     # Replace repeated PUSH8 by DUPn in the final column pass. The
     # coefficients with the fewest live operands sit deepest.
     # The first block no longer needs its extra 80q. After cancelling
@@ -1061,9 +1099,9 @@ def matrix_seed(code):
     # five or six. Replace high address bytes and PUSH8 constants.
     start = HEADER + 62 * stride
     if level == "87":
-        width, record = 330, 104
-        addresses = (11, 17, 21, 31, 101, 107, 111, 121, 205, 210, 227, 232, 273, 305, 315, 327)
-        roots = (2, 42, 53, 71, 82, 132, 143, 161, 172, 245, 256, 277, 288)
+        width, record = 328, 104
+        addresses = (11, 17, 21, 27, 31, 41, 111, 121, 204, 209, 225, 230, 271, 303, 313, 325)
+        roots = (2, 52, 63, 81, 92, 132, 143, 161, 172, 243, 254, 275, 286)
     else:
         width, record = 334, 104
         addresses = (11, 17, 23, 33, 103, 109, 115, 125, 209, 214, 231, 236, 277, 309, 319, 331)
