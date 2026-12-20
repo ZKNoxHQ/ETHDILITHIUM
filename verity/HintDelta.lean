@@ -12,6 +12,15 @@ theorem orderMask (x y u : BitVec 256) :
   bv_decide (config := { timeout := 120 })
 
 #print axioms orderMask
+
+-- The linker dispatches only fixed-size hint frames. Defer the order
+-- mask until the header has passed. The quotient is unchanged for all
+-- three frame lengths and avoids a 32-byte literal.
+theorem maskLiteral (size : BitVec 256) (h : size = 116 ∨ size = 93 ∨ size = 115) :
+    (~~~size / 255) = BitVec.ofNat 256 ((2^256-1)/255-1) := by
+  rcases h with rfl | rfl | rfl <;> decide +kernel
+
+#print axioms maskLiteral
 end HintDelta
 
 namespace MLDSA65
@@ -47,14 +56,14 @@ def header (rows omega : Nat) : Except String (List S × String) := do
     .let_ "bad" (.call "or" [invalid,.call "gt" [.ident "used",.lit omega]]),
     .let_ "bits" (.call "shl" [.lit 3,.ident "used"]),
     .let_ "pad" (.call "shl" [.ident "bits",load 32])]
-  -- [mask, counts, widths] stay below the two pending checks. Reuse
+  -- [one, counts, widths] stay below the two pending checks. Reuse
   -- the final cumulative count for the capacity and padding tests.
   -- Extract used below the invalid-lane value to avoid a SWAP1.
   let .call "sub" [.ident "counts",.call "shr" [.lit 8,.ident "counts"]] := d
     | throw "unexpected width expression"
   let .call "and" [.call "or" [.ident "counts",.ident "widths"],.hex flags] := invalid
     | throw "unexpected count check"
-  let mut code := (← push ((2^256-1)/255-1)) ++ (← push (32+omega)) ++ "35" ++
+  let mut code := (← push 1) ++ (← push (32+omega)) ++ "35" ++
     (← push (256-8*rows)) ++ "1c8060081c810381601f1a818317" ++ (← push flags) ++ "16" ++
     (← push omega) ++ "8211179060031b602035811b"
   if omega > 64 then

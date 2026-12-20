@@ -1,16 +1,21 @@
 let p := pk.offset
-let last := add(p, 19008)
-let bad := xor(calldataload(add(p, 38016)), 64)
-for {
-} 1 {
-    p := last
-} {
-    bad := or(bad, or(or(or(or(xor(calldataload(p), 32), xor(calldataload(add(p, 1056)), 32)), or(xor(calldataload(add(p, 2112)), 32), xor(calldataload(add(p, 3168)), 32))), or(or(xor(calldataload(add(p, 4224)), 32), xor(calldataload(add(p, 5280)), 32)), or(xor(calldataload(add(p, 6336)), 32), or(xor(calldataload(add(p, 7392)), 32), xor(calldataload(add(p, 8448)), 32))))), or(or(or(xor(calldataload(add(p, 9504)), 32), xor(calldataload(add(p, 10560)), 32)), or(xor(calldataload(add(p, 11616)), 32), xor(calldataload(add(p, 12672)), 32))), or(or(xor(calldataload(add(p, 13728)), 32), xor(calldataload(add(p, 14784)), 32)), or(xor(calldataload(add(p, 15840)), 32), or(xor(calldataload(add(p, 16896)), 32), xor(calldataload(add(p, 17952)), 32)))))))
-    if eq(p, last) {
-        break
+switch p
+case 0x00000084 {
+    if or(or(or(or(or(xor(calldataload(132), 32), xor(calldataload(1188), 32)), or(xor(calldataload(2244), 32), xor(calldataload(3300), 32))), or(or(xor(calldataload(4356), 32), xor(calldataload(5412), 32)), or(xor(calldataload(6468), 32), or(xor(calldataload(7524), 32), xor(calldataload(8580), 32))))), or(or(or(xor(calldataload(9636), 32), xor(calldataload(10692), 32)), or(xor(calldataload(11748), 32), xor(calldataload(12804), 32))), or(or(xor(calldataload(13860), 32), xor(calldataload(14916), 32)), or(xor(calldataload(15972), 32), or(xor(calldataload(17028), 32), xor(calldataload(18084), 32)))))), or(or(or(or(xor(calldataload(19140), 32), xor(calldataload(20196), 32)), or(xor(calldataload(21252), 32), xor(calldataload(22308), 32))), or(or(xor(calldataload(23364), 32), xor(calldataload(24420), 32)), or(xor(calldataload(25476), 32), or(xor(calldataload(26532), 32), xor(calldataload(27588), 32))))), or(or(or(xor(calldataload(28644), 32), xor(calldataload(29700), 32)), or(xor(calldataload(30756), 32), or(xor(calldataload(31812), 32), xor(calldataload(32868), 32)))), or(or(xor(calldataload(33924), 32), xor(calldataload(34980), 32)), or(xor(calldataload(36036), 32), or(xor(calldataload(37092), 32), xor(calldataload(38148), 64))))))) {
+        mstore(0, errBadPubKeyBlob)
+        revert(28, 4)
     }
 }
-if bad {
-    mstore(0, errBadPubKeyBlob)
-    revert(28, 4)
+case 0x000000a4 {
+    if or(or(or(or(or(xor(calldataload(164), 32), xor(calldataload(1220), 32)), or(xor(calldataload(2276), 32), xor(calldataload(3332), 32))), or(or(xor(calldataload(4388), 32), xor(calldataload(5444), 32)), or(xor(calldataload(6500), 32), or(xor(calldataload(7556), 32), xor(calldataload(8612), 32))))), or(or(or(xor(calldataload(9668), 32), xor(calldataload(10724), 32)), or(xor(calldataload(11780), 32), xor(calldataload(12836), 32))), or(or(xor(calldataload(13892), 32), xor(calldataload(14948), 32)), or(xor(calldataload(16004), 32), or(xor(calldataload(17060), 32), xor(calldataload(18116), 32)))))), or(or(or(or(xor(calldataload(19172), 32), xor(calldataload(20228), 32)), or(xor(calldataload(21284), 32), xor(calldataload(22340), 32))), or(or(xor(calldataload(23396), 32), xor(calldataload(24452), 32)), or(xor(calldataload(25508), 32), or(xor(calldataload(26564), 32), xor(calldataload(27620), 32))))), or(or(or(xor(calldataload(28676), 32), xor(calldataload(29732), 32)), or(xor(calldataload(30788), 32), or(xor(calldataload(31844), 32), xor(calldataload(32900), 32)))), or(or(xor(calldataload(33956), 32), xor(calldataload(35012), 32)), or(xor(calldataload(36068), 32), or(xor(calldataload(37124), 32), xor(calldataload(38180), 64))))))) {
+        mstore(0, errBadPubKeyBlob)
+        revert(28, 4)
+    }
+}
+default {
+    let bad := or(xor(calldataload(add(p, 38016)), 64), or(or(or(or(or(xor(calldataload(p), 32), xor(calldataload(add(p, 1056)), 32)), or(xor(calldataload(add(p, 2112)), 32), xor(calldataload(add(p, 3168)), 32))), or(or(xor(calldataload(add(p, 4224)), 32), xor(calldataload(add(p, 5280)), 32)), or(xor(calldataload(add(p, 6336)), 32), or(xor(calldataload(add(p, 7392)), 32), xor(calldataload(add(p, 8448)), 32))))), or(or(or(xor(calldataload(add(p, 9504)), 32), xor(calldataload(add(p, 10560)), 32)), or(xor(calldataload(add(p, 11616)), 32), xor(calldataload(add(p, 12672)), 32))), or(or(xor(calldataload(add(p, 13728)), 32), xor(calldataload(add(p, 14784)), 32)), or(xor(calldataload(add(p, 15840)), 32), or(xor(calldataload(add(p, 16896)), 32), xor(calldataload(add(p, 17952)), 32)))))), or(or(or(or(xor(calldataload(add(p, 19008)), 32), xor(calldataload(add(p, 20064)), 32)), or(xor(calldataload(add(p, 21120)), 32), xor(calldataload(add(p, 22176)), 32))), or(or(xor(calldataload(add(p, 23232)), 32), xor(calldataload(add(p, 24288)), 32)), or(xor(calldataload(add(p, 25344)), 32), or(xor(calldataload(add(p, 26400)), 32), xor(calldataload(add(p, 27456)), 32))))), or(or(or(xor(calldataload(add(p, 28512)), 32), xor(calldataload(add(p, 29568)), 32)), or(xor(calldataload(add(p, 30624)), 32), xor(calldataload(add(p, 31680)), 32))), or(or(xor(calldataload(add(p, 32736)), 32), xor(calldataload(add(p, 33792)), 32)), or(xor(calldataload(add(p, 34848)), 32), or(xor(calldataload(add(p, 35904)), 32), xor(calldataload(add(p, 36960)), 32))))))))
+    if bad {
+        mstore(0, errBadPubKeyBlob)
+        revert(28, 4)
+    }
 }

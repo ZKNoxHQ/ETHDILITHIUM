@@ -78,8 +78,8 @@ def swap_halves(e):
 class Packed(Base):
     """Cache repeated constants below the state, relative to its stack base."""
     base = 0
-    values = (160, 223, 215, PAIR << 2, M64 << 128, PAIR << 38,
-              W256 ^ K16, K8, REP, REP ^ W256, W256 ^ (PAIR << 129), M64 << 192, M02)
+    values = (W256 ^ K16, PAIR << 2, M64 << 128, PAIR << 38,
+              M64 << 192, K8, REP ^ W256, W256 ^ (PAIR << 129), REP, M02)
 
     def initialize(self):
         self.base = 0
@@ -180,6 +180,70 @@ def half_swap(e):
     e.xor()
 
 
+def continuation(e, block, target):
+    e.push_label(target)
+    e.swap(7)
+    e.push(136)
+    e.push(136 * block)
+    e.push(SCR)
+    e.op(0x37, -3)
+    e.jump("FULL")
+
+
+def fresh(e, n):
+    # Build all seven words directly, without swaps or XORs into
+    # a zero state. Only the low and third lanes of G are live.
+    assert n in (7, 8, 12, 13, 17)
+    pad = 1 if n == 7 else 0
+    for i in range((n + 3) // 4):
+        addr = SCR + 32*i - 8*pad
+        load_grev(e, addr)
+        e.store(addr)
+    for i, lanes in enumerate(perm):
+        first = True
+        for t, lane in enumerate(lanes):
+            if (not i and t % 2 == 0) or lane >= n:
+                continue
+            if lane == 16:
+                # The EVM frame is fresh and the bytes above byte 135
+                # of the copied block are zero on all three entry paths.
+                e.load(SCR + 8*lane)
+            elif t == 3:
+                e.load(SCR + 8*lane)
+                e.shr(192)
+            else:
+                e.push(M64 << (192 - 64*t))
+                e.load(SCR + 8*(lane - t))
+                e.and_()
+            if not first:
+                e.or_()
+            first = False
+        if i == 2 and n == 12:
+            # The last two message bytes and the delimiter form lane 12
+            # in A. Replication by 0x10001 exposes the two middle bytes
+            # in reversed order at bits 160..175.
+            e.push(96)
+            e.op(0x35, 0)
+            e.shr(240)
+            e.mul(0x10001 << 152)
+            e.push(0xffff << 160)
+            e.and_()
+            e.push(0x1f << 176)
+            e.or_()
+            e.or_()
+        if i == 5 and n == 8:
+            # The 64-byte path puts the delimiter in lane 8 directly.
+            e.push(0x1f << 32)
+            e.or_()
+        if n < 17 and i == 6:
+            e.push(1 << 223)
+            if not first:
+                e.or_()
+            first = False
+        if first:
+            e.push(0)
+
+
 def build():
     e = Packed()
     e.initialize()
@@ -189,6 +253,14 @@ def build():
     e.push(0x80)
     e.push(64)
     e.op(0x53, -2)
+    # The common ML-DSA-65 path hashes a 48-byte
+    # challenge, a 98-byte transcript and an 832-byte commitment.
+    for size, name in ((48, "SHORT48"), (98, "SHORT98"), (832, "FIRST"),
+                       (1088, "FIRST"), (64, "FRESH64"), (32, "FRESH32")):
+        e.push(size)
+        e.op(0x36, 1)
+        e.op(0x14, -1)
+        e.jumpi(name)
     # Single-block inputs with room for the delimiter in the first
     # thirteen lanes start from the zero state. Build the first seven
     # words directly, skipping the initial zero pushes, swaps and XORs.
@@ -203,6 +275,8 @@ def build():
     e.jumpi("SPONGE")
     # Reserve G's stack slot for the mask while converting the
     # other words. Convert G last, then put it back in its own slot.
+    e.push_label("RAW_RETURN")
+    e.base += 1
     e.push(W256 ^ K32)
     e.dup(1)
     e.store(OFF_SLOT + 32)
@@ -223,16 +297,40 @@ def build():
     e.op(0x50, -1)
     e.jump("R0")
 
-    e.h = e.base
-    # The fresh EVM frame provides offset zero. The core preserves the offset.
+    e.h = e.base - 1
     e.label("SPONGE")
-    for _ in range(7):
-        e.push(0)
-    # A full block records the next offset. A partial block consumes the
-    # 0x1f domain byte and sets OFF_SLOT to zero to signal termination.
-    # The raw entry has a fresh zero slot and exits after one permutation.
+    e.push(136)
+    e.op(0x36, 1)
+    e.op(0x10, -1)
+    e.jumpi("MEDIUM")
+    e.push_label("CONTINUE")
+    e.push(136)
+    e.store(OFF_SLOT)
+    e.jump("COPY_FIRST")
+    e.h = e.base - 1
+    e.label("MEDIUM")
+    e.push_label("OUTPUT")
+    # At lengths 104..135 the delimiter and final bit fit in the
+    # last rate window. They may occupy the same byte.
+    e.op(0x36, 1)
     e.push(0)
-    e.label("LOOP")
+    e.push(SCR)
+    e.op(0x37, -3)
+    e.push(0x1F)
+    e.op(0x36, 1)
+    e.push(SCR)
+    e.op(0x01, -1)
+    e.op(0x53, -2)
+    e.load(SCR + 104)
+    e.push(0x80)
+    e.xor()
+    e.store(SCR + 104)
+    e.jump("FIRST_FULL")
+    e.h = e.base + 6
+    e.label("CONTINUE")
+    e.push_label("CONTINUE")
+    e.swap(7)
+    e.load(OFF_SLOT)
     e.push(136)
     e.dup(2)
     e.push(SCR)
@@ -256,14 +354,14 @@ def build():
         rc = ((value << shift) | (value >> (64 - shift))) & M64
         inner(e, rc, iteration == 0)
     assert e.h == e.base + 7
-    e.load(OFF_SLOT)
-    e.dup(1)
-    e.jumpi('LOOP')
-    e.op(0x50, -1)
-    e.op(0x36, 1)
-    e.push(800)
-    e.op(0x03, -1)
-    e.jumpi('OUTPUT')
+    # Each call stacks a constant return label just below the seven
+    # state words. SWAP7 and JUMP consume it. A continuation restores
+    # the seventh word by pushing the next label and doing SWAP7.
+    e.swap(7)
+    e.op(0x56, -1)
+    e.label("RAW_RETURN")
+    e.push(0)
+    e.swap(7)
     # Move G and E to the top, keeping both masks in their slots
     # until RETURN. The saved mask is read before output overwrites it.
     e.load(OFF_SLOT + 32)
@@ -285,8 +383,10 @@ def build():
     e.op(0x36, 1)
     e.push(0)
     e.op(0xF3, -2)
-    e.h = e.base+7
+    e.h = e.base + 6
     e.label("OUTPUT")
+    e.push(0)
+    e.swap(7)
     # Start on lane 6. Write lanes 5..0 from the low end of each
     # packed word, then 7..16 from the high end. Overlapping MSTOREs
     # touch only lanes that have yet to be filled.
@@ -317,8 +417,11 @@ def build():
     e.op(0x03, -1)
     e.push(136)
     e.op(0x01, -1)
-    e.push(0)
-    e.store(OFF_SLOT)
+    # Replace CONTINUE by OUTPUT for the last, partial block.
+    e.swap(8)
+    e.op(0x50, -1)
+    e.push_label("OUTPUT")
+    e.swap(8)
     e.push(0x1F)
     e.dup(2)
     e.push(SCR)
@@ -361,48 +464,157 @@ def build():
     e.op(0x10, -1)
     e.jumpi("R0")
     e.jump("PACK13")
-    e.h = e.base
+    e.h = e.base - 1
     e.label("FRESH")
+    e.push_label("OUTPUT")
     # Fresh memory is zero above the sentinel, including the rest of
     # the partial rate block. OFF_SLOT is already zero.
     e.op(0x36, 1)
     e.push(0)
     e.push(SCR)
     e.op(0x37, -3)
+    e.push(56)
+    e.op(0x36, 1)
+    e.op(0x10, -1)
+    e.jumpi("FRESH7")
     e.push(0x1F)
     e.op(0x36, 1)
     e.push(SCR)
     e.op(0x01, -1)
     e.op(0x53, -2)
-    for addr in (SCR - 8, SCR + 24):
-        load_grev(e, addr)
-        e.store(addr)
-    for i, lanes in enumerate(perm):
-        first = True
-        for t, lane in enumerate(lanes):
-            if lane >= 7:
-                continue
-            if t == 3:
-                e.load(SCR + 8*lane)
-                e.shr(192)
-            else:
-                e.push(M64 << (192-64*t))
-                e.load(SCR + 8*(lane-t))
-                e.and_()
-            if not first:
-                e.or_()
-            first = False
-        assert not first
-    e.push(1)
-    e.shl(223)
-    e.or_()
-    e.push(56)
+    fresh(e, 13)
+    e.jump("R0")
+    e.h = e.base
+    e.label("FRESH7")
+    e.push(0x1F)
     e.op(0x36, 1)
-    e.op(0x10, -1)
-    e.jumpi('R0')
+    e.push(SCR)
+    e.op(0x01, -1)
+    e.op(0x53, -2)
+    fresh(e, 7)
+    e.jump("R0")
     e.label("PACK13")
     pack_sponge(e, 13, 7)
     e.jump('R0')
+    # The two fixed-size final hashes share the first six full
+    # blocks. Only the return address and calldata offset change.
+    e.h = e.base - 1
+    e.label("FIRST")
+    e.push_label("BLOCK1")
+    e.label("COPY_FIRST")
+    e.push(136)
+    e.push(0)
+    e.push(SCR)
+    e.op(0x37, -3)
+    e.label("FIRST_FULL")
+    fresh(e, 17)
+    e.jump("R0")
+    for block in range(1, 8):
+        if block == 5:
+            e.h = e.base + 6
+            e.label("BLOCK5")
+            e.push(832)
+            e.op(0x36, 1)
+            e.op(0x18, -1)
+            e.jumpi("LONG5")
+            continuation(e, block, "TAIL16")
+        e.h = e.base + 6
+        e.label("LONG5" if block == 5 else f"BLOCK{block}")
+        continuation(e, block, f"BLOCK{block+1}")
+    # Exactly eight blocks still need a separate padding block.
+    e.h = e.base + 6
+    e.label("BLOCK8")
+    e.push_label("OUTPUT")
+    e.swap(7)
+    e.swap(5)
+    e.push(0x1f << 32)
+    e.xor()
+    e.swap(5)
+    e.push(1 << 223)
+    e.xor()
+    e.jump("R0")
+    e.h = e.base + 6
+    # 832 = 6 * 136 + 16. The two remaining lanes occupy E and A.
+    # Both padding bits belong to B, in lanes 2 and 16.
+    e.label("TAIL16")
+    e.push_label("OUTPUT")
+    e.swap(7)
+    e.push(16)
+    e.push(816)
+    e.push(SCR)
+    e.op(0x37, -3)
+    load_grev(e, SCR)
+    e.store(SCR)
+    e.push((1 << 223) | (0x1f << 32))
+    e.xor()
+    for depth in (5, 4):
+        e.swap(depth)
+        e.load(SCR + 8*(5 - depth))
+        e.shr(192)
+        e.xor()
+        e.swap(depth)
+    e.jump("R0")
+    # Four data lanes and an immediate delimiter in lane 4.
+    e.label("FRESH32")
+    e.h = e.base - 1
+    e.push_label("OUTPUT")
+    e.op(0x36, 1)
+    e.push(0)
+    e.push(SCR)
+    e.op(0x37, -3)
+    load_grev(e, SCR)
+    e.store(SCR)
+    e.push(0)
+    for lane in (0, 1, -1, 3, -2, 2):
+        if lane < 0:
+            e.push(0 if lane == -2 else 0x1f << 32)
+        else:
+            e.load(SCR + 8*lane)
+            e.shr(192)
+    e.push(1 << 223)
+    e.or_()
+    e.jump("R0")
+    e.label("FRESH64")
+    e.h = e.base - 1
+    e.push_label("OUTPUT")
+    e.op(0x36, 1)
+    e.push(0)
+    e.push(SCR)
+    e.op(0x37, -3)
+    fresh(e, 8)
+    e.jump("R0")
+    # Six complete lanes. The delimiter belongs to lane 6 in G and F.
+    e.h = e.base - 1
+    e.label("SHORT48")
+    e.push_label("OUTPUT")
+    e.op(0x36, 1)
+    e.push(0)
+    e.push(SCR)
+    e.op(0x37, -3)
+    for addr in (SCR, SCR + 32):
+        load_grev(e, addr)
+        e.store(addr)
+    for lane in (5, 0, 1, 4, 3, 6, 2):
+        if lane == 6:
+            e.push(0x1f << 96)
+        else:
+            e.load(SCR + 8*lane)
+            e.shr(192)
+            if lane == 5:
+                e.push(0x1f << 160)
+                e.or_()
+    e.push(1 << 223)
+    e.or_()
+    e.jump("R0")
+    e.h = e.base - 1
+    e.label("SHORT98")
+    e.push_label("OUTPUT")
+    e.push(96)
+    e.push(0)
+    e.push(SCR)
+    e.op(0x37, -3)
+    fresh(e, 12)
+    e.jump("R0")
     e.patch()
     return bytes(e.code), e.labels
 

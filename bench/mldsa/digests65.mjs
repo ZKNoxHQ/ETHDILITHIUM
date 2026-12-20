@@ -15,7 +15,13 @@ const expand = {44: blob44, 65: pk => encodePublicKey65(expandPublicKey65(pk)),
                 87: pk => encodePublicKey87(expandPublicKey87(pk))}[level];
 const seed = label => createHash('sha256').update('ETHDILITHIUM/ML-DSA-' + level + '/bench/' + label).digest();
 
-for (let key = 0; key < 32; key++) {
+// Keep the paired benchmark stable. The extended forwarding test
+// selects a non-overlapping range of deterministic key indices.
+const first = Number(process.argv[3] ?? 0);
+const count = Number(process.argv[4] ?? 32);
+assert(Number.isSafeInteger(first) && first >= 0);
+assert(Number.isSafeInteger(count) && count > 0 && Number.isSafeInteger(first + count));
+for (let key = first; key < first + count; key++) {
   const { publicKey, secretKey } = dsa.keygen(seed('key/' + key));
   const blob = expand(publicKey);
   const samples = [];

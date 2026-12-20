@@ -36,7 +36,13 @@ function f1600Fast170(uint256[25] memory st, address helper) view {
         ok := staticcall(gas(), helper, st, 800, st, 800)
         ok := and(ok, eq(returndatasize(), 800))
     }
-    if (!ok) revert HelperCallFailed();
+    uint32 err = uint32(HelperCallFailed.selector);
+    assembly ("memory-safe") {
+        if iszero(ok) {
+            mstore(0, err)
+            revert(28, 4)
+        }
+    }
 }
 
 /// @dev XOR one 136-byte rate block at memory `ptr` into the sponge state (lanes 0..16).

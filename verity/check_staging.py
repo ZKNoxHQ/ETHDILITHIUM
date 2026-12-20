@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Exercise the V12 signature staging Yul in dirty memory with a frame oracle."""
+"""Exercise the V15 signature staging Yul in dirty memory with a frame oracle."""
 from random import Random
 
 import pyrevm
@@ -31,7 +31,7 @@ def test(level, k, rows, c, step, pad, hint, cap):
         {block}
         mstore(64, {START})
         for {{ let p := 128 }} lt(p, {end+32}) {{ p := add(p,32) }} {{ mstore(p, not(0)) }}
-        let r := decode({first}, 19, {KERNEL})
+        let r := decode({first}, {START}, 19, {KERNEL})
         if or(iszero(eq(mload({START-32}),not(0))),iszero(eq(mload({end}),not(0)))) {{ revert(0,0) }}
         if iszero(r) {{ mstore(0, mload(64)) return(0,32) }}
         mstore({START-64}, mload(64))

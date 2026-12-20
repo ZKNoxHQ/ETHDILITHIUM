@@ -10,14 +10,26 @@ function filterDraws(start, bounds) -> window, cursor {
     for {
     } 1 {
     } {
-        let rejected := and(0x8080808080808080808080808080808080808080808080808080808080808080, and(window, sub(bounds, window)))
-        if iszero(rejected) {
-            leave
+        {
+            let rejected := and(0x8080808080808080808080808080808080808080808080808080808080808080, and(window, sub(bounds, window)))
+            if iszero(rejected) {
+                leave
+            }
+            mstore(cursor, window)
+            let mask := xor(rejected, sub(rejected, 1))
+            cursor := add(1, cursor)
+            window := xor(window, and(xor(window, mload(cursor)), mask))
         }
-        mstore(cursor, window)
-        let mask := xor(rejected, sub(rejected, 1))
-        cursor := add(1, cursor)
-        window := xor(window, and(xor(window, mload(cursor)), mask))
+        {
+            let rejected := and(0x8080808080808080808080808080808080808080808080808080808080808080, and(window, sub(bounds, window)))
+            if iszero(rejected) {
+                leave
+            }
+            mstore(cursor, window)
+            let mask := xor(rejected, sub(rejected, 1))
+            cursor := add(1, cursor)
+            window := xor(window, and(xor(window, mload(cursor)), mask))
+        }
     }
 }
 if ok {

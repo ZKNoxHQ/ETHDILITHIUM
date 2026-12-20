@@ -29,14 +29,13 @@ def const(k):
 
 
 # Mode 3 keeps sums from scratch row zero until middle(0).
-# Exchange selected sums with the four most frequently used phase
+# Exchange selected sums with the three most frequently used phase
 # constants. Keep all sums in DUP16 range until their last use.
-# Keep two differences for middle(1). Column 2 can reach deeper
-# than column 6, so move it into the initial high-mask slot and
-# let column 6 replace the scale register two columns later.
-KEPT = (2, 4, 6, 1, 0, 5, 3, 7)
-DIFFERENCES = (2, 6)
-ROTATE = {2: "high", 4: "low", 6: "scale", 1: "high", 0: "all", 5: "low", 3: "scale", 7: "high"}
+# Keep three differences. Immediate divisors release two registers
+# and make room for a third saved word and two fewer exchanges.
+KEPT = (6, 2, 0, 4, 7, 1, 3, 5)
+DIFFERENCES = (0, 1, 2)
+ROTATE = {2: "scale", 0: "high", 4: "low", 1: "scale", 3: "low", 5: "high"}
 Q = 8380417
 M = const("DOT_M32")
 ALL = (1 << 256) - 1
@@ -79,6 +78,9 @@ def dup(n):
     if isinstance(n, str):
         # Tagged modulus copies can be much closer than the original
         # register. DUP from the nearest live copy when available.
+        if n not in stack and n in ("q", "all"):
+            push(Q if n == "q" else ALL)
+            return
         i = stack[::-1].index(n) + 1
         if i > 16 and n in regs:
             push(regs[n])
@@ -219,7 +221,7 @@ def slot(j, row):
     # input at 32*(j+1) by the time it writes row one, so reuse that
     # word. The last column uses the now-dead sign table at offset 0.
     # Row one is read before middle(0) can overwrite the low words.
-    # The two columns keeping row one can reuse its slot for row two.
+    # The three columns keeping row one can reuse its slot for row two.
     if row == 1 or (j in DIFFERENCES and row == 2):
         return (32 * (j + 1)) % 256
     return 32 + 32*j + 256*row
@@ -273,7 +275,7 @@ def first(j, fast, lifted):
         op(mul)
     if fast:
         # Keep a divisor under each of the two final odd sums.
-        dup("all")
+        (reserve if fast == 3 else dup)("all")
     if large:
         x(4)
         push(F1)
@@ -685,11 +687,13 @@ def middle(j, fast, lifted=False):
     # Before descending stores, mode 3 leaves A0 A2 q A1 A3 q B2
     # B0 q B3 B1, with all eight operands already scaled. A single
     # exchange moves A3 onto B3 and B1 beside A1. The next exchange
-    # does the same for A2 and B2. Pair 0 takes one more q at the end.
+    # does the same for A2 and B2. In rows 1..7, reserve a fourth q
+    # below A0 before loading any values. The last row needs the
+    # extra DUP slot for row inputs, so it still reserves q late.
     if fast and fast != 3:
         reserve("q")
     for k in (0, 1):
-        if fast == 3 and k:
+        if fast == 3 and (k or j >= 1):
             reserve("q")
         x(k)
         if fast and fast != 3:
@@ -828,7 +832,7 @@ def middle(j, fast, lifted=False):
         if fast == 3:
             if k >= 2:
                 swap((0, k))
-            if k == 0:
+            if k == 0 and j == 0:
                 reserve("q")
                 swap(2)
             assert stack[-3] == "q" and set(stack[-2:]) == {(0, k), (1, k)}
@@ -896,18 +900,8 @@ def build(fast, *, lifted=False):
         # Keep the masks near the top. Deeply nested phases fall
         # back to immediate constants when DUP16 cannot reach them.
         if fast == 3:
-            # Replace two large immediates by the complements of
-            # zero and the shorter low mask.
-            push(0)
-            op(bnot)
-            name("all")
-            regs["all"] = ALL
-            reg("q", Q)
+            reg("high", ALL ^ M)
             reg("low", M)
-            dup("low")
-            op(bnot)
-            name("high")
-            regs["high"] = ALL ^ M
             reg("scale", Q << 192)
         else:
             reg("q", Q)

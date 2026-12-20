@@ -22,18 +22,34 @@ function _prepareChallenge44(uint256 slot, bytes memory challenge, address helpe
             cursor := start
             window := mload(start)
             for {} 1 {} {
-                let rejected :=
-                    and(
-                        0x8080808080808080808080808080808080808080808080808080808080808080,
-                        and(window, sub(bounds, window))
-                    )
-                if iszero(rejected) {
-                    leave
+                {
+                    let rejected :=
+                        and(
+                            0x8080808080808080808080808080808080808080808080808080808080808080,
+                            and(window, sub(bounds, window))
+                        )
+                    if iszero(rejected) {
+                        leave
+                    }
+                    mstore(cursor, window)
+                    let mask := xor(rejected, sub(rejected, 1))
+                    cursor := add(1, cursor)
+                    window := xor(window, and(xor(window, mload(cursor)), mask))
                 }
-                mstore(cursor, window)
-                let mask := xor(rejected, sub(rejected, 1))
-                cursor := add(1, cursor)
-                window := xor(window, and(xor(window, mload(cursor)), mask))
+                {
+                    let rejected :=
+                        and(
+                            0x8080808080808080808080808080808080808080808080808080808080808080,
+                            and(window, sub(bounds, window))
+                        )
+                    if iszero(rejected) {
+                        leave
+                    }
+                    mstore(cursor, window)
+                    let mask := xor(rejected, sub(rejected, 1))
+                    cursor := add(1, cursor)
+                    window := xor(window, and(xor(window, mload(cursor)), mask))
+                }
             }
         }
         if ok {
@@ -97,7 +113,13 @@ function _prepareChallenge44(uint256 slot, bytes memory challenge, address helpe
         }
         // END VERITY DRAWS44
     }
-    if (!ok) revert HelperCallFailed();
+    uint32 err = uint32(HelperCallFailed.selector);
+    assembly ("memory-safe") {
+        if iszero(ok) {
+            mstore(0, err)
+            revert(28, 4)
+        }
+    }
     if (refill) {
         size = 2048;
         uint256[] memory cNtt;
@@ -125,18 +147,34 @@ function _prepareChallenge87(uint256 slot, bytes memory challenge, address helpe
             cursor := start
             window := mload(start)
             for {} 1 {} {
-                let rejected :=
-                    and(
-                        0x8080808080808080808080808080808080808080808080808080808080808080,
-                        and(window, sub(bounds, window))
-                    )
-                if iszero(rejected) {
-                    leave
+                {
+                    let rejected :=
+                        and(
+                            0x8080808080808080808080808080808080808080808080808080808080808080,
+                            and(window, sub(bounds, window))
+                        )
+                    if iszero(rejected) {
+                        leave
+                    }
+                    mstore(cursor, window)
+                    let mask := xor(rejected, sub(rejected, 1))
+                    cursor := add(1, cursor)
+                    window := xor(window, and(xor(window, mload(cursor)), mask))
                 }
-                mstore(cursor, window)
-                let mask := xor(rejected, sub(rejected, 1))
-                cursor := add(1, cursor)
-                window := xor(window, and(xor(window, mload(cursor)), mask))
+                {
+                    let rejected :=
+                        and(
+                            0x8080808080808080808080808080808080808080808080808080808080808080,
+                            and(window, sub(bounds, window))
+                        )
+                    if iszero(rejected) {
+                        leave
+                    }
+                    mstore(cursor, window)
+                    let mask := xor(rejected, sub(rejected, 1))
+                    cursor := add(1, cursor)
+                    window := xor(window, and(xor(window, mload(cursor)), mask))
+                }
             }
         }
         if ok {
@@ -212,7 +250,13 @@ function _prepareChallenge87(uint256 slot, bytes memory challenge, address helpe
         }
         // END VERITY DRAWS87
     }
-    if (!ok) revert HelperCallFailed();
+    uint32 err = uint32(HelperCallFailed.selector);
+    assembly ("memory-safe") {
+        if iszero(ok) {
+            mstore(0, err)
+            revert(28, 4)
+        }
+    }
     if (refill) {
         size = 2048;
         uint256[] memory cNtt;

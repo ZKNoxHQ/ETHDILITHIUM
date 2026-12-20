@@ -384,7 +384,13 @@ function _refillBall(bytes memory seed, uint256 weight, address helper, uint256[
         signs := mload(sub(rate, 24))
         pos := add(rate, 8)
     }
-    if (!ok) revert HelperCallFailed();
+    uint32 err = uint32(HelperCallFailed.selector);
+    assembly ("memory-safe") {
+        if iszero(ok) {
+            mstore(0, err)
+            revert(28, 4)
+        }
+    }
     signs = _reverseLaneCompact(signs) << 3;
     while (true) {
         assembly ("memory-safe") {

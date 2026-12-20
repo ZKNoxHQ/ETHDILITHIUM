@@ -165,8 +165,15 @@ for batch, part in enumerate(parts):
 # is detected exactly. The last eight bounds are 255 and always pass.
 limits = re.findall(r"filterDraws\(pos,(0x[0-9a-f]+)\)", packed)
 assert len(limits) == 2
-assert packed.count("and(window,sub(bounds,window))") == 1
-assert packed.count("0x" + "80"*32 + ",and(window,sub(bounds,window))") == 1
+# The Verity loop emits two identical attempts with independent early exits.
+# Require the complete body twice, including the cursor update between tests.
+test = "and(window,sub(bounds,window))"
+attempt = ("{letrejected:=and(0x" + "80"*32 + "," + test + ")"
+           "ifiszero(rejected){leave}mstore(cursor,window)"
+           "letmask:=xor(rejected,sub(rejected,1))cursor:=add(1,cursor)"
+           "window:=xor(window,and(xor(window,mload(cursor)),mask))}")
+assert packed.count(test) == 2
+assert packed.count("for{}1{}{" + attempt*2 + "}") == 1
 # The final sign moves from bit 200 to bit 59 (byte 24, bit 3).
 shift, mask = re.search(r"or\(signs,and\(shr\((\d+),signWord\),(0x[0-9a-f]+)\)\)", packed).groups()
 for b in range(256):

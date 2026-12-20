@@ -34,13 +34,14 @@ name = "Compiler"
 LAKE
 lean --version | grep 'version 4.36.0'
 lake build Verity.Macro Verity.Core.Model.DenoteFunctionCalls Compiler.CompilationModel Compiler.Yul.PrettyPrint
-cp "$src"/{Response65,Response44,Order,Order4487,Norm44,Norm87,Bridge,Emit,Emit44,ForwardImage,Image4487,Refill,Frames,HintDelta,Headers,ShakeTheta,ShakePacking,Draw4487,SamplePrefix,Compact65}.lean .
+cp "$src"/{Response65,Response44,Inverse87,Order,Order4487,Norm44,Norm87,Bridge,Emit,Emit44,ForwardImage,Image4487,Refill,Frames,HintDelta,Headers,ShakeTheta,ShakePacking,Draw4487,SamplePrefix,Compact65}.lean .
 export LEAN_PATH="$build/.lake/build/lib/lean:$build"
 {
     lean -o Order.olean Order.lean
     lean -o Response65.olean Response65.lean
     lean SamplePrefix.lean
     lean Compact65.lean
+    lean Inverse87.lean
     lean Bridge.lean
     lean Norm44.lean
     lean Norm87.lean

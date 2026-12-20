@@ -35,15 +35,15 @@ def check(level, rows, omega):
         mstore(64, counts)
         return(0,96)
     """))
-    # Before the first output store the stack must be [mask,counts,widths,bad].
+    # Before the first output store the stack must be [one,counts,widths,bad].
     code = bytes.fromhex((GEN / f"hintHeader{level}.hex").read_text())
     linked = install(code + bytes.fromhex("5f5260205260405260605260805ff3"))
-    mask = ((1 << 256) // 255 - 1).to_bytes(32, "big")
+    one = (1).to_bytes(32, "big")
     rng = Random(level)
     for i, (fields, counts) in enumerate(cases(rng, rows, omega), 1):
         frame = rng.randbytes(32) + fields + counts
         result = yul(frame)
-        assert linked(frame) == result + mask
+        assert linked(frame) == result + one
         bad = any(a > b for a, b in zip(counts, counts[1:]))
         bad |= counts[-1] > omega or any(fields[counts[-1]:])
         assert bool(int.from_bytes(result[:32], "big")) == bad

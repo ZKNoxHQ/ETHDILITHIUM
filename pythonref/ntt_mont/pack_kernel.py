@@ -40,7 +40,7 @@ def pack(source, threshold=8):
     return bytes(out)
 
 
-def pack_creation(source):
+def pack_creation(source, *, overhead=195):
     """Emit u16 literal size, u16 match offset, u8 match size, literal.
     The match names a completed slice in the uncompressed image. Empty
     copies are legal. Optimize a dynamic estimate of transaction gas.
@@ -54,7 +54,8 @@ def pack_creation(source):
     # A token may consume an arbitrarily large literal prefix. Carry
     # the best later match backwards instead of enumerating all literal
     # lengths. Each additional block of 32 bytes costs 3 gas.
-    overhead = 195
+    # Keep the original estimate for archived SHAKE images.
+    # Matrix and fused seeds select 180 based on the Osaka replays.
     cost = [0] * (n + 1)
     token = [None] * n
     best, at, size, pos = price[n] + overhead - 48, n, 0, 0

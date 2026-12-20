@@ -79,7 +79,8 @@ if baseline in ARCHIVED:
 elif level == 65 and os.getenv("MLDSA65_BASE_V6") == "1":
     print("Previous implementation uses V6 SHAKE", keccak(helpers[20000][1]).hex())
 if packed:
-    print("Current implementation uses packed SHAKE", keccak(helpers[20001][1]).hex())
+    label = helper_mode().upper() if helper_mode() in ARCHIVED else "V15"
+    print(f"Current implementation uses {label} SHAKE", keccak(helpers[20001][1]).hex())
 assert helpers[20000][0] != helpers[20001][0] or helpers[20000][1] == helpers[20001][1]
 evm = pyrevm.EVM(spec_id="CANCUN")
 for addr, runtime in helpers.values():
@@ -122,7 +123,7 @@ def audit_kernel(code, *, prefix=False):
             else:
                 from hint4487 import hint_code
                 args = (hints, str(level))
-            sliced = code[hints:] == hint_code(*args)
+            sliced = code[hints:] in (hint_code(*args), hint_code(*args, v14=True))
             if not sliced:
                 assert any(code[hints:] == hint_code(*args, **{version: True})
                            for version in ("v13", "v12", "v10", "legacy"))
@@ -292,6 +293,12 @@ def audit_kernel(code, *, prefix=False):
             loop_end = True
         elif op in (0x19, 0x35, 0x51):  # NOT, CALLDATALOAD, MLOAD
             assert height >= 1
+        elif op == 4:
+            # DIV in the inverse transform derives constants from live
+            # registers. The divisor is a positive, immediate PUSH1.
+            assert height >= 2 and code[pos-4:pos-1] in (
+                bytes.fromhex("600384"), bytes.fromhex("600382"), bytes.fromhex("601e81"))
+            height -= 1
         elif op in (1, 2, 3, 6, 9, 0x16, 0x17, 0x18, 0x1A, 0x1B, 0x1C, 0x50, 0x52, 0xF3):
             height -= 1 if op == 0x50 else 3 if op == 9 else 2
             assert height >= 0

@@ -64,7 +64,7 @@ def deployments(root, levels):
                     [(helper, verifier, combined)] = fresh
                     assert int(helper) + int(verifier) == int(combined)
                 else:
-                    assert "Current implementation uses packed SHAKE" not in log
+                    assert "Current implementation uses " not in log
                     helper = verifier = combined = ""
                 writer.writerow([level, name, receipt, init, runtime, matrix, forward, total,
                                  helper, verifier, combined])
@@ -75,7 +75,7 @@ def deployments(root, levels):
 if __name__ == "__main__":
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("out/validation")
     levels = (44, 87) if sys.argv[2:] == ["--4487"] else (44, 65, 87)
-    if len(levels) == 2 or sys.argv[2:] in (["--v8"], ["--v9"], ["--v10"], ["--v11"], ["--v12"], ["--v13"], ["--v14"]):
+    if len(levels) == 2 or sys.argv[2:] in ([f"--v{n}"] for n in range(8, 16)):
         deployments(root, levels)
     with (root / "summary.csv").open("w", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")

@@ -85,22 +85,35 @@ function _matrixRowsAt{level}(
         let k := key.offset
         let base := add(zs, {slots*SPLIT})
 """
+    if level == "87":
+        text += f"        let t1 := add(base, {step+32})\n"
     for i in range(rows):
         call = f"staticcall(gas(), matrix, zs, {slots*(SPLIT+POLY)}, add(preimage, {64+width*i}), {width})"
         if i:
             call = f"and(ok, {call})"
-        # The 44 host compiles smaller with a contiguous first t1 copy.
-        # All other copies start at the coefficients. The kernel masks
-        # the preceding bytes out of every packed product.
-        skip = 0 if level == "44" and i == 0 else 32
-        text += f"""        mstore(base, mload(add(hintMasks, {32*i})))
+        # On 44 the first word of the copied row is immediately
+        # overwritten by the mask. The 87 host is cheaper skipping it.
+        if level == "44":
+            text += f"""        calldatacopy(base, add(k, {step*i}), {step})
+        mstore(base, mload(add(hintMasks, {32*i})))
+"""
+        else:
+            text += f"""        mstore(base, mload(add(hintMasks, {32*i})))
         calldatacopy(add(base, 32), add(k, {step*i+32}), {step-32})
-        calldatacopy(add(base, {step+skip}), add(k, {step*rows+POLY*i+skip}), {POLY-skip})
+"""
+        t1 = "t1" if level == "87" else f"add(base, {step+32})"
+        text += f"""        calldatacopy({t1}, add(k, {step*rows+POLY*i+32}), {POLY-32})
         ok := {call}
         ok := and(ok, eq(returndatasize(), {width}))
 """
     return text + """    }
-    if (!ok) revert HelperCallFailed();
+    uint32 err = uint32(HelperCallFailed.selector);
+    assembly ("memory-safe") {
+        if iszero(ok) {
+            mstore(0, err)
+            revert(28, 4)
+        }
+    }
 }"""
 
 

@@ -8,8 +8,10 @@ constant 128. This check assumes overlapping split loads have the same low
 192 bits and that the masked product ignores the upper 64 bits.
 Then assume 64 arbitrary words after its 256 overlapping stores. Check
 that the phase bias is included once for both legacy and compact inputs.
-Normalize affine expressions
-modulo 2**256, treating AND, MULMOD and variable products as opaque.
+The exact path normalizes affine expressions modulo 2**256. For the
+merged butterflies, compare the projected field maps as well.
+This second check assumes the fixed-point recovery bounds. The row
+oracle checks those bounds separately on the actual EVM words.
 """
 from pathlib import Path
 import re
@@ -173,6 +175,10 @@ def evaluate(path, level):
             assert offset in memory
             writes.add(offset)
             memory[offset] = stack.pop()
+        elif op == 4:
+            numerator, divisor = literal(stack.pop()), literal(stack.pop())
+            assert divisor > 0 and numerator % divisor == 0
+            stack.append((numerator // divisor, ()))
         elif op == 0x16 and not stack[-1][1] and not stack[-2][1]:
             stack.append((literal(stack.pop()) & literal(stack.pop()), ()))
         else:
@@ -181,6 +187,52 @@ def evaluate(path, level):
         assert len(stack) <= 1024
     assert pc == end and writes == memory.keys()
     return dot, memory, compact
+
+
+def field_map(word, ids):
+    """Project the complete affine map of a packed phase onto F_q.
+
+    A recovery has exactly three nonlinear nodes: AND(hi), MULMOD by
+    q*2^192 modulo 2^256-1, AND(lo). Reconstruct each input coefficient
+    from its low phase lane and reject any unrecognized nonlinear form.
+    """
+    from functools import lru_cache
+
+    q, b = 8380417, 1 << 64
+    lo = 0xffffffff * sum(b**k for k in range(4))
+
+    def unpack(expr, opcode, fixed):
+        assert expr[0] == 0 and len(expr[1]) == 1 and expr[1][0][1] == 1
+        op, args = ids[expr[1][0][0]]
+        assert op == opcode, (op, opcode)
+        args = list(args)
+        if opcode == 9:
+            assert literal(args.pop()) == MASK
+        args.remove((fixed, ()))
+        assert len(args) == 1
+        return args[0]
+
+    @lru_cache(maxsize=None)
+    def value(index):
+        op, args = ids[index]
+        if op == "input":
+            return {args[0]: 1}
+        inner = unpack((0, ((index, 1),)), 0x16, lo)
+        high = unpack(inner, 9, q << 192)
+        return projection(unpack(high, 0x16, MASK ^ lo))
+
+    def projection(expr):
+        # The low-lane constant comes from q-lifts times fixed-point
+        # factors. Its nonnegative rounding residue cannot reach 1/q.
+        assert (expr[0] % b) * q < b, hex(expr[0])
+        out = {}
+        for index, factor in expr[1]:
+            k = ((factor % b) * q + b // 2) // b % q
+            for source, c in value(index).items():
+                out[source] = (out.get(source, 0) + k*c) % q
+        return {key: val for key, val in out.items() if val}
+
+    return projection(word)
 
 
 if __name__ == "__main__":
@@ -193,11 +245,22 @@ if __name__ == "__main__":
     assert prior_dot == new_dot, "unexpected change to dot-stage arithmetic"
     count = (level % 10 + 1) * 128
     print(f"OK: ML-DSA-{level} normalized dot instructions ({count} splits, {count} key loads)")
+    ids = {v: k for k, v in atoms.items()}
+    projected = 0
     for offset, (before, terms) in previous.items():
         after, new_terms = current[offset]
+        if (new_terms != terms or (after - before) & MASK != expected_bias):
+            a = field_map(((before + expected_bias - BIAS) & MASK, terms), ids)
+            b = field_map(((after - BIAS) & MASK, new_terms), ids)
+            assert len(a) == 64 and a == b, (offset, "changed projected linear form")
+            projected += 1
+            continue
         assert new_terms == terms, (offset, "changed symbolic terms")
         assert (after - before) & MASK == expected_bias, (offset, "incorrect phase bias")
-    if prior_compact:
+    if projected:
+        assert projected == 48, projected
+        print(f"OK: {64-projected} exact symbolic phase words after bias and {projected} matching projected linear forms")
+    elif prior_compact:
         print("OK: all 64 symbolic inverse outputs are unchanged")
     else:
         print("OK: all 64 symbolic inverse outputs include exactly one additional phase bias")

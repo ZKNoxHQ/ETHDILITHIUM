@@ -59,6 +59,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
     bytes32 private constant V10_CODEHASH87 = 0x3e87716e13b86e854910646d73f45764704a412f184c5ed1c6156da2b0cf140e;
     bytes32 private constant V11_CODEHASH87 = 0x3887c9b449193b5816638742deb138713fa49577974539fbcc9277daf9bd7722;
     bytes32 private constant V12_CODEHASH87 = 0x0ed45f823cd9a23087461dca35288173381ed0b62915045407264162a732ed72;
+    bytes32 private constant V15_CODEHASH87 = 0x03440886b64c40b07f7984f9a69ffefaf038104d2007f2480f372b38a58d9e3c;
     bytes32 private immutable selectedHash87;
 
     /// @notice the bound Keccak-f[1600] helper
@@ -80,7 +81,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
         if (
             runtimeHash != F1600_CODEHASH && runtimeHash != ROTATED_CODEHASH87 && runtimeHash != V8_CODEHASH87
                 && runtimeHash != V9_CODEHASH87 && runtimeHash != V10_CODEHASH87 && runtimeHash != V11_CODEHASH87
-                && runtimeHash != V12_CODEHASH87
+                && runtimeHash != V12_CODEHASH87 && runtimeHash != V15_CODEHASH87
         ) {
             revert BadHelper();
         }
@@ -111,7 +112,13 @@ contract ZKNOX_dilithium87 is ISigVerifier {
      * @return pk The same bytes.
      */
     function setKey(bytes calldata pubkey) external pure returns (bytes memory pk) {
-        if (pubkey.length != KEY_BYTES87) revert BadKeyLength();
+        uint32 errBadKeyLength = uint32(BadKeyLength.selector);
+        assembly ("memory-safe") {
+            if xor(pubkey.length, KEY_BYTES87) {
+                mstore(0, errBadKeyLength)
+                revert(28, 4)
+            }
+        }
         // Encode the single dynamic return value directly. KEY_BYTES87 is
         // word-aligned, so no additional padding is required.
         assembly ("memory-safe") {
@@ -253,67 +260,401 @@ contract ZKNOX_dilithium87 is ISigVerifier {
         assembly ("memory-safe") {
             // BEGIN VERITY REQUIREKEY
             let p := pk.offset
-            let last := add(p, 33792)
-            let bad := xor(calldataload(add(p, 67584)), 64)
-            for {} 1 {
-                p := last
-            } {
-                bad := or(
-                    bad,
+            switch p
+            case 0x00000084 {
+                if or(
                     or(
                         or(
                             or(
                                 or(
-                                    or(xor(calldataload(p), 32), xor(calldataload(add(p, 1056)), 32)),
-                                    or(xor(calldataload(add(p, 2112)), 32), xor(calldataload(add(p, 3168)), 32))
+                                    or(xor(calldataload(132), 32), xor(calldataload(1188), 32)),
+                                    or(xor(calldataload(2244), 32), xor(calldataload(3300), 32))
                                 ),
                                 or(
-                                    or(xor(calldataload(add(p, 4224)), 32), xor(calldataload(add(p, 5280)), 32)),
-                                    or(xor(calldataload(add(p, 6336)), 32), xor(calldataload(add(p, 7392)), 32))
+                                    or(xor(calldataload(4356), 32), xor(calldataload(5412), 32)),
+                                    or(xor(calldataload(6468), 32), xor(calldataload(7524), 32))
                                 )
                             ),
                             or(
                                 or(
-                                    or(xor(calldataload(add(p, 8448)), 32), xor(calldataload(add(p, 9504)), 32)),
-                                    or(xor(calldataload(add(p, 10560)), 32), xor(calldataload(add(p, 11616)), 32))
+                                    or(xor(calldataload(8580), 32), xor(calldataload(9636), 32)),
+                                    or(xor(calldataload(10692), 32), xor(calldataload(11748), 32))
                                 ),
                                 or(
-                                    or(xor(calldataload(add(p, 12672)), 32), xor(calldataload(add(p, 13728)), 32)),
-                                    or(xor(calldataload(add(p, 14784)), 32), xor(calldataload(add(p, 15840)), 32))
+                                    or(xor(calldataload(12804), 32), xor(calldataload(13860), 32)),
+                                    or(xor(calldataload(14916), 32), xor(calldataload(15972), 32))
                                 )
                             )
                         ),
                         or(
                             or(
                                 or(
-                                    or(xor(calldataload(add(p, 16896)), 32), xor(calldataload(add(p, 17952)), 32)),
-                                    or(xor(calldataload(add(p, 19008)), 32), xor(calldataload(add(p, 20064)), 32))
+                                    or(xor(calldataload(17028), 32), xor(calldataload(18084), 32)),
+                                    or(xor(calldataload(19140), 32), xor(calldataload(20196), 32))
                                 ),
                                 or(
-                                    or(xor(calldataload(add(p, 21120)), 32), xor(calldataload(add(p, 22176)), 32)),
-                                    or(xor(calldataload(add(p, 23232)), 32), xor(calldataload(add(p, 24288)), 32))
+                                    or(xor(calldataload(21252), 32), xor(calldataload(22308), 32)),
+                                    or(xor(calldataload(23364), 32), xor(calldataload(24420), 32))
                                 )
                             ),
                             or(
                                 or(
-                                    or(xor(calldataload(add(p, 25344)), 32), xor(calldataload(add(p, 26400)), 32)),
-                                    or(xor(calldataload(add(p, 27456)), 32), xor(calldataload(add(p, 28512)), 32))
+                                    or(xor(calldataload(25476), 32), xor(calldataload(26532), 32)),
+                                    or(xor(calldataload(27588), 32), xor(calldataload(28644), 32))
                                 ),
                                 or(
-                                    or(xor(calldataload(add(p, 29568)), 32), xor(calldataload(add(p, 30624)), 32)),
-                                    or(xor(calldataload(add(p, 31680)), 32), xor(calldataload(add(p, 32736)), 32))
+                                    or(xor(calldataload(29700), 32), xor(calldataload(30756), 32)),
+                                    or(xor(calldataload(31812), 32), xor(calldataload(32868), 32))
+                                )
+                            )
+                        )
+                    ),
+                    or(
+                        or(
+                            or(
+                                or(
+                                    or(xor(calldataload(33924), 32), xor(calldataload(34980), 32)),
+                                    or(xor(calldataload(36036), 32), xor(calldataload(37092), 32))
+                                ),
+                                or(
+                                    or(xor(calldataload(38148), 32), xor(calldataload(39204), 32)),
+                                    or(xor(calldataload(40260), 32), xor(calldataload(41316), 32))
+                                )
+                            ),
+                            or(
+                                or(
+                                    or(xor(calldataload(42372), 32), xor(calldataload(43428), 32)),
+                                    or(xor(calldataload(44484), 32), xor(calldataload(45540), 32))
+                                ),
+                                or(
+                                    or(xor(calldataload(46596), 32), xor(calldataload(47652), 32)),
+                                    or(xor(calldataload(48708), 32), xor(calldataload(49764), 32))
+                                )
+                            )
+                        ),
+                        or(
+                            or(
+                                or(
+                                    or(xor(calldataload(50820), 32), xor(calldataload(51876), 32)),
+                                    or(xor(calldataload(52932), 32), xor(calldataload(53988), 32))
+                                ),
+                                or(
+                                    or(xor(calldataload(55044), 32), xor(calldataload(56100), 32)),
+                                    or(xor(calldataload(57156), 32), xor(calldataload(58212), 32))
+                                )
+                            ),
+                            or(
+                                or(
+                                    or(xor(calldataload(59268), 32), xor(calldataload(60324), 32)),
+                                    or(xor(calldataload(61380), 32), xor(calldataload(62436), 32))
+                                ),
+                                or(
+                                    or(xor(calldataload(63492), 32), xor(calldataload(64548), 32)),
+                                    or(
+                                        xor(calldataload(65604), 32),
+                                        or(xor(calldataload(66660), 32), xor(calldataload(67716), 64))
+                                    )
                                 )
                             )
                         )
                     )
-                )
-                if eq(p, last) {
-                    break
+                ) {
+                    mstore(0, errBadPubKeyBlob)
+                    revert(28, 4)
                 }
             }
-            if bad {
-                mstore(0, errBadPubKeyBlob)
-                revert(28, 4)
+            case 0x000000a4 {
+                if or(
+                    or(
+                        or(
+                            or(
+                                or(
+                                    or(xor(calldataload(164), 32), xor(calldataload(1220), 32)),
+                                    or(xor(calldataload(2276), 32), xor(calldataload(3332), 32))
+                                ),
+                                or(
+                                    or(xor(calldataload(4388), 32), xor(calldataload(5444), 32)),
+                                    or(xor(calldataload(6500), 32), xor(calldataload(7556), 32))
+                                )
+                            ),
+                            or(
+                                or(
+                                    or(xor(calldataload(8612), 32), xor(calldataload(9668), 32)),
+                                    or(xor(calldataload(10724), 32), xor(calldataload(11780), 32))
+                                ),
+                                or(
+                                    or(xor(calldataload(12836), 32), xor(calldataload(13892), 32)),
+                                    or(xor(calldataload(14948), 32), xor(calldataload(16004), 32))
+                                )
+                            )
+                        ),
+                        or(
+                            or(
+                                or(
+                                    or(xor(calldataload(17060), 32), xor(calldataload(18116), 32)),
+                                    or(xor(calldataload(19172), 32), xor(calldataload(20228), 32))
+                                ),
+                                or(
+                                    or(xor(calldataload(21284), 32), xor(calldataload(22340), 32)),
+                                    or(xor(calldataload(23396), 32), xor(calldataload(24452), 32))
+                                )
+                            ),
+                            or(
+                                or(
+                                    or(xor(calldataload(25508), 32), xor(calldataload(26564), 32)),
+                                    or(xor(calldataload(27620), 32), xor(calldataload(28676), 32))
+                                ),
+                                or(
+                                    or(xor(calldataload(29732), 32), xor(calldataload(30788), 32)),
+                                    or(xor(calldataload(31844), 32), xor(calldataload(32900), 32))
+                                )
+                            )
+                        )
+                    ),
+                    or(
+                        or(
+                            or(
+                                or(
+                                    or(xor(calldataload(33956), 32), xor(calldataload(35012), 32)),
+                                    or(xor(calldataload(36068), 32), xor(calldataload(37124), 32))
+                                ),
+                                or(
+                                    or(xor(calldataload(38180), 32), xor(calldataload(39236), 32)),
+                                    or(xor(calldataload(40292), 32), xor(calldataload(41348), 32))
+                                )
+                            ),
+                            or(
+                                or(
+                                    or(xor(calldataload(42404), 32), xor(calldataload(43460), 32)),
+                                    or(xor(calldataload(44516), 32), xor(calldataload(45572), 32))
+                                ),
+                                or(
+                                    or(xor(calldataload(46628), 32), xor(calldataload(47684), 32)),
+                                    or(xor(calldataload(48740), 32), xor(calldataload(49796), 32))
+                                )
+                            )
+                        ),
+                        or(
+                            or(
+                                or(
+                                    or(xor(calldataload(50852), 32), xor(calldataload(51908), 32)),
+                                    or(xor(calldataload(52964), 32), xor(calldataload(54020), 32))
+                                ),
+                                or(
+                                    or(xor(calldataload(55076), 32), xor(calldataload(56132), 32)),
+                                    or(xor(calldataload(57188), 32), xor(calldataload(58244), 32))
+                                )
+                            ),
+                            or(
+                                or(
+                                    or(xor(calldataload(59300), 32), xor(calldataload(60356), 32)),
+                                    or(xor(calldataload(61412), 32), xor(calldataload(62468), 32))
+                                ),
+                                or(
+                                    or(xor(calldataload(63524), 32), xor(calldataload(64580), 32)),
+                                    or(
+                                        xor(calldataload(65636), 32),
+                                        or(xor(calldataload(66692), 32), xor(calldataload(67748), 64))
+                                    )
+                                )
+                            )
+                        )
+                    )
+                ) {
+                    mstore(0, errBadPubKeyBlob)
+                    revert(28, 4)
+                }
+            }
+            default {
+                let bad :=
+                    or(
+                        xor(calldataload(add(p, 67584)), 64),
+                        or(
+                            or(
+                                or(
+                                    or(
+                                        or(
+                                            or(xor(calldataload(p), 32), xor(calldataload(add(p, 1056)), 32)),
+                                            or(xor(calldataload(add(p, 2112)), 32), xor(calldataload(add(p, 3168)), 32))
+                                        ),
+                                        or(
+                                            or(
+                                                xor(calldataload(add(p, 4224)), 32),
+                                                xor(calldataload(add(p, 5280)), 32)
+                                            ),
+                                            or(xor(calldataload(add(p, 6336)), 32), xor(calldataload(add(p, 7392)), 32))
+                                        )
+                                    ),
+                                    or(
+                                        or(
+                                            or(
+                                                xor(calldataload(add(p, 8448)), 32),
+                                                xor(calldataload(add(p, 9504)), 32)
+                                            ),
+                                            or(
+                                                xor(calldataload(add(p, 10560)), 32),
+                                                xor(calldataload(add(p, 11616)), 32)
+                                            )
+                                        ),
+                                        or(
+                                            or(
+                                                xor(calldataload(add(p, 12672)), 32),
+                                                xor(calldataload(add(p, 13728)), 32)
+                                            ),
+                                            or(
+                                                xor(calldataload(add(p, 14784)), 32),
+                                                xor(calldataload(add(p, 15840)), 32)
+                                            )
+                                        )
+                                    )
+                                ),
+                                or(
+                                    or(
+                                        or(
+                                            or(
+                                                xor(calldataload(add(p, 16896)), 32),
+                                                xor(calldataload(add(p, 17952)), 32)
+                                            ),
+                                            or(
+                                                xor(calldataload(add(p, 19008)), 32),
+                                                xor(calldataload(add(p, 20064)), 32)
+                                            )
+                                        ),
+                                        or(
+                                            or(
+                                                xor(calldataload(add(p, 21120)), 32),
+                                                xor(calldataload(add(p, 22176)), 32)
+                                            ),
+                                            or(
+                                                xor(calldataload(add(p, 23232)), 32),
+                                                xor(calldataload(add(p, 24288)), 32)
+                                            )
+                                        )
+                                    ),
+                                    or(
+                                        or(
+                                            or(
+                                                xor(calldataload(add(p, 25344)), 32),
+                                                xor(calldataload(add(p, 26400)), 32)
+                                            ),
+                                            or(
+                                                xor(calldataload(add(p, 27456)), 32),
+                                                xor(calldataload(add(p, 28512)), 32)
+                                            )
+                                        ),
+                                        or(
+                                            or(
+                                                xor(calldataload(add(p, 29568)), 32),
+                                                xor(calldataload(add(p, 30624)), 32)
+                                            ),
+                                            or(
+                                                xor(calldataload(add(p, 31680)), 32),
+                                                xor(calldataload(add(p, 32736)), 32)
+                                            )
+                                        )
+                                    )
+                                )
+                            ),
+                            or(
+                                or(
+                                    or(
+                                        or(
+                                            or(
+                                                xor(calldataload(add(p, 33792)), 32),
+                                                xor(calldataload(add(p, 34848)), 32)
+                                            ),
+                                            or(
+                                                xor(calldataload(add(p, 35904)), 32),
+                                                xor(calldataload(add(p, 36960)), 32)
+                                            )
+                                        ),
+                                        or(
+                                            or(
+                                                xor(calldataload(add(p, 38016)), 32),
+                                                xor(calldataload(add(p, 39072)), 32)
+                                            ),
+                                            or(
+                                                xor(calldataload(add(p, 40128)), 32),
+                                                xor(calldataload(add(p, 41184)), 32)
+                                            )
+                                        )
+                                    ),
+                                    or(
+                                        or(
+                                            or(
+                                                xor(calldataload(add(p, 42240)), 32),
+                                                xor(calldataload(add(p, 43296)), 32)
+                                            ),
+                                            or(
+                                                xor(calldataload(add(p, 44352)), 32),
+                                                xor(calldataload(add(p, 45408)), 32)
+                                            )
+                                        ),
+                                        or(
+                                            or(
+                                                xor(calldataload(add(p, 46464)), 32),
+                                                xor(calldataload(add(p, 47520)), 32)
+                                            ),
+                                            or(
+                                                xor(calldataload(add(p, 48576)), 32),
+                                                xor(calldataload(add(p, 49632)), 32)
+                                            )
+                                        )
+                                    )
+                                ),
+                                or(
+                                    or(
+                                        or(
+                                            or(
+                                                xor(calldataload(add(p, 50688)), 32),
+                                                xor(calldataload(add(p, 51744)), 32)
+                                            ),
+                                            or(
+                                                xor(calldataload(add(p, 52800)), 32),
+                                                xor(calldataload(add(p, 53856)), 32)
+                                            )
+                                        ),
+                                        or(
+                                            or(
+                                                xor(calldataload(add(p, 54912)), 32),
+                                                xor(calldataload(add(p, 55968)), 32)
+                                            ),
+                                            or(
+                                                xor(calldataload(add(p, 57024)), 32),
+                                                xor(calldataload(add(p, 58080)), 32)
+                                            )
+                                        )
+                                    ),
+                                    or(
+                                        or(
+                                            or(
+                                                xor(calldataload(add(p, 59136)), 32),
+                                                xor(calldataload(add(p, 60192)), 32)
+                                            ),
+                                            or(
+                                                xor(calldataload(add(p, 61248)), 32),
+                                                xor(calldataload(add(p, 62304)), 32)
+                                            )
+                                        ),
+                                        or(
+                                            or(
+                                                xor(calldataload(add(p, 63360)), 32),
+                                                xor(calldataload(add(p, 64416)), 32)
+                                            ),
+                                            or(
+                                                xor(calldataload(add(p, 65472)), 32),
+                                                xor(calldataload(add(p, 66528)), 32)
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                if bad {
+                    mstore(0, errBadPubKeyBlob)
+                    revert(28, 4)
+                }
             }
             // END VERITY REQUIREKEY
         }
@@ -340,10 +681,10 @@ contract ZKNOX_dilithium87 is ISigVerifier {
         assembly ("memory-safe") {
             preimage := mload(0x40)
             zs := add(preimage, 1088)
-            masks := sub(zs, 256)
+            masks := add(preimage, 832)
             // BEGIN VERITY SIGNATURE87
-            function verifyMarker(success) {
-                if and(success, eq(returndatasize(), 32)) {
+            function verifyMarker(status) {
+                if eq(status, 32) {
                     returndatacopy(0, 0, 32)
                     if eq(mload(0), 1) {
                         leave
@@ -352,13 +693,14 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                 mstore(0, 0x914d75c0)
                 revert(28, 4)
             }
-            function decode(first, src, kernel) -> ptr {
-                calldatacopy(sub(first, 256), add(src, 4512), 115)
+            function decode(first, maskPtr, src, kernel) -> ptr {
+                calldatacopy(maskPtr, add(src, 4512), 115)
                 {
-                    let p := sub(first, 256)
+                    let p := maskPtr
                     let success := staticcall(gas(), kernel, p, 115, p, 256)
-                    if xor(mul(success, returndatasize()), 256) {
-                        verifyMarker(success)
+                    let status := mul(success, returndatasize())
+                    if xor(status, 256) {
+                        verifyMarker(status)
                         leave
                     }
                 }
@@ -366,56 +708,63 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                 {
                     let p := first
                     let success := staticcall(gas(), kernel, add(first, 21652), 644, p, 3080)
-                    if xor(mul(success, returndatasize()), 3080) {
-                        verifyMarker(success)
+                    let status := mul(success, returndatasize())
+                    if xor(status, 3080) {
+                        verifyMarker(status)
                         leave
                     }
                 }
                 {
                     let p := add(first, 3080)
                     let success := staticcall(gas(), kernel, add(first, 22292), 644, p, 3080)
-                    if xor(mul(success, returndatasize()), 3080) {
-                        verifyMarker(success)
+                    let status := mul(success, returndatasize())
+                    if xor(status, 3080) {
+                        verifyMarker(status)
                         leave
                     }
                 }
                 {
                     let p := add(first, 6160)
                     let success := staticcall(gas(), kernel, add(first, 22932), 644, p, 3080)
-                    if xor(mul(success, returndatasize()), 3080) {
-                        verifyMarker(success)
+                    let status := mul(success, returndatasize())
+                    if xor(status, 3080) {
+                        verifyMarker(status)
                         leave
                     }
                 }
                 {
                     let p := add(first, 9240)
                     let success := staticcall(gas(), kernel, add(first, 23572), 644, p, 3080)
-                    if xor(mul(success, returndatasize()), 3080) {
-                        verifyMarker(success)
+                    let status := mul(success, returndatasize())
+                    if xor(status, 3080) {
+                        verifyMarker(status)
                         leave
                     }
                 }
                 {
                     let p := add(first, 12320)
                     let success := staticcall(gas(), kernel, add(first, 24212), 644, p, 3080)
-                    if xor(mul(success, returndatasize()), 3080) {
-                        verifyMarker(success)
+                    let status := mul(success, returndatasize())
+                    if xor(status, 3080) {
+                        verifyMarker(status)
                         leave
                     }
                 }
                 {
                     let p := add(first, 15400)
                     let success := staticcall(gas(), kernel, add(first, 24852), 644, p, 3080)
-                    if xor(mul(success, returndatasize()), 3080) {
-                        verifyMarker(success)
+                    let status := mul(success, returndatasize())
+                    if xor(status, 3080) {
+                        verifyMarker(status)
                         leave
                     }
                 }
                 {
                     let p := add(first, 18480)
                     let success := staticcall(gas(), kernel, add(first, 25492), 644, p, 3080)
-                    if xor(mul(success, returndatasize()), 3080) {
-                        verifyMarker(success)
+                    let status := mul(success, returndatasize())
+                    if xor(status, 3080) {
+                        verifyMarker(status)
                         leave
                     }
                 }
@@ -424,7 +773,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                 ptr := add(first, 21560)
             }
             // END VERITY SIGNATURE87
-            slot := decode(zs, signature.offset, fw)
+            slot := decode(zs, masks, signature.offset, fw)
             challenge := slot
         }
         if (slot == 0) return false;
@@ -633,48 +982,55 @@ function _matrixRowsAt87(bytes calldata key, uint256 zs, uint256 hintMasks, addr
     assembly ("memory-safe") {
         let k := key.offset
         let base := add(zs, 24640)
+        let t1 := add(base, 7424)
         mstore(base, mload(add(hintMasks, 0)))
         calldatacopy(add(base, 32), add(k, 32), 7360)
-        calldatacopy(add(base, 7424), add(k, 59168), 1024)
+        calldatacopy(t1, add(k, 59168), 1024)
         ok := staticcall(gas(), matrix, zs, 33088, add(preimage, 64), 128)
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 32)))
         calldatacopy(add(base, 32), add(k, 7424), 7360)
-        calldatacopy(add(base, 7424), add(k, 60224), 1024)
+        calldatacopy(t1, add(k, 60224), 1024)
         ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(preimage, 192), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 64)))
         calldatacopy(add(base, 32), add(k, 14816), 7360)
-        calldatacopy(add(base, 7424), add(k, 61280), 1024)
+        calldatacopy(t1, add(k, 61280), 1024)
         ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(preimage, 320), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 96)))
         calldatacopy(add(base, 32), add(k, 22208), 7360)
-        calldatacopy(add(base, 7424), add(k, 62336), 1024)
+        calldatacopy(t1, add(k, 62336), 1024)
         ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(preimage, 448), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 128)))
         calldatacopy(add(base, 32), add(k, 29600), 7360)
-        calldatacopy(add(base, 7424), add(k, 63392), 1024)
+        calldatacopy(t1, add(k, 63392), 1024)
         ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(preimage, 576), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 160)))
         calldatacopy(add(base, 32), add(k, 36992), 7360)
-        calldatacopy(add(base, 7424), add(k, 64448), 1024)
+        calldatacopy(t1, add(k, 64448), 1024)
         ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(preimage, 704), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 192)))
         calldatacopy(add(base, 32), add(k, 44384), 7360)
-        calldatacopy(add(base, 7424), add(k, 65504), 1024)
+        calldatacopy(t1, add(k, 65504), 1024)
         ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(preimage, 832), 128))
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 224)))
         calldatacopy(add(base, 32), add(k, 51776), 7360)
-        calldatacopy(add(base, 7424), add(k, 66560), 1024)
+        calldatacopy(t1, add(k, 66560), 1024)
         ok := and(ok, staticcall(gas(), matrix, zs, 33088, add(preimage, 960), 128))
         ok := and(ok, eq(returndatasize(), 128))
     }
-    if (!ok) revert HelperCallFailed();
+    uint32 err = uint32(HelperCallFailed.selector);
+    assembly ("memory-safe") {
+        if iszero(ok) {
+            mstore(0, err)
+            revert(28, 4)
+        }
+    }
 }
 
 // END gen_frames4487
@@ -886,35 +1242,39 @@ function _matrixImage87() pure returns (bytes memory image) {
             let lane := 6
         } gt(lane, 0) {
             lane := sub(lane, 1)
-            dst := add(dst, 314)
-            recordPtr := add(recordPtr, 56)
+            dst := add(dst, 334)
+            recordPtr := add(recordPtr, 104)
         } {
-            mcopy(dst, sub(dst, 314), 314)
+            mcopy(dst, sub(dst, 334), 334)
             mstore8(add(dst, 11), lane)
             mstore8(add(dst, 17), lane)
-            mstore8(add(dst, 45), lane)
-            mstore8(add(dst, 49), lane)
-            mstore8(add(dst, 55), lane)
-            mstore8(add(dst, 81), lane)
-            mstore8(add(dst, 87), lane)
-            mstore8(add(dst, 93), lane)
-            mstore8(add(dst, 195), lane)
-            mstore8(add(dst, 200), lane)
-            mstore8(add(dst, 219), lane)
-            mstore8(add(dst, 279), lane)
-            mstore8(add(dst, 284), lane)
-            mstore8(add(dst, 291), lane)
-            mstore8(add(dst, 299), lane)
-            mstore8(add(dst, 311), lane)
+            mstore8(add(dst, 23), lane)
+            mstore8(add(dst, 33), lane)
+            mstore8(add(dst, 103), lane)
+            mstore8(add(dst, 109), lane)
+            mstore8(add(dst, 115), lane)
+            mstore8(add(dst, 125), lane)
+            mstore8(add(dst, 209), lane)
+            mstore8(add(dst, 214), lane)
+            mstore8(add(dst, 231), lane)
+            mstore8(add(dst, 236), lane)
+            mstore8(add(dst, 277), lane)
+            mstore8(add(dst, 309), lane)
+            mstore8(add(dst, 319), lane)
+            mstore8(add(dst, 331), lane)
             mcopy(add(dst, 2), recordPtr, 8)
-            mcopy(add(dst, 25), add(recordPtr, 8), 8)
-            mcopy(add(dst, 63), add(recordPtr, 16), 8)
-            mcopy(add(dst, 101), add(recordPtr, 24), 8)
-            mcopy(add(dst, 121), add(recordPtr, 32), 8)
-            mcopy(add(dst, 143), add(recordPtr, 40), 8)
-            mcopy(add(dst, 165), add(recordPtr, 48), 8)
-            mcopy(add(dst, 229), add(recordPtr, 48), 8)
-            mcopy(add(dst, 249), add(recordPtr, 32), 8)
+            mcopy(add(dst, 44), add(recordPtr, 8), 8)
+            mcopy(add(dst, 55), add(recordPtr, 16), 8)
+            mcopy(add(dst, 73), add(recordPtr, 24), 8)
+            mcopy(add(dst, 84), add(recordPtr, 32), 8)
+            mcopy(add(dst, 136), add(recordPtr, 40), 8)
+            mcopy(add(dst, 147), add(recordPtr, 48), 8)
+            mcopy(add(dst, 165), add(recordPtr, 56), 8)
+            mcopy(add(dst, 176), add(recordPtr, 64), 8)
+            mcopy(add(dst, 249), add(recordPtr, 72), 8)
+            mcopy(add(dst, 260), add(recordPtr, 80), 8)
+            mcopy(add(dst, 281), add(recordPtr, 88), 8)
+            mcopy(add(dst, 292), add(recordPtr, 96), 8)
         }
         let limit := sub(add(add(image, 32), mload(image)), 43)
         let rows := sub(limit, 516)

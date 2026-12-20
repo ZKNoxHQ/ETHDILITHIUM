@@ -238,14 +238,17 @@ def drawFilter : Except String S := do
   let bad ← inlineWord rejected_model [.ident "window",.ident "bounds"]
   let sel ← inlineWord suffix_model [.ident "rejected"]
   let moved ← inlineWord dropDraw_model [.ident "window",.ident "mask",.call "mload" [.ident "cursor"]]
-  -- Returning the window first saves a SWAP at each call site.
-  return YulStmt.funcDef "filterDraws" ["start","bounds"] ["window","cursor"] [
-    .assign "cursor" (.ident "start"), .assign "window" (.call "mload" [.ident "start"]),
-    .for_ [] (.lit 1) [] [
+  -- Two attempts per loop share a back edge. Each attempt exits
+  -- immediately on a clean window, including the first one.
+  let attempt : S := .block [
       .let_ "rejected" bad, .if_ (.call "iszero" [.ident "rejected"]) [.leave],
       .exprStmt (.call "mstore" [.ident "cursor",.ident "window"]),
       -- This operand order avoids a SWAP in the via-IR rejection loop.
-      .let_ "mask" sel, .assign "cursor" (.call "add" [.lit 1,.ident "cursor"]), .assign "window" moved]]
+      .let_ "mask" sel, .assign "cursor" (.call "add" [.lit 1,.ident "cursor"]), .assign "window" moved]
+  -- Returning the window first saves a SWAP at each call site.
+  return YulStmt.funcDef "filterDraws" ["start","bounds"] ["window","cursor"] [
+    .assign "cursor" (.ident "start"), .assign "window" (.call "mload" [.ident "start"]),
+    .for_ [] (.lit 1) [] [attempt, attempt]]
 
 /-! Stream sampling of 49 challenge coefficients into the sixth forward
     input. Byte removal always uses the rightmost rejected draw, which
@@ -480,12 +483,28 @@ def insertImageRoots (roots stores : List Nat) (off k : Nat) (value : YulExpr) :
         word ← addRoots 34 (dist+16) 0xffffff word
   return word
 
-/-- The allocated expansion headroom includes 258 bytes per remaining
-    inverse block. Its 56-byte record is at least one full block ahead:
+/-- EVM SWAP, with the top of stack first. -/
+private def inverseSwap {α : Type} (n : Nat) (xs : List α) : List α :=
+  match xs, xs[n]? with
+  | x :: _, some y => (xs.set 0 y).set n x
+  | _, _ => xs
+
+/-- SWAP3, SWAP5 pair columns 3 and 7. After storing their
+    difference and sum, SWAP2 pairs 1 and 5 above the intact sums. -/
+theorem inversePairs {α : Type} (s0 s1 s2 s3 c1 c3 c5 c7 : α) (tail : List α) :
+    let paired := inverseSwap 5 (inverseSwap 3 (c5 :: c7 :: s3 :: s2 :: c1 :: c3 :: s1 :: s0 :: tail))
+    paired.take 2 = [c3,c7] ∧
+    inverseSwap 2 (paired.drop 2) = c1 :: c5 :: s3 :: s2 :: s1 :: s0 :: tail := by
+  exact ⟨rfl, rfl⟩
+
+#print axioms inversePairs
+
+/-- The allocated expansion headroom includes 230 bytes per remaining
+    inverse block. Its 104-byte record is at least one full block ahead:
     the template and all 31 paired records precede the inverse stream. -/
 theorem inverseSpace (g extra : Nat) (hg : 1 ≤ g) :
-    let gap := g * 258 + 31 * 37 + extra
-    314 ≤ gap ∧ gap + 56 - 314 = (g - 1) * 258 + 31 * 37 + extra := by
+    let gap := g * 230 + 31 * 37 + extra
+    334 ≤ gap ∧ gap + 104 - 334 = (g - 1) * 230 + 31 * 37 + extra := by
   omega
 
 /-- The second word of a 43-byte packing row overwrites 21 bytes in
@@ -550,16 +569,17 @@ def phaseTail (is44 : Bool) : List S := Id.run do
     .for_ [] (.call "lt" [.ident "rows",.ident "limit"]) [.assign "rows" (offset "rows" width)] body,
     .exprStmt (.call "mcopy" [.ident "limit",.ident "recordPtr",.lit rest])]
 
-/-- Copy the literal prefix including the first 314-byte inverse block.
-    Later blocks replace sixteen high address bytes and nine PUSH8 words.
-    The two repeated words read the original 56-byte record again. -/
+/-- The first 334-byte stored block is the relocation template.
+    Replace sixteen high address bytes and thirteen PUSH8 operands
+    from one 104-byte record per additional block. The two live
+    blocks on 44 and 65 use the original separate reductions. -/
 def inverseTail (stop : Nat) : List S := Id.run do
   let mut body : List S := [.exprStmt (.call "mcopy"
-    [.ident "dst",.call "sub" [.ident "dst",.lit 314],.lit 314])]
-  for atByte in [11,17,45,49,55,81,87,93,195,200,219,279,284,291,299,311] do
+    [.ident "dst",.call "sub" [.ident "dst",.lit 334],.lit 334])]
+  for atByte in [11,17,23,33,103,109,115,125,209,214,231,236,277,309,319,331] do
     body := body ++ [.exprStmt (.call "mstore8" [offset "dst" atByte,.ident "lane"])]
-  for (out,src) in [(2,0),(25,8),(63,16),(101,24),(121,32),(143,40),(165,48),(229,48),(249,32)] do
-    body := body ++ [.exprStmt (.call "mcopy" [offset "dst" out,offset "recordPtr" src,.lit 8])]
+  for (out,src) in [2,44,55,73,84,136,147,165,176,249,260,281,292].zipIdx do
+    body := body ++ [.exprStmt (.call "mcopy" [offset "dst" out,offset "recordPtr" (8*src),.lit 8])]
   return [
     .let_ "prefix" (.call "shr" [.lit 240,.call "mload" [.ident "recordPtr"]]),
     .assign "recordPtr" (offset "recordPtr" 2),
@@ -568,7 +588,7 @@ def inverseTail (stop : Nat) : List S := Id.run do
     .assign "recordPtr" (.call "add" [.ident "recordPtr",.ident "prefix"]),
     .for_ [.let_ "lane" (.lit 6)] (.call "gt" [.ident "lane",.lit stop])
       [.assign "lane" (.call "sub" [.ident "lane",.lit 1]),
-       .assign "dst" (offset "dst" 314),.assign "recordPtr" (offset "recordPtr" 56)] body]
+       .assign "dst" (offset "dst" 334),.assign "recordPtr" (offset "recordPtr" 104)] body]
 
 /-! Each two-byte immediate is fully contained in a store. Offsets 32
     and 62 overlap in two invariant bytes. The last three stores insert

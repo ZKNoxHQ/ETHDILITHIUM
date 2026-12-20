@@ -1,6 +1,12 @@
 # VERSION.md — changelog
 
-## [unreleased] — 2026-12-20 — Verity V14 pour ML-DSA-44, 65 et 87
+## [unreleased] — 2026-12-20 — Verity V15 pour ML-DSA-44, 65 et 87
+
+La V15 économise en moyenne 2 113,40 / 2 840,88 / 3 972,72 gas par appel wallet à froid sur les niveaux 44, 65 et 87 par rapport à `f876a9e`. Sur les 5 220 signatures wallet du niveau 65, un budget de 599 999 gas suffit via le proxy ERC-1967 avec SHAKE V15. Le niveau 87 reste au-dessus de 800 000 gas via le proxy. Le déploiement des trois implémentations, de leurs noyaux et d’un SHAKE partagé coûte 2 345 008 gas supplémentaires.
+
+Le [rapport V15](verity/V15.md) détaille les mesures avec SHAKE V12 et V15, les limites du budget transmis et les vérifications de compatibilité. L’ABI, le stockage et le format des clés restent inchangés.
+
+## [V14] — 2026-12-20 — Verity V14 pour ML-DSA-44, 65 et 87
 
 La V14 économise 174 716 gas au déploiement des trois implémentations, des six noyaux et d’un seul module SHAKE. Sur les 100 condensats signés par niveau, la vérification à froid via ERC-1967 économise en moyenne 11, 19 et 36 gas par rapport à `9569f7f`. Le 65 consomme moins de 600 000 gas sur ces entrées mais demande davantage de gas à transmettre. Le 87 reste au-dessus de 800 000 gas.
 

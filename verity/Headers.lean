@@ -53,26 +53,51 @@ def reply (wallet : Bool) : Except String (List S) := do
   let out ← if wallet then inlineWord walletResult_model [flag, .ident "selector"] else .ok flag
   return [.exprStmt (.call "mstore" [.lit 0,out]), .exprStmt (.call "return" [.lit 0,.lit 32])]
 
+-- The ABI head contains one 32-byte slot per argument. The key
+-- payload follows the selector, the entire head and its length word.
+theorem payloadOffsets :
+    4 + 3*32 + 32 = (132 : Nat) ∧ 4 + 4*32 + 32 = (164 : Nat) := by decide
+
+theorem headerFits (start count i : Nat) (h : i ≤ count) :
+    start + i*1056 + 32 ≤ start + count*1056 + 96 := by omega
+
+#print axioms payloadOffsets
+#print axioms headerFits
+
+def fixedHeaders (start count : Nat) : Except String E := do
+  let checks ← (List.range (count + 1)).mapM fun i =>
+    inlineWord mismatch_model [.call "calldataload" [.lit (start+i*1056)],
+      .lit (if i == count then 64 else 32)]
+  return tree checks
+
 def headers (count : Nat) (checked : Bool := false) : Except String (List S) := do
   unless count > 0 && count % 2 == 0 do throw "expected two equal nonempty halves"
-  let checks ← (List.range (count / 2)).mapM fun i =>
+  let checks ← (List.range (if checked then count else count / 2)).mapM fun i =>
     inlineWord mismatch_model [.call "calldataload" [offset "p" (i*1056)], .lit 32]
   let tr ← inlineWord mismatch_model [.call "calldataload" [offset "p" (count*1056)], .lit 64]
-  -- The public entry points share a reverting check. The pure key
-  -- decoder still returns a boolean. They use exactly the same loads.
-  let finish : List S := if checked then [
-      .if_ (.ident "bad") [
-        .exprStmt (.call "mstore" [.lit 0,.ident "errBadPubKeyBlob"]),
-        .exprStmt (.call "revert" [.lit 28,.lit 4])]]
-    else [.assign "ok" (.call "iszero" [.ident "bad"])]
-  -- The pinned Yul AST has no dedicated 'break' constructor.
+  if checked then
+    -- Canonical calldata uses constant displacements. Keep all other
+    -- decoded key offsets valid, including relocated dynamic arguments.
+    let reject : List S := [
+      .exprStmt (.call "mstore" [.lit 0,.ident "errBadPubKeyBlob"]),
+      .exprStmt (.call "revert" [.lit 28,.lit 4])]
+    let general : List S := [
+      .let_ "bad" (.call "or" [tr,tree checks]),
+      .if_ (.ident "bad") reject]
+    return [
+      .let_ "p" (.ident "pk.offset"),
+      .switch (.ident "p") [
+        (132, [.if_ (← fixedHeaders 132 count) reject]),
+        (164, [.if_ (← fixedHeaders 164 count) reject])] (some general)]
+  -- The pure decoder still checks two halves of the same key.
   return [
-    .let_ "p" (.ident (if checked then "pk.offset" else "key.offset")),
+    .let_ "p" (.ident "key.offset"),
     .let_ "last" (offset "p" (count/2*1056)),
     .let_ "bad" tr,
     .for_ [] (.lit 1) [.assign "p" (.ident "last")] [
       .assign "bad" (.call "or" [.ident "bad",tree checks]),
-      .if_ (.call "eq" [.ident "p",.ident "last"]) [.exprStmt (.ident "break")]]] ++ finish
+      .if_ (.call "eq" [.ident "p",.ident "last"]) [.exprStmt (.ident "break")]],
+    .assign "ok" (.call "iszero" [.ident "bad"])]
 
 #eval show IO Unit from do
   for (level, count) in [(44,20), (65,36), (87,64)] do

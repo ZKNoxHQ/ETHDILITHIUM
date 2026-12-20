@@ -14,8 +14,8 @@ verity_contract Frames where
   function validOutput (success : Uint256, lengthMatch : Uint256) : Uint256 := do
     return (bitAnd success lengthMatch)
 
-  function lengthError (success : Uint256, actual : Uint256, expected : Uint256) : Uint256 := do
-    return (bitXor (mul success actual) expected)
+  function returnedBytes (success : Uint256, actual : Uint256) : Uint256 := do
+    return (mul success actual)
 
 end MLDSA65
 
@@ -84,10 +84,8 @@ theorem stageBounds (rows step c cap j : Nat) (hj : j < rows)
 -- already provided the success flag. Read scratch only after checking
 -- the length. A reverting kernel can never signal a normal rejection.
 def marker : Except String S := do
-  let valid ← inlineWord validOutput_model [.ident "success",
-    .call "eq" [.call "returndatasize" [],.lit 32]]
-  return .funcDef "verifyMarker" ["success"] [] [
-    .if_ valid [
+  return .funcDef "verifyMarker" ["status"] [] [
+    .if_ (.call "eq" [.ident "status",.lit 32]) [
       .exprStmt (.call "returndatacopy" [.lit 0,.lit 0,.lit 32]),
       .if_ (.call "eq" [.call "mload" [.lit 0],.lit 1]) [.leave]],
     .exprStmt (.call "mstore" [.lit 0,.hex 0x914d75c0]),
@@ -103,15 +101,21 @@ theorem lengthErrorZero (success actual expected : BitVec 256)
 
 #print axioms lengthErrorZero
 
+theorem markerSize (success actual : BitVec 256) (hs : success = 0 ∨ success = 1) :
+    success * actual = 32 ↔ success = 1 ∧ actual = 32 := by
+  rcases hs with rfl | rfl <;> simp
+
+#print axioms markerSize
+
 def checkedFrame (dst input : E) (size out : Nat) : Except String S := do
-  let mismatch ← inlineWord lengthError_model [.ident "success",
-    .call "returndatasize" [],.lit out]
+  let status ← inlineWord returnedBytes_model [.ident "success",.call "returndatasize" []]
   return .block [
     .let_ "p" dst,
     .let_ "success" (.call "staticcall" [.call "gas" [], .ident "kernel",
       input, .lit size, .ident "p", .lit out]),
-    .if_ mismatch [
-      .exprStmt (.call "verifyMarker" [.ident "success"]), .leave]]
+    .let_ "status" status,
+    .if_ (.call "xor" [.ident "status",.lit out]) [
+      .exprStmt (.call "verifyMarker" [.ident "status"]), .leave]]
 
 def signature (rows step pad k c hint cap : Nat) : Except String (List S) := do
   let base := rows * 3080
@@ -119,7 +123,9 @@ def signature (rows step pad k c hint cap : Nat) : Except String (List S) := do
   unless rows > 0 && pad ≤ c && 32 ≤ hint && base + 32 + len ≤ cap &&
       base + 4096 ≤ cap && base + 3080 + (rows+1)*1056 ≤ cap do
     throw "invalid challenge staging area"
-  let masks := YulExpr.call "sub" [.ident "first",.lit (k*32)]
+  -- The caller already needs the mask address for the matrix rows.
+  -- Reuse it instead of recomputing first - 32*k in the decoder.
+  let masks := YulExpr.ident "maskPtr"
   let mut body := [
     YulStmt.exprStmt (.call "calldatacopy" [masks,offset "src" (len-32),.lit hint]),
     ← checkedFrame masks (.ident "p") hint (k*32),
@@ -127,7 +133,7 @@ def signature (rows step pad k c hint cap : Nat) : Except String (List S) := do
   for j in List.range rows do
     body := body ++ [← checkedFrame (offset "first" (j*3080))
       (offset "first" (base + 32 + c - pad + j*step)) (step+pad) 3080]
-  return [← marker, .funcDef "decode" ["first","src","kernel"] ["ptr"] (body ++ [
+  return [← marker, .funcDef "decode" ["first","maskPtr","src","kernel"] ["ptr"] (body ++ [
     .exprStmt (.call "mstore" [.lit 64, offset "first" cap]),
     .exprStmt (.call "mstore" [offset "first" base, .lit c]),
     .assign "ptr" (offset "first" base)])]

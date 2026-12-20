@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Compare the inlined V13 public checks and result encoding with ABI words."""
+"""Compare the inlined public checks and result encoding with ABI words."""
 import re
 from random import Random
 
@@ -34,7 +34,7 @@ def test(level, count):
         assert fips(data) == word(int(bool(flag)))
 
     error = keccak(text="BadPubKeyBlob()")[:4].hex()
-    body = snippet(level, "requireKey").replace("pk.offset", "13")
+    body = snippet(level, "requireKey").replace("pk.offset", "calldataload(0)")
     check = install(compile_yul(f"let errBadPubKeyBlob := 0x{error}\n" + body + "\nreturn(0,0)"))
 
     def reject(data):
@@ -45,21 +45,23 @@ def test(level, count):
         else:
             raise AssertionError("corrupt header passed")
 
-    data = bytearray(rng.randbytes(13 + count*1056 + 96))
-    for j in range(count+1):
-        p = 13 + 1056*j
-        data[p:p+32] = word(32 if j < count else 64)
-    assert check(bytes(data)) == b""
-    for j in range(count+1):
-        for bit in range(256):
-            pos = 13 + 1056*j + bit//8
-            data[pos] ^= 1 << (bit%8)
-            reject(data)
-            data[pos] ^= 1 << (bit%8)
-    data[13] ^= 1
-    data[13 + 1056*(count//2)] ^= 1
-    reject(data)
-    print(f"ML-DSA-{level} passed 266 ABI words, one valid key and {(count+1)*256+1} malformed headers")
+    for start in (100, 132, 164):
+        data = bytearray(rng.randbytes(start + count*1056 + 96))
+        data[:32] = word(start)
+        for j in range(count+1):
+            p = start + 1056*j
+            data[p:p+32] = word(32 if j < count else 64)
+        assert check(bytes(data)) == b""
+        for j in range(count+1):
+            for bit in range(256):
+                pos = start + 1056*j + bit//8
+                data[pos] ^= 1 << (bit%8)
+                reject(data)
+                data[pos] ^= 1 << (bit%8)
+        data[start] ^= 1
+        data[start + 1056*(count//2)] ^= 1
+        reject(data)
+    print(f"ML-DSA-{level} passed 266 ABI words, three key layouts and {3*((count+1)*256+1)} malformed headers")
 
 
 if __name__ == "__main__":

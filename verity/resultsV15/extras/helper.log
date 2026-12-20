@@ -1,0 +1,19 @@
+65_v12 12991 runtime bytes, Keccak-256 0ed45f823cd9a23087461dca35288173381ed0b62915045407264162a732ed72
+65_v12 compressed initcode bytes 3006
+65_v12 helper creation gas 2709404
+65 15199 runtime bytes, Keccak-256 03440886b64c40b07f7984f9a69ffefaf038104d2007f2480f372b38a58d9e3c
+65 compressed initcode bytes 3808
+65 helper creation gas 3166366
+OK: truncated and altered helper initcode rejected
+OK: 256 raw permutation states, previous and current frame gas 21653 21745
+OK: 32 SHAKE256 transcripts of length 800 via the raw entry
+SHAKE256 32 bytes, previous and current frame gas 21132 21060
+SHAKE256 48 bytes, previous and current frame gas 21135 21049
+SHAKE256 64 bytes, previous and current frame gas 21391 21172
+SHAKE256 98 bytes, previous and current frame gas 21397 21267
+SHAKE256 832 bytes, previous and current frame gas 146402 146032
+SHAKE256 1088 bytes, previous and current frame gas 188017 187634
+OK: 1122 SHAKE256 messages
+44 SHAKE frame gas saved 572
+65 SHAKE frame gas saved 586
+87 SHAKE frame gas saved 732

@@ -35,7 +35,13 @@ function _prepareChallenge{level}(uint256 slot, bytes memory challenge, address 
 {body}
         // END VERITY DRAWS{level}
     }}
-    if (!ok) revert HelperCallFailed();
+    uint32 err = uint32(HelperCallFailed.selector);
+    assembly ("memory-safe") {{
+        if iszero(ok) {{
+            mstore(0, err)
+            revert(28, 4)
+        }}
+    }}
     if (refill) {{
         size = 2048;
         uint256[] memory cNtt;

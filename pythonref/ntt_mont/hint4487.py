@@ -2,10 +2,11 @@
 # Copyright (C) 2026 - ZKNOX
 """Private fused entries for the packed ML-DSA-44/87 hint masks."""
 
-from hint_rows import header, previous_header, wide_rows
+from hint_rows import header, literal_header, previous_header, wide_rows
 
 
-def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False):
+def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False, v14=False):
+    seeded = not (legacy or v10 or v12 or v13 or v14)
     archived = legacy or v10 or v12
     rows, omega = {"44": (4, 80), "87": (8, 75)}[str(level)]
     lanes = (1 << (8 * rows)) // 255
@@ -63,7 +64,7 @@ def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False):
         op('35 16 17')
         reject_if()
     else:
-        op(previous_header(level) if v13 else header(level))
+        op(previous_header(level) if v13 else literal_header(level) if v14 else header(level))
         reject_if()
     # Select a decoder once. For widths <32 the shift has no
     # cross-byte carry and each width becomes a jump distance.
@@ -80,15 +81,19 @@ def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False):
         dest('wide')
         address('long')
     dest('ready')
-    op('6001')
-    # [mask,counts,widths,target,one] remain under each row.
+    # [one,counts,widths,target,mask] remain under each row in V15.
+    # For 1 <= CALLDATASIZE <= 255, NOT(CALLDATASIZE) / 255 equals
+    # floor(2**256/255) - 1. See HintDelta.maskLiteral.
+    op('60ff 36 19 04' if seeded else '6001')
     for i in range(rows):
         address(i)
         op('83')
         push(32-rows+i)
-        op('1a 85')
+        # Seed the empty mask between width and end. SWAP2 puts all
+        # three words in order at the start of the row.
+        op('1a 5f 86' if seeded else '1a 85')
         push(32-rows+i)
-        op('1a 84 56')
+        op('1a 85 56' if seeded else '1a 84 56')
         dest(i)
         op('50')
         if archived:
@@ -102,10 +107,13 @@ def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False):
         op('59')  # one word per row
     op('5f f3')
     dest('row')
-    op('35 90')
+    op('35 91' if seeded else '35 90')
     # [ret,w,bits]. Validate the strict order using the low n
     # bytes only. No observation depends on the arbitrary prefix.
-    if legacy:
+    if seeded:
+        # [ret,w,0,bits], one extra stack slot compared to V14.
+        op('82 80 6008 1c 81 81 03 87 01 18 18 85 16')
+    elif legacy:
         op('81 80 6008 1c 80 82 03 8b 90 03 18 18 19 88 16')
     else:
         # ~(x-y-ones) = y-x+mask. See HintDelta.orderMask.
@@ -114,12 +122,13 @@ def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False):
     reject_if()
     # Each step is eight bytes. The target is a JUMPDEST for every
     # allowed width, with width zero going directly to finish.
-    op('5f 90')
+    if not seeded:
+        op('5f 90')
     address('finish')
     op('03 56')
     begin = len(code)
     for i in range(1, 32):
-        op('5b 83 82 60')
+        op('5b 87 82 60' if seeded else '5b 83 82 60')
         code.append(i)
         op('1a 1b 17')
     dest('finish')
@@ -154,9 +163,9 @@ def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False):
         dest('head')
         op('50 610160 51 17 5f 610120 51 56')
     else:
-        wide_rows(op, dest, address)
+        wide_rows(op, dest, address, seeded=seeded)
     dest('short')
-    op('90 6003 1b 90')
+    op('91 6003 1b 91' if seeded else '90 6003 1b 90')
     address('row')
     op('56')
     if not (legacy or v10):

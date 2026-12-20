@@ -49,7 +49,7 @@ def op(*items):
     global h
     for x in items:
         assert x in [
-            0x50, 0x51, 9, 0x17, 0x18, 0x19, 0x1A, 0x1B, add, mul, sub, mod, band, shr, load, store, ret
+            0x50, 0x51, 4, 9, 0x17, 0x18, 0x19, 0x1A, 0x1B, add, mul, sub, mod, band, shr, load, store, ret
         ]
         code.append(x)
         h -= 0 if x in (0x51, 0x19, load) else 2 if x in (9, store, ret) else 1
@@ -192,7 +192,7 @@ for n in reversed(range(64)):
     if level == "65" and n >= 2:
         assert HEADER == 111 and len(code) == HEADER + 252 * (64-n)
     assert h == len(fixed)
-# The 64 packed results now live in bytes [24,2072). Transform each block of
+# The 64 packed results now live in bytes [24, 2072). Transform each block of
 # eight, then each column. Registers from the first stage can stay buried.
 U = 2**256 - 1
 lanes = sum(1 << (64 * i) for i in range(4))
@@ -202,16 +202,16 @@ phase_bias = ((1 << 64) - (1 << 33)) * lanes
 phase_zero = (phase_bias * pow(0xFF00000200801C07, -1, 1 << 256)) & U
 assert (phase_zero * 0xFF00000200801C07) & U == phase_bias
 if kept:
-    # The last block sits above eight kept words. Keep the constants
-    # most frequently used at high stack depth within DUP16 range.
+    # Use immediate constants in the inverse, including the 8q
+    # lift that matches the separate 6q and 2q offsets in live blocks.
+    reg("lift8", 8 * Q * lanes)
     reg("lift6", 6 * Q * lanes)
     reg("lift12", 12 * Q * lanes)
     reg("max", U)
-    reg("phase_bias", phase_bias)
     reg("lift2", 2 * Q * lanes)
-    reg("lo", lanes * 0xFFFFFFFF)
+    reg("lo", 0xFFFFFFFF * lanes)
     reg("Qshift", Q << 192)
-    reg("hi", U ^ (lanes * 0xFFFFFFFF))
+    reg("hi", U ^ (0xFFFFFFFF * lanes))
 else:
     # Each stored block has space for one more constant. Generate
     # repeated patterns by shifting and complementing earlier words.
@@ -220,9 +220,10 @@ else:
     push(0)
     op(0x19)
     live("max")
-    reg("lift2", 2 * Q * lanes)
-    # A single PUSH28 is 12 gas cheaper than assembling the mask
-    # from two halves in each row. The complement remains shared.
+    push(3)
+    dup("lift6")
+    op(4)
+    live("lift2")
     reg("lo", 0xFFFFFFFF * lanes)
     dup("lo")
     op(0x19)
@@ -296,10 +297,11 @@ def butterfly(a, b, s, d, k=0, lift=0, diff_first=False, next_lift=0, dst=None):
     if k:
         twiddle(k)
         if next_lift:
-            if not kept and next_lift == 86:
-                dup("lift80")
-                dup("lift6")
-                op(add)
+            if not kept and next_lift == 84:
+                # A single multiply gives 84q in all four lanes.
+                dup("lift2")
+                push(42)
+                op(mul)
             elif next_lift > 80 or (kept and next_lift == 80):
                 push(next_lift * Q * lanes)
             else:
@@ -396,6 +398,136 @@ for block in reversed(range(8)):
         assert stack[-1] == i
         stack.pop()
         put(offset + 32 * i)
+    if block and block >= kept:
+        # Fuse two weighted differences x,y with the next butterfly:
+        # recover a*x + b*y and (a*c)*x + (-b*c)*y independently.
+        # The dot prefix has already reduced every lane modulo Q, even
+        # on noncanonical key words. The first pairs use x in (11Q,13Q)
+        # or (5Q,7Q), and y in (Q,3Q). The last pair uses the two
+        # differences of sums in (8Q,12Q) and (2Q,6Q). In every pair
+        # x+y lies in (Q,24Q), so the Q0.64 rounding margin exceeds
+        # 2**32 and stays below 2**64/Q including the incoming carry.
+        # All three reductions agree modulo Q with the scalar inverse.
+        # The unreduced terminal phases can differ by a rounding error.
+
+        def root(k):
+            return (k * Q) >> 64
+        def coeff(k):
+            return (((k % Q) << 64) + Q - 1) // Q + 2048
+        assert all(coeff(root(k)) == k for k in tw)
+        assert 2050 * 24 * Q < 2**64 // Q
+        def recover():
+            dup("hi")
+            op(band)
+            dup("Qshift")
+            op(9)
+            dup("lo")
+            op(band)
+        def pair(i):
+            # Leave s0, s1, d0, max, d1.
+            left(i)
+            left(i + 1)
+            for k in (0, 1):
+                if k:
+                    dup("max")
+                right(i + k)
+                dup(3 + k)
+                dup(2)
+                op(add)
+                swap(3 + k)
+                op(sub)
+            del stack[-4:]
+            a, b, c = root(tw[3 + i]), root(tw[4 + i]), root(tw[1 + i // 2])
+            dup("max")
+            dup(4)
+            push(coeff(a * c))
+            op(mul)
+            dup(3)
+            push(coeff(-b * c))
+            op(mul, add)
+            recover()
+            swap(3)
+            push(coeff(a))
+            op(mul)
+            swap(1)
+            push(coeff(b))
+            op(mul, add)
+            recover()
+            # Combine the two canonical products under one lift.
+            # The 87 schedule keeps only block 0 with 84q and 2q.
+            # The other levels need 8q here so block 1 retains 6q
+            # and 2q, keeping the difference of sums above q.
+            if not i:
+                dup("lift8" if kept else "lift6")
+                op(add)
+            stack.extend(("s" + str(i), "s" + str(i + 1), 3 + 2 * i, 1 + 2 * i))
+        pair(0)
+        pair(2)
+        # Pair the two products of columns 3 and 7 before columns
+        # 1 and 5. Each difference goes straight to memory, then
+        # ADD consumes the adjacent operands. Three swaps suffice.
+        assert stack == ["s0", "s1", 3, 1, "s2", "s3", 7, 5]
+        for n, moves in ((3, (3, 5)), (1, (2,))):
+            for depth in moves:
+                swap(depth)
+                stack[-1], stack[-depth - 1] = stack[-depth - 1], stack[-1]
+            assert stack[-2:] == [n + 4, n]
+            dup("max")
+            dup(3)
+            if n == 3:
+                dup("lift2")
+                dup(4)
+                op(add)
+            else:
+                dup(3)
+            op(sub)
+            twiddle(tw[0])
+            put(offset + 32 * (n + 4))
+            op(add)
+            put(offset + 32 * n)
+            del stack[-2:]
+        assert stack == ["s0", "s1", "s2", "s3"], stack
+        # Leave all four sums in place. The last two differences
+        # feed columns 2 and 6, then the original sums feed 0 and 4.
+        dup("max")
+        dup(4)
+        dup(6)
+        op(sub)
+        dup(3)
+        dup(5)
+        op(sub)
+        a, b, c = root(tw[1]), root(tw[2]), root(tw[0])
+        dup("max")
+        dup(3)
+        push(coeff(a * c))
+        op(mul)
+        dup(3)
+        push(coeff(-b * c))
+        op(mul, add)
+        recover()
+        put(offset + 32 * 6)
+        push(coeff(b))
+        op(mul)
+        swap(1)
+        push(coeff(a))
+        op(mul, add)
+        recover()
+        put(offset + 32 * 2)
+        op(add)
+        swap(2)
+        op(add)
+        dup(1)
+        dup(3)
+        op(add)
+        put(offset)
+        op(sub, mul)
+        recover()
+        put(offset + 32 * 4)
+        stack.clear()
+        del fixed["root"]
+        fixed["max"] = fixed.pop("outer_max")
+        assert h == len(fixed), (h, len(fixed))
+        continue
     if block < kept:
         # Fold the last twiddles into the second layer. The kept
         # blocks use one swap per sum. Block 0 exchanges columns 0 and 1 with 4 and 5.
@@ -487,9 +619,10 @@ for block in reversed(range(8)):
     # Keep the inner pairs live until after both outer differences.
     # This leaves each final sum adjacent to its other operand, apart
     # from output 3, and halves the swaps in a stored block (12 to 6).
+    assert block == 0 and not kept
     left(0)
     right(0)
-    butterfly("x0", "y0", "s0", "d0", tw[3], next_lift=6 if block else 86)
+    butterfly("x0", "y0", "s0", "d0", tw[3], next_lift=84)
     right(2)
     left(3)
     right(3)
@@ -575,6 +708,8 @@ saved = ()
 if level == "87":
     # Replace repeated PUSH8 by DUPn in the final column pass. The
     # coefficients with the fewest live operands sit deepest.
+    # Keep one full-width literal for the phase offset. This frees
+    # a stack slot during register initialization and avoids a SWAP.
     saved = (
         80 * Q * lanes, e, b, c, d, f, a, phase_bias,
         0x16D1F44F6FF35E0, (phase_zero - 80 * Q * lanes) & U, 0xFF00000200801C07,
@@ -657,7 +792,7 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
     else:
         assert stack[-2] == x
         butterfly(x, y, "s0", "d0", diff_first=True)
-    # Feed the column in the order 0,1,3,5,4,6,2,7. Preserve both
+    # Feed the column in the order 0, 1, 3, 5, 4, 6, 2, 7. Preserve both
     # operands of the fourth butterfly until the two r terms have
     # been consumed. This schedule saves six swaps per column.
     fetch("y1", offset(3))
@@ -665,7 +800,7 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
     fetch("x2", offset(4))
     # Reserve the phase bias for output 4 below x3. It remains
     # accessible throughout the shared term in outputs 2 and 6.
-    factor_word(phase_bias) if saved else dup("phase_bias")
+    factor_word(phase_bias)
     stack.append("bias")
     fetch("x3", offset(6))
     fetch("x1", offset(2))
@@ -718,7 +853,7 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
     copy_pair("ss0", "ss1", add, "sum")
     take("sum")
     if col < 2:
-        factor_word((phase_zero - (80 + 8 * (22, 8)[col]) * Q * lanes) & U)
+        factor_word((phase_zero - (80 + 8 * (22, (8 if kept else 6))[col]) * Q * lanes) & U)
     else:
         factor_word((phase_zero - 80 * Q * lanes) & U)
     op(add)
@@ -750,7 +885,7 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
     # U enters all four odd outputs with coefficient +1.
     factor_word(a)
     op(mul)
-    factor_word(phase_bias) if saved else dup("phase_bias")
+    factor_word(phase_bias)
     op(add)
     assert stack[-6:] == ["kept07" if delayed else "p0", "b0", "p1", "b1", "V", "U"]
     # y1 = d * b0 + V, z1 = f * b1 + V.
@@ -898,7 +1033,7 @@ if level == "44":
                 op(shr)
             dup("lo7" if j else "hi7")
             op(band)
-        # v = (((f-1) mod 88) XOR hint) + 1 in [1,88]. Only v=88
+        # v = (((f-1) mod 88) XOR hint) + 1 in [1, 88]. Only v=88
         # sets bit 7 of v+40. XOR its packed correction after encoding.
         op(add, 0x18)
         if i != 31:
@@ -970,7 +1105,11 @@ else:
             assert int.from_bytes(tail[pos + 1:pos + 1 + size], "big") == mask
             head.extend(bytes.fromhex("8060101c"))
             pos += 1 + size
-        tail = bytes(head) + tail[pos:]
+        # The nibbles in keep are 0xf0. Dividing by 30 produces
+        # flags (0x08 in each matching position) without a PUSH31.
+        assert tail[142] == tail[174] == 0x7e
+        assert int.from_bytes(tail[143:174], "big") == 30 * int.from_bytes(tail[175:206], "big")
+        tail = bytes(head) + tail[pos:174] + bytes.fromhex("601e8104") + tail[206:]
     code.extend(tail)
 assert len(code) <= 24576, len(code)
 print(
@@ -1037,28 +1176,30 @@ def matrix_seed(code):
         packed.extend(b"".join(f[j:j+3] for j in range(3, 30, 6)))
         packed.extend(f[30:])
     # The first stored inverse block is a template for the following
-    # five or six. Only the high address bytes and seven PUSH8 constants
-    # change. Two of these constants also appear at a second position.
+    # five or six. Replace high address bytes and PUSH8 constants.
     start = HEADER + 62 * stride
-    src = inverse_start + 314
+    width, record = 334, 104
+    addresses = (11, 17, 23, 33, 103, 109, 115, 125, 209, 214, 231, 236, 277, 309, 319, 331)
+    roots = (2, 44, 55, 73, 84, 136, 147, 165, 176, 249, 260, 281, 292)
+    inverse_reserve = width - record
+    src = inverse_start + width
     packed.extend((src - start).to_bytes(2, "big"))
     packed.extend(code[start:src])
     lanes = 6 if level == "87" else 5
     for lane in range(6, 6-lanes, -1):
-        block = code[src:src+314]
-        check = code[inverse_start:inverse_start+314]
-        for j in (11, 17, 45, 49, 55, 81, 87, 93, 195, 200, 219, 279, 284, 291, 299, 311):
+        block = code[src:src+width]
+        check = code[inverse_start:inverse_start+width]
+        for j in addresses:
             assert check[j-1:j+1] == b"\x61\x07" and check[j+2] in (0x51, 0x52)
             check[j] = lane
-        for j in (2, 25, 63, 101, 121, 143, 165):
+        for j in roots:
             assert check[j-1] == 0x67
             check[j:j+8] = block[j:j+8]
             packed.extend(block[j:j+8])
-        check[229:237], check[249:257] = check[165:173], check[121:129]
         assert check == block, lane
-        src += 314
+        src += width
     # Leave space for the expansion of all inverse blocks in front of
-    # the seed. None of the writes can overrun a future 56-byte record.
+    # the seed. No write can overrun a future 104-byte record.
     # The final packing loop advances its memory operands by a fixed
     # displacement. Keep the first regular entry and the irregular last
     # one. The constructor reconstructs the middle entries in place.
@@ -1077,7 +1218,7 @@ def matrix_seed(code):
         if level != "44":
             check[32:34] = shifts[2*i:2*i+2]
         assert check == code[cut+i*width:cut+(i+1)*width]
-    reserve = 62 * stride + lanes * (314 - 56) + width * count
+    reserve = 62 * stride + lanes * inverse_reserve + width * count
     seed = code[:HEADER] + template + packed + code[src:cut] + code[-rest:]
     # The eight columns use the same low byte for every memory operand.
     # Three offsets per column account for variable-length instructions
@@ -1105,6 +1246,6 @@ def matrix_seed(code):
 
 seed, block_bytes = matrix_seed(code)
 print(f"uint256 constant {name}_BLOCK_BYTES = {block_bytes};")
-print(f'bytes constant {name}_SEED = hex"' + pack_creation(seed).hex() + '";')
+print(f'bytes constant {name}_SEED = hex"' + pack_creation(seed, overhead=180).hex() + '";')
 print(f"bytes32 constant {name}_SEED_HASH = 0x" + keccak(bytes(seed)).hex() + ";")
 print(f"uint256 constant {name}_SEED_SIZE = {len(seed)};")

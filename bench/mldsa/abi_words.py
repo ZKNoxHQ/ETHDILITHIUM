@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MIT
 """Check exact success and revert bytes on both ML-DSA verify overloads.
 
-Run from the project root after replay_all.sh --v14 has populated out/inputs.
+Run from the project root after replay_all.sh --v15 has populated out/inputs.
     python3 bench/mldsa/abi_words.py
-The V13 ABI archive and the SHAKE fixtures are part of the source ZIP.
+The V14 ABI archive and the SHAKE fixtures are part of the source ZIP.
 """
 import json
 from pathlib import Path
@@ -14,11 +14,11 @@ from eth_abi import decode, encode
 from eth_utils import keccak
 import pyrevm
 
-from warm65 import address, packed_image, payloads, unhex
+from warm65 import PROXY_CODE, SLOT, address, packed_image, payloads, unhex
 
 
 LEVELS = {44: "ZKNOX_dilithium", 65: "ZKNOX_dilithium65", 87: "ZKNOX_dilithium87"}
-ARCHIVE = Path("verity/resultsV13")
+ARCHIVE = Path("verity/resultsV14")
 CALLER, WRAPPER, HELPER = map(address, (12347, 12348, 12345))
 
 
@@ -64,7 +64,7 @@ def check(level, name, spec):
     assert spec["storageLayout"]["storage"] == storage["storage"] == [], name
 
     vm = pyrevm.EVM(spec_id="CANCUN")
-    vm.insert_account_info(HELPER, pyrevm.AccountInfo(code=packed_image("v12")))
+    vm.insert_account_info(HELPER, pyrevm.AccountInfo(code=packed_image("1")))
     image = unhex(spec["evm"]["bytecode"]["object"])
     target = vm.deploy(CALLER, image + encode(["address"], [HELPER]), gas=16_000_000)
     # Copy calldata, STATICCALL the target and return its exact byte string
@@ -91,6 +91,34 @@ def check(level, name, spec):
     def fips(pk=key, signature=sig, ctx=b""):
         return FIPS + encode(["bytes"] * 4, [pk, digest, signature, ctx])
 
+    # setKey is a length check and a byte-for-byte identity, including
+    # keys with incorrect internal headers. Check proxy returndata too.
+    proxy = address(12349)
+    vm.insert_account_info(proxy, pyrevm.AccountInfo(code=PROXY_CODE))
+    vm.insert_account_storage(proxy, SLOT, int(target, 16))
+    for recipient in (proxy, target):
+        proxy_wrapper = wrapper.replace(unhex(target), unhex(recipient))
+        vm.insert_account_info(WRAPPER, pyrevm.AccountInfo(code=proxy_wrapper))
+        for pk in (key, bytes(len(key)), b"", key[:-1], key + b"!"):
+            request = selector("setKey(bytes)") + encode(["bytes"], [pk])
+            valid = len(pk) == len(key)
+            expect(request, valid, encode(["bytes"], [pk]) if valid else selector("BadKeyLength()"))
+
+        # Move the dynamic payloads together, including an unaligned
+        # offset and a wallet key landing at the usual FIPS position.
+        for data, indices, head, result in (
+                (wallet(), (0, 2), 100, WALLET + bytes(28)),
+                (fips(), (0, 1, 2, 3), 132, (1).to_bytes(32, "big"))):
+            for shift in (1, 32, 64):
+                moved = bytearray(data[:head] + b"!"*shift + data[head:])
+                for index in indices:
+                    pos = 4 + 32*index
+                    offset = int.from_bytes(moved[pos:pos+32], "big")
+                    moved[pos:pos+32] = (offset + shift).to_bytes(32, "big")
+                expect(bytes(moved), True, result)
+                moved[head + shift + 32] ^= 0x80
+                expect(bytes(moved), False, selector("BadPubKeyBlob()"))
+
     expect(wallet(), True, WALLET + bytes(28))
     expect(fips(), True, (1).to_bytes(32, "big"))
     expect(wallet(message=bytes(32)), True, REJECTED)
@@ -111,7 +139,7 @@ def check(level, name, spec):
 
     # The implementation pins its constructor's helper. Replacing it with
     # another supported image must preserve the signature-length error priority.
-    for mode in ("v12", "v11"):
+    for mode in ("1", "v12", "v11"):
         vm.insert_account_info(HELPER, pyrevm.AccountInfo(code=packed_image(mode)))
         for short_or_long in (b"", sig[:-1], sig + b"!"):
             expect(wallet(b"", short_or_long), True, REJECTED)
@@ -126,8 +154,8 @@ if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
     if not Path("out/inputs").is_dir():
-        raise SystemExit("Run bench/mldsa/replay_all.sh --v14 from the project root first")
+        raise SystemExit("Run bench/mldsa/replay_all.sh --v15 from the project root first")
     contracts = compile_verifiers()
     counts = [check(level, name, contracts[f"src/{name}.sol"][name]) for level, name in LEVELS.items()]
-    assert counts == [109, 173, 285], counts
+    assert counts == [149, 213, 325], counts
     print(f"Passed {sum(counts)} exact ABI checks")

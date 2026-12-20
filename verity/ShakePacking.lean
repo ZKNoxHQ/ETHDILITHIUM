@@ -70,4 +70,33 @@ theorem compactSwaps (x : Word) :
   bv_decide
 
 #print axioms compactSwaps
+-- The 832-byte path loads only 16 fresh bytes for the final absorb.
+-- Reverse each 32-bit subword as usual. The two retained 64-bit lanes
+-- are independent of every byte left behind by the previous block.
+theorem tail16 (left right : Octet) (data stale : BitVec 128) :
+    swapHalves (maskedDifference left (data ++ stale) right) >>> 128 =
+    swapHalves (maskedDifference 0 (data ++ (0 : BitVec 128)) 0) >>> 128 := by
+  simp only [swapHalves, maskedDifference, highBytes, highHalves]
+  bv_decide
+
+-- The two padding bytes enter the low and high lanes of B in the
+-- rotated representation. The old path XORed them independently.
+theorem tail16Padding (b : Word) :
+    b ^^^ (((1 : Word) <<< 223) ||| (0x1f <<< 32)) =
+    (b ^^^ (0x80 <<< (192 + 24))) ^^^ (0x1f <<< 32) := by
+  bv_decide
+
+#print axioms tail16
+#print axioms tail16Padding
+
+-- The 98-byte transcript leaves two bytes in lane 12. Multiplication
+-- creates two disjoint copies of a ++ b. Their middle bytes are b ++ a.
+-- The delimiter 0x1f immediately precedes those bytes in the packed word.
+theorem short98Lane (a b : Octet) :
+    ((((a ++ b).zeroExtend 256 * (0x10001#256 <<< 152)) &&&
+        (0xffff#256 <<< 160)) ||| (0x1f#256 <<< 176)) =
+    ((0x1f#8 ++ b ++ a).zeroExtend 256 <<< 160) := by
+  bv_decide
+
+#print axioms short98Lane
 end MLDSA.ShakePacking

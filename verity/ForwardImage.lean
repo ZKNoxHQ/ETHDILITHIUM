@@ -15,10 +15,10 @@ open Verity.EVM.Uint256
 verity_contract ForwardImage where
   storage
 
-  function spread (word : Uint256, trailer : Uint256) : Uint256 := do
+  function spread (word : Uint256, trailer : Uint256, factor : Uint256, selection : Uint256) : Uint256 := do
     let x := shr 144 word
-    let y := mul x 0x1000000000000000000000000010000000000
-    return (bitOr (bitAnd y 0xffffff0000000000ffffff0000000000ffffff0000000000ffffff0000000000) trailer)
+    let y := mul x factor
+    return (bitOr (bitAnd y selection) trailer)
 
 end MLDSA65
 
@@ -55,11 +55,11 @@ def stages : List S := Id.run do
   let mut body : List S := [
     .let_ "row" (.call "add" [.ident "src",.call "shr" [.lit 240,
       .call "mload" [.call "sub" [.ident "fields",.lit 2]]]])]
-  for pos in [2,7,33,38,128,133,159,164] do
+  for pos in [6,43,69,106,196,233,259,296] do
     body := body ++ [.exprStmt (.call "mstore8"
-      [offset "row" pos,offset "lane" (if pos == 164 then 1 else 0)])]
-  for (out,k) in [(11,0),(44,8),(55,16),(86,24),(97,32),(137,0),(170,32),(181,24),
-                   (212,16),(223,8),(75,40),(81,42),(117,44),(123,46),(201,48),(207,50)] do
+      [offset "row" pos,offset "lane" (if pos == 296 then 1 else 0)])]
+  for (out,k) in [(47,0),(112,8),(123,16),(154,24),(165,32),(237,0),(302,32),(313,24),
+                   (371,16),(382,8),(143,40),(149,42),(185,44),(191,46),(360,48),(366,50)] do
     body := body ++ [.exprStmt (.call "mcopy"
       [offset "row" out,offset "fields" k,.lit (if k < 40 then 8 else 2)])]
   return [
@@ -80,14 +80,20 @@ def forward : Except String (List S) := do
     .let_ "link" (.call "mload" [.ident "src"])]
   for ((out,delta),i) in ([(0,32),(36,24),(72,8),(106,0)] : List (Nat × Nat)).zipIdx do
     let input := YulExpr.call "mload" [offset "table" (14*i)]
-    if i == 3 then
-      body := body ++ [.exprStmt (.call "mstore"
-        [offset "dst" 104,.call "shl" [.lit 240,.hex 0x527a]])]
-    else if i > 0 then
+    if i == 1 || i == 2 then
       body := body ++ [.exprStmt (.call "mstore" [offset "dst" (out-4),.ident "link"])]
-    let value ← inlineWord spread_model [input, offset "base" delta]
+    if i == 2 then
+      -- Place the two-byte opcode pair at the end of an unaligned
+      -- store. The following PUSH27 word covers the thirty zero bytes.
+      body := body ++ [.exprStmt (.call "mstore" [offset "dst" 74,.hex 0x527a])]
+    let value ← inlineWord spread_model [input, offset "base" delta,.ident "factor",.ident "selection"]
     body := body ++ [.exprStmt (.call "mstore" [offset "dst" out,value])]
   return [
+    -- Keep both constants in the 64-byte assembly scratch area.
+    -- The expansion buffers are disjoint from scratch. Reading them
+    -- once after the table copy avoids duplicating the wide literals.
+    .exprStmt (.call "mstore" [.lit 0,.hex 0xffffff0000000000ffffff0000000000ffffff0000000000ffffff0000000000]),
+    .exprStmt (.call "mstore" [.lit 32,.hex 0x1000000000000000000000000010000000000]),
     .let_ "table" (offset "packed" 32),
     .exprStmt (.call "mcopy" [.ident "table",offset "seed" 32,.lit 3248])] ++ stages ++ [
     -- Two u16 range pairs describe runs of 18-byte draw sequences.
@@ -107,6 +113,8 @@ def forward : Except String (List S) := do
             .assign "w" (.call "add" [.call "add" [.ident "w",.hex (2^224 + 2^192 - 8*2^128)],.ident "wrap"]),
             .exprStmt (.call "mstore" [.ident "cursor",.ident "w"])],
         .exprStmt (.call "mstore" [.ident "limit",.ident "saved"])],
+    .let_ "selection" (.call "mload" [.lit 0]),
+    .let_ "factor" (.call "mload" [.lit 32]),
     .let_ "dst" (offset "image" 32),
     .for_ [.let_ "base" (.hex 0x0206610bd0)] (.call "gt" [.ident "base",.hex 0x02066100f0])
       [.assign "base" (.call "sub" [.ident "base",.lit 48])]

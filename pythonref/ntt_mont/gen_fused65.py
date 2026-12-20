@@ -98,7 +98,7 @@ def forward_seed(code):
         assert link[0] == 0x52 and link[2:] == b"\x81\x7a"
         data.extend((p - pos).to_bytes(2, "big"))
         if i in (8, 16, 24, 32):
-            assert p - pos >= 243
+            assert p - pos >= 402
             blocks.append(len(data))
         data.extend(code[pos:p])
         data.extend(link)
@@ -139,26 +139,26 @@ def forward_seed(code):
     # A single MCOPY match supplies every repeated instruction sequence.
     records = bytearray()
     for lane, start in zip(range(6, 2, -1), blocks):
-        buf = data[start:start+243]
+        buf = data[start:start+402]
         fields = bytearray()
-        for j in (11, 44, 55, 86, 97):
+        for j in (47, 112, 123, 154, 165):
             assert buf[j-1] == 0x67
             fields.extend(buf[j:j+8])
-        for j in (75, 81, 117, 123, 201, 207):
+        for j in (143, 149, 185, 191, 360, 366):
             assert buf[j-1] == 0x61
             fields.extend(buf[j:j+2])
-        for j in (2, 7, 33, 38, 128, 133, 159, 164):
-            assert buf[j-1] == 0x61 and buf[j] == lane + (j == 164)
+        for j in (6, 43, 69, 106, 196, 233, 259, 296):
+            assert buf[j-1] == 0x61 and buf[j] == lane + (j == 296)
             buf[j] = 0
-        for j, k in zip((137, 170, 181, 212, 223), (0, 4, 3, 2, 1)):
+        for j, k in zip((237, 302, 313, 371, 382), (0, 4, 3, 2, 1)):
             assert buf[j-1] == 0x67 and buf[j:j+8] == fields[k*8:k*8+8]
-        for j in (11, 44, 55, 86, 97, 137, 170, 181, 212, 223):
+        for j in (47, 112, 123, 154, 165, 237, 302, 313, 371, 382):
             buf[j:j+8] = bytes(8)
-        for j in (75, 81, 117, 123, 201, 207):
+        for j in (143, 149, 185, 191, 360, 366):
             buf[j:j+2] = bytes(2)
         assert len(fields) == 52
         records.extend(start.to_bytes(2, "big") + fields)
-        data[start:start+243] = buf
+        data[start:start+402] = buf
     return bytes(roots + records + runs + data)
 
 
@@ -176,6 +176,6 @@ if __name__ == "__main__":
     print(f'bytes constant FUSED{level}_CODE = hex"' + fused.hex() + '";')
     seed = forward_seed(fused)
     print(f"bytes32 constant FUSED{level}_SEED_HASH = 0x" + keccak(seed).hex() + ";")
-    print(f'bytes constant FUSED{level}_PACKED = hex"' + pack_creation(seed).hex() + '";')
+    print(f'bytes constant FUSED{level}_PACKED = hex"' + pack_creation(seed, overhead=180).hex() + '";')
     print(f"uint256 constant FUSED{level}_SIZE = {len(fused)};")
     print(f"bytes32 constant FUSED{level}_HASH = 0x" + keccak(fused).hex() + ";")

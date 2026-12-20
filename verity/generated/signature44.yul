@@ -1,5 +1,5 @@
-function verifyMarker(success) {
-    if and(success, eq(returndatasize(), 32)) {
+function verifyMarker(status) {
+    if eq(status, 32) {
         returndatacopy(0, 0, 32)
         if eq(mload(0), 1) {
             leave
@@ -8,13 +8,14 @@ function verifyMarker(success) {
     mstore(0, 0x914d75c0)
     revert(28, 4)
 }
-function decode(first, src, kernel) -> ptr {
-    calldatacopy(sub(first, 128), add(src, 2304), 116)
+function decode(first, maskPtr, src, kernel) -> ptr {
+    calldatacopy(maskPtr, add(src, 2304), 116)
     {
-        let p := sub(first, 128)
+        let p := maskPtr
         let success := staticcall(gas(), kernel, p, 116, p, 128)
-        if xor(mul(success, returndatasize()), 128) {
-            verifyMarker(success)
+        let status := mul(success, returndatasize())
+        if xor(status, 128) {
+            verifyMarker(status)
             leave
         }
     }
@@ -22,32 +23,36 @@ function decode(first, src, kernel) -> ptr {
     {
         let p := first
         let success := staticcall(gas(), kernel, add(first, 12378), 582, p, 3080)
-        if xor(mul(success, returndatasize()), 3080) {
-            verifyMarker(success)
+        let status := mul(success, returndatasize())
+        if xor(status, 3080) {
+            verifyMarker(status)
             leave
         }
     }
     {
         let p := add(first, 3080)
         let success := staticcall(gas(), kernel, add(first, 12954), 582, p, 3080)
-        if xor(mul(success, returndatasize()), 3080) {
-            verifyMarker(success)
+        let status := mul(success, returndatasize())
+        if xor(status, 3080) {
+            verifyMarker(status)
             leave
         }
     }
     {
         let p := add(first, 6160)
         let success := staticcall(gas(), kernel, add(first, 13530), 582, p, 3080)
-        if xor(mul(success, returndatasize()), 3080) {
-            verifyMarker(success)
+        let status := mul(success, returndatasize())
+        if xor(status, 3080) {
+            verifyMarker(status)
             leave
         }
     }
     {
         let p := add(first, 9240)
         let success := staticcall(gas(), kernel, add(first, 14106), 582, p, 3080)
-        if xor(mul(success, returndatasize()), 3080) {
-            verifyMarker(success)
+        let status := mul(success, returndatasize())
+        if xor(status, 3080) {
+            verifyMarker(status)
             leave
         }
     }
