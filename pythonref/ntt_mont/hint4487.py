@@ -2,10 +2,12 @@
 # Copyright (C) 2026 - ZKNOX
 """Private fused entries for the packed ML-DSA-44/87 hint masks."""
 
+from pathlib import Path
+
 from hint_rows import header, literal_header, previous_header, wide_rows
 
 
-def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False, v14=False):
+def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False, v14=False, v15=False):
     seeded = not (legacy or v10 or v12 or v13 or v14)
     archived = legacy or v10 or v12
     rows, omega = {"44": (4, 80), "87": (8, 75)}[str(level)]
@@ -73,7 +75,34 @@ def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False, v
     op('16')
     address('wide')
     op('57 6003 1b')
-    address('row')
+    if seeded and not v15 and rows == 8:
+        # Short 87 rows fall through to the next row. Use the Verity
+        # table directly, and keep the shared wide-row decoder below.
+        # The count check bounds each width at 75. The 0x60 test
+        # ensures that the eight short widths fit in five bits each.
+        steps = bytes.fromhex((Path(__file__).resolve().parents[2] /
+                               "verity/generated/shortMask87.hex").read_text())
+        assert len(steps) == 31 * 8 and all(steps[i] == 0x5b for i in range(0, len(steps), 8))
+        op('60ff 36 19 04')  # HintDelta.maskLiteral
+        for i in range(8):
+            # [one, counts, widths, mask, x, acc, distance]
+            op('82')
+            push(24+i)
+            op('1a 35 5f 83')
+            push(24+i)
+            op('1a')
+            # Reject non-increasing adjacent indices in the active suffix.
+            op('82 80 6008 1c 81 81 03 86 01 18 18 84 16')
+            op('81 610100 03 1b')
+            reject_if()
+            address(('inline', i))
+            op('03 56')
+            code.extend(steps)
+            dest(('inline', i))
+            op('59 52 50')  # MSIZE is 32*i. Drop the consumed x.
+        op('59 5f f3')
+    else:
+        address('row')
     # Short rows fall through. Only a wide row pays for the join.
     if legacy or v10:
         address('ready')

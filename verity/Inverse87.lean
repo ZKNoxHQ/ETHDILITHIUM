@@ -70,7 +70,7 @@ theorem carryStep (x y a b carry : Nat)
   omega
 
 /-- The dot stage reduces even unrestricted input words modulo q.
-    For the six (44/65) or seven (87) fused blocks, these are the
+    For the six fused blocks of levels 44 and 65, these are the
     three pairs entering fusedPair. The strict lower bounds exclude
     a borrow across packed lanes in each input subtraction. -/
 theorem storedPairs (q x₀ y₀ x₁ y₁ x₂ y₂ x₃ y₃ : Nat)
@@ -110,4 +110,76 @@ theorem liveDifference (q a b c d : Nat)
 #print axioms carryStep
 #print axioms multiplier
 #print axioms recovery
+
+private abbrev q87 : Int := 8380417
+private abbrev b87 : Int := 18446744073709551616
+private def weight87 (r : Int) := (b87*r + q87 - 1) / q87 + 2048
+
+private theorem product87 (r z : Int) (hz : 0 ≤ z) :
+    b87*(r*z)+2048*q87*z ≤ q87*(weight87 r*z) ∧
+    q87*(weight87 r*z) ≤ b87*(r*z)+2049*q87*z := by
+  have ha : b87*r + 2048*q87 ≤ q87 * weight87 r := by
+    unfold weight87 b87 q87
+    omega
+  have hb : q87 * weight87 r ≤ b87*r + 2049*q87 := by
+    unfold weight87 b87 q87
+    omega
+  constructor
+  · simpa only [Int.add_mul, Int.mul_assoc] using Int.mul_le_mul_of_nonneg_right ha hz
+  · simpa only [Int.add_mul, Int.mul_assoc] using Int.mul_le_mul_of_nonneg_right hb hz
+
+/-- In a signed pair x stays positive while y may be negative.
+    Propagating the signed carry between lanes models subtraction
+    and multiplication in the 256-bit ring. -/
+theorem signedPair (x y r s carry : Int)
+    (hx : 5*q87 < x ∧ x < 98*q87) (hy : -q87 < y ∧ y < 8*q87)
+    (hc : -q87 ≤ carry ∧ carry ≤ 106*q87) :
+    let raw := weight87 r*x + weight87 s*y + carry
+    let lane := raw % b87
+    let masked := lane / 4294967296 * 4294967296
+    (q87*masked) / b87 = (r*x+s*y) % q87 := by
+  dsimp only [q87, b87] at *
+  have ha := product87 r x (by omega)
+  have hb := product87 s (y+8380417) (by omega)
+  have hd := product87 s 8380417 (by omega)
+  simp only [Int.mul_add, q87, b87] at ha hb hd
+  have block : (weight87 r*x + weight87 s*y + carry) / 18446744073709551616 =
+      (r*x+s*y) / 8380417 := by omega
+  omega
+
+theorem signedCarry (x y r s carry : Int)
+    (hx : 5*q87 < x ∧ x < 98*q87) (hy : -q87 < y ∧ y < 8*q87)
+    (hr : 0 ≤ r ∧ r < q87) (hs : 0 ≤ s ∧ s < q87)
+    (hc : -q87 ≤ carry ∧ carry ≤ 106*q87) :
+    let cOut := (weight87 r*x + weight87 s*y + carry) / b87
+    (-q87) ≤ cOut ∧ cOut ≤ 106*q87 := by
+  dsimp only [q87, b87] at *
+  have ha : 0 ≤ weight87 r ∧ weight87 r ≤ b87 := by unfold weight87 b87 q87; omega
+  have hb : 0 ≤ weight87 s ∧ weight87 s ≤ b87 := by unfold weight87 b87 q87; omega
+  have ax := Int.mul_nonneg ha.1 (show 0 ≤ x by omega)
+  have bx := Int.mul_le_mul_of_nonneg_right ha.2 (show 0 ≤ x by omega)
+  have ay := Int.mul_le_mul_of_nonneg_left (show 1-8380417 ≤ y by omega) hb.1
+  have by' := Int.mul_le_mul_of_nonneg_left (show y ≤ 8*8380417 by omega) hb.1
+  unfold b87 at ha hb bx
+  omega
+/-- Bounds for the three weighted pairs in every ML-DSA-87 block.
+    The extra 80q applies to block zero only. -/
+theorem signedInputs (extra : Int) (he : extra = 0 ∨ extra = 80*q87) (x₀ y₀ x₁ y₁ x₂ y₂ x₃ y₃ : Int)
+    (h₀ : 0 ≤ x₀ ∧ x₀ < q87) (k₀ : 0 ≤ y₀ ∧ y₀ < q87)
+    (h₁ : 0 ≤ x₁ ∧ x₁ < q87) (k₁ : 0 ≤ y₁ ∧ y₁ < q87)
+    (h₂ : 0 ≤ x₂ ∧ x₂ < q87) (k₂ : 0 ≤ y₂ ∧ y₂ < q87)
+    (h₃ : 0 ≤ x₃ ∧ x₃ < q87) (k₃ : 0 ≤ y₃ ∧ y₃ < q87) :
+    let a := 16*q87 + extra + x₀
+    let b := 6*q87 + x₂
+    let valid := fun x y => (5*q87 < x ∧ x < 98*q87) ∧ (-q87 < y ∧ y < 8*q87)
+    valid (a-y₀) (x₁-y₁) ∧ valid (b-y₂) (x₃-y₃) ∧
+    valid (a+y₀-(x₁+y₁)) (b+y₂-(x₃+y₃)) ∧
+    a+x₁+b+x₃ = 22*q87 + extra + x₀+x₁+x₂+x₃ := by
+  dsimp only [q87] at *
+  omega
+
+#print axioms signedInputs
+
+#print axioms signedPair
+#print axioms signedCarry
 end MLDSA87.Inverse

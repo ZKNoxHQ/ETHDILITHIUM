@@ -215,15 +215,12 @@ if kept:
 else:
     # Each stored block has space for one more constant. Generate
     # repeated patterns by shifting and complementing earlier words.
-    reg("lift12", 12 * Q * lanes)
-    reg_shift("lift6", "lift12", 1)
+    reg("lift16", 16 * Q * lanes)
+    reg("lift6", 6 * Q * lanes)
     push(0)
     op(0x19)
     live("max")
-    push(3)
-    dup("lift6")
-    op(4)
-    live("lift2")
+    reg_shift("lift2", "lift16", 3)
     reg("lo", 0xFFFFFFFF * lanes)
     dup("lo")
     op(0x19)
@@ -258,7 +255,7 @@ def put(offset):
 def twiddle(k):
     # Exact Q0.64 recovery from nttInvPhaseTailTb. The upper half
     # of each lane is scaled by q and rotated by one lane.
-    if block >= kept and block and k == tw[0]:
+    if block >= kept and k == tw[0]:
         dup("root")
     else:
         push(k)
@@ -331,44 +328,37 @@ for block in reversed(range(8)):
     offset = 24 + block * 256
     w, t = words[80 + 2 * block : 82 + 2 * block]
     tw = [(x >> (64 * i)) & (2**64 - 1) for x, n in ((w, 3), (t, 4)) for i in range(n)]
-    # Share lifts between consecutive butterfly layers.
-    # Lift the left inputs by [12, 2, 6, 2]q, then lift the first and
-    # third canonical products by [6, 2]q. The induced differences in
-    # layer 2 have lifts [10, 4]q on sums and [6, 2]q on products.
-    # Layer 3 therefore receives [6, 4]q in its sum branches already.
-    # Its other two branches use [2, 2]q on canonical products.
-    # In block 0 fold the final 80q lift of columns 0..3 into
-    # these offsets. Use 92q in place of 12q, 86q in place of 6q
-    # on product 0 and 80q on both products of the first half in
-    # layer 2, replacing both 2q offsets in layer 3.
-    # Every twiddle input lies strictly between q and 93q. The table
-    # uses ceil(2**64 * root / q) + 2048. Carry < 93q and rounding
-    # leave phase error in (2**32, 2**64 / q), hence exact reduction.
-    assert 2048 * Q > 2**32 and 2050 * 93 * Q < 2**64 // Q
+    # First-stage lifts for 87 are (16,0,6,0)q, with 96q replacing
+    # 16q on block zero. Keep the 22q total and the extra 80q for
+    # block zero. Signed second differences are consumed in pairs.
+    # The other levels use four unsigned lifts and keep two blocks.
+    assert 2048 * Q > 2**32 and 2050 * 106 * Q < 2**64 // Q
     if block >= kept:
-        # Reserve the modulus below the shared root. The final MULMOD
-        # consumes it directly. The last stored block at level 87 uses
-        # the spare register for a common 80q lift instead.
-        if block:
-            dup("max")
-            fixed["outer_max"] = fixed["max"]
-            live("max")
-            reg("root", tw[0])
-        else:
+        # Reserve a shared root with its modulus. The final block
+        # of level 87 also keeps the 80q lift under the reserved pair.
+        if not block:
             dup("lift2")
             push(40)
             op(mul)
             live("lift80")
+        dup("max")
+        fixed["outer_max"] = fixed["max"]
+        live("max")
+        reg("root", tw[0])
 
     def left(i):
         fetch(f"x{i}", offset + 64 * i)
-        if i == 0 and block == 0:
-            if kept:
-                push(92 * Q * lanes)
-            else:
+        if not kept:
+            if i & 1:
+                return
+            if i == block == 0:
+                dup("lift16")
                 dup("lift80")
-                dup("lift12")
                 op(add)
+            else:
+                dup("lift16" if i == 0 else "lift6")
+        elif i == 0 and block == 0:
+            push(92 * Q * lanes)
         else:
             dup(("lift12", "lift2", "lift6", "lift2")[i])
         op(add)
@@ -398,15 +388,17 @@ for block in reversed(range(8)):
         assert stack[-1] == i
         stack.pop()
         put(offset + 32 * i)
-    if block and block >= kept:
+    if block >= kept:
         # Fuse two weighted differences x,y with the next butterfly:
         # recover a*x + b*y and (a*c)*x + (-b*c)*y independently.
         # The dot prefix has already reduced every lane modulo Q, even
-        # on noncanonical key words. The first pairs use x in (11Q,13Q)
-        # or (5Q,7Q), and y in (Q,3Q). The last pair uses the two
-        # differences of sums in (8Q,12Q) and (2Q,6Q). In every pair
-        # x+y lies in (Q,24Q), so the Q0.64 rounding margin exceeds
-        # 2**32 and stays below 2**64/Q including the incoming carry.
+        # on noncanonical key words. For levels 44 and 65 the second
+        # difference is positive. For 87, treat packed subtractions
+        # as signed lane sums modulo 2**256. In each fused product,
+        # 5Q < x < 98Q and -Q < y < 8Q. The carry can be negative.
+        # Inverse87.signedPair proves recovery for all three pairs
+        # with carry in [-Q,106Q]. For either schedule the rounding
+        # margin exceeds 2**32 and stays below 2**64/Q.
         # All three reductions agree modulo Q with the scalar inverse.
         # The unreduced terminal phases can differ by a rounding error.
 
@@ -415,7 +407,7 @@ for block in reversed(range(8)):
         def coeff(k):
             return (((k % Q) << 64) + Q - 1) // Q + 2048
         assert all(coeff(root(k)) == k for k in tw)
-        assert 2050 * 24 * Q < 2**64 // Q
+        assert 2050 * 106 * Q < 2**64 // Q
         def recover():
             dup("hi")
             op(band)
@@ -454,7 +446,7 @@ for block in reversed(range(8)):
             op(mul, add)
             recover()
             # Combine the two canonical products under one lift.
-            # The 87 schedule keeps only block 0 with 84q and 2q.
+            # The 87 schedule adds 80q after the last reductions.
             # The other levels need 8q here so block 1 retains 6q
             # and 2q, keeping the difference of sums above q.
             if not i:
@@ -473,9 +465,16 @@ for block in reversed(range(8)):
                 stack[-1], stack[-depth - 1] = stack[-depth - 1], stack[-1]
             assert stack[-2:] == [n + 4, n]
             dup("max")
-            dup(3)
-            if n == 3:
+            # Reach lift2 in DUP16 range before copying column 7.
+            if n == 3 and not block:
                 dup("lift2")
+                dup(4)
+                swap(1)
+            else:
+                dup(3)
+            if n == 3:
+                if block:
+                    dup("lift2")
                 dup(4)
                 op(add)
             else:
@@ -484,6 +483,9 @@ for block in reversed(range(8)):
             twiddle(tw[0])
             put(offset + 32 * (n + 4))
             op(add)
+            if not block:
+                dup("lift80")
+                op(add)
             put(offset + 32 * n)
             del stack[-2:]
         assert stack == ["s0", "s1", "s2", "s3"], stack
@@ -512,6 +514,9 @@ for block in reversed(range(8)):
         push(coeff(a))
         op(mul, add)
         recover()
+        if not block:
+            dup("lift80")
+            op(add)
         put(offset + 32 * 2)
         op(add)
         swap(2)
@@ -519,10 +524,23 @@ for block in reversed(range(8)):
         dup(1)
         dup(3)
         op(add)
-        put(offset)
-        op(sub, mul)
-        recover()
-        put(offset + 32 * 4)
+        if block:
+            put(offset)
+            op(sub, mul)
+            recover()
+            put(offset + 32 * 4)
+        else:
+            # [max, root, ss1, ss0, sum] becomes
+            # [sum, max, root, ss1, ss0]. Leave 4 and 0 live and
+            # restore the shared 80q lift above both of them.
+            for depth in (4, 3, 2, 1):
+                swap(depth)
+            op(sub, mul)
+            recover()
+            swap(2)
+            fixed["kept04"] = fixed["lift80"]
+            fixed["kept00"] = fixed["lift80"] + 1
+            fixed["lift80"] = h - 1
         stack.clear()
         del fixed["root"]
         fixed["max"] = fixed.pop("outer_max")
@@ -616,85 +634,7 @@ for block in reversed(range(8)):
         assert stack[-8:] == [f"kept{block}{i}" for i in order]
         assert h == len(fixed) + len(stack)
         continue
-    # Keep the inner pairs live until after both outer differences.
-    # This leaves each final sum adjacent to its other operand, apart
-    # from output 3, and halves the swaps in a stored block (12 to 6).
-    assert block == 0 and not kept
-    left(0)
-    right(0)
-    butterfly("x0", "y0", "s0", "d0", tw[3], next_lift=84)
-    right(2)
-    left(3)
-    right(3)
-    butterfly("x3", "y3", "s3", "d3", tw[6])
-    left(2)
-    left(1)
-    right(1)
-    difference("x1", "y1", "d1", tw[4])
-    butterfly("d0", "d1", 1, 3, tw[1], next_lift=0 if block else 80)
-    difference("x2", "y2", "d2", tw[5], next_lift=True)
-    difference("d2", "d3", 7, tw[2])
-    sum_pair("d3", "d2", 5)
-    butterfly(1, 5, "s", "d", tw[0], dst=(offset + 32, offset + 160))
-    sum_pair("y1", "x1", "s1")
-    difference(3, 7, 7, tw[0], lift=bool(block))
-    write(7)
-    sum_pair("y2", "x2", "s2")
-    difference("s2", "s3", 6, tw[2])
-    difference("s0", "s1", 2, tw[1])
-    if not block:
-        dup("lift80")
-        op(add)
-    difference(2, 6, 6, tw[0], lift=bool(block))
-    write(6)
-    sum_pair(2, 6, 2)
-    if block:
-        write(2)
-        sum_pair("s2", "s3", 4)
-        sum_pair(3, 7, 3)
-        write(3)
-        sum_pair("s1", "s0", 0)
-        # Stack [max, root, column4, column0]. Store the sum first, then
-        # consume the cached twiddle directly on the last difference.
-        assert stack == [4, 0]
-        dup(1)
-        dup(3)
-        op(add)
-        put(offset)
-        op(sub, mul)
-        dup("hi")
-        op(band)
-        dup("Qshift")
-        op(9)
-        dup("lo")
-        op(band)
-        put(offset + 128)
-        stack.clear()
-        del fixed["root"]
-        fixed["max"] = fixed.pop("outer_max")
-    else:
-        # Save four outputs of the last stored block in live registers.
-        # The remaining sums produce columns 4, 0 and 3, in that order.
-        assert stack == [3, "s0", "s1", 7, "s3", "s2", 2]
-        swap(5)
-        swap(2)
-        op(add)
-        swap(3)
-        op(add)
-        swap(4)
-        op(add)
-        swap(3)
-        stack[:] = [3, 2, 4, 0]
-        difference(0, 4, "d", tw[0])
-        swap(2)
-        op(add)
-        # [lift80, 3, 2, 4, 0] -> [0, 3, 2, 4, lift80].
-        swap(4)
-        stack.clear()
-        for i, col in enumerate((0, 3, 2, 4)):
-            fixed[f"kept0{col}"] = fixed["lift80"] + i
-        fixed["lift80"] = h - 1
-    assert not stack and h == len(fixed)
+    raise AssertionError("unhandled inverse block")
 
 # Exact signed products in the same order as the last octet of the
 # Solidity inverse. Each y goes to its own Q0.64 output slot.
@@ -1178,9 +1118,14 @@ def matrix_seed(code):
     # The first stored inverse block is a template for the following
     # five or six. Replace high address bytes and PUSH8 constants.
     start = HEADER + 62 * stride
-    width, record = 334, 104
-    addresses = (11, 17, 23, 33, 103, 109, 115, 125, 209, 214, 231, 236, 277, 309, 319, 331)
-    roots = (2, 44, 55, 73, 84, 136, 147, 165, 176, 249, 260, 281, 292)
+    if level == "87":
+        width, record = 330, 104
+        addresses = (11, 17, 21, 31, 101, 107, 111, 121, 205, 210, 227, 232, 273, 305, 315, 327)
+        roots = (2, 42, 53, 71, 82, 132, 143, 161, 172, 245, 256, 277, 288)
+    else:
+        width, record = 334, 104
+        addresses = (11, 17, 23, 33, 103, 109, 115, 125, 209, 214, 231, 236, 277, 309, 319, 331)
+        roots = (2, 44, 55, 73, 84, 136, 147, 165, 176, 249, 260, 281, 292)
     inverse_reserve = width - record
     src = inverse_start + width
     packed.extend((src - start).to_bytes(2, "big"))

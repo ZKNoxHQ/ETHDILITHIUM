@@ -37,5 +37,5 @@ def check(root, out):
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]) if len(sys.argv) > 1 else verity / "resultsV15",
+    check(Path(sys.argv[1]) if len(sys.argv) > 1 else verity / "resultsV16",
           csv.writer(sys.stdout, lineterminator="\n"))

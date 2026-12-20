@@ -79,7 +79,7 @@ if baseline in ARCHIVED:
 elif level == 65 and os.getenv("MLDSA65_BASE_V6") == "1":
     print("Previous implementation uses V6 SHAKE", keccak(helpers[20000][1]).hex())
 if packed:
-    label = helper_mode().upper() if helper_mode() in ARCHIVED else "V15"
+    label = helper_mode().upper() if helper_mode() in ARCHIVED else "V16"
     print(f"Current implementation uses {label} SHAKE", keccak(helpers[20001][1]).hex())
 assert helpers[20000][0] != helpers[20001][0] or helpers[20000][1] == helpers[20001][1]
 evm = pyrevm.EVM(spec_id="CANCUN")
@@ -124,6 +124,8 @@ def audit_kernel(code, *, prefix=False):
                 from hint4487 import hint_code
                 args = (hints, str(level))
             sliced = code[hints:] in (hint_code(*args), hint_code(*args, v14=True))
+            if not sliced and level == 87:
+                sliced = code[hints:] == hint_code(*args, v15=True)
             if not sliced:
                 assert any(code[hints:] == hint_code(*args, **{version: True})
                            for version in ("v13", "v12", "v10", "legacy"))

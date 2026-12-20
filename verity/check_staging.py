@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Exercise the V15 signature staging Yul in dirty memory with a frame oracle."""
+"""Exercise the V16 signature staging Yul in dirty memory with a frame oracle."""
 from random import Random
 
 import pyrevm
@@ -8,15 +8,14 @@ from check_v10_words import CALLER, GEN, compile_yul
 
 HOST = "0x" + "31"*20
 KERNEL = "0x" + "33"*20
-START = 512
 
 
 def word(value):
     return value.to_bytes(32, "big")
 
 
-def test(level, k, rows, c, step, pad, hint, cap):
-    first = START + 32*k
+def test(level, k, rows, c, step, pad, hint, cap, masks=512):
+    first = masks + 32*k
     ptr = first + 3080*rows
     end = first + cap
     sig_len = c + step*rows + hint - 32
@@ -29,14 +28,14 @@ def test(level, k, rows, c, step, pad, hint, cap):
     # Return the free pointer, challenge pointer and output arena on success.
     host = compile_yul(f"""
         {block}
-        mstore(64, {START})
+        mstore(64, {masks})
         for {{ let p := 128 }} lt(p, {end+32}) {{ p := add(p,32) }} {{ mstore(p, not(0)) }}
-        let r := decode({first}, {START}, 19, {KERNEL})
-        if or(iszero(eq(mload({START-32}),not(0))),iszero(eq(mload({end}),not(0)))) {{ revert(0,0) }}
+        let r := decode({first}, {masks}, 19, {KERNEL})
+        if or(iszero(eq(mload({masks-32}),not(0))),iszero(eq(mload({end}),not(0)))) {{ revert(0,0) }}
         if iszero(r) {{ mstore(0, mload(64)) return(0,32) }}
-        mstore({START-64}, mload(64))
-        mstore({START-32}, r)
-        return({START-64}, {ptr+32+c-START+64})
+        mstore({masks-64}, mload(64))
+        mstore({masks-32}, r)
+        return({masks-64}, {ptr+32+c-masks+64})
     """)
     # Successful calls echo the frame and zero-fill the requested output.
     # The first live byte of each input selects failure modes for that row.
@@ -74,7 +73,7 @@ def test(level, k, rows, c, step, pad, hint, cap):
         assert run(data) == expected
     for start in starts:
         data[start] = 1
-        assert run(data) == word(START), start
+        assert run(data) == word(masks), start
         for mode in range(2, 7):
             data[start] = mode
             try:
@@ -84,7 +83,7 @@ def test(level, k, rows, c, step, pad, hint, cap):
             else:
                 raise AssertionError((level, start, mode))
         data[start] = 0
-    print(f"ML-DSA-{level} passed 128 staged signatures, {rows+1} marker exits and {5*(rows+1)} helper errors")
+    print(f"ML-DSA-{level} masks at {masks} passed 128 staged signatures, {rows+1} marker exits and {5*(rows+1)} helper errors")
 
 
 if __name__ == "__main__":
@@ -93,3 +92,5 @@ if __name__ == "__main__":
     test(44, 4, 4, 32, 576, 6, 116, 20704)
     test(65, 6, 5, 48, 640, 4, 93, 24832)
     test(87, 8, 7, 64, 640, 4, 115, 33088)
+    # A 98-byte transcript places masks at 258+832 and the first response at 1346.
+    test(87, 8, 7, 64, 640, 4, 115, 33088, masks=1090)

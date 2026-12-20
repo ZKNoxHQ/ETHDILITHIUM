@@ -62,6 +62,26 @@ def load_grev(e, addr):
     swap_halves(e)
 
 
+def read_grev(e, offset):
+    # For complete fixed length blocks, read both shifted windows
+    # directly from calldata. The byte outside either end is masked.
+    if offset == 0:
+        e.push(0)
+        e.op(0x35, 0)
+        e.shr(8)
+    else:
+        e.push(offset - 1)
+        e.op(0x35, 0)
+    e.dup(1)
+    e.push(offset + 1)
+    e.op(0x35, 0)
+    e.xor()
+    e.push(K8)
+    e.and_()
+    e.xor()
+    swap_halves(e)
+
+
 def swap_halves(e):
     # Duplicate each 16-bit difference into its adjacent half using
     # a multiplication with disjoint copies, then apply both with XOR.
@@ -78,8 +98,8 @@ def swap_halves(e):
 class Packed(Base):
     """Cache repeated constants below the state, relative to its stack base."""
     base = 0
-    values = (W256 ^ K16, PAIR << 2, M64 << 128, PAIR << 38,
-              M64 << 192, K8, REP ^ W256, W256 ^ (PAIR << 129), REP, M02)
+    values = (M64 << 128, PAIR << 38, K8, W256 ^ K16,
+              M64 << 192, REP ^ W256, W256 ^ (PAIR << 129), M02)
 
     def initialize(self):
         self.base = 0
@@ -106,7 +126,12 @@ order = 'geadcfb'
 perm = [list(reversed([d['lane'] for d in x['sublanes']])) for x in packed(order, 0)]
 
 
-def pack_sponge(e, n=17, start=0):
+def pack_sponge(e, n=17, start=0, block=None):
+    def read(addr):
+        if block is None:
+            load_grev(e, addr)
+        else:
+            read_grev(e, 136*block + addr - SCR)
     # Offset partial windows by one lane. The three suffixes handle
     # [7,13), [3,7) and [0,3) on disjoint words. The last window starts
     # at byte 72 and leaves the theta sentinel at [64,72) intact.
@@ -115,17 +140,17 @@ def pack_sponge(e, n=17, start=0):
     if n < 17:
         for k in range((start + pad) // 4, (n + pad + 3) // 4):
             addr = SCR + 32*k - 8
-            load_grev(e, addr)
+            read(addr)
             e.store(addr)
     else:
         # Keep the last reversed lane on the stack. Window 8 must
         # precede windows 0 and 4, which absorb lanes 11 and 10.
-        load_grev(e, SCR + 128)
+        read(SCR + 128)
         e.push(M64 << 192)
         e.and_()
         e.xor()
         for addr in (SCR + 64, SCR + 96):
-            load_grev(e, addr)
+            read(addr)
             e.store(addr)
     if n < 17 and not start:
         # The final partial window sets the terminal bit in lane 16.
@@ -149,7 +174,7 @@ def pack_sponge(e, n=17, start=0):
             t, lane = cells.pop()
             assert t == 3 and lane in (0, 4)
             addr = SCR + 8*lane
-            load_grev(e, addr)
+            read(addr)
             e.dup(1)
             e.store(addr)
             e.shr(192)
@@ -183,21 +208,21 @@ def half_swap(e):
 def continuation(e, block, target):
     e.push_label(target)
     e.swap(7)
-    e.push(136)
-    e.push(136 * block)
-    e.push(SCR)
-    e.op(0x37, -3)
-    e.jump("FULL")
+    pack_sponge(e, block=block)
+    e.jump("R0")
 
 
-def fresh(e, n):
+def fresh(e, n, direct=False):
     # Build all seven words directly, without swaps or XORs into
     # a zero state. Only the low and third lanes of G are live.
     assert n in (7, 8, 12, 13, 17)
     pad = 1 if n == 7 else 0
     for i in range((n + 3) // 4):
         addr = SCR + 32*i - 8*pad
-        load_grev(e, addr)
+        if direct:
+            read_grev(e, 32*i)
+        else:
+            load_grev(e, addr)
         e.store(addr)
     for i, lanes in enumerate(perm):
         first = True
@@ -205,9 +230,11 @@ def fresh(e, n):
             if (not i and t % 2 == 0) or lane >= n:
                 continue
             if lane == 16:
-                # The EVM frame is fresh and the bytes above byte 135
-                # of the copied block are zero on all three entry paths.
                 e.load(SCR + 8*lane)
+                if direct:
+                    # Do not absorb the following block into B.
+                    e.push(M64 << 192)
+                    e.and_()
             elif t == 3:
                 e.load(SCR + 8*lane)
                 e.shr(192)
@@ -255,8 +282,8 @@ def build():
     e.op(0x53, -2)
     # The common ML-DSA-65 path hashes a 48-byte
     # challenge, a 98-byte transcript and an 832-byte commitment.
-    for size, name in ((48, "SHORT48"), (98, "SHORT98"), (832, "FIRST"),
-                       (1088, "FIRST"), (64, "FRESH64"), (32, "FRESH32")):
+    for size, name in ((98, "SHORT98"), (1088, "FIRST"), (64, "FRESH64"),
+                       (832, "FIRST"), (48, "SHORT48"), (32, "FRESH32")):
         e.push(size)
         e.op(0x36, 1)
         e.op(0x14, -1)
@@ -501,6 +528,9 @@ def build():
     e.h = e.base - 1
     e.label("FIRST")
     e.push_label("BLOCK1")
+    fresh(e, 17, direct=True)
+    e.jump("R0")
+    e.h = e.base
     e.label("COPY_FIRST")
     e.push(136)
     e.push(0)
@@ -539,11 +569,7 @@ def build():
     e.label("TAIL16")
     e.push_label("OUTPUT")
     e.swap(7)
-    e.push(16)
-    e.push(816)
-    e.push(SCR)
-    e.op(0x37, -3)
-    load_grev(e, SCR)
+    read_grev(e, 816)
     e.store(SCR)
     e.push((1 << 223) | (0x1f << 32))
     e.xor()
@@ -558,11 +584,7 @@ def build():
     e.label("FRESH32")
     e.h = e.base - 1
     e.push_label("OUTPUT")
-    e.op(0x36, 1)
-    e.push(0)
-    e.push(SCR)
-    e.op(0x37, -3)
-    load_grev(e, SCR)
+    read_grev(e, 0)
     e.store(SCR)
     e.push(0)
     for lane in (0, 1, -1, 3, -2, 2):
@@ -577,22 +599,14 @@ def build():
     e.label("FRESH64")
     e.h = e.base - 1
     e.push_label("OUTPUT")
-    e.op(0x36, 1)
-    e.push(0)
-    e.push(SCR)
-    e.op(0x37, -3)
-    fresh(e, 8)
+    fresh(e, 8, direct=True)
     e.jump("R0")
     # Six complete lanes. The delimiter belongs to lane 6 in G and F.
     e.h = e.base - 1
     e.label("SHORT48")
     e.push_label("OUTPUT")
-    e.op(0x36, 1)
-    e.push(0)
-    e.push(SCR)
-    e.op(0x37, -3)
     for addr in (SCR, SCR + 32):
-        load_grev(e, addr)
+        read_grev(e, addr - SCR)
         e.store(addr)
     for lane in (5, 0, 1, 4, 3, 6, 2):
         if lane == 6:
@@ -609,11 +623,7 @@ def build():
     e.h = e.base - 1
     e.label("SHORT98")
     e.push_label("OUTPUT")
-    e.push(96)
-    e.push(0)
-    e.push(SCR)
-    e.op(0x37, -3)
-    fresh(e, 12)
+    fresh(e, 12, direct=True)
     e.jump("R0")
     e.patch()
     return bytes(e.code), e.labels

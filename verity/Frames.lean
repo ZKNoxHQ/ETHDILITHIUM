@@ -117,6 +117,35 @@ def checkedFrame (dst input : E) (size out : Nat) : Except String S := do
     .if_ (.call "xor" [.ident "status",.lit out]) [
       .exprStmt (.call "verifyMarker" [.ident "status"]), .leave]]
 
+-- At the public verification entry, 128 bytes of Solidity memory,
+-- a 32-byte length and 98 transcript bytes place the preimage at 258.
+-- Use constants only when the actual pointers match this layout.
+def arena87 : Nat := 128 + 32 + 98
+def first87 : Nat := arena87 + 1088
+
+theorem standardArena87 (p : Nat) (h : p = arena87) :
+    p = 258 ∧ p + 1088 = 1346 ∧ p + 832 = 1090 ∧ first87 = 1346 := by
+  subst p
+  decide
+
+#print axioms standardArena87
+
+def stagedResponses (rows step pad c cap : Nat) (atFirst : Option Nat) : Except String (List S) := do
+  let base := rows * 3080
+  let len := c + rows * step
+  let address := fun (i : Nat) =>
+    match atFirst with
+    | none => offset "first" i
+    | some start => YulExpr.lit (start + i)
+  let mut body := [YulStmt.exprStmt (.call "calldatacopy" [address (base + 32),.ident "src",.lit len])]
+  for j in List.range rows do
+    body := body ++ [← checkedFrame (address (j*3080))
+      (address (base + 32 + c - pad + j*step)) (step+pad) 3080]
+  return body ++ [
+    .exprStmt (.call "mstore" [.lit 64, address cap]),
+    .exprStmt (.call "mstore" [address base, .lit c]),
+    .assign "ptr" (address base)]
+
 def signature (rows step pad k c hint cap : Nat) : Except String (List S) := do
   let base := rows * 3080
   let len := c + rows * step
@@ -126,17 +155,15 @@ def signature (rows step pad k c hint cap : Nat) : Except String (List S) := do
   -- The caller already needs the mask address for the matrix rows.
   -- Reuse it instead of recomputing first - 32*k in the decoder.
   let masks := YulExpr.ident "maskPtr"
-  let mut body := [
+  let body := [
     YulStmt.exprStmt (.call "calldatacopy" [masks,offset "src" (len-32),.lit hint]),
-    ← checkedFrame masks (.ident "p") hint (k*32),
-    .exprStmt (.call "calldatacopy" [offset "first" (base+32),.ident "src",.lit len])]
-  for j in List.range rows do
-    body := body ++ [← checkedFrame (offset "first" (j*3080))
-      (offset "first" (base + 32 + c - pad + j*step)) (step+pad) 3080]
-  return [← marker, .funcDef "decode" ["first","maskPtr","src","kernel"] ["ptr"] (body ++ [
-    .exprStmt (.call "mstore" [.lit 64, offset "first" cap]),
-    .exprStmt (.call "mstore" [offset "first" base, .lit c]),
-    .assign "ptr" (offset "first" base)])]
+    ← checkedFrame masks (.ident "p") hint (k*32)]
+  let general ← stagedResponses rows step pad c cap none
+  let responses ← if rows == 7 && k == 8 then do
+    let fixed ← stagedResponses rows step pad c cap (some first87)
+    pure [YulStmt.switch (.ident "first") [(first87, fixed)] (some general)]
+  else pure general
+  return [← marker, .funcDef "decode" ["first","maskPtr","src","kernel"] ["ptr"] (body ++ responses)]
 
 #eval show IO Unit from do
   for (level, rows, step, pad, k, c, hint, cap) in

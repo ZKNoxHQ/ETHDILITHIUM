@@ -87,4 +87,41 @@ def generateHints : IO Unit := do
     IO.FS.writeFile ("generated/" ++ name ++ ".hex") (code ++ "\n")
 
 #eval generateHints
+
+-- In a short ML-DSA-87 row, the byte containing 8*n selects exactly
+-- the last n steps of this table. Target 248 is the final JUMPDEST.
+theorem shortRange87 (n : Nat) (hn : n < 32) :
+    248 - 8*n = 8*(31-n) ∧ (248 - 8*n) + 8*n = 248 := by omega
+
+theorem shortIndex87 (n i : Nat) (hn : n < 32) (hi : i < n) :
+    1 + (31-n) + i = 32-n+i ∧ 32-n+i < 32 := by omega
+
+#print axioms shortRange87
+#print axioms shortIndex87
+
+-- The row's order test has already succeeded. Lower the 31 guarded
+-- insertions to jump destinations followed by a fixed eight-byte step.
+-- The linker keeps [one, counts, widths, mask, x, acc] on the stack.
+def shortSteps87 : Except String (List S × String) := do
+  let mut code := ""
+  let mut yul : List S := [.assign "acc" (.lit 0)]
+  for i in [1:32] do
+    let bit ← inlineWord oneHot_model [.ident "x",.lit i]
+    let .call "shl" [.call "byte" [.lit index,.ident "x"],.lit 1] := bit
+      | throw "unexpected one-hot expression"
+    unless i == index do throw "unexpected one-hot byte"
+    yul := yul ++ [.if_ (.call "gt" [.ident "n",.lit (31-i)])
+        [.assign "acc" (.call "or" [.ident "acc",bit])]]
+    code := code ++ "5b858260" ++ byteHex index ++ "1a1b17"
+  unless code.length == 496 do throw "incorrect short row size"
+  return ([.funcDef "shortMask87" ["x","n"] ["acc"] yul], code)
+
+def generateShort87 : IO Unit := do
+  let (body,code) ← unwrap shortSteps87
+  emit "generated" "shortMask87" body
+  IO.FS.writeFile "generated/shortMask87.hex" (code ++ "\n")
+
+#eval generateShort87
+
+
 end HintDelta

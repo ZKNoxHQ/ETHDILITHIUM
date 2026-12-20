@@ -99,4 +99,26 @@ theorem short98Lane (a b : Octet) :
   bv_decide
 
 #print axioms short98Lane
+
+-- At the start of calldata there is no byte to the left. The
+-- zero-extended read used by read_grev gives the same selected bytes.
+theorem calldataStart (x : Word) (right : Octet) :
+    let minus := x >>> 8
+    let plus := x.extractLsb' 0 248 ++ right
+    minus ^^^ ((minus ^^^ plus) &&& highBytes) =
+      maskedDifference 0 x right := by
+  simp only [maskedDifference, highBytes]
+  bv_decide
+
+-- The final read of each full rate block at offset 128 straddles
+-- the next block. Only lane 16 belongs to this permutation.
+theorem rateLane16 (left right : Octet) (data : BitVec 64) (nextBlock : BitVec 192) :
+    (swapHalves (maskedDifference left (data ++ nextBlock) right) &&&
+       (0xffffffffffffffff#256 <<< 192)) =
+    swapHalves (maskedDifference 0 (data ++ (0 : BitVec 192)) 0) := by
+  simp only [swapHalves, maskedDifference, highBytes, highHalves]
+  bv_decide
+
+#print axioms calldataStart
+#print axioms rateLane16
 end MLDSA.ShakePacking

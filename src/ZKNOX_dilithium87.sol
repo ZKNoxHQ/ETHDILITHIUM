@@ -60,6 +60,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
     bytes32 private constant V11_CODEHASH87 = 0x3887c9b449193b5816638742deb138713fa49577974539fbcc9277daf9bd7722;
     bytes32 private constant V12_CODEHASH87 = 0x0ed45f823cd9a23087461dca35288173381ed0b62915045407264162a732ed72;
     bytes32 private constant V15_CODEHASH87 = 0x03440886b64c40b07f7984f9a69ffefaf038104d2007f2480f372b38a58d9e3c;
+    bytes32 private constant V16_CODEHASH87 = 0x63eabb9d6c6b4fa3fc89423c512c0e856547e02b2837863e8dd81a6a84c88832;
     bytes32 private immutable selectedHash87;
 
     /// @notice the bound Keccak-f[1600] helper
@@ -81,7 +82,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
         if (
             runtimeHash != F1600_CODEHASH && runtimeHash != ROTATED_CODEHASH87 && runtimeHash != V8_CODEHASH87
                 && runtimeHash != V9_CODEHASH87 && runtimeHash != V10_CODEHASH87 && runtimeHash != V11_CODEHASH87
-                && runtimeHash != V12_CODEHASH87 && runtimeHash != V15_CODEHASH87
+                && runtimeHash != V12_CODEHASH87 && runtimeHash != V15_CODEHASH87 && runtimeHash != V16_CODEHASH87
         ) {
             revert BadHelper();
         }
@@ -704,73 +705,145 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                         leave
                     }
                 }
-                calldatacopy(add(first, 21592), src, 4544)
-                {
-                    let p := first
-                    let success := staticcall(gas(), kernel, add(first, 21652), 644, p, 3080)
-                    let status := mul(success, returndatasize())
-                    if xor(status, 3080) {
-                        verifyMarker(status)
-                        leave
+                switch first
+                case 0x00000542 {
+                    calldatacopy(22938, src, 4544)
+                    {
+                        let p := 1346
+                        let success := staticcall(gas(), kernel, 22998, 644, p, 3080)
+                        let status := mul(success, returndatasize())
+                        if xor(status, 3080) {
+                            verifyMarker(status)
+                            leave
+                        }
                     }
-                }
-                {
-                    let p := add(first, 3080)
-                    let success := staticcall(gas(), kernel, add(first, 22292), 644, p, 3080)
-                    let status := mul(success, returndatasize())
-                    if xor(status, 3080) {
-                        verifyMarker(status)
-                        leave
+                    {
+                        let p := 4426
+                        let success := staticcall(gas(), kernel, 23638, 644, p, 3080)
+                        let status := mul(success, returndatasize())
+                        if xor(status, 3080) {
+                            verifyMarker(status)
+                            leave
+                        }
                     }
-                }
-                {
-                    let p := add(first, 6160)
-                    let success := staticcall(gas(), kernel, add(first, 22932), 644, p, 3080)
-                    let status := mul(success, returndatasize())
-                    if xor(status, 3080) {
-                        verifyMarker(status)
-                        leave
+                    {
+                        let p := 7506
+                        let success := staticcall(gas(), kernel, 24278, 644, p, 3080)
+                        let status := mul(success, returndatasize())
+                        if xor(status, 3080) {
+                            verifyMarker(status)
+                            leave
+                        }
                     }
-                }
-                {
-                    let p := add(first, 9240)
-                    let success := staticcall(gas(), kernel, add(first, 23572), 644, p, 3080)
-                    let status := mul(success, returndatasize())
-                    if xor(status, 3080) {
-                        verifyMarker(status)
-                        leave
+                    {
+                        let p := 10586
+                        let success := staticcall(gas(), kernel, 24918, 644, p, 3080)
+                        let status := mul(success, returndatasize())
+                        if xor(status, 3080) {
+                            verifyMarker(status)
+                            leave
+                        }
                     }
-                }
-                {
-                    let p := add(first, 12320)
-                    let success := staticcall(gas(), kernel, add(first, 24212), 644, p, 3080)
-                    let status := mul(success, returndatasize())
-                    if xor(status, 3080) {
-                        verifyMarker(status)
-                        leave
+                    {
+                        let p := 13666
+                        let success := staticcall(gas(), kernel, 25558, 644, p, 3080)
+                        let status := mul(success, returndatasize())
+                        if xor(status, 3080) {
+                            verifyMarker(status)
+                            leave
+                        }
                     }
-                }
-                {
-                    let p := add(first, 15400)
-                    let success := staticcall(gas(), kernel, add(first, 24852), 644, p, 3080)
-                    let status := mul(success, returndatasize())
-                    if xor(status, 3080) {
-                        verifyMarker(status)
-                        leave
+                    {
+                        let p := 16746
+                        let success := staticcall(gas(), kernel, 26198, 644, p, 3080)
+                        let status := mul(success, returndatasize())
+                        if xor(status, 3080) {
+                            verifyMarker(status)
+                            leave
+                        }
                     }
-                }
-                {
-                    let p := add(first, 18480)
-                    let success := staticcall(gas(), kernel, add(first, 25492), 644, p, 3080)
-                    let status := mul(success, returndatasize())
-                    if xor(status, 3080) {
-                        verifyMarker(status)
-                        leave
+                    {
+                        let p := 19826
+                        let success := staticcall(gas(), kernel, 26838, 644, p, 3080)
+                        let status := mul(success, returndatasize())
+                        if xor(status, 3080) {
+                            verifyMarker(status)
+                            leave
+                        }
                     }
+                    mstore(64, 34434)
+                    mstore(22906, 64)
+                    ptr := 22906
                 }
-                mstore(64, add(first, 33088))
-                mstore(add(first, 21560), 64)
-                ptr := add(first, 21560)
+                default {
+                    calldatacopy(add(first, 21592), src, 4544)
+                    {
+                        let p := first
+                        let success := staticcall(gas(), kernel, add(first, 21652), 644, p, 3080)
+                        let status := mul(success, returndatasize())
+                        if xor(status, 3080) {
+                            verifyMarker(status)
+                            leave
+                        }
+                    }
+                    {
+                        let p := add(first, 3080)
+                        let success := staticcall(gas(), kernel, add(first, 22292), 644, p, 3080)
+                        let status := mul(success, returndatasize())
+                        if xor(status, 3080) {
+                            verifyMarker(status)
+                            leave
+                        }
+                    }
+                    {
+                        let p := add(first, 6160)
+                        let success := staticcall(gas(), kernel, add(first, 22932), 644, p, 3080)
+                        let status := mul(success, returndatasize())
+                        if xor(status, 3080) {
+                            verifyMarker(status)
+                            leave
+                        }
+                    }
+                    {
+                        let p := add(first, 9240)
+                        let success := staticcall(gas(), kernel, add(first, 23572), 644, p, 3080)
+                        let status := mul(success, returndatasize())
+                        if xor(status, 3080) {
+                            verifyMarker(status)
+                            leave
+                        }
+                    }
+                    {
+                        let p := add(first, 12320)
+                        let success := staticcall(gas(), kernel, add(first, 24212), 644, p, 3080)
+                        let status := mul(success, returndatasize())
+                        if xor(status, 3080) {
+                            verifyMarker(status)
+                            leave
+                        }
+                    }
+                    {
+                        let p := add(first, 15400)
+                        let success := staticcall(gas(), kernel, add(first, 24852), 644, p, 3080)
+                        let status := mul(success, returndatasize())
+                        if xor(status, 3080) {
+                            verifyMarker(status)
+                            leave
+                        }
+                    }
+                    {
+                        let p := add(first, 18480)
+                        let success := staticcall(gas(), kernel, add(first, 25492), 644, p, 3080)
+                        let status := mul(success, returndatasize())
+                        if xor(status, 3080) {
+                            verifyMarker(status)
+                            leave
+                        }
+                    }
+                    mstore(64, add(first, 33088))
+                    mstore(add(first, 21560), 64)
+                    ptr := add(first, 21560)
+                }
             }
             // END VERITY SIGNATURE87
             slot := decode(zs, masks, signature.offset, fw)
@@ -786,7 +859,13 @@ contract ZKNOX_dilithium87 is ISigVerifier {
             }
         }
 
-        _matrixRowsAt87(pk, zs, masks, matrix87, preimage);
+        // Frames.standardArena87 gives both derived pointers for this case.
+        // Match on the actual allocation, including for inherited calls.
+        if (preimage == 258) {
+            _matrixRowsAt87(pk, 1346, 1090, matrix87, 258);
+        } else {
+            _matrixRowsAt87(pk, zs, masks, matrix87, preimage);
+        }
 
         // Both external overloads have validated all headers. Retain the
         // slice bound for inheriting contracts calling verifyInternal.
@@ -1242,39 +1321,39 @@ function _matrixImage87() pure returns (bytes memory image) {
             let lane := 6
         } gt(lane, 0) {
             lane := sub(lane, 1)
-            dst := add(dst, 334)
+            dst := add(dst, 330)
             recordPtr := add(recordPtr, 104)
         } {
-            mcopy(dst, sub(dst, 334), 334)
+            mcopy(dst, sub(dst, 330), 330)
             mstore8(add(dst, 11), lane)
             mstore8(add(dst, 17), lane)
-            mstore8(add(dst, 23), lane)
-            mstore8(add(dst, 33), lane)
-            mstore8(add(dst, 103), lane)
-            mstore8(add(dst, 109), lane)
-            mstore8(add(dst, 115), lane)
-            mstore8(add(dst, 125), lane)
-            mstore8(add(dst, 209), lane)
-            mstore8(add(dst, 214), lane)
-            mstore8(add(dst, 231), lane)
-            mstore8(add(dst, 236), lane)
-            mstore8(add(dst, 277), lane)
-            mstore8(add(dst, 309), lane)
-            mstore8(add(dst, 319), lane)
-            mstore8(add(dst, 331), lane)
+            mstore8(add(dst, 21), lane)
+            mstore8(add(dst, 31), lane)
+            mstore8(add(dst, 101), lane)
+            mstore8(add(dst, 107), lane)
+            mstore8(add(dst, 111), lane)
+            mstore8(add(dst, 121), lane)
+            mstore8(add(dst, 205), lane)
+            mstore8(add(dst, 210), lane)
+            mstore8(add(dst, 227), lane)
+            mstore8(add(dst, 232), lane)
+            mstore8(add(dst, 273), lane)
+            mstore8(add(dst, 305), lane)
+            mstore8(add(dst, 315), lane)
+            mstore8(add(dst, 327), lane)
             mcopy(add(dst, 2), recordPtr, 8)
-            mcopy(add(dst, 44), add(recordPtr, 8), 8)
-            mcopy(add(dst, 55), add(recordPtr, 16), 8)
-            mcopy(add(dst, 73), add(recordPtr, 24), 8)
-            mcopy(add(dst, 84), add(recordPtr, 32), 8)
-            mcopy(add(dst, 136), add(recordPtr, 40), 8)
-            mcopy(add(dst, 147), add(recordPtr, 48), 8)
-            mcopy(add(dst, 165), add(recordPtr, 56), 8)
-            mcopy(add(dst, 176), add(recordPtr, 64), 8)
-            mcopy(add(dst, 249), add(recordPtr, 72), 8)
-            mcopy(add(dst, 260), add(recordPtr, 80), 8)
-            mcopy(add(dst, 281), add(recordPtr, 88), 8)
-            mcopy(add(dst, 292), add(recordPtr, 96), 8)
+            mcopy(add(dst, 42), add(recordPtr, 8), 8)
+            mcopy(add(dst, 53), add(recordPtr, 16), 8)
+            mcopy(add(dst, 71), add(recordPtr, 24), 8)
+            mcopy(add(dst, 82), add(recordPtr, 32), 8)
+            mcopy(add(dst, 132), add(recordPtr, 40), 8)
+            mcopy(add(dst, 143), add(recordPtr, 48), 8)
+            mcopy(add(dst, 161), add(recordPtr, 56), 8)
+            mcopy(add(dst, 172), add(recordPtr, 64), 8)
+            mcopy(add(dst, 245), add(recordPtr, 72), 8)
+            mcopy(add(dst, 256), add(recordPtr, 80), 8)
+            mcopy(add(dst, 277), add(recordPtr, 88), 8)
+            mcopy(add(dst, 288), add(recordPtr, 96), 8)
         }
         let limit := sub(add(add(image, 32), mload(image)), 43)
         let rows := sub(limit, 516)

@@ -76,7 +76,7 @@ def main(before, after, root, revision="--v9"):
         "--v9": ("v8", "v9"), "--v10": ("v9", "v10"),
         "--v11": ("v10", "v11"), "--v12": ("v11", "v12"),
         "--v13": ("v12", "v13"), "--v14": ("v13", "v14"),
-        "--v15": ("v14", "v15"),
+        "--v15": ("v14", "v15"), "--v16": ("v15", "v16"),
     }[revision]
     mode = helper_mode() or "1"
     # V13 and V14 share V12 SHAKE. Their profile labels identify the
@@ -87,6 +87,8 @@ def main(before, after, root, revision="--v9"):
         if revision != "--v15" or mode != "1":
             for init in (False, True):
                 assert packed_image(previous_mode, init=init) == packed_image(mode, init=init)
+    if revision == "--v16":
+        previous_mode = "v12" if mode == "v12" else "v15"
     assert mode in ("1", previous_mode)
     with (root / "profile.csv").open("w") as stream:
         writer = csv.writer(stream, lineterminator="\n")

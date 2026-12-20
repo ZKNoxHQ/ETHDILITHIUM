@@ -57,6 +57,27 @@ def registerPool (blocks : List S) : Except String Pool := do
     (fun a b => decide (a.log2 ≥ b.log2))
   return [liftAt 0,coeff,modWord] ++ products.take 8 ++ [swap, (hi*lanes+bias)%2^256, bias]
 
+-- Level 44 has 18-bit fields and gamma1 = 2^17. Derive its replacement
+-- lift from the Verity store at byte 288. The 20-bit schedule in Emit
+-- installs its own gamma1 = 2^19 lift earlier and cannot be shared here.
+private def storeWords44 (pool : Frame) (stores : List S) : Except String String := do
+  let mut out := ""
+  let mut frame := pool
+  for st in stores do
+    let .exprStmt (.call "mstore" [.lit p,v]) := st | throw "unexpected response store"
+    if p == 288 then
+      let .call "sub" [.hex k,_] := v | throw "expected a lifted subtraction"
+      -- The old register sits under the flag and the grouped fields.
+      out := out ++ (← push k) ++ "9250"
+      frame := {frame with regs := frame.regs.set 0 k}
+    -- Each response runs in a fresh frame. No earlier instruction
+    -- accesses memory except the aligned stores verified by checkStores.
+    -- The first store expands to 64 bytes. MSIZE then gives each
+    -- subsequent destination and saves a PUSH immediate.
+    let dst := if p == 32 then "6020" else "59"
+    out := out ++ (← zExpr frame 2 v) ++ dst ++ "52"
+  return out
+
 def emitBlock (pool : Frame) (stmt : S) : Except String String := do
   let .block (.let_ "w" w :: .let_ "fieldsZ" g :: rest) := stmt
     | throw "unexpected packed 44 window"
@@ -83,7 +104,7 @@ def emitBlock (pool : Frame) (stmt : S) : Except String String := do
     out := out ++ "90" ++ (← zExpr pool 3 r) ++ "16" ++
       (← zExpr pool 3 factor) ++ "02" ++ (← zExpr pool 3 keep) ++ "1601"
   | _ => throw "unexpected last product"
-  out := out ++ (← storeWords pool rest.dropLast)
+  out := out ++ (← storeWords44 pool rest.dropLast)
   let some (.assign "bad" (.call "or" [.ident "bad", .call "xor"
       [.call "add" [.ident "fieldsZ",.hex b], .call "sub" [.hex h,.ident "fieldsZ"]]])) := rest.getLast?
     | throw "unexpected norm expression"

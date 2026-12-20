@@ -507,6 +507,12 @@ theorem inverseSpace (g extra : Nat) (hg : 1 ≤ g) :
     334 ≤ gap ∧ gap + 104 - 334 = (g - 1) * 230 + 31 * 37 + extra := by
   omega
 
+/-- The shorter level-87 schedule needs 226 bytes per block. -/
+theorem inverseSpace87 (g extra : Nat) (hg : 1 ≤ g) :
+    let gap := g * 226 + 31 * 37 + extra
+    330 ≤ gap ∧ gap + 104 - 330 = (g - 1) * 226 + 31 * 37 + extra := by
+  omega
+
 /-- The second word of a 43-byte packing row overwrites 21 bytes in
     the following row. The last literal tail has 43 bytes and is copied
     after the loop. The 59-byte variant has no such overrun. -/
@@ -569,16 +575,23 @@ def phaseTail (is44 : Bool) : List S := Id.run do
     .for_ [] (.call "lt" [.ident "rows",.ident "limit"]) [.assign "rows" (offset "rows" width)] body,
     .exprStmt (.call "mcopy" [.ident "limit",.ident "recordPtr",.lit rest])]
 
-/-- The first 334-byte stored block is the relocation template.
+/-- The first stored block (330 bytes on 87, 334 elsewhere) is the relocation template.
     Replace sixteen high address bytes and thirteen PUSH8 operands
     from one 104-byte record per additional block. The two live
     blocks on 44 and 65 use the original separate reductions. -/
 def inverseTail (stop : Nat) : List S := Id.run do
+  let width := if stop == 0 then 330 else 334
+  let addresses := if stop == 0 then
+    [11,17,21,31,101,107,111,121,205,210,227,232,273,305,315,327]
+    else [11,17,23,33,103,109,115,125,209,214,231,236,277,309,319,331]
+  let roots := if stop == 0 then
+    [2,42,53,71,82,132,143,161,172,245,256,277,288]
+    else [2,44,55,73,84,136,147,165,176,249,260,281,292]
   let mut body : List S := [.exprStmt (.call "mcopy"
-    [.ident "dst",.call "sub" [.ident "dst",.lit 334],.lit 334])]
-  for atByte in [11,17,23,33,103,109,115,125,209,214,231,236,277,309,319,331] do
+    [.ident "dst",.call "sub" [.ident "dst",.lit width],.lit width])]
+  for atByte in addresses do
     body := body ++ [.exprStmt (.call "mstore8" [offset "dst" atByte,.ident "lane"])]
-  for (out,src) in [2,44,55,73,84,136,147,165,176,249,260,281,292].zipIdx do
+  for (out,src) in roots.zipIdx do
     body := body ++ [.exprStmt (.call "mcopy" [offset "dst" out,offset "recordPtr" (8*src),.lit 8])]
   return [
     .let_ "prefix" (.call "shr" [.lit 240,.call "mload" [.ident "recordPtr"]]),
@@ -588,7 +601,7 @@ def inverseTail (stop : Nat) : List S := Id.run do
     .assign "recordPtr" (.call "add" [.ident "recordPtr",.ident "prefix"]),
     .for_ [.let_ "lane" (.lit 6)] (.call "gt" [.ident "lane",.lit stop])
       [.assign "lane" (.call "sub" [.ident "lane",.lit 1]),
-       .assign "dst" (offset "dst" 334),.assign "recordPtr" (offset "recordPtr" 104)] body]
+       .assign "dst" (offset "dst" width),.assign "recordPtr" (offset "recordPtr" 104)] body]
 
 /-! Each two-byte immediate is fully contained in a store. Offsets 32
     and 62 overlap in two invariant bytes. The last three stores insert
@@ -766,24 +779,29 @@ def checkStores (blocks : List S) : Except String Unit := do
       next := next + 32
   unless next == 2080 do throw "invalid decoder output size"
 
--- At word 8, change the lifted subtraction register before the
--- third store. This avoids a second full-width literal for word 9.
+-- Consume the last copy of a lift as the minuend. The stack before
+-- the exchange has [old, bad, fieldsZ, field, next]. SWAP4 leaves
+-- [next, bad, fieldsZ, field, old], so SUB also removes the old lift.
 def storeWords (pool : Frame) (stores : List S) : Except String String := do
   let mut out := ""
   let mut frame := pool
   for st in stores do
     let .exprStmt (.call "mstore" [.lit p,v]) := st | throw "unexpected response store"
-    if p == 288 then
-      let .call "sub" [.hex k,_] := v | throw "expected a lifted subtraction"
-      -- The old register sits under the flag and the grouped fields.
-      out := out ++ (← push k) ++ "9250"
-      frame := {frame with regs := frame.regs.set 0 k}
+    let value ← if p == 256 || p == 768 then do
+      let .call "sub" [.hex old,x] := v | throw "expected a lifted subtraction"
+      unless frame.regs.head? == some old do throw "unexpected outgoing lift"
+      let k := ((if p == 256 then 2049 else 1)*8380417+2^19)*lanes
+      let expr ← zExpr frame 2 x
+      pure (expr ++ (← push k) ++ "9303")
+    else zExpr frame 2 v
+    if p == 256 then
+      frame := {frame with regs := frame.regs.set 0 ((2049*8380417+2^19)*lanes)}
     -- Each response runs in a fresh frame. No earlier instruction
     -- accesses memory except the aligned stores verified by checkStores.
     -- The first store expands to 64 bytes. MSIZE then gives each
     -- subsequent destination and saves a PUSH immediate.
     let dst := if p == 32 then "6020" else "59"
-    out := out ++ (← zExpr frame 2 v) ++ dst ++ "52"
+    out := out ++ value ++ dst ++ "52"
   return out
 
 def packedBlock (pool : Frame) (stmt : S) : Except String String := do
@@ -832,11 +850,9 @@ def packedCode (blocks : List S) : Except String String := do
   let mut out := ""
   for n in pool.reverse do out := out ++ (← push n)
   for (stmt,i) in blocks.zipIdx do
-    -- At window boundaries replace only the lifted subtraction constant
-    -- below bad by swapping the new base with the dead one.
+    -- The prior block installed the new lift while consuming the old one.
     if i == 3 || i == 8 then
       let k := ((if i == 3 then 2049 else 1)*8380417+2^19)*lanes
-      if i == 8 then out := out ++ (← push k) ++ "9150"
       pool := pool.set 0 k
     out := out ++ (← packedBlock ⟨pool, i == 0⟩ stmt)
   return out ++ (← push normMask) ++ "16"
