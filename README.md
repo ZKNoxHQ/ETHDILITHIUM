@@ -30,6 +30,22 @@ The repo contains a solidity verifier and a python signer.
 
 ## BENCHMARKS
 
+### ML-DSA on [`mldsa-verity`](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/mldsa-verity)
+
+Mean cold execution gas for `verify(bytes,bytes32,bytes)` over 100 signed
+32-byte digests per level. The proxy uses ERC-1967. Execution excludes
+intrinsic gas and calldata charges. Deployment includes both kernels
+with the shared SHAKE helper already installed.
+
+| Verifier | Direct | Via proxy | Deployment |
+|---|---:|---:|---:|
+| ML-DSA-44 | 470,366 | 480,672 | 9,931,628 |
+| ML-DSA-65 | 574,221 | 590,084 | 10,176,532 |
+| ML-DSA-87 | 800,282 | 828,658 | 10,504,308 |
+
+Across 1,124 wallet inputs, ML-DSA-65 required up to 602,434 gas forwarded
+to the proxy under EIP-150. [V13 benchmarks and reproduction steps](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/9569f7f3927a83d2364e892963ff03d566a0bd0a/verity/V13.md)
+
 ### Experimental wallet verification on [`perf/mldsa-evm-kernels`](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/b530378cbeba2060f7c3c245199c66771067c4b6)
 
 Mean execution gas for `verify(bytes,bytes32,bytes)` over 100 signed 32-byte
