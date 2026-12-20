@@ -16,12 +16,7 @@ import {
 } from "./ZKNOX_matrix65.sol";
 import {FORWARD65_PACKED, FORWARD65_SIZE, FORWARD65_HASH} from "./ZKNOX_forward65.sol";
 import {_kernelImage, _equalLongChallenge} from "./ZKNOX_kernels.sol";
-import {
-    dilithiumCore1Packed65,
-    dilithiumCore2Packed65,
-    checkPubKeyCalldata65,
-    KEY_BYTES65
-} from "./ZKNOX_dilithium65_core_packed.sol";
+import {dilithiumCore1Packed65, dilithiumCore2Packed65, KEY_BYTES65} from "./ZKNOX_dilithium65_core_packed.sol";
 import {FUSED65_SEED_HASH, FUSED65_PACKED, FUSED65_SIZE, FUSED65_HASH} from "./ZKNOX_fused65.sol";
 import {BadLength, BadPubKeyBlob} from "./ZKNOX_dilithium_core_packed.sol";
 import {
@@ -149,15 +144,23 @@ contract ZKNOX_dilithium65 is ISigVerifier {
         view
         returns (bool)
     {
-        if (signature.length != 3309) revert InvalidSignatureLength();
-        if (f1600Helper.codehash != selectedHash65) revert BadHelper();
+        uint32 errInvalidSignatureLength = uint32(InvalidSignatureLength.selector);
+        assembly ("memory-safe") {
+            if xor(signature.length, 3309) {
+                mstore(0, errInvalidSignatureLength)
+                revert(28, 4)
+            }
+        }
+        _validate(pk);
 
-        if (!checkPubKeyCalldata65(pk)) revert BadPubKeyBlob();
-
-        if (ctx.length > 255) revert ContextTooLong();
         // Reserve 64 bytes for tr before the mode, context length, context and message.
         bytes memory transcript;
+        uint32 errContextTooLong = uint32(ContextTooLong.selector);
         assembly ("memory-safe") {
+            if gt(ctx.length, 255) {
+                mstore(0, errContextTooLong)
+                revert(28, 4)
+            }
             transcript := mload(0x40)
             let ptr := add(transcript, 32)
             mstore(add(ptr, 64), shl(240, ctx.length))
@@ -169,7 +172,13 @@ contract ZKNOX_dilithium65 is ISigVerifier {
             mstore(0x40, add(ptr, len))
         }
 
-        return _verifyTranscript65(pk, transcript, signature, true);
+        bool accepted = _verifyTranscript65(pk, transcript, signature, true);
+        assembly ("memory-safe") {
+            // BEGIN VERITY FIPSREPLY
+            mstore(0, iszero(iszero(accepted)))
+            return(0, 32)
+            // END VERITY FIPSREPLY
+        }
     }
 
     /**
@@ -181,12 +190,15 @@ contract ZKNOX_dilithium65 is ISigVerifier {
      * @return Selector on success, 0xFFFFFFFF on failure.
      */
     function verify(bytes calldata pk, bytes32 m, bytes calldata signature) external view returns (bytes4) {
-        if (signature.length != 3309) {
-            return 0xFFFFFFFF;
+        assembly ("memory-safe") {
+            if xor(signature.length, 3309) {
+                // Left-align the four-byte failure code and clear its padding.
+                mstore(0, 0xffffffff)
+                mstore(32, 0)
+                return(28, 32)
+            }
         }
-        if (f1600Helper.codehash != selectedHash65) revert BadHelper();
-
-        if (!checkPubKeyCalldata65(pk)) revert BadPubKeyBlob();
+        _validate(pk);
 
         // Reserve 64 bytes for tr before the mode, context length, context and message.
         bytes memory transcript;
@@ -198,10 +210,14 @@ contract ZKNOX_dilithium65 is ISigVerifier {
             mstore(0x40, add(transcript, 130)) // 32-byte length and 98 bytes of data
         }
 
-        if (_verifyTranscript65(pk, transcript, signature, true)) {
-            return ISigVerifier.verify.selector;
+        bool accepted = _verifyTranscript65(pk, transcript, signature, true);
+        uint32 selector = uint32(ISigVerifier.verify.selector);
+        assembly ("memory-safe") {
+            // BEGIN VERITY WALLETREPLY
+            mstore(0, shl(224, xor(0xffffffff, mul(iszero(iszero(accepted)), xor(selector, 0xffffffff)))))
+            return(0, 32)
+            // END VERITY WALLETREPLY
         }
-        return 0xFFFFFFFF;
     }
 
     /**
@@ -233,6 +249,72 @@ contract ZKNOX_dilithium65 is ISigVerifier {
         return _verifyTranscript65(pk, abi.encodePacked(bytes32(0), bytes32(0), mPrime), signature, false);
     }
 
+    /// @dev Preserve the helper, length and header error order for both
+    /// entry points. The caller has already checked the signature length.
+    function _validate(bytes calldata pk) private view {
+        address helper = f1600Helper;
+        bytes32 pinned = selectedHash65;
+        uint32 errBadHelper = uint32(BadHelper.selector);
+        assembly ("memory-safe") {
+            if xor(extcodehash(helper), pinned) {
+                mstore(0, errBadHelper)
+                revert(28, 4)
+            }
+        }
+
+        if (pk.length != KEY_BYTES65) revert BadPubKeyBlob();
+        uint32 errBadPubKeyBlob = uint32(BadPubKeyBlob.selector);
+        assembly ("memory-safe") {
+            // BEGIN VERITY REQUIREKEY
+            let p := pk.offset
+            let last := add(p, 19008)
+            let bad := xor(calldataload(add(p, 38016)), 64)
+            for {} 1 {
+                p := last
+            } {
+                bad := or(
+                    bad,
+                    or(
+                        or(
+                            or(
+                                or(xor(calldataload(p), 32), xor(calldataload(add(p, 1056)), 32)),
+                                or(xor(calldataload(add(p, 2112)), 32), xor(calldataload(add(p, 3168)), 32))
+                            ),
+                            or(
+                                or(xor(calldataload(add(p, 4224)), 32), xor(calldataload(add(p, 5280)), 32)),
+                                or(
+                                    xor(calldataload(add(p, 6336)), 32),
+                                    or(xor(calldataload(add(p, 7392)), 32), xor(calldataload(add(p, 8448)), 32))
+                                )
+                            )
+                        ),
+                        or(
+                            or(
+                                or(xor(calldataload(add(p, 9504)), 32), xor(calldataload(add(p, 10560)), 32)),
+                                or(xor(calldataload(add(p, 11616)), 32), xor(calldataload(add(p, 12672)), 32))
+                            ),
+                            or(
+                                or(xor(calldataload(add(p, 13728)), 32), xor(calldataload(add(p, 14784)), 32)),
+                                or(
+                                    xor(calldataload(add(p, 15840)), 32),
+                                    or(xor(calldataload(add(p, 16896)), 32), xor(calldataload(add(p, 17952)), 32))
+                                )
+                            )
+                        )
+                    )
+                )
+                if eq(p, last) {
+                    break
+                }
+            }
+            if bad {
+                mstore(0, errBadPubKeyBlob)
+                revert(28, 4)
+            }
+            // END VERITY REQUIREKEY
+        }
+    }
+
     /// @dev The first 64 transcript bytes are scratch space for tr.
     function _verifyTranscript65(bytes calldata pk, bytes memory transcript, bytes calldata signature, bool keyChecked)
         private
@@ -249,6 +331,7 @@ contract ZKNOX_dilithium65 is ISigVerifier {
         uint256 slot;
         bytes memory challenge;
         bool ok;
+        address helper = f1600Helper;
         address fw = forward65;
         assembly ("memory-safe") {
             preimage := mload(0x40)
@@ -325,7 +408,7 @@ contract ZKNOX_dilithium65 is ISigVerifier {
             challenge := slot
         }
         if (slot == 0) return false;
-        uint256 size = _prepareChallenge65(slot, challenge, f1600Helper);
+        uint256 size = _prepareChallenge65(slot, challenge, helper);
 
         assembly ("memory-safe") {
             ok := staticcall(gas(), fw, add(slot, 2048), size, slot, 3080)
@@ -343,7 +426,6 @@ contract ZKNOX_dilithium65 is ISigVerifier {
             if and(iszero(keyChecked), lt(pk.length, KEY_BYTES65)) { revert(0, 0) }
             calldatacopy(add(transcript, 32), add(pk.offset, sub(KEY_BYTES65, 64)), 64)
         }
-        address helper = f1600Helper;
         // The helper interprets 800 input bytes as a raw permutation.
         // Fall back to the full sponge on exactly that transcript length.
         if (transcript.length == 800) {
@@ -1119,6 +1201,37 @@ function _matrixImage65() pure returns (bytes memory image) {
         // BEGIN VERITY IMAGE65
         let dst := add(image, 32)
         let src := add(seed, 32)
+        let directory := sub(add(src, mload(seed)), 48)
+        for {
+            let low := 24
+        } lt(low, 256) {
+            low := add(low, 32)
+            directory := add(directory, 6)
+        } {
+            {
+                let ptr := add(src, shr(240, mload(directory)))
+                mstore8(add(ptr, 2), low)
+                mstore8(add(ptr, 6), low)
+                mstore8(add(ptr, 10), low)
+            }
+            {
+                let ptr := add(src, shr(240, mload(add(directory, 2))))
+                mstore8(ptr, low)
+                mstore8(add(ptr, 4), low)
+                mstore8(add(ptr, 13), low)
+                mstore8(add(ptr, 57), low)
+                mstore8(add(ptr, 72), low)
+                mstore8(add(ptr, 132), low)
+                mstore8(add(ptr, 148), low)
+            }
+            {
+                let ptr := add(src, shr(240, mload(add(directory, 4))))
+                mstore8(sub(ptr, 30), low)
+                mstore8(sub(ptr, 25), low)
+                mstore8(sub(ptr, 7), low)
+                mstore8(sub(ptr, 2), low)
+            }
+        }
         mcopy(dst, src, 109)
         dst := add(dst, 109)
         let templatePtr := add(src, 109)
@@ -1360,28 +1473,62 @@ function _inflate65(bytes memory packed, uint256 size, bytes32 expected) pure re
 
 /// @dev After checking the seed digest, save its 3136-byte table in
 /// the consumed packed input. Each of the 56 literal records expands
-/// by 138 - 3 = 135 bytes. The gap of 4416 + 3136 + 8 closes
-/// exactly at the unchanged tail after the two draw ranges.
+/// by 138 - 3 = 135 bytes. The gap of 4200 + 3136 + 216 + 8 closes
+/// at the tail after the four forward records and two draw ranges.
+/// The extra 24 bytes before the image keep the seed word-aligned.
 /// Check the complete runtime before and after deployment.
 function _forwardFused(bytes memory packed, bytes32 seedHash, uint256 size, bytes32 digest)
     pure
     returns (bytes memory image)
 {
     assembly ("memory-safe") {
-        image := mload(0x40)
+        image := add(mload(0x40), 24)
         mstore(image, size)
-        mstore(0x40, add(image, 4416))
+        mstore(0x40, add(image, 4200))
     }
-    bytes memory seed = _inflate65(packed, size - 4416, seedHash);
+    bytes memory seed = _inflate65(packed, size - 4200, seedHash);
     // Allow a full word load at offset 3122 from the temporary table.
     if (packed.length < 3154) revert HelperCallFailed();
     assembly ("memory-safe") {
         // BEGIN VERITY FORWARD65
         let table := add(packed, 32)
         mcopy(table, add(seed, 32), 3136)
-        let src := add(seed, 3176)
+        let src := add(seed, 3392)
+        let fields := add(seed, 3170)
         for {
-            let descriptor := add(seed, 3168)
+            let lane := 6
+        } gt(lane, 2) {
+            lane := sub(lane, 1)
+            fields := add(fields, 54)
+        } {
+            let row := add(src, shr(240, mload(sub(fields, 2))))
+            mstore8(add(row, 2), lane)
+            mstore8(add(row, 7), lane)
+            mstore8(add(row, 33), lane)
+            mstore8(add(row, 38), lane)
+            mstore8(add(row, 128), lane)
+            mstore8(add(row, 133), lane)
+            mstore8(add(row, 159), lane)
+            mstore8(add(row, 164), add(lane, 1))
+            mcopy(add(row, 11), fields, 8)
+            mcopy(add(row, 44), add(fields, 8), 8)
+            mcopy(add(row, 55), add(fields, 16), 8)
+            mcopy(add(row, 86), add(fields, 24), 8)
+            mcopy(add(row, 97), add(fields, 32), 8)
+            mcopy(add(row, 137), fields, 8)
+            mcopy(add(row, 170), add(fields, 32), 8)
+            mcopy(add(row, 181), add(fields, 24), 8)
+            mcopy(add(row, 212), add(fields, 16), 8)
+            mcopy(add(row, 223), add(fields, 8), 8)
+            mcopy(add(row, 75), add(fields, 40), 2)
+            mcopy(add(row, 81), add(fields, 42), 2)
+            mcopy(add(row, 117), add(fields, 44), 2)
+            mcopy(add(row, 123), add(fields, 46), 2)
+            mcopy(add(row, 201), add(fields, 48), 2)
+            mcopy(add(row, 207), add(fields, 50), 2)
+        }
+        for {
+            let descriptor := add(seed, 3384)
         } lt(descriptor, src) {
             descriptor := add(descriptor, 4)
         } {

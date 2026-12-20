@@ -1,0 +1,95 @@
+'MLDSA65.fallbackOrder' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fallbackOrder._native.bv_decide.ax_1_8]
+'MLDSA65.fallbackPad' depends on axioms: [propext, Classical.choice, Quot.sound, fallbackPad._native.bv_decide.ax_1_6]
+'MLDSA65.fusedOrder_ok' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fusedOrder_ok._native.bv_decide.ax_1_8]
+'MLDSA65.SamplePrefix.lastDraw' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA65.SamplePrefix.drawOffset' depends on axioms: [propext]
+'MLDSA65.SamplePrefix.clear52' depends on axioms: [propext, Quot.sound]
+'MLDSA65.SamplePrefix.slide' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA65.Compact.overlap' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA65.Compact.dot_eq' depends on axioms: [propext, Classical.choice, Quot.sound, mask_eq._native.bv_decide.ax_1_5]
+'MLDSA65.Compact.phase_offsets' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ phase_offsets._native.bv_decide.ax_1_6]
+'MLDSA65.Decoder.range_flag' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ range_flag._native.bv_decide.ax_1_5]
+'MLDSA65.Decoder.delta' depends on axioms: [propext, Classical.choice, Quot.sound, delta._native.bv_decide.ax_1_5]
+'MLDSA65.Decoder.reuse' depends on axioms: [propext, Quot.sound]
+'MLDSA65.packedLifts' does not depend on any axioms
+'MLDSA65.unpackForward4_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA65.counts_correct' depends on axioms: [propext, Classical.choice, Quot.sound, widths_ok._native.bv_decide.ax_1_8]
+'MLDSA65.ordered_correct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ validSizes._native.bv_decide.ax_1_8]
+'MLDSA44.Norm.gather' depends on axioms: [propext, Classical.choice, Quot.sound, gather._native.bv_decide.ax_1_6]
+'MLDSA44.Norm.full' depends on axioms: [propext, Classical.choice, Quot.sound, full._native.bv_decide.ax_1_9]
+'MLDSA44.Norm.tail' depends on axioms: [propext, Classical.choice, Quot.sound, tail._native.bv_decide.ax_1_7]
+'MLDSA87.Norm.full' depends on axioms: [propext, Classical.choice, Quot.sound, full._native.bv_decide.ax_1_9]
+'MLDSA87.Norm.tail' depends on axioms: [propext, Classical.choice, Quot.sound, tail._native.bv_decide.ax_1_7]
+'MLDSA4487.Hints.counts44' depends on axioms: [propext, Classical.choice, Quot.sound, counts44._native.bv_decide.ax_1_9]
+'MLDSA4487.Hints.counts87' depends on axioms: [propext, Classical.choice, Quot.sound, counts87._native.bv_decide.ax_1_9]
+'MLDSA4487.Hints.order' depends on axioms: [propext, Classical.choice, Quot.sound, order._native.bv_decide.ax_1_11]
+'MLDSA4487.Hints.pad' depends on axioms: [propext, Classical.choice, Quot.sound, pad._native.bv_decide.ax_1_10]
+'MLDSA4487.Hints.fused_order' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fused_order._native.bv_decide.ax_1_10,
+ order._native.bv_decide.ax_1_11]
+'MLDSA4487.Hints.padding44' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ padding44._native.bv_decide.ax_1_7]
+'MLDSA4487.Hints.padding87' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ padding87._native.bv_decide.ax_1_7]
+'Emit.thresholdDiff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Emit.inactiveSuffix' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Emit.row4Bias' does not depend on any axioms
+'EmitDraw.laneScale' depends on axioms: [propext, Quot.sound]
+'EmitDraw.guardEnd' depends on axioms: [propext, Quot.sound]
+'EmitDraw.slide' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Images4487.pairedInsert' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ pairedInsert._native.bv_decide.ax_1_5]
+'EmitForward.spread_lanes' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ spread_lanes._native.bv_decide.ax_1_5]
+'EmitForward.remaining_space' depends on axioms: [propext, Classical.choice, Quot.sound]
+'EmitRefill.indexOrder' depends on axioms: [propext, Classical.choice, Quot.sound, indexOrder._native.bv_decide.ax_1_5]
+'EmitRefill.signIndex' depends on axioms: [propext, Classical.choice, Quot.sound, signIndex._native.bv_decide.ax_1_5]
+'MLDSA.ShakeTheta.scratchWindow' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.ShakeTheta.correctedLane' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ correctedLane._native.bv_decide.ax_1_6]
+'MLDSA.ShakePacking.equalToV9' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ equalToV9._native.bv_decide.ax_1_8]
+'MLDSA.ShakePacking.equalToV8' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ equalToV8._native.bv_decide.ax_1_7]
+'MLDSA.ShakePacking.reverse32' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ reverse32._native.bv_decide.ax_1_9]
+'EmitFrames.noClobber' depends on axioms: [propext, Classical.choice, Quot.sound]
+'EmitFrames.finalFrame' depends on axioms: [propext, Quot.sound]
+'EmitFrames.stageBounds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HintDelta.orderMask' depends on axioms: [propext, Classical.choice, Quot.sound, orderMask._native.bv_decide.ax_1_5]
+'EmitHeaders.coverage' depends on axioms: [propext, Classical.choice, Quot.sound]
+'EmitHeaders.stride' depends on axioms: [propext, Classical.choice, Quot.sound]
+'EmitHeaders.resultWord' depends on axioms: [propext, Classical.choice, Quot.sound, resultWord._native.bv_decide.ax_1_5]

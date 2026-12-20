@@ -18,13 +18,7 @@ import {
 import {_forwardFused, _createKernel65, _inflate65, _imageBuffer65} from "./ZKNOX_dilithium65.sol";
 import {HelperCallFailed} from "./ZKNOX_shake_fast.sol";
 import {_sampleChallengeInPlace44} from "./ZKNOX_sample4487.sol";
-import {
-    dilithiumCore1Packed,
-    dilithiumCore2Packed,
-    checkPubKeyCalldata,
-    BadPubKeyBlob,
-    KEY_BYTES
-} from "./ZKNOX_dilithium_core_packed.sol";
+import {dilithiumCore1Packed, dilithiumCore2Packed, BadPubKeyBlob, KEY_BYTES} from "./ZKNOX_dilithium_core_packed.sol";
 import {BadLength} from "./ZKNOX_dilithium_core_packed.sol";
 import {FUSED44_SEED_HASH, FUSED44_PACKED, FUSED44_SIZE, FUSED44_HASH} from "./ZKNOX_fused44.sol";
 import {_prepareChallenge44} from "./ZKNOX_draw4487.sol";
@@ -42,7 +36,7 @@ import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
  *         the 21,216-byte expanded key and returns it; the caller keeps those
  *         bytes as `pk` and commits to them with keccak256, so the binding of a
  *         key to an account stays in the account. The verifier never trusts the
- *         bytes beyond their shape (checkPubKeyCalldata).
+ *         bytes beyond their shape (_validate).
  *
  *         The key layout is the flat one of the ML-DSA-65 verifier: 20
  *         polynomials [32][32 words] (A[i][j] at (4i + j) * 1056, t1[i] at
@@ -138,15 +132,23 @@ contract ZKNOX_dilithium is ISigVerifier {
         view
         returns (bool)
     {
-        if (signature.length != 2420) revert InvalidSignatureLength();
-        if (f1600Helper.codehash != selectedHash44) revert BadHelper();
+        uint32 errInvalidSignatureLength = uint32(InvalidSignatureLength.selector);
+        assembly ("memory-safe") {
+            if xor(signature.length, 2420) {
+                mstore(0, errInvalidSignatureLength)
+                revert(28, 4)
+            }
+        }
+        _validate(pk);
 
-        if (!checkPubKeyCalldata(pk)) revert BadPubKeyBlob();
-
-        if (ctx.length > 255) revert ContextTooLong();
         // Reserve 64 bytes for tr before the mode, context length, context and message.
         bytes memory transcript;
+        uint32 errContextTooLong = uint32(ContextTooLong.selector);
         assembly ("memory-safe") {
+            if gt(ctx.length, 255) {
+                mstore(0, errContextTooLong)
+                revert(28, 4)
+            }
             transcript := mload(0x40)
             let ptr := add(transcript, 32)
             mstore(add(ptr, 64), shl(240, ctx.length))
@@ -158,7 +160,13 @@ contract ZKNOX_dilithium is ISigVerifier {
             mstore(0x40, add(ptr, len))
         }
 
-        return _verifyTranscript(pk, transcript, signature, true);
+        bool accepted = _verifyTranscript(pk, transcript, signature, true);
+        assembly ("memory-safe") {
+            // BEGIN VERITY FIPSREPLY
+            mstore(0, iszero(iszero(accepted)))
+            return(0, 32)
+            // END VERITY FIPSREPLY
+        }
     }
 
     /**
@@ -170,12 +178,15 @@ contract ZKNOX_dilithium is ISigVerifier {
      * @return Selector on success, 0xFFFFFFFF on failure.
      */
     function verify(bytes calldata pk, bytes32 m, bytes calldata signature) external view returns (bytes4) {
-        if (signature.length != 2420) {
-            return 0xFFFFFFFF;
+        assembly ("memory-safe") {
+            if xor(signature.length, 2420) {
+                // Left-align the four-byte failure code and clear its padding.
+                mstore(0, 0xffffffff)
+                mstore(32, 0)
+                return(28, 32)
+            }
         }
-        if (f1600Helper.codehash != selectedHash44) revert BadHelper();
-
-        if (!checkPubKeyCalldata(pk)) revert BadPubKeyBlob();
+        _validate(pk);
 
         // Reserve 64 bytes for tr before the mode, context length, context and message.
         bytes memory transcript;
@@ -187,10 +198,14 @@ contract ZKNOX_dilithium is ISigVerifier {
             mstore(0x40, add(transcript, 130)) // 32-byte length and 98 bytes of data
         }
 
-        if (_verifyTranscript(pk, transcript, signature, true)) {
-            return ISigVerifier.verify.selector;
+        bool accepted = _verifyTranscript(pk, transcript, signature, true);
+        uint32 selector = uint32(ISigVerifier.verify.selector);
+        assembly ("memory-safe") {
+            // BEGIN VERITY WALLETREPLY
+            mstore(0, shl(224, xor(0xffffffff, mul(iszero(iszero(accepted)), xor(selector, 0xffffffff)))))
+            return(0, 32)
+            // END VERITY WALLETREPLY
         }
-        return 0xFFFFFFFF;
     }
 
     /**
@@ -215,6 +230,60 @@ contract ZKNOX_dilithium is ISigVerifier {
         return _verifyTranscript(pk, abi.encodePacked(bytes32(0), bytes32(0), mPrime), signature, false);
     }
 
+    /// @dev Preserve the helper, length and header error order for both
+    /// entry points. The caller has already checked the signature length.
+    function _validate(bytes calldata pk) private view {
+        address helper = f1600Helper;
+        bytes32 pinned = selectedHash44;
+        uint32 errBadHelper = uint32(BadHelper.selector);
+        assembly ("memory-safe") {
+            if xor(extcodehash(helper), pinned) {
+                mstore(0, errBadHelper)
+                revert(28, 4)
+            }
+        }
+
+        if (pk.length != KEY_BYTES) revert BadPubKeyBlob();
+        uint32 errBadPubKeyBlob = uint32(BadPubKeyBlob.selector);
+        assembly ("memory-safe") {
+            // BEGIN VERITY REQUIREKEY
+            let p := pk.offset
+            let last := add(p, 10560)
+            let bad := xor(calldataload(add(p, 21120)), 64)
+            for {} 1 {
+                p := last
+            } {
+                bad := or(
+                    bad,
+                    or(
+                        or(
+                            or(xor(calldataload(p), 32), xor(calldataload(add(p, 1056)), 32)),
+                            or(
+                                xor(calldataload(add(p, 2112)), 32),
+                                or(xor(calldataload(add(p, 3168)), 32), xor(calldataload(add(p, 4224)), 32))
+                            )
+                        ),
+                        or(
+                            or(xor(calldataload(add(p, 5280)), 32), xor(calldataload(add(p, 6336)), 32)),
+                            or(
+                                xor(calldataload(add(p, 7392)), 32),
+                                or(xor(calldataload(add(p, 8448)), 32), xor(calldataload(add(p, 9504)), 32))
+                            )
+                        )
+                    )
+                )
+                if eq(p, last) {
+                    break
+                }
+            }
+            if bad {
+                mstore(0, errBadPubKeyBlob)
+                revert(28, 4)
+            }
+            // END VERITY REQUIREKEY
+        }
+    }
+
     /// @dev The first 64 transcript bytes are scratch space for tr.
     function _verifyTranscript(bytes calldata pk, bytes memory transcript, bytes calldata signature, bool keyChecked)
         private
@@ -231,6 +300,7 @@ contract ZKNOX_dilithium is ISigVerifier {
         uint256 slot;
         bytes memory challenge;
         bool ok;
+        address helper = f1600Helper;
         address fw = forward44;
         assembly ("memory-safe") {
             preimage := mload(0x40)
@@ -299,7 +369,7 @@ contract ZKNOX_dilithium is ISigVerifier {
             challenge := slot
         }
         if (slot == 0) return false;
-        uint256 size = _prepareChallenge44(slot, challenge, f1600Helper);
+        uint256 size = _prepareChallenge44(slot, challenge, helper);
         assembly ("memory-safe") {
             ok := staticcall(gas(), fw, add(slot, 2048), size, slot, 3080)
             if iszero(and(ok, eq(returndatasize(), 3080))) {
@@ -316,7 +386,6 @@ contract ZKNOX_dilithium is ISigVerifier {
             if and(iszero(keyChecked), lt(pk.length, KEY_BYTES)) { revert(0, 0) }
             calldatacopy(add(transcript, 32), add(pk.offset, sub(KEY_BYTES, 64)), 64)
         }
-        address helper = f1600Helper;
         // The helper interprets 800 input bytes as a raw permutation.
         // Fall back to the full sponge on exactly that transcript length.
         if (transcript.length == 800) {
@@ -519,6 +588,37 @@ function _matrixImage44() pure returns (bytes memory image) {
         mstore(image, MATRIX44_SIZE)
         let dst := add(image, 32)
         let src := add(seed, 32)
+        let directory := sub(add(src, mload(seed)), 48)
+        for {
+            let low := 24
+        } lt(low, 256) {
+            low := add(low, 32)
+            directory := add(directory, 6)
+        } {
+            {
+                let ptr := add(src, shr(240, mload(directory)))
+                mstore8(add(ptr, 2), low)
+                mstore8(add(ptr, 6), low)
+                mstore8(add(ptr, 10), low)
+            }
+            {
+                let ptr := add(src, shr(240, mload(add(directory, 2))))
+                mstore8(ptr, low)
+                mstore8(add(ptr, 4), low)
+                mstore8(add(ptr, 13), low)
+                mstore8(add(ptr, 57), low)
+                mstore8(add(ptr, 72), low)
+                mstore8(add(ptr, 132), low)
+                mstore8(add(ptr, 148), low)
+            }
+            {
+                let ptr := add(src, shr(240, mload(add(directory, 4))))
+                mstore8(sub(ptr, 30), low)
+                mstore8(sub(ptr, 25), low)
+                mstore8(sub(ptr, 7), low)
+                mstore8(sub(ptr, 2), low)
+            }
+        }
         mcopy(dst, src, 109)
         dst := add(dst, 109)
         let templatePtr := add(src, 109)
@@ -679,7 +779,7 @@ function _matrixImage44() pure returns (bytes memory image) {
             mcopy(add(dst, 229), add(recordPtr, 48), 8)
             mcopy(add(dst, 249), add(recordPtr, 32), 8)
         }
-        let limit := sub(add(add(image, 32), mload(image)), 62)
+        let limit := sub(add(add(image, 32), mload(image)), 60)
         let rows := sub(limit, 1534)
         mcopy(dst, recordPtr, sub(rows, dst))
         recordPtr := add(recordPtr, sub(rows, dst))
@@ -692,7 +792,7 @@ function _matrixImage44() pure returns (bytes memory image) {
             mstore(rows, word)
             mstore(add(rows, 27), fixedPart)
         }
-        mcopy(limit, recordPtr, 62)
+        mcopy(limit, recordPtr, 60)
     }
     if (keccak256(image) != MATRIX44_HASH) revert HelperCallFailed();
 }

@@ -826,8 +826,6 @@ if level == "44":
     reg("lo32", 0xFFFFFFFF * lanes)
     reg("hi7", 127 * lanes << 32)
     reg("lo7", 127 * lanes << 8)
-    reg("40", 40 * flags)
-    reg("128", 128 * flags)
     # Split the six significant bits of every coefficient at byte
     # boundaries. Group 1 supplies the middle byte of each quartet,
     # group 0 supplies the two outer bytes.
@@ -868,6 +866,8 @@ if level == "44":
         assert (wrap << (lane+7) & U) >> 208 == int.from_bytes((44 << (6*i)).to_bytes(6, "little"), "big")
     assert sum((wrap << (lane+7)) % (1 << 208) for lane in offsets) < 1 << 208
     reg("wrap", wrap)
+    reg("128", 128 * flags)
+    reg("40", 40 * flags)
     # Keep the byte source and both hint constants above the pack
     # masks. Consume each on its final use, in the last octet.
     reg("flags", flags)
@@ -907,6 +907,23 @@ if level == "44":
             for name in ("h", "S", "flags"):
                 del fixed[name]
         op(add)
+        if i == 31:
+            # Combine the packed bytes first. Place them below the
+            # three final correction constants, replacing mult1.
+            for j in range(2):
+                dup(1 + j)
+                dup("mask" + str(j))
+                op(band)
+                dup("mult" + str(j))
+                op(mul)
+            op(0x18)
+            swap(5)
+            op(0x50, add, band, mul, 0x18)
+            put(6 * i)
+            for name in ("40", "128", "wrap", "mult1"):
+                del fixed[name]
+            assert h == len(fixed)
+            continue
         dup(1)
         dup("40")
         op(add)
@@ -1046,7 +1063,7 @@ def matrix_seed(code):
     # displacement. Keep the first regular entry and the irregular last
     # one. The constructor reconstructs the middle entries in place.
     if level == "44":
-        width, count, rest = 59, 26, 62
+        width, count, rest = 59, 26, 60
         delta = (6 << 240) - (1 << 208) + (64 << 144) + (64 << 56)
     else:
         width, count, rest = 43, 12, 43
@@ -1061,7 +1078,29 @@ def matrix_seed(code):
             check[32:34] = shifts[2*i:2*i+2]
         assert check == code[cut+i*width:cut+(i+1)*width]
     reserve = 62 * stride + lanes * (314 - 56) + width * count
-    return code[:HEADER] + template + packed + code[src:cut] + code[-rest:], reserve
+    seed = code[:HEADER] + template + packed + code[src:cut] + code[-rest:]
+    # The eight columns use the same low byte for every memory operand.
+    # Three offsets per column account for variable-length instructions
+    # and phase constants. The final addresses are relative to the end.
+    directory = bytearray()
+    for col in range(8):
+        x = 24 + 32*col
+        lo = seed.index(bytes((0x61, 3, x, 0x51, 0x61, 5, x, 0x51, 0x61, 4, x, 0x51)))
+        hi = seed.index(bytes((0x61, 5, x, 0x52)), lo) + 4
+        if level == "87":
+            mid = seed.index(bytes((0x61, 2, x, 0x52)), lo) + 2
+            fields = ((2, 6, 10, 15, 19, 28), (0, 7), (69, 61, 22, 17, 7, 2))
+        else:
+            mid = seed.index(bytes((0x61, 6, x, 0x51)), lo) + 2
+            fields = ((2, 6, 10), (0, 4, 13, 57, 72, 132, 148), (30, 25, 7, 2))
+        for base, sign, offsets in zip((lo, mid, hi), (1, 1, -1), fields):
+            directory.extend(base.to_bytes(2, "big"))
+            for k in offsets:
+                pos = base + sign*k
+                assert lo <= pos < hi and seed[pos] == x and seed[pos+1] in (0x51, 0x52)
+                assert seed[pos-1] == 0x60 or seed[pos-2] == 0x61
+                seed[pos] = 0
+    return seed + directory, reserve
 
 
 seed, block_bytes = matrix_seed(code)

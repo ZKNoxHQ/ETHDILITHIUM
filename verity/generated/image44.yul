@@ -1,5 +1,36 @@
 let dst := add(image, 32)
 let src := add(seed, 32)
+let directory := sub(add(src, mload(seed)), 48)
+for {
+    let low := 24
+} lt(low, 256) {
+    low := add(low, 32)
+    directory := add(directory, 6)
+} {
+    {
+        let ptr := add(src, shr(240, mload(directory)))
+        mstore8(add(ptr, 2), low)
+        mstore8(add(ptr, 6), low)
+        mstore8(add(ptr, 10), low)
+    }
+    {
+        let ptr := add(src, shr(240, mload(add(directory, 2))))
+        mstore8(ptr, low)
+        mstore8(add(ptr, 4), low)
+        mstore8(add(ptr, 13), low)
+        mstore8(add(ptr, 57), low)
+        mstore8(add(ptr, 72), low)
+        mstore8(add(ptr, 132), low)
+        mstore8(add(ptr, 148), low)
+    }
+    {
+        let ptr := add(src, shr(240, mload(add(directory, 4))))
+        mstore8(sub(ptr, 30), low)
+        mstore8(sub(ptr, 25), low)
+        mstore8(sub(ptr, 7), low)
+        mstore8(sub(ptr, 2), low)
+    }
+}
 mcopy(dst, src, 109)
 dst := add(dst, 109)
 let templatePtr := add(src, 109)
@@ -91,7 +122,7 @@ for {
     mcopy(add(dst, 229), add(recordPtr, 48), 8)
     mcopy(add(dst, 249), add(recordPtr, 32), 8)
 }
-let limit := sub(add(add(image, 32), mload(image)), 62)
+let limit := sub(add(add(image, 32), mload(image)), 60)
 let rows := sub(limit, 1534)
 mcopy(dst, recordPtr, sub(rows, dst))
 recordPtr := add(recordPtr, sub(rows, dst))
@@ -105,4 +136,4 @@ for {
     mstore(rows, word)
     mstore(add(rows, 27), fixedPart)
 }
-mcopy(limit, recordPtr, 62)
+mcopy(limit, recordPtr, 60)

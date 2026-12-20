@@ -468,13 +468,34 @@ theorem phaseTailSpace (g : Nat) (hg : 1 ≤ g) :
     32 + 32 ≤ g * 43 + 43 ∧ 27 + 32 ≤ g * 59 := by
   omega
 
+/-- The final address byte in every column is shared. Three starting
+    positions per column let the instruction strings vary in length.
+    The directory follows all literal bytes and is consumed before
+    the packing rows are copied down. -/
+def columnAddresses (is87 : Bool) : List S := Id.run do
+  let groups : List (List Nat) := if is87 then
+    [[2,6,10,15,19,28],[0,7],[69,61,22,17,7,2]]
+    else [[2,6,10],[0,4,13,57,72,132,148],[30,25,7,2]]
+  let mut body : List S := []
+  for (fields,i) in groups.zipIdx do
+    let mut part := [YulStmt.let_ "ptr" (.call "add" [.ident "src",
+      .call "shr" [.lit 240,.call "mload" [offset "directory" (2*i)]]])]
+    for k in fields do
+      let addr := if i == 2 then YulExpr.call "sub" [.ident "ptr",.lit k] else offset "ptr" k
+      part := part ++ [.exprStmt (.call "mstore8" [addr,.ident "low"])]
+    body := body ++ [.block part]
+  return [
+    .let_ "directory" (.call "sub" [.call "add" [.ident "src",.call "mload" [.ident "seed"]],.lit 48]),
+    .for_ [.let_ "low" (.lit 24)] (.call "lt" [.ident "low",.lit 256])
+      [.assign "low" (offset "low" 32),.assign "directory" (offset "directory" 6)] body]
+
 /-- Derive the regular packing rows from the final literal template.
     The mutable address fields are in the first word. The 43-byte
     schedule also varies one shift immediate and its SHR/SHL opcode. -/
 def phaseTail (is44 : Bool) : List S := Id.run do
   let width := if is44 then 59 else 43
   let count := if is44 then 26 else 12
-  let rest := if is44 then 62 else 43
+  let rest := if is44 then 60 else 43
   let delta := if is44 then 6*2^240 - 2^208 + 64*2^144 + 64*2^56
     else 8*2^240 + 128*(2^208 + 2^160 + 2^104 + 2^56)
   let fixed := YulExpr.call "mload" [.call "sub" [.ident "rows",.lit (if is44 then 32 else 11)]]
@@ -555,7 +576,7 @@ def imageConstructor : Except String (List S) := do
     body := body ++ [.block pair]
   return [
     .let_ "dst" (offset "image" 32),
-    .let_ "src" (offset "seed" 32),
+    .let_ "src" (offset "seed" 32)] ++ columnAddresses false ++ [
     .exprStmt (.call "mcopy" [.ident "dst",.ident "src",.lit 109]),
     .assign "dst" (offset "dst" 109),
     .let_ "templatePtr" (offset "src" 109),

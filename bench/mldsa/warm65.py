@@ -41,6 +41,8 @@ PROBES = {44: (499999,), 65: (599999,), 87: (799999, 839999)}
 # Content pins keep the reference stable when a new release replaces
 # test/f1600_65.hex. Each pair is the runtime hash and the CREATE image hash.
 ARCHIVED = {
+    "v12": ("0ed45f823cd9a23087461dca35288173381ed0b62915045407264162a732ed72",
+            "573195d988935bd97fc652fc6f02b56c13cffc617b84356a9d94949c8a31de1d"),
     "v11": ("3887c9b449193b5816638742deb138713fa49577974539fbcc9277daf9bd7722",
             "9fb7c23f4fb7ffb09fefd6cd90ad238b4ce60ed80415e8457f41a65658bfb4a4"),
     "v10": ("3e87716e13b86e854910646d73f45764704a412f184c5ed1c6156da2b0cf140e",

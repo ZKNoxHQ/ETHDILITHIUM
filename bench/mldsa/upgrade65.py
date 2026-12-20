@@ -121,7 +121,7 @@ def audit_kernel(code, *, prefix=False):
             else:
                 from hint4487 import hint_code
                 args = (hints, str(level))
-            assert code[hints:] in (hint_code(*args), hint_code(*args, v10=True), hint_code(*args, legacy=True))
+            assert code[hints:] in (hint_code(*args), hint_code(*args, v12=True), hint_code(*args, v10=True), hint_code(*args, legacy=True))
             code = code[:hints]
             raw += 8
         packed_draws = code[raw+1:raw+5] == bytes.fromhex("36608014")

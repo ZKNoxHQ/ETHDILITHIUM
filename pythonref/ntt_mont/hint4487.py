@@ -2,8 +2,11 @@
 # Copyright (C) 2026 - ZKNOX
 """Private fused entries for the packed ML-DSA-44/87 hint masks."""
 
+from hint_rows import header, wide_rows
 
-def hint_code(origin, level, *, legacy=False, v10=False):
+
+def hint_code(origin, level, *, legacy=False, v10=False, v12=False):
+    archived = legacy or v10 or v12
     rows, omega = {"44": (4, 80), "87": (8, 75)}[str(level)]
     lanes = (1 << (8 * rows)) // 255
     code = bytearray()
@@ -31,33 +34,37 @@ def hint_code(origin, level, *, legacy=False, v10=False):
         op('57')
 
     dest('hints')
-    # The caller provides 32 bytes of ignored prefix, omega index slots
-    # and cumulative row counts. Subtract adjacent counts in parallel.
-    if legacy:  # V9 bytecode reconstruction in the replay harness
-        push((1<<256)//255)
-        op('80 6001 90 03')  # ones mask
+    if archived:
+        # The caller provides 32 bytes of ignored prefix, omega index slots
+        # and cumulative row counts. Subtract adjacent counts in parallel.
+        if legacy:  # V9 bytecode reconstruction in the replay harness
+            push((1<<256)//255)
+            op('80 6001 90 03')  # ones mask
+        else:
+            push((1<<256)//255 - 1)  # low byte is zero
+        push(32 + omega)
+        op('35')
+        push(256 - 8 * rows)
+        op('1c 80 6008 1c 81 03')  # counts widths
+        op('80 82 17')
+        push(0x80 * lanes)
+        op('16')
+        push(omega)
+        op('83 601f 1a 11 17')
+        reject_if()
+        # Zero padding: [0,32), [32,64) and [omega-32,omega).
+        op('81 601f 1a 6003 1b')
+        op('6020 35 81 1b 90')  # head shift
+        # Shift the middle word by max(shift-256, 0) bits.
+        op('6040 35 610100 82 03 60ff 83 11 02 1b 90 91 17 90')
+        push(8 * omega)
+        op('03 5f 19 90 1b 19')
+        push(omega)
+        op('35 16 17')
+        reject_if()
     else:
-        push((1<<256)//255 - 1)  # low byte is zero
-    push(32 + omega)
-    op('35')
-    push(256 - 8 * rows)
-    op('1c 80 6008 1c 81 03')  # counts widths
-    op('80 82 17')
-    push(0x80 * lanes)
-    op('16')
-    push(omega)
-    op('83 601f 1a 11 17')
-    reject_if()
-    # Zero padding: [0,32), [32,64) and [omega-32,omega).
-    op('81 601f 1a 6003 1b')
-    op('6020 35 81 1b 90')  # head shift
-    # Shift the middle word by max(shift-256, 0) bits.
-    op('6040 35 610100 82 03 60ff 83 11 02 1b 90 91 17 90')
-    push(8 * omega)
-    op('03 5f 19 90 1b 19')
-    push(omega)
-    op('35 16 17')
-    reject_if()
+        op(header(level))
+        reject_if()
     # Select a decoder once. For widths <32 the shift has no
     # cross-byte carry and each width becomes a jump distance.
     op('80')
@@ -84,9 +91,15 @@ def hint_code(origin, level, *, legacy=False, v10=False):
         op('1a 84 56')
         dest(i)
         op('50')
-        push(32*i)
+        if archived:
+            push(32*i)
+        else:
+            op('59')  # MSIZE is 32*i, including after a wide row.
         op('52')
-    push(32 * rows)
+    if archived:
+        push(32 * rows)
+    else:
+        op('59')  # one word per row
     op('5f f3')
     dest('row')
     op('35 90')
@@ -112,33 +125,36 @@ def hint_code(origin, level, *, legacy=False, v10=False):
     dest('finish')
     assert labels['finish']-origin-begin == 248
     op('91 56')
-    dest('long')
-    # Decode each wide row from the right, with a one-byte overlap
-    # so every adjacent pair is checked and duplicate bits vanish under OR.
-    # Up to three chunks per row, and two rows may be wide.
-    op('6020 82 10')
-    address('short')
-    op('57')
-    # Scratch space after the masks holds end, ret, n, partial mask.
-    op('610100 52 90 610120 52 610140 52 5f 610160 52')
-    dest('again')
-    address('chunk')
-    op('60f8 610100 51')
-    address('row')
-    op('56')
-    dest('chunk')
-    op('50 610160 51 17 610160 52')
-    op('601e 610100 51 03 610100 52')
-    op('601e 610140 51 03 80 610140 52')
-    op('601f 90 11')
-    address('again')
-    op('57')
-    address('head')
-    op('610140 51 6003 1b 610100 51')
-    address('row')
-    op('56')
-    dest('head')
-    op('50 610160 51 17 5f 610120 51 56')
+    if archived:
+        dest('long')
+        # Decode each wide row from the right, with a one-byte overlap
+        # so every adjacent pair is checked and duplicate bits vanish under OR.
+        # Up to three chunks per row, and two rows may be wide.
+        op('6020 82 10')
+        address('short')
+        op('57')
+        # Scratch space after the masks holds end, ret, n, partial mask.
+        op('610100 52 90 610120 52 610140 52 5f 610160 52')
+        dest('again')
+        address('chunk')
+        op('60f8 610100 51')
+        address('row')
+        op('56')
+        dest('chunk')
+        op('50 610160 51 17 610160 52')
+        op('601e 610100 51 03 610100 52')
+        op('601e 610140 51 03 80 610140 52')
+        op('601f 90 11')
+        address('again')
+        op('57')
+        address('head')
+        op('610140 51 6003 1b 610100 51')
+        address('row')
+        op('56')
+        dest('head')
+        op('50 610160 51 17 5f 610120 51 56')
+    else:
+        wide_rows(op, dest, address)
     dest('short')
     op('90 6003 1b 90')
     address('row')

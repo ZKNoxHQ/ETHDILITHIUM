@@ -1,0 +1,8 @@
+let counts := shr(224, calldataload(112))
+let widths := sub(counts, shr(8, counts))
+let used := byte(31, counts)
+let bad := or(and(or(counts, widths), 0x80808080), gt(used, 80))
+let bits := shl(3, used)
+let pad := shl(bits, calldataload(32))
+pad := or(pad, shl(mul(sub(bits, 256), gt(bits, 255)), calldataload(64)))
+bad := or(bad, or(pad, and(calldataload(80), not(shl(sub(640, bits), not(0))))))

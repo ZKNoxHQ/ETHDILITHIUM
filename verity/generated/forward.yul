@@ -1,8 +1,41 @@
 let table := add(packed, 32)
 mcopy(table, add(seed, 32), 3136)
-let src := add(seed, 3176)
+let src := add(seed, 3392)
+let fields := add(seed, 3170)
 for {
-    let descriptor := add(seed, 3168)
+    let lane := 6
+} gt(lane, 2) {
+    lane := sub(lane, 1)
+    fields := add(fields, 54)
+} {
+    let row := add(src, shr(240, mload(sub(fields, 2))))
+    mstore8(add(row, 2), lane)
+    mstore8(add(row, 7), lane)
+    mstore8(add(row, 33), lane)
+    mstore8(add(row, 38), lane)
+    mstore8(add(row, 128), lane)
+    mstore8(add(row, 133), lane)
+    mstore8(add(row, 159), lane)
+    mstore8(add(row, 164), add(lane, 1))
+    mcopy(add(row, 11), fields, 8)
+    mcopy(add(row, 44), add(fields, 8), 8)
+    mcopy(add(row, 55), add(fields, 16), 8)
+    mcopy(add(row, 86), add(fields, 24), 8)
+    mcopy(add(row, 97), add(fields, 32), 8)
+    mcopy(add(row, 137), fields, 8)
+    mcopy(add(row, 170), add(fields, 32), 8)
+    mcopy(add(row, 181), add(fields, 24), 8)
+    mcopy(add(row, 212), add(fields, 16), 8)
+    mcopy(add(row, 223), add(fields, 8), 8)
+    mcopy(add(row, 75), add(fields, 40), 2)
+    mcopy(add(row, 81), add(fields, 42), 2)
+    mcopy(add(row, 117), add(fields, 44), 2)
+    mcopy(add(row, 123), add(fields, 46), 2)
+    mcopy(add(row, 201), add(fields, 48), 2)
+    mcopy(add(row, 207), add(fields, 50), 2)
+}
+for {
+    let descriptor := add(seed, 3384)
 } lt(descriptor, src) {
     descriptor := add(descriptor, 4)
 } {

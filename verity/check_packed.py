@@ -157,6 +157,16 @@ def main():
         raw = lanes(challenge)
         expected = original(raw)
         assert len(expected) == 4096 and unpack(fused(raw)) == expected, ("raw challenge", i)
+    # The arithmetic schedule is valid on the full [0,2q) interval.
+    # Exercise the largest differences independently of the decoder.
+    # Stride 32 joins the eight input words of one first-pass column.
+    for pattern in range(256):
+        row = [(2*Q-1) * ((pattern >> (i//32)) & 1) for i in range(256)]
+        raw = lanes(row)
+        assert unpack(fused(raw)) == original(raw), ("raw endpoints", pattern)
+        raw = lanes([rng.randrange(2*Q) for _ in range(256)])
+        assert unpack(fused(raw)) == original(raw), ("raw interval", pattern)
+    print("OK: 256 endpoint patterns and 256 random raw rows with all coefficients below 2q")
     print(f"OK: {k} packed rows ({valid} valid, {k-valid} invalid), all 256 positions and dirty prefixes")
     print(f"OK: {valid} packed and raw forward responses plus 256 raw challenges match FORWARD65_BOUNDED_CODE")
 

@@ -75,9 +75,11 @@ def main(before, after, root, revision="--v9"):
     baseline, current = {
         "--v9": ("v8", "v9"), "--v10": ("v9", "v10"),
         "--v11": ("v10", "v11"), "--v12": ("v11", "v12"),
+        "--v13": ("v12", "v13"),
     }[revision]
     mode = helper_mode() or "1"
-    assert mode in ("1", baseline)
+    previous_mode = "v11" if revision == "--v13" and mode == "v11" else baseline
+    assert mode in ("1", previous_mode)
     with (root / "profile.csv").open("w") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(["level", "stage", baseline + "_mean", current + "_mean", "saved", current + "_percent"])
@@ -85,7 +87,7 @@ def main(before, after, root, revision="--v9"):
             with (root / str(level) / "execution.csv").open() as f:
                 rows = {r["input"]: r for r in csv.DictReader(f)}
             with anvil() as (rpc, deploy):
-                old = profile(rpc, deploy, before, level, baseline, rows, "previous")
+                old = profile(rpc, deploy, before, level, previous_mode, rows, "previous")
                 new = profile(rpc, deploy, after, level, mode, rows, "current")
             for key, value in new.items():
                 writer.writerow([level, key, f"{old[key]:.2f}", f"{value:.2f}", f"{old[key]-value:.2f}",

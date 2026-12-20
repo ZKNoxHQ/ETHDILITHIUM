@@ -48,6 +48,26 @@ theorem remaining_space (g : Nat) (hg : 1 ≤ g) :
 #print axioms spread_lanes
 #print axioms remaining_space
 
+/-- Restore four forward stages from 54-byte records. The address
+    fields share their high byte, except the final carry into the next
+    lane. The five PUSH8 constants appear twice in each stage. -/
+def stages : List S := Id.run do
+  let mut body : List S := [
+    .let_ "row" (.call "add" [.ident "src",.call "shr" [.lit 240,
+      .call "mload" [.call "sub" [.ident "fields",.lit 2]]]])]
+  for pos in [2,7,33,38,128,133,159,164] do
+    body := body ++ [.exprStmt (.call "mstore8"
+      [offset "row" pos,offset "lane" (if pos == 164 then 1 else 0)])]
+  for (out,k) in [(11,0),(44,8),(55,16),(86,24),(97,32),(137,0),(170,32),(181,24),
+                   (212,16),(223,8),(75,40),(81,42),(117,44),(123,46),(201,48),(207,50)] do
+    body := body ++ [.exprStmt (.call "mcopy"
+      [offset "row" out,offset "fields" k,.lit (if k < 40 then 8 else 2)])]
+  return [
+    .let_ "src" (offset "seed" 3392),
+    .let_ "fields" (offset "seed" 3170),
+    .for_ [.let_ "lane" (.lit 6)] (.call "gt" [.ident "lane",.lit 2])
+      [.assign "lane" (.call "sub" [.ident "lane",.lit 1]),.assign "fields" (offset "fields" 54)] body]
+
 def forward : Except String (List S) := do
   let mut body : List S := [
     .let_ "n" (.call "shr" [.lit 240,.call "mload" [.ident "src"]]),
@@ -68,13 +88,12 @@ def forward : Except String (List S) := do
     body := body ++ [.exprStmt (.call "mstore" [offset "dst" out,value])]
   return [
     .let_ "table" (offset "packed" 32),
-    .exprStmt (.call "mcopy" [.ident "table",offset "seed" 32,.lit 3136]),
+    .exprStmt (.call "mcopy" [.ident "table",offset "seed" 32,.lit 3136])] ++ stages ++ [
     -- Two u16 range pairs describe runs of 18-byte draw sequences.
     -- Each step increments both indices. Destinations advance by -8
     -- inside a word or +56 at its boundary. Restore the 14 bytes
     -- overwritten by the last unaligned MSTORE in each run.
-    .let_ "src" (offset "seed" 3176),
-    .for_ [.let_ "descriptor" (offset "seed" 3168)]
+    .for_ [.let_ "descriptor" (offset "seed" 3384)]
       (.call "lt" [.ident "descriptor",.ident "src"])
       [.assign "descriptor" (offset "descriptor" 4)] [
         .let_ "cursor" (.call "add" [.ident "src",.call "shr" [.lit 240,.call "mload" [.ident "descriptor"]]]),

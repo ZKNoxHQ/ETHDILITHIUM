@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
 import Std.Tactic.BVDecide
+import Emit
 
 namespace HintDelta
 
@@ -11,4 +12,69 @@ theorem orderMask (x y u : BitVec 256) :
   bv_decide (config := { timeout := 120 })
 
 #print axioms orderMask
+end HintDelta
+
+namespace MLDSA65
+open Verity hiding pure bind
+open Verity.EVM.Uint256
+
+verity_contract HintHeader where
+  storage
+
+  function invalidLanes (counts : Uint256, widths : Uint256, high : Uint256) : Uint256 := do
+    return (bitAnd (bitOr counts widths) high)
+
+  function paddingTail (word : Uint256, capacity : Uint256, used : Uint256) : Uint256 := do
+    return (bitAnd word (bitNot (shl (sub capacity used) (bitNot 0))))
+
+end MLDSA65
+
+namespace HintDelta
+open Emit Compiler.Yul MLDSA65.Response65 MLDSA65.HintHeader
+
+-- Both a malformed count and nonzero padding reject the signature.
+-- Even malformed counts use only fixed CALLDATALOAD offsets, so both
+-- tests can run before a single branch. Oversized EVM shifts yield zero.
+def header (rows omega : Nat) : Except String (List S × String) := do
+  let high := 128*((256^rows-1)/255)
+  let load := fun p => YulExpr.call "calldataload" [.lit p]
+  let d ← inlineWord widths_model [.ident "counts"]
+  let invalid ← inlineWord invalidLanes_model [.ident "counts",.ident "widths",.hex high]
+  let tail ← inlineWord paddingTail_model [load omega,.lit (8*omega),.ident "bits"]
+  let mut yul := [
+    YulStmt.let_ "counts" (.call "shr" [.lit (256-8*rows),load (32+omega)]),
+    .let_ "widths" d, .let_ "used" (.call "byte" [.lit 31,.ident "counts"]),
+    .let_ "bad" (.call "or" [invalid,.call "gt" [.ident "used",.lit omega]]),
+    .let_ "bits" (.call "shl" [.lit 3,.ident "used"]),
+    .let_ "pad" (.call "shl" [.ident "bits",load 32])]
+  -- [mask, counts, widths] stay below the two pending checks. Reuse
+  -- the final cumulative count for the capacity and padding tests.
+  let .call "sub" [.ident "counts",.call "shr" [.lit 8,.ident "counts"]] := d
+    | throw "unexpected width expression"
+  let .call "and" [.call "or" [.ident "counts",.ident "widths"],.hex flags] := invalid
+    | throw "unexpected count check"
+  let mut code := (← push ((2^256-1)/255-1)) ++ (← push (32+omega)) ++ "35" ++
+    (← push (256-8*rows)) ++ "1c8060081c8103808217" ++ (← push flags) ++ "16" ++
+    "82601f1a90" ++ (← push omega) ++ "8211179060031b602035811b"
+  if omega > 64 then
+    let shift := YulExpr.call "mul" [.call "sub" [.ident "bits",.lit 256],
+      .call "gt" [.ident "bits",.lit 255]]
+    yul := yul ++ [.assign "pad" (.call "or" [.ident "pad",.call "shl" [shift,load 64]])]
+    -- Keep bits below the first two words until their OR.
+    code := code ++ "604035610100830360ff8411021b17"
+  yul := yul ++ [.assign "bad" (.call "or" [.ident "bad",.call "or" [.ident "pad",tail]])]
+  let .call "and" [.call "calldataload" [.lit off],.call "not" [.call "shl"
+      [.call "sub" [.lit capacity,.ident "bits"],.call "not" [.lit 0]]]] := tail
+    | throw "unexpected tail mask"
+  code := code ++ "90" ++ (← push capacity) ++ "035f19901b19" ++ (← push off) ++ "35161717"
+  return (yul, code)
+
+def generateHints : IO Unit := do
+  for (level,rows,omega) in [(44,4,80),(65,6,55),(87,8,75)] do
+    let (body,code) ← unwrap (header rows omega)
+    let name := "hintHeader" ++ toString level
+    emit "generated" name body
+    IO.FS.writeFile ("generated/" ++ name ++ ".hex") (code ++ "\n")
+
+#eval generateHints
 end HintDelta

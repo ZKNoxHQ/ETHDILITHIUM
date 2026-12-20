@@ -56,8 +56,8 @@ def op(*items):
             stack.append(None)
 
 
-def push(x):
-    n = (x.bit_length() + 7) // 8
+def push(x, min_bytes=0):
+    n = max(min_bytes, (x.bit_length() + 7) // 8)
     assert 0 <= n <= 32
     code.append(0x5F + n)
     code.extend(x.to_bytes(n, "big"))
@@ -116,27 +116,33 @@ def pair():
     op(sub)
 
 
-def split(a, plus, minus, fast, scale=1):
+def split(a, plus, minus, fast, scale=1, *, reverse=False, min_bytes=0):
     if not fast:
         name("rhs")
         align(a, "rhs")
         pair()
         name(plus, minus)
         return
-    # [..., a, ..., b] -> [..., a+b, ..., a-b]. Leave the sum at
-    # a's position instead of moving a next to b, preserving all
-    # intervening live registers.
-    dup(index(a))
-    dup(2)
-    op(add)
-    # This sum will become the buried operand after the SWAP. Apply
-    # its scale now to avoid fetching it again in the last butterfly.
+    # Leave the first output at a's position and the second on top,
+    # preserving all intervening live registers.
+    if reverse:
+        # The phase was evaluated at the negated root. Subtract it
+        # on copies, then consume both unmodified inputs in ADD.
+        dup(1)
+        dup(index(a))
+        op(sub)
+    else:
+        dup(index(a))
+        dup(2)
+        op(add)
+    # Apply the scale before the SWAP to avoid fetching this operand
+    # again in the last butterfly.
     if scale != 1:
-        push(scale)
+        push(scale, min_bytes)
         op(mul)
     name(plus)
     swap(a)
-    op(sub)
+    op(add if reverse else sub)
     name(minus)
 
 
@@ -262,12 +268,6 @@ def first(j, fast, lifted):
     if large:
         push(S1)
         op(mul)
-    if fast == 3 and j == 1:
-        # This column only feeds B in the last butterfly. Center all
-        # eight words at once. Signed intermediates are exact in the
-        # EVM word ring until the final nonnegative scaled sums.
-        push((-CENTER*Q*LANES) & ALL)
-        op(add)
     if fast:
         # Keep a divisor under each of the two final odd sums.
         dup("all")
@@ -562,40 +562,48 @@ def opposite(k):
     return out
 
 
-# For each final butterfly pick small V, U such that U/V is
-# exactly the twiddle modulo q. The verifier then evaluates scaled
-# sums V*A +/- U*B and compensates by 1/V in the in-word products.
-# Candidate pairs use U = centered(root * V, q), keeping the low-word
-# convolution within the bound checked in scaled_key. The sign of U for
-# pairs 0, 1 and 2 also avoids a SWAP before the final subtraction.
+# For each butterfly u/v is the twiddle modulo q. Both scaled
+# operands now stay nonnegative. Subtract the smaller one from
+# the larger one and absorb the sign in the corresponding dot key.
+# This avoids centering the whole odd column and adding a second
+# offset to the last pair. To select a pair, enumerate v > 0 and
+# u = centered(root*v, q). Keep disjoint scaled intervals, a safe
+# convolution bound for both signed keys and a free SUB order when
+# u < 0. The assertions below check the chosen pairs at generation.
 SCALES = (
-    ((677, 239), (2891, 2432), (4486, 4159), (1624, 1511)),
-    ((3389, 2384), (7310, 2739), (3902, 21), (1315, -269)),
-    ((2190, 1169), (5026, 205), (4766, 697), (1489, -29)),
-    ((6391, 279), (5849, 3024), (2099, 624), (2647, 373)),
-    ((3011, 1100), (3563, 1445), (3147, 2227), (1327, -360)),
+    ((677, 239), (4089, 541), (211, 5800), (4407, -1060)),
+    ((5396, 1323), (6313, 1219), (3902, 21), (1315, -269)),
+    ((1297, 4519), (5026, 205), (4766, 697), (1489, -29)),
+    ((6391, 279), (465, 3106), (2099, 624), (2647, 373)),
+    ((3011, 1100), (3563, 1445), (3106, -465), (1327, -360)),
     ((5646, 913), (1736, 153), (3319, 388), (3350, 893)),
-    ((6537, 802), (6429, 2633), (4861, 2325), (3445, -1382)),
-    ((4082, 1159), (6347, 1214), (8105, 703), (239, -677)),
+    ((6537, 802), (21, -3902), (6381, 1328), (4506, 625)),
+    ((4082, 1159), (5800, -211), (8105, 703), (239, -677)),
 )
-LANES = ALL // (2**64 - 1)
-CENTER = 10
 
 
 def scale_bounds(n):
     j, k = divmod(n // 2, 4)
     v, u = SCALES[j][k]
-    # The initial [7q,9q) lane undergoes five butterflies with phase
-    # outputs in [0,q). Each set bit selects a subtraction.
-    lo = 7 - j.bit_count() - k.bit_count()
-    hi = lo + 7
-    right = max(abs(lo - CENTER), abs(hi - CENTER)) * abs(u)
-    extra = max(0, right - lo*v)
-    return v, u, extra, (hi*v + right + extra)*Q
+    # The initial [7q,9q) lane undergoes five butterflies, each
+    # changing the lower or upper bound by one q. For j=7 the odd
+    # column flips both signs on the path to its fourth output.
+    a = 7 - j.bit_count() - k.bit_count()
+    b = (3, 2, 3, 4)[k] if j == 7 else a
+    x, y = (a*v, (a+7)*v), (b*abs(u), (b+7)*abs(u))
+    # Odd n represents v*A-u*B and even n represents v*A+u*B.
+    # The difference changes sign when |u|*B dominates v*A.
+    if (n % 2 == 1) == (u > 0):
+        if abs(u) > v:
+            x, y = y, x
+            v = -v
+        assert x[0] >= y[1], (n, x, y)
+        return v, (x[1]-y[0])*Q
+    return v, (x[1]+y[1])*Q
 
 
 def scaled_key(key, n):
-    v, _, _, bound = scale_bounds(n)
+    v, bound = scale_bounds(n)
     out = 0
     base_inv = pow(2**192, -1, Q)
     inverse = pow(v, -1, Q)
@@ -646,7 +654,13 @@ def middle(j, fast, lifted=False):
         (v >> (64 * i)) & ((1 << 64) - 1) for v, c in zip(words[2 * j :], (3, 4)) for i in range(c)
     ]
 
+    # In the last octet the odd column provides the larger term
+    # of pair 3. Evaluate it first so SUB sees it on top.
+    odd_first = fast == 3 and j == 7
+
     def x(k):
+        if odd_first:
+            k ^= 1
         if fast == 3 and j == 1 and k == KEPT[0]:
             dup(index(("difference", k)))
             return
@@ -655,6 +669,9 @@ def middle(j, fast, lifted=False):
             return
         push(slot(k, j) if fast == 3 else scratch + j * 256 + k * 32)
         op(read)
+
+    def factor(a):
+        return ((a % Q) * (1 << 64) + Q - 1) // Q + 2048
 
     def compensate(x):
         if not (fast == 3 and lifted):
@@ -676,20 +693,29 @@ def middle(j, fast, lifted=False):
             reserve("all")
         reserve("all")
         x(k + 4)
-        push(compensate(roots[0]))
+        reverse = odd_first and k == 0
+        if reverse:
+            # Flip x4 in both branches and the x2,x6 phase of pair
+            # 2/3. The lower bound of output 3 rises from 2q to 4q.
+            r = (roots[0]*Q) >> 64
+            push(compensate(factor(-r)))
+        else:
+            push(compensate(roots[0]))
         op(mul)
         phase(True)
         if fast:
             if fast == 3:
-                if k == 0:
+                if k == 0 and not reverse:
                     pair()
-                    name("a0", "b0")
                 else:
                     dup(1)
                     dup(3)
                     op(sub)
                     swap(2)
                     op(add)
+                if k == 0:
+                    name("a0", "b0")
+                else:
                     name("b0", "a0")
             else:
                 dup(3)
@@ -712,16 +738,21 @@ def middle(j, fast, lifted=False):
             # term is positive. The original or compensated rounding margin
             # still recovers the exact residue of the two-term sum.
             r, u, v = [(c * Q) >> 64 for c in roots[:3]]
-            def factor(a):
-                return ((a % Q) * (1 << 64) + Q - 1) // Q + 2048
             assert roots[:3] == [factor(x) for x in (r, u, v)]
             assert 2048 * 4 * Q > 2**32 and 2050 * 24 * Q < 2**64 // Q
             # Reverse the two phase pairs in the odd half so the
             # last two exchanges align both pairs for accumulation.
+            if reverse:
+                v = -v
             evens = ((u, u*r, "a0", 0), (v, -v*r, "b0", 2))
             left, right = evens if k == 0 else evens[::-1]
+
             def weight(i):
-                return abs(SCALES[j][i][k])
+                return abs(SCALES[j][i][k ^ int(odd_first)])
+
+            # Keep the first six multiplier immediates uniform in
+            # the four contiguous constructor template groups.
+            width = 2 if 3 <= j <= 6 else 0
             x(k + 6)
             reserve("all")
             dup(2)
@@ -731,8 +762,8 @@ def middle(j, fast, lifted=False):
             push(compensate(factor(left[0])))
             op(mul, add)
             phase(True)
-            split(left[2], (k, left[3]), (k, left[3]+1), fast, weight(left[3]))
-            push(weight(left[3]+1))
+            split(left[2], (k, left[3]), (k, left[3]+1), fast, weight(left[3]), min_bytes=width)
+            push(weight(left[3]+1), width)
             op(mul)
             name((k, left[3]+1))
             swap(3)
@@ -742,14 +773,10 @@ def middle(j, fast, lifted=False):
             push(compensate(factor(right[1])))
             op(mul, add)
             phase(True)
-            split(right[2], (k, right[3]), (k, right[3]+1), fast, weight(right[3]))
-            push(weight(right[3]+1))
+            split(right[2], (k, right[3]), (k, right[3]+1), fast, weight(right[3]),
+                  reverse=reverse, min_bytes=width if k == 0 else 0)
+            push(weight(right[3]+1), width if k == 0 else 0)
             op(mul)
-            if k == 0:
-                extra = scale_bounds(j*8 + 6)[2]
-                if extra:
-                    push(extra*Q*LANES)
-                    op(add)
             name((k, right[3]+1))
         else:
             reserve("all")
@@ -808,14 +835,15 @@ def middle(j, fast, lifted=False):
             align((0, k), (1, k))
         if fast == 3:
             n = j*8 + 2*k
-            v, u, extra, _ = scale_bounds(n)
+            v, u = SCALES[j][k]
             root = (roots[3+k] * Q) >> 64
             assert roots[3+k] == factor(root) and (root*v - u) % Q == 0
-            assert not extra or k == 3
-            assert u > 0 or (k == 3 and stack[-1] == (0, k))
+            # Larger operand must be on top for the unsigned difference.
+            larger = int(abs(u) > v) ^ int(odd_first)
+            assert u > 0 or stack[-1] == (larger, k)
             dup("q")
-            dup(index((1, k)))
-            dup(index((0, k)))
+            dup(index((1-larger, k)))
+            dup(index((larger, k)))
             op(sub if u > 0 else add)
             emit(n + 1, True)
             op(add if u > 0 else sub)

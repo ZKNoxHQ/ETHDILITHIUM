@@ -50,7 +50,7 @@ def imageFor (headSize strideBytes stop : Nat) (keys splits outputs roots stores
     body := body ++ [.block pair]
   return [
     .let_ "dst" (offset "image" 32),
-    .let_ "src" (offset "seed" 32),
+    .let_ "src" (offset "seed" 32)] ++ columnAddresses (stop == 0) ++ [
     .exprStmt (.call "mcopy" [.ident "dst",.ident "src",.lit headSize]),
     .assign "dst" (offset "dst" headSize),
     .let_ "templatePtr" (offset "src" headSize),

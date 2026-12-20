@@ -132,6 +132,13 @@ if __name__ == "__main__":
         level = suffix or "44"
         p = Path(f"src/ZKNOX_dilithium{suffix}.sol")
         src = p.read_text()
+        for key in ("requireKey", "walletReply", "fipsReply"):
+            start = "// BEGIN VERITY " + key.upper()
+            stop = "// END VERITY " + key.upper()
+            assert src.count(start) == src.count(stop) == 1
+            name = key + level if key == "requireKey" else key
+            snippet = Path(f"verity/generated/{name}.yul").read_text().rstrip()
+            src = src[:src.index(start)+len(start)] + "\n" + snippet + "\n            " + src[src.index(stop):]
         block = src.index("// BEGIN VERITY SIGNATURE" + level)
         left = src.index("function verifyMarker(", block)
         right = src.index("// END VERITY SIGNATURE" + level, left)

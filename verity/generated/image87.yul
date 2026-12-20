@@ -1,5 +1,36 @@
 let dst := add(image, 32)
 let src := add(seed, 32)
+let directory := sub(add(src, mload(seed)), 48)
+for {
+    let low := 24
+} lt(low, 256) {
+    low := add(low, 32)
+    directory := add(directory, 6)
+} {
+    {
+        let ptr := add(src, shr(240, mload(directory)))
+        mstore8(add(ptr, 2), low)
+        mstore8(add(ptr, 6), low)
+        mstore8(add(ptr, 10), low)
+        mstore8(add(ptr, 15), low)
+        mstore8(add(ptr, 19), low)
+        mstore8(add(ptr, 28), low)
+    }
+    {
+        let ptr := add(src, shr(240, mload(add(directory, 2))))
+        mstore8(ptr, low)
+        mstore8(add(ptr, 7), low)
+    }
+    {
+        let ptr := add(src, shr(240, mload(add(directory, 4))))
+        mstore8(sub(ptr, 69), low)
+        mstore8(sub(ptr, 61), low)
+        mstore8(sub(ptr, 22), low)
+        mstore8(sub(ptr, 17), low)
+        mstore8(sub(ptr, 7), low)
+        mstore8(sub(ptr, 2), low)
+    }
+}
 mcopy(dst, src, 111)
 dst := add(dst, 111)
 let templatePtr := add(src, 111)

@@ -89,6 +89,7 @@ def forward_seed(code):
     pos = 0
     data = bytearray()
     roots = bytearray()
+    blocks = []
     for i in range(56):
         off = (63 - i) * 48
         p = code.index(b"\x02\x06\x61" + (off + 32).to_bytes(2, "big") + b"\x52", pos) - 27
@@ -96,6 +97,9 @@ def forward_seed(code):
         link = code[p + 32:p + 36]
         assert link[0] == 0x52 and link[2:] == b"\x81\x7a"
         data.extend((p - pos).to_bytes(2, "big"))
+        if i in (8, 16, 24, 32):
+            assert p - pos >= 243
+            blocks.append(len(data))
         data.extend(code[pos:p])
         data.append(link[1])
         for a, b in [(0, 32), (36, 24), (72, 8), (106, 0)]:
@@ -129,7 +133,32 @@ def forward_seed(code):
         assert end > start+18 and end+32 <= len(data)
         data[start+18:end] = roots[:end-start-18]
         runs.extend(start.to_bytes(2, "big") + end.to_bytes(2, "big"))
-    return bytes(roots + runs + data)
+    # Four regular forward stages share a literal prefix. Gather the
+    # five distinct PUSH8 constants and six two-byte operands in each.
+    # A single MCOPY match supplies every repeated instruction sequence.
+    records = bytearray()
+    for lane, start in zip(range(6, 2, -1), blocks):
+        buf = data[start:start+243]
+        fields = bytearray()
+        for j in (11, 44, 55, 86, 97):
+            assert buf[j-1] == 0x67
+            fields.extend(buf[j:j+8])
+        for j in (75, 81, 117, 123, 201, 207):
+            assert buf[j-1] == 0x61
+            fields.extend(buf[j:j+2])
+        for j in (2, 7, 33, 38, 128, 133, 159, 164):
+            assert buf[j-1] == 0x61 and buf[j] == lane + (j == 164)
+            buf[j] = 0
+        for j, k in zip((137, 170, 181, 212, 223), (0, 4, 3, 2, 1)):
+            assert buf[j-1] == 0x67 and buf[j:j+8] == fields[k*8:k*8+8]
+        for j in (11, 44, 55, 86, 97, 137, 170, 181, 212, 223):
+            buf[j:j+8] = bytes(8)
+        for j in (75, 81, 117, 123, 201, 207):
+            buf[j:j+2] = bytes(2)
+        assert len(fields) == 52
+        records.extend(start.to_bytes(2, "big") + fields)
+        data[start:start+243] = buf
+    return bytes(roots + records + runs + data)
 
 
 if __name__ == "__main__":
