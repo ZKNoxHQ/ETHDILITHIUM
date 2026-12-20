@@ -1,5 +1,19 @@
 # VERSION.md — changelog
 
+## [87a400f] — 2026-12-20 — Tests des chemins de production Verity
+
+Depuis les portages Verity, `_verifyTranscript*` décode les indices et les réponses dans le noyau avant fusionné et tire le défi par `_prepareChallenge*`. Les suites `OracleW1Boundary`, `OracleZDecoder`, `OracleSampleInBall`, `OracleSampleInBallStream` et `OracleHints` 65/87 passent par les étapes Solidity conservées, que la production n’appelle plus. Avec le seuil de recharge retardé d’un octet dans les trois `_prepareChallenge*`, les 294 tests passaient encore.
+
+Cinq fichiers de tests visent le code exécuté, sans changer `src/` :
+
+- `test/oracle_challenge_stream.t.sol` : les 400 premiers blocs construits par niveau, au travers de `_prepareChallenge*` et des entrées 128 et 2048 octets du noyau ; détecte ces seuils retardés (104 écarts sur 400 au 65, 91 au 44 et au 87) ;
+- `test/oracle_hint_frames.t.sol` : les 600 encodages du modèle par niveau, en trames d’indices du noyau ;
+- `test/oracle_response_rows.t.sol` : sept valeurs invalides et sept limites à chaque position de z, par l’entrée réponse du noyau, comparées à l’entrée brute sur q + γ1 − f ;
+- `test/helper_matrix.t.sol` : les huit runtimes Keccak-f[1600] acceptés par les constructeurs, contre l’éponge Solidity sur 1 404 longueurs et 64 états bruts, puis les variantes de bout en bout sous chacun ;
+- `test/verify_internal_dirty.t.sol` : `verifyInternal` d’un contrat héritier, mémoire salie au-delà du pointeur libre, deux vérifications par appel.
+
+`bench/mldsa/check.sh` et `bench/mldsa/README.md` intègrent ces suites.
+
 ## [unreleased] — 2026-12-20 — Verity V17 pour ML-DSA-44, 65 et 87
 
 Sur les 100 condensats signés de 32 octets du benchmark, ML-DSA-87 passe de 822 756,96 à 821 640,96 gas à froid via ERC-1967. La matrice économise 816 gas par vérification et SHAKE en économise 300. Le seuil de 800 000 gas reste à atteindre via le proxy. L’implémentation accepte aussi le module SHAKE V16.

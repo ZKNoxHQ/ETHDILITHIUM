@@ -58,7 +58,7 @@ forge test -vv
 
 ## Independent oracle tests
 
-The suites of `test/oracle_*.t.sol` compare the three levels with references that share no code with the verifiers: [`pythonref/oracle/fips204.py`](../../pythonref/oracle/fips204.py), written from FIPS 204 with the Python standard library only, and noble post-quantum. The harnesses call the internal stages in the order and with the memory layout of `_verifyTranscript`, on signature-shaped buffers whose foreign bytes are random.
+The suites of `test/oracle_*.t.sol` compare the three levels with references that share no code with the verifiers: [`pythonref/oracle/fips204.py`](../../pythonref/oracle/fips204.py), written from FIPS 204 with the Python standard library only, and noble post-quantum. Inputs are signature-shaped buffers whose foreign bytes are random. Since the Verity ports, `_verifyTranscript*` decodes hints and responses in the fused forward kernel and draws the challenge with `_prepareChallenge*`. `OracleW1Boundary`, `OracleZDecoder`, `OracleSampleInBall`, `OracleSampleInBallStream` and `OracleHints` at 65 and 87 therefore exercise the retained Solidity stages (`_unpackZRotCalldata*`, `_sampleChallengeInPlace*`, `_matrixCore*`, `_parseHintCalldata65/87`), except for the matrix kernel and `_matrixRowsAt*`. `OracleHints` at 44 also covers the hint parser of the ETH verifier. `OracleChallengeStream`, `OracleHintFrame` and `OracleResponseRows` call the production entries with the layout of `_verifyTranscript*`.
 
 | Suites (44, 65, 87) | Reference | Inputs |
 |---|---|---|
@@ -68,6 +68,13 @@ The suites of `test/oracle_*.t.sol` compare the three levels with references tha
 | `OracleSampleInBall` | `fips204.py` | 1,000 challenges per level |
 | `OracleSampleInBallStream` | `fips204.py` (`sample_in_ball_stream`) | the in-place samplers on 400 crafted first blocks per level, served by a stub helper (`OracleStreamHelper`) and followed by 0x01 bytes, around the point where 128 index bytes no longer suffice; about half need the streaming restart, which a real challenge practically never reaches |
 | `OracleE2E` | noble, cross-checked by `fips204.py` | 104 signature, message and context variants per level, both `verify` entries, SHAKE256 rate and 800-byte transcripts |
+| `OracleChallengeStream` | `fips204.py` (`sample_in_ball_stream`) | the same 400 crafted first blocks through `_prepareChallenge*` and the 128-byte draw entry or the 2048-byte refill entry of the fused kernel, in poisoned scratch; the output must equal the kernel's raw entry on the compact sampler's polynomial, itself checked against the model digest |
+| `OracleHintFrame` | `fips204.py` | the 600 encodings of `OracleHints` as hint frames of the fused kernel behind a random 32-byte prefix: the marker 1 or the k masks |
+| `OracleResponseRows` | FIPS 204 norm bound | seven invalid values and seven valid limits at every field position through the response entry of the fused kernel, ignored prefix stirred, rows made of limits; accepted rows must equal the raw entry on the lanes q + gamma1 - f |
+| `HelperMatrixE2E` | noble | the `OracleE2E` variants under every Keccak-f[1600] runtime the constructor accepts: eight at 65, seven at 44 and 87, V6 refused |
+| `VerifyInternalDirty` | noble | the `OracleE2E` variants through `verifyInternal` of an inheriting contract, 128 KiB of junk above the free pointer, two verifications per frame |
+
+`HelperMatrixShakeTest` compares the eight accepted runtimes with the Solidity sponge of `ZKNOX_shake.sol` on 1,404 SHAKE256 input lengths (every length up to 1,100 except 800, every rate boundary up to 64 blocks, longer pseudo-random lengths) and with the original helper on 64 raw permutation states.
 
 The oracle harness deploys the fused kernel for each level. The [packed checks](../../verity/check_packed.py) compare the raw and packed response entries against the standalone bounded forward transform. SampleInBall checks the in-place sampler and the retained compact routine against the same independent vectors. The four-way Lean replay includes all 312 oracle variants.
 
