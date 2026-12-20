@@ -1,5 +1,11 @@
 # VERSION.md — changelog
 
+## [unreleased] — 2026-12-20 — Verity V9 pour ML-DSA-44, 65 et 87
+
+Sur les 100 condensats signés par niveau, la V9 économise respectivement 2 514, 1 101 et 1 574 gas par vérification à froid par rapport à `a0bddbc`. Les trois implémentations, leurs six noyaux et le nouveau helper SHAKE commun coûtent ensemble 34 067 873 gas au déploiement, soit un gain de 366 508 gas.
+
+Le [rapport V9](verity/V9.md) donne les coûts par étape, les budgets ERC-1967 et les écarts mesurés sur les rejets précoces et les transcriptions de 800 octets. Les vérifieurs acceptent toujours le helper V8. Les ABI, les clés en calldata et le stockage restent inchangés.
+
 ## [unreleased] — 2026-12-20 — Verity V8 pour ML-DSA-44, 65 et 87
 
 Par rapport à `4f3f8fc`, l’exécution à froid via ERC-1967 économise 3 642, 1 075 et 1 577 gas par vérification sur 100 condensats de 32 octets par niveau. Le déploiement des trois implémentations avec leurs six noyaux et un seul helper SHAKE passe de 35 560 249 à 34 434 381 gas. La version V8 accepte également le helper V7 existant. Les ABI, le stockage et les formats de clés restent inchangés.

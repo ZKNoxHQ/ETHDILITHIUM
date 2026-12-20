@@ -75,7 +75,7 @@ def deployments(root, levels):
 if __name__ == "__main__":
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("out/validation")
     levels = (44, 87) if sys.argv[2:] == ["--4487"] else (44, 65, 87)
-    if len(levels) == 2 or sys.argv[2:] == ["--v8"]:
+    if len(levels) == 2 or sys.argv[2:] in (["--v8"], ["--v9"]):
         deployments(root, levels)
     with (root / "summary.csv").open("w", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")

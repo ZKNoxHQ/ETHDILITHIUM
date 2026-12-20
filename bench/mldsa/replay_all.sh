@@ -2,6 +2,8 @@
 # Rebuild both versions, check ABI/storage and replay all three parameter sets.
 # --4487 [baseline checkout or Git ref] [output] selects the two new ports.
 # --v8 [V7 checkout or Git ref] [output] includes all three levels and additional tests.
+# --v9 [V8 checkout or Git ref] [output] runs the same checks against V8.
+# MLDSA65_PACKED=v8 retains the V8 runtime with --v9.
 # MLDSA65_PACKED=1 selects the latest SHAKE image for the current verifier.
 # MLDSA65_PACKED=v7 retains the V7 runtime with --v8.
 # Set EXTRA_4487_DIR for warm and forwarding checks and 1,024 more signatures per level.
@@ -13,18 +15,27 @@ summary_args=()
 # Last upstream commit with the independent verifier oracles.
 default_base=7cf3811090c9fd675d10b377860d6c02a32d9340
 default_output=out/validation
-v8=0
-if [[ ${1:-} == --v8 ]]; then
+paired=""
+if [[ ${1:-} == --v8 || ${1:-} == --v9 ]]; then
+    paired=${1#--}
+    summary_args=("$1")
     shift
-    v8=1
-    summary_args=(--v8)
-    default_base=4f3f8fcd71ceb8842a9aef06343b1a31847a1ae3
-    if [[ -d referenceV7/src ]]; then default_base=referenceV7; fi
-    default_output=out/v8
-    unset MLDSA65_BASE_V6
-    export MLDSA_BASE_V7=1 MLDSA65_PACKED=${MLDSA65_PACKED:-1}
-    if [[ $MLDSA65_PACKED != 1 && $MLDSA65_PACKED != v7 ]]; then
-        echo "--v8 expects MLDSA65_PACKED=1 or MLDSA65_PACKED=v7" >&2
+    default_output=out/$paired
+    unset MLDSA65_BASE_V6 MLDSA_BASE_V7 MLDSA_BASE_V8
+    if [[ $paired == v9 ]]; then
+        default_base=a0bddbcb88f206a8697f401c93971a8c455a85a7
+        if [[ -d referenceV8/src ]]; then default_base=referenceV8; fi
+        export MLDSA_BASE_V8=1
+        reuse=v8
+    else
+        default_base=4f3f8fcd71ceb8842a9aef06343b1a31847a1ae3
+        if [[ -d referenceV7/src ]]; then default_base=referenceV7; fi
+        export MLDSA_BASE_V7=1
+        reuse=v7
+    fi
+    export MLDSA65_PACKED=${MLDSA65_PACKED:-1}
+    if [[ $MLDSA65_PACKED != 1 && $MLDSA65_PACKED != "$reuse" ]]; then
+        echo "--$paired expects MLDSA65_PACKED=1 or MLDSA65_PACKED=$reuse" >&2
         exit 1
     fi
 elif [[ ${1:-} == --4487 ]]; then
@@ -91,7 +102,7 @@ replay_level() {
         "$folder/execution.csv" "$folder/receipts.csv" | tee "$folder/upgrade.log"
     python -u bench/mldsa/inheritance65.py "$level" | tee "$folder/inheritance.log"
     local extras="" suffix=""
-    if [[ $v8 == 1 ]]; then
+    if [[ -n $paired ]]; then
         extras="$folder"
     elif [[ ${#levels[@]} == 2 && -n ${EXTRA_4487_DIR:-} ]]; then
         extras=$EXTRA_4487_DIR
@@ -109,7 +120,7 @@ replay_level() {
             tee "$extras/limit$suffix.log"
     fi
 }
-if [[ ${#levels[@]} == 2 || $v8 == 1 ]]; then
+if [[ ${#levels[@]} == 2 || -n $paired ]]; then
     # Each invocation creates a separate Anvil node on an ephemeral port.
     pids=()
     for level in "${levels[@]}"; do
@@ -124,7 +135,10 @@ else
     for level in "${levels[@]}"; do replay_level "$level"; done
 fi
 python bench/mldsa/summary_all.py "$output" "${summary_args[@]}"
-if [[ $v8 == 1 ]]; then
+if [[ -n $paired ]]; then
     python bench/mldsa/osaka.py "$work/previous/compiled" "$work/current/compiled" "$output/shared.csv"
-    python bench/mldsa/check_v8.py "$output" | tee "$output/budgets.csv"
+    python "bench/mldsa/check_$paired.py" "$output" | tee "$output/budgets.csv"
+fi
+if [[ $paired == v9 && ${MLDSA65_PACKED:-} == 1 ]]; then
+    python bench/mldsa/profile_v9.py "$work/previous/compiled" "$work/current/compiled" "$output"
 fi

@@ -18,7 +18,7 @@ def main(old, new, output, level=65):
     pk_bytes, sig_bytes = {44: (21216, 2420), 65: (38112, 3309), 87: (67680, 4627)}[level]
     print(f"ML-DSA-{level}")
     codes = [contracts(old, level, previous=True), contracts(new, level)]
-    packed = os.getenv('MLDSA65_PACKED') in ('1', 'v7')
+    packed = os.getenv('MLDSA65_PACKED') in ('1', 'v7', 'v8')
     rows = []
     margins = {}
     for line in sys.stdin:

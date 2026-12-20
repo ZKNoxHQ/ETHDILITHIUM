@@ -12,9 +12,9 @@ open Compiler.Yul MLDSA44.Response44 Emit
 
 def modWord := 2^256-1
 def u := 2^18
-def hi := (u-79)*(1+u+u^2)
-def bias := (hi-u-u^2+u^3)*lanes
-def normBits := (u+u^2+u^3)*lanes
+def hi := (u-79)*(1+2^26+2^44)
+def bias := (hi+u-2^44+2^62)*lanes
+def normBits := (u+2^44+2^62)*lanes
 def liftAt (index : Nat) : Nat :=
   let multiple := if index < 8 then 7 else if index < 24 then 2048 else 0
   ((multiple+1)*8380417 + 2^17)*lanes +
@@ -26,16 +26,16 @@ def blockAt (i : Nat) : Except String S := do
   let w ← if tail then inlineWord gatherTail_model [.call "calldataload" [.lit 548], .call "calldataload" [.lit 550]]
           else inlineWord gather_model [read 0,read 2]
   let g ← inlineWord (if tail then tail4_model else scatter_model) [.ident "w",.hex modWord]
-  let b := bias + (if tail then 80*(u+u^2)*lanes else 0)
+  let b := bias + (if tail then 80*(2^26+2^44)*lanes else 0)
   let check ← inlineWord normFlags_model [.ident "fieldsZ",.hex b,.ident "bad"]
   let mut body := [YulStmt.let_ "w" w,.let_ "fieldsZ" g]
-  for (shift,j) in ((if tail then [0] else [18,0,36] : List Nat).zipIdx) do
+  for (shift,j) in ((if tail then [0] else [26,0,44] : List Nat).zipIdx) do
     let x := if shift == 0 then YulExpr.ident "fieldsZ" else .call "shr" [.lit shift,.ident "fieldsZ"]
     let index := 3*i+j
     let lifted := liftAt index
     let out ← if tail then pure (YulExpr.call "sub" [.hex lifted,x])
               else inlineWord unpackForward4_model [x, .hex lifted]
-    body := body ++ [.exprStmt (.call "mstore" [.lit (16+32*index),out])]
+    body := body ++ [.exprStmt (.call "mstore" [.lit (32+32*index),out])]
   return .block (body ++ [.assign "bad" check])
 
 def standalone (blocks : List S) : List S :=
@@ -43,7 +43,7 @@ def standalone (blocks : List S) : List S :=
   [.if_ (.call "and" [.ident "bad",.hex normBits]) [
       .exprStmt (.call "mstore" [.lit 0,.lit 1]),
       .exprStmt (.call "return" [.lit 0,.lit 32])],
-   .exprStmt (.call "return" [.lit 16,.lit 2048])]
+   .exprStmt (.call "return" [.lit 32,.lit 2048])]
 
 -- The registers for the gather and norm checks are accessible under three
 -- temporaries. Keep the product constants that require the longest PUSH
@@ -91,6 +91,7 @@ def emitBlock (pool : Frame) (stmt : S) : Except String String := do
 
 def packedPrefix (blocks : List S) : Except String String := do
   unless blocks.length == 22 do throw "invalid window count"
+  checkStores blocks
   let mut pool ← registerPool blocks
   let mut out := ""
   for n in pool.reverse do out := out ++ (← push n)

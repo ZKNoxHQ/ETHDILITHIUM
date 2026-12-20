@@ -15,7 +15,7 @@ import pyrevm
 ROOT = Path(__file__).resolve().parents[1]
 level = int(sys.argv[1]) if __name__ == "__main__" and len(sys.argv)>1 else 65
 head, stride = {44: (109,230), 65: (109,254), 87: (111,300)}[level]
-end = head + 56*stride
+end = head + 62*stride
 suffix = "" if level == 65 else str(level)
 SOL = (ROOT / f"src/ZKNOX_matrix{level}.sol").read_text()
 
@@ -183,15 +183,18 @@ def main():
             positions.extend((p, p+16))
         if 0x60 <= op <= 0x7f:
             p += op-95
-    assert len(positions) == 56*6 and p == end
+    assert len(positions) == 62*6 and p == end
     for value in (0x000000, 0xffffff, 0x555555, 0xaaaaaa):
         changed, want = bytearray(seed), bytearray(expected)
         for j, off in enumerate(positions):
             v = ((value + j) & 0xffffff).to_bytes(3, "big")
-            changed[head+stride+3*j:head+stride+3*j+3] = v
+            record, limb = divmod(j, 12)
+            offset = head + stride + record * 37
+            offset += (16 * (limb % 2) + 3 * (limb // 2)) if limb < 10 else 31 + 3 * (limb-10)
+            changed[offset:offset+3] = v
             want[off:off+3] = v
         run(changed, want)
-    print("OK: 56 programs, 336 root fragments, four alternate tables and guard words")
+    print("OK: 62 programs, 372 root fragments, four alternate tables and guard words")
 
 
 if __name__ == "__main__":

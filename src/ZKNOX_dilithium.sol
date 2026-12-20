@@ -55,6 +55,7 @@ contract ZKNOX_dilithium is ISigVerifier {
 
     bytes32 private constant ROTATED_CODEHASH44 = 0x06761ae3e9735f6f5975a80c0660d47b5c924fc0a92d922c2d23d0c8c048050b;
     bytes32 private constant V8_CODEHASH44 = 0x6ddf2ced9f45c4a38cc8f93e8a7c3c013e94a45b62c2c3896c7f269bb692b7dd;
+    bytes32 private constant V9_CODEHASH44 = 0xb1b189d5daa3c09b526ca35ff5d782eed073108138a0c6188a3ebb89f47b23f9;
     bytes32 private immutable selectedHash44;
 
     /// @notice the bound Keccak-f[1600] helper
@@ -71,7 +72,10 @@ contract ZKNOX_dilithium is ISigVerifier {
 
     constructor(address helper) {
         bytes32 runtimeHash = helper.codehash;
-        if (runtimeHash != F1600_CODEHASH && runtimeHash != ROTATED_CODEHASH44 && runtimeHash != V8_CODEHASH44) {
+        if (
+            runtimeHash != F1600_CODEHASH && runtimeHash != ROTATED_CODEHASH44 && runtimeHash != V8_CODEHASH44
+                && runtimeHash != V9_CODEHASH44
+        ) {
             revert BadHelper();
         }
         selectedHash44 = runtimeHash;
@@ -329,11 +333,12 @@ function _responses44(bytes calldata response, uint256 zs, address forward) view
                 revert(28, 4)
             }
         }
+        // Place the last input at its output. Earlier writes leave unread frames intact.
         function decode(first, src, kernel) -> valid {
+            calldatacopy(add(first, 7512), src, 2310)
             {
-                let p := add(first, 0)
-                calldatacopy(p, add(src, 0), 582)
-                let success := staticcall(gas(), kernel, p, 582, p, 3080)
+                let p := first
+                let success := staticcall(gas(), kernel, add(first, 7512), 582, p, 3080)
                 if iszero(and(success, eq(returndatasize(), 3080))) {
                     verifyMarker(success, p)
                     leave
@@ -341,8 +346,7 @@ function _responses44(bytes calldata response, uint256 zs, address forward) view
             }
             {
                 let p := add(first, 3080)
-                calldatacopy(p, add(src, 576), 582)
-                let success := staticcall(gas(), kernel, p, 582, p, 3080)
+                let success := staticcall(gas(), kernel, add(first, 8088), 582, p, 3080)
                 if iszero(and(success, eq(returndatasize(), 3080))) {
                     verifyMarker(success, p)
                     leave
@@ -350,8 +354,7 @@ function _responses44(bytes calldata response, uint256 zs, address forward) view
             }
             {
                 let p := add(first, 6160)
-                calldatacopy(p, add(src, 1152), 582)
-                let success := staticcall(gas(), kernel, p, 582, p, 3080)
+                let success := staticcall(gas(), kernel, add(first, 8664), 582, p, 3080)
                 if iszero(and(success, eq(returndatasize(), 3080))) {
                     verifyMarker(success, p)
                     leave
@@ -359,8 +362,7 @@ function _responses44(bytes calldata response, uint256 zs, address forward) view
             }
             {
                 let p := add(first, 9240)
-                calldatacopy(p, add(src, 1728), 582)
-                let success := staticcall(gas(), kernel, p, 582, p, 3080)
+                let success := staticcall(gas(), kernel, add(first, 9240), 582, p, 3080)
                 if iszero(and(success, eq(returndatasize(), 3080))) {
                     verifyMarker(success, p)
                     leave
@@ -438,7 +440,7 @@ function _matrixRowsAt44(bytes calldata key, uint256 zs, uint256 hintMasks, addr
 // END gen_frames4487
 
 // BEGIN VERITY MATRIX CONSTRUCTOR
-/// @dev Rebuild the first 56 dot-product blocks using a single template.
+/// @dev Rebuild the first 62 dot-product blocks using a single template.
 /// The intermediate seed and the final runtime each have a pinned digest.
 function _matrixImage44() pure returns (bytes memory image) {
     bytes memory seed = _inflate65(MATRIX44_SEED, MATRIX44_SEED_SIZE, MATRIX44_SEED_HASH);
@@ -452,10 +454,10 @@ function _matrixImage44() pure returns (bytes memory image) {
         let recordPtr := add(src, 339)
         for {
             let i := 0
-        } lt(i, 56) {
+        } lt(i, 62) {
             i := add(i, 2)
             dst := add(dst, 460)
-            recordPtr := add(recordPtr, 36)
+            recordPtr := add(recordPtr, 37)
         } {
             {
                 let w :=
@@ -508,75 +510,37 @@ function _matrixImage44() pure returns (bytes memory image) {
                         sub(mload(add(templatePtr, 128)), mul(0x200000000000000000000000000000000000, i)),
                         mul(0, and(i, 1))
                     )
-                mstore(add(dst, 128), or(w, and(mload(sub(recordPtr, 19)), 0xffffff00000000000000000000)))
+                mstore(add(dst, 128), w)
+                mstore(add(dst, 358), sub(w, 0x200000000000000000000000000000000000))
+            }
+            {
+                let w := add(sub(mload(add(templatePtr, 146)), mul(0x2000000000, i)), mul(0, and(i, 1)))
                 mstore(
-                    add(dst, 358),
+                    add(dst, 146),
                     or(
-                        sub(w, 0x200000000000000000000000000000000000),
-                        and(mload(sub(recordPtr, 1)), 0xffffff00000000000000000000)
+                        w,
+                        and(mload(sub(recordPtr, 1)), 0xffffff00000000000000000000000000ffffff000000000000000000000000)
+                    )
+                )
+                mstore(
+                    add(dst, 376),
+                    or(
+                        sub(w, 0x2000000000),
+                        and(mload(add(recordPtr, 8)), 0xffffff00000000000000000000000000ffffff000000000000000000000000)
                     )
                 )
             }
             {
-                let w :=
-                    add(
-                        sub(mload(add(templatePtr, 160)), mul(0x20000000000000000000000000000000000000, i)),
-                        mul(0, and(i, 1))
-                    )
+                let w := add(sub(mload(add(templatePtr, 174)), mul(0x20000000000000, i)), mul(0, and(i, 1)))
                 mstore(
-                    add(dst, 160),
-                    or(
-                        or(w, and(mload(recordPtr), 0xffffff0000000000000000000000000000000000000000000000000000)),
-                        and(mload(sub(recordPtr, 10)), 0xffffff00000000000000000000000000)
-                    )
+                    add(dst, 174),
+                    or(w, and(mload(add(recordPtr, 1)), 0xffffff00000000000000000000000000ffffff0000000000000000000000))
                 )
                 mstore(
-                    add(dst, 390),
+                    add(dst, 404),
                     or(
-                        or(
-                            sub(w, 0x20000000000000000000000000000000000000),
-                            and(mload(add(recordPtr, 18)), 0xffffff0000000000000000000000000000000000000000000000000000)
-                        ),
-                        and(mload(add(recordPtr, 8)), 0xffffff00000000000000000000000000)
-                    )
-                )
-            }
-            {
-                let w :=
-                    add(
-                        sub(mload(add(templatePtr, 192)), mul(0x20000000000000000000000000000000000000000000000000, i)),
-                        mul(0, and(i, 1))
-                    )
-                mstore(
-                    add(dst, 192),
-                    or(
-                        or(
-                            or(
-                                w,
-                                and(
-                                    mload(add(recordPtr, 9)),
-                                    0xffffff0000000000000000000000000000000000000000000000000000000000
-                                )
-                            ),
-                            and(mload(add(recordPtr, 2)), 0xffffff00000000000000000000000000000000000000)
-                        ),
-                        and(mload(sub(recordPtr, 11)), 0xffffff000000)
-                    )
-                )
-                mstore(
-                    add(dst, 422),
-                    or(
-                        or(
-                            or(
-                                sub(w, 0x20000000000000000000000000000000000000000000000000),
-                                and(
-                                    mload(add(recordPtr, 27)),
-                                    0xffffff0000000000000000000000000000000000000000000000000000000000
-                                )
-                            ),
-                            and(mload(add(recordPtr, 20)), 0xffffff00000000000000000000000000000000000000)
-                        ),
-                        and(mload(add(recordPtr, 7)), 0xffffff000000)
+                        sub(w, 0x20000000000000),
+                        and(mload(add(recordPtr, 10)), 0xffffff00000000000000000000000000ffffff0000000000000000000000)
                     )
                 )
             }
@@ -591,27 +555,21 @@ function _matrixImage44() pure returns (bytes memory image) {
                     )
                 mstore(
                     add(dst, 198),
-                    or(
-                        or(
-                            w,
-                            and(mload(add(recordPtr, 8)), 0xffffff00000000000000000000000000000000000000000000000000)
-                        ),
-                        and(mload(sub(recordPtr, 5)), 0xffffff000000000000000000)
-                    )
+                    or(w, and(mload(add(recordPtr, 2)), 0xffffff00000000000000000000000000ffffff000000000000000000))
                 )
                 mstore(
                     add(dst, 428),
                     or(
                         or(
                             sub(w, 0x20000000000000000000000000000000000000000000000000000000002000),
-                            and(mload(add(recordPtr, 26)), 0xffffff00000000000000000000000000000000000000000000000000)
+                            and(mload(add(recordPtr, 27)), 0xffffff00000000000000000000000000000000000000000000000000)
                         ),
-                        and(mload(add(recordPtr, 13)), 0xffffff000000000000000000)
+                        and(mload(add(recordPtr, 14)), 0xffffff000000000000000000)
                     )
                 )
             }
         }
-        mcopy(dst, recordPtr, sub(mload(image), 12989))
+        mcopy(dst, recordPtr, sub(mload(image), 14369))
     }
     if (keccak256(image) != MATRIX44_HASH) revert HelperCallFailed();
 }

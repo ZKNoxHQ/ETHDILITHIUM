@@ -66,7 +66,7 @@ def evaluate(code, *, lifted=False):
             k = 0x8E - op
             stack[k], stack[-1] = stack[-1], stack[k]
         elif op == 0x35:
-            off = immediate(stack.pop()) - (16 if lifted else 0)
+            off = immediate(stack.pop()) - (32 if lifted else 0)
             x = node("calldata", off)
             if lifted and off < 768:
                 bias = (7 if off < 256 else 2048)*Q*sum(1 << (64*i) for i in range(4))

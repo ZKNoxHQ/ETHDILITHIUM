@@ -31,8 +31,8 @@ def const(k):
 # Mode 3 keeps sums from scratch row zero until middle(0).
 # Exchange selected sums with the four most frequently used phase
 # constants. Keep all sums in DUP16 range until their last use.
-KEPT = (6, 4, 1, 7, 2, 3, 5, 0)
-ROTATE = {4: "high", 1: "scale", 2: "low", 3: "high", 5: "scale", 0: "all"}
+KEPT = (4, 3, 1, 2, 0, 6, 5, 7)
+ROTATE = {4: "low", 1: "scale", 2: "high", 0: "all", 6: "low", 5: "scale", 7: "high"}
 Q = 8380417
 M = const("DOT_M32")
 ALL = (1 << 256) - 1
@@ -205,9 +205,9 @@ def first_scaled():
 
 def first(j, fast, lifted):
     # First pass across the eight packed words at j, j+8, ..., j+56.
-    scratch = 16 if fast == 3 else 0 if fast else 2048
+    scratch = 32 if fast == 3 else 0 if fast else 2048
     def x(i):
-        push((16 if fast == 3 else 0) + 32 * j + 256 * i)
+        push((32 if fast == 3 else 0) + 32 * j + 256 * i)
         op(load)
         if lifted:
             return
@@ -621,10 +621,10 @@ def dot_roots(n, prepared=False, compact=False):
 
 def middle(j, fast, lifted=False):
     # Finish all eight reads before writing the first output. In the
-    # descending schedule reads cover [256j,256(j+1)) (+16 for mode 3) and writes start
+    # descending schedule reads cover [256j,256(j+1)) (+32 for mode 3) and writes start
     # at 512j (384j in mode 3), preserving [0,256j). Ascending reads
     # start at 2048+256j and writes end at 512(j+1) <= 2304+256j.
-    scratch = 16 if fast == 3 else 0 if fast else 2048
+    scratch = 32 if fast == 3 else 0 if fast else 2048
     roots = [
         (v >> (64 * i)) & ((1 << 64) - 1) for v, c in zip(words[2 * j :], (3, 4)) for i in range(c)
     ]
@@ -642,13 +642,15 @@ def middle(j, fast, lifted=False):
         r = (x*Q >> 64)*pow(S1, -1, Q) % Q
         return ((r<<64)+Q-1)//Q + 1
 
-    # Before the descending loop mode 3 has q A0 A2 q A1 A3 B0 B2
-    # B1 B3, with all four A operands already scaled. The final two adjacent
-    # pairs consume the reserved q's. Modes 1 and 2 also interleave
-    # the four phase divisors and exchange indices 1 and 3.
-    if fast:
+    # Before descending stores, mode 3 leaves A0 A2 q A1 A3 q B2
+    # B0 q B3 B1, with all eight operands already scaled. A single
+    # exchange moves A3 onto B3 and B1 beside A1. The next exchange
+    # does the same for A2 and B2. Pair 0 takes one more q at the end.
+    if fast and fast != 3:
         reserve("q")
     for k in (0, 1):
+        if fast == 3 and k:
+            reserve("q")
         x(k)
         if fast and fast != 3:
             reserve("all")
@@ -659,8 +661,16 @@ def middle(j, fast, lifted=False):
         phase(True)
         if fast:
             if fast == 3:
-                pair()
-                name("a0", "b0")
+                if k == 0:
+                    pair()
+                    name("a0", "b0")
+                else:
+                    dup(1)
+                    dup(3)
+                    op(sub)
+                    swap(2)
+                    op(add)
+                    name("b0", "a0")
             else:
                 dup(3)
                 dup(2)
@@ -668,7 +678,7 @@ def middle(j, fast, lifted=False):
                 swap(3)
                 op(sub)
                 name("a0", "all", "b0")
-            if k == 0:
+            if k == 0 or fast == 3:
                 reserve("q")
         else:
             pair()
@@ -686,38 +696,41 @@ def middle(j, fast, lifted=False):
                 return ((a % Q) * (1 << 64) + Q - 1) // Q + 2048
             assert roots[:3] == [factor(x) for x in (r, u, v)]
             assert 2048 * 4 * Q > 2**32 and 2050 * 24 * Q < 2**64 // Q
-            # Evaluate u*x2 + (u*r)*x6 on copies and emit the first
-            # butterfly. Reuse the two originals for v*x2 + (-v*r)*x6.
+            # Reverse the two phase pairs in the odd half so the
+            # last two exchanges align both pairs for accumulation.
+            evens = ((u, u*r, "a0", 0), (v, -v*r, "b0", 2))
+            left, right = evens if k == 0 else evens[::-1]
+            def weight(i):
+                return abs(SCALES[j][i][k])
             x(k + 6)
             reserve("all")
             dup(2)
-            push(compensate(factor(u*r)))
+            push(compensate(factor(left[1])))
             op(mul)
             dup(5)
-            push(compensate(roots[1]))
+            push(compensate(factor(left[0])))
             op(mul, add)
             phase(True)
-            split("a0", (k, 0), (k, 1), fast, SCALES[j][0][0] if k == 0 else 1)
-            if k == 0:
-                push(SCALES[j][1][0])
-                op(mul)
-                name((0, 1))
+            split(left[2], (k, left[3]), (k, left[3]+1), fast, weight(left[3]))
+            push(weight(left[3]+1))
+            op(mul)
+            name((k, left[3]+1))
             swap(3)
-            push(compensate(roots[2]))
+            push(compensate(factor(right[0])))
             op(mul)
             swap(1)
-            push(compensate(factor(-v*r)))
+            push(compensate(factor(right[1])))
             op(mul, add)
             phase(True)
-            split("b0", (k, 2), (k, 3), fast, SCALES[j][2][0] if k == 0 else 1)
+            split(right[2], (k, right[3]), (k, right[3]+1), fast, weight(right[3]))
+            push(weight(right[3]+1))
+            op(mul)
             if k == 0:
-                push(SCALES[j][3][0])
-                op(mul)
                 extra = scale_bounds(j*8 + 6)[2]
                 if extra:
                     push(extra*Q*LANES)
                     op(add)
-                name((0, 3))
+            name((k, right[3]+1))
         else:
             reserve("all")
             x(k + 6)
@@ -762,7 +775,14 @@ def middle(j, fast, lifted=False):
             dot_roots(n, prepared, compact=True)
     order = (3, 2, 1, 0) if fast else (3, 1, 2, 0)
     for k in order:
-        if fast:
+        if fast == 3:
+            if k >= 2:
+                swap((0, k))
+            if k == 0:
+                reserve("q")
+                swap(2)
+            assert stack[-3] == "q" and set(stack[-2:]) == {(0, k), (1, k)}
+        elif fast:
             swap((1, k))
         else:
             align((0, k), (1, k))
@@ -771,21 +791,13 @@ def middle(j, fast, lifted=False):
             v, u, extra, _ = scale_bounds(n)
             root = (roots[3+k] * Q) >> 64
             assert roots[3+k] == factor(root) and (root*v - u) % Q == 0
-            push(abs(u))
-            op(mul)
-            # All four A operands were scaled at their last use on
-            # top of the stack. Only pair 3 can require a reversed sum.
             assert not extra or k == 3
-            assert u > 0 or k == 3
+            assert u > 0 or (k == 3 and stack[-1] == (0, k))
             dup("q")
-            dup(2)
+            dup(index((1, k)))
             dup(index((0, k)))
             op(sub if u > 0 else add)
             emit(n + 1, True)
-            if k >= 2:
-                dup("q")
-                swap(2)
-                swap((0, k))
             op(add if u > 0 else sub)
             emit(n, True)
             continue
@@ -834,16 +846,9 @@ def build(fast, *, lifted=False):
         # back to immediate constants when DUP16 cannot reach them.
         reg("q", Q)
         reg("all", ALL)
-        if fast == 3:
-            # The low mask is read one stack slot later, so letting it
-            # start on top keeps every phase access in DUP16 range.
-            reg("high", ALL ^ M)
-            reg("scale", Q << 192)
-            reg("low", M)
-        else:
-            reg("low", M)
-            reg("scale", Q << 192)
-            reg("high", ALL ^ M)
+        reg("low", M)
+        reg("scale", Q << 192)
+        reg("high", ALL ^ M)
     else:
         reg("high", ALL ^ M)
         reg("scale", Q << 192)

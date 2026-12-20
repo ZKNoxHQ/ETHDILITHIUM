@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def memory_input(ntt):
     """Check that the 64 input words can alias the NTT's scratch space."""
     code = bytearray(ntt)
-    unread = set(range(16, 2064, 32))
+    unread = set(range(32, 2080, 32))
     pos, literal = 0, None
     while pos < len(code):
         op = code[pos]
@@ -46,17 +46,17 @@ def challenge(entry, suffix=""):
     draw = bytes.fromhex((ROOT / f"verity/generated/draw{suffix}.hex").read_text())
     # Select 128-byte packed draws or the raw 2048-byte full refill output.
     out = bytearray.fromhex("5b36608014") + push2(entry + 20) + b"\x57"
-    out.extend(bytes.fromhex("6108005f60103761") + (entry + 21 + len(draw)).to_bytes(2, "big") + bytes.fromhex("565b"))
+    out.extend(bytes.fromhex("6108005f60203761") + (entry + 21 + len(draw)).to_bytes(2, "big") + bytes.fromhex("565b"))
     assert len(out) == 21
     out.extend(draw)
     out.extend(b"\x5b")
-    # Reserve 16 bytes at the bottom of both NTT inputs for the sign
+    # Reserve 32 bytes at the bottom of both NTT inputs for the sign
     # table. The other 32 words need neither correction nor relocation.
     row4 = (const("FW_BIAS") * pow(0x92E0BB0900CA2087, -1, 1 << 256)) % (1 << 256)
     for start, end, bias in ((0, 8, const("Q4_7")), (8, 24, const("FW_PRE")), (32, 34, row4)):
         out.extend(b"\x7f" + bias.to_bytes(32, "big"))
         for j in range(start, end):
-            addr = push2(32*j + 16)
+            addr = push2(32*j + 32)
             out.extend(addr + b"\x51\x81\x01" + addr + b"\x52")
     return bytes(out)
 

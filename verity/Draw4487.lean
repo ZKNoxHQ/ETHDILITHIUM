@@ -80,10 +80,10 @@ def sample (cfg : Level) : Except String (List S) := do
     let signArgs := YulExpr.ident "signWord" :: (List.range ((n+7)/8)).map (fun j => .lit (byteStart+j))
     let signs ← inlineWord (if n ≤ 16 then spread16_model else
       if n ≤ 24 then scatterSigns_model else spread32_model) signArgs
-    -- For i ≤ 251, (j XOR 3)+2 ≤ 253. No carry reaches a neighbour.
-    -- The four remaining draws add 16 after scaling the physical index.
+    -- For i ≤ 251, (j XOR 3)+4 ≤ 255. No carry reaches a neighbour.
+    -- The four remaining draws add 32 after scaling the physical index.
     let inc := (List.range (min n (cfg.weight-4-start))).foldl
-      (fun x j => x + (2 <<< (248-8*j))) 0
+      (fun x j => x + (4 <<< (248-8*j))) 0
     let physical ← inlineWord physical_model [src,.hex inc]
     let advance : List S := if k == 0 then [.assign "pos" (offset "pos" n)] else []
     batches := batches ++ [.block ([
@@ -115,8 +115,8 @@ def drawProgram (cfg : Level) : Except String (List S) := do
     for i in List.range (cfg.count k) do
       let n := cfg.width*k+i
       let j := YulExpr.call "byte" [.lit i,.ident "samples"]
-      let lane ← inlineWord atLane_model [.lit (if n < cfg.weight-4 then 0 else 16), j]
-      let dst := 16+8*((n+256-cfg.weight) ^^^ 3)
+      let lane ← inlineWord atLane_model [.lit (if n < cfg.weight-4 then 0 else 32), j]
+      let dst := 32+8*((n+256-cfg.weight) ^^^ 3)
       body := body ++ [.block [
         .let_ "pj" lane,
         .exprStmt (.call "mcopy" [.lit dst,.ident "pj",.lit 8]),

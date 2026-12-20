@@ -12,7 +12,7 @@ import json
 from eth_abi import encode
 from eth_utils import keccak
 import pyrevm
-from warm65 import helper_code as select_helper
+from warm65 import ARCHIVED, helper_mode, helper_code as select_helper
 
 if not __debug__:
     raise RuntimeError("Run without -O so assertions are enabled")
@@ -68,14 +68,14 @@ caller = address(12347)
 helper = address(12345)
 target = address(12349)
 # The previous verifier remains bound to its original image during the upgrade.
-base_v7 = os.getenv("MLDSA_BASE_V7") == "1"
-packed = os.getenv("MLDSA65_PACKED") in ("1", "v7")
+baseline = helper_mode(previous=True)
+packed = helper_mode() in ARCHIVED or helper_mode() == "1"
 helpers = {
     20000: (helper, select_helper(level, previous=True)),
     20001: (address(12346) if packed else helper, select_helper(level)),
 }
-if base_v7:
-    print("Previous implementation uses V7 SHAKE", keccak(helpers[20000][1]).hex())
+if baseline in ARCHIVED:
+    print(f"Previous implementation uses {baseline.upper()} SHAKE", keccak(helpers[20000][1]).hex())
 elif level == 65 and os.getenv("MLDSA65_BASE_V6") == "1":
     print("Previous implementation uses V6 SHAKE", keccak(helpers[20000][1]).hex())
 if packed:
@@ -124,12 +124,17 @@ def audit_kernel(code, *, prefix=False):
             code = code[:hints]
             raw += 8
         packed_draws = code[raw+1:raw+5] == bytes.fromhex("36608014")
+        # Identify the aligned V9 schedule by its last in-place adjustment.
+        # The byte-for-byte reconstruction below still checks every draw,
+        # constant and load/store address for the selected schedule.
+        aligned = packed_draws and code[shared-10:shared] == bytes.fromhex("61044051810161044052")
+        base = 32 if aligned else 16
         if packed_draws:
             def literal(n):
                 size = (n.bit_length() + 7) // 8
                 return bytes([0x5f + size]) + n.to_bytes(size, "big")
 
-            # Fresh memory: signs at offsets 0, 8 and 256 zero lanes at 16.
+            # Fresh memory: signs at offsets 0, 8 and 256 zero lanes at base.
             draws = bytearray(literal((1 << 192) + (8380416 << 128)) + bytes.fromhex("5f52"))
             compact = code[raw+21+len(draws):raw+25+len(draws)] == bytes.fromhex("60036008")
             if compact:
@@ -158,21 +163,22 @@ def audit_kernel(code, *, prefix=False):
                     draws.extend(dup(depth) + dup(2) + sign + bytes.fromhex("1a83")
                                  + index + b"\x1a" + shift + b"\x1b")
                     if n >= tau - 4:
-                        draws.extend(bytes.fromhex("601001"))
-                    draws.extend(bytes.fromhex("8281") + literal(16 + 8*((256-tau+n) ^ 3)) + bytes.fromhex("5e5e"))
+                        draws.extend(literal(base) + b"\x01")
+                    draws.extend(bytes.fromhex("8281") + literal(base + 8*((256-tau+n) ^ 3)) + bytes.fromhex("5e5e"))
             expected += bytes.fromhex("3660801461") + (raw+20).to_bytes(2, "big")
-            expected += bytes.fromhex("576108005f60103761") + (raw+21+len(draws)).to_bytes(2, "big")
+            expected += bytes.fromhex("576108005f") + literal(base) + bytes.fromhex("3761")
+            expected += (raw+21+len(draws)).to_bytes(2, "big")
             expected += bytes.fromhex("565b") + draws + b"\x5b"
         # Legacy packed samplers move every word 16 bytes to the left.
         # The new packed response decoder uses the same offset as draws.
-        scaled_first = packed_draws and code[shared-10:shared] == bytes.fromhex("61043051810161043052")
+        scaled_first = aligned or packed_draws and code[shared-10:shared] == bytes.fromhex("61043051810161043052")
         inplace = scaled_first or packed_draws and code[shared-10:shared] == bytes.fromhex("6104f05181016104f052")
         for i in range(24):
             if i in (0, 8):
                 expected += b"\x7f" + (lanes * 8380417 * (7 if i == 0 else 2048)).to_bytes(32, "big")
-            off = b"\x61" + (32*i + 16*inplace).to_bytes(2, "big")
+            off = b"\x61" + (32*i + base*inplace).to_bytes(2, "big")
             if packed_draws:
-                expected += b"\x61" + (32*i+16).to_bytes(2, "big") + bytes.fromhex("518101") + off + b"\x52"
+                expected += b"\x61" + (32*i+base).to_bytes(2, "big") + bytes.fromhex("518101") + off + b"\x52"
             else:
                 expected += off + bytes.fromhex("358101") + off + b"\x52"
         if packed_draws:
@@ -181,8 +187,8 @@ def audit_kernel(code, *, prefix=False):
                 expected += bytes.fromhex("6101006103106103005e")
             expected += b"\x7f" + bias4.to_bytes(32, "big")
             for i in range(32, 34 if scaled_first else 40):
-                expected += (b"\x61" + (32*i+16).to_bytes(2, "big") + bytes.fromhex("51810161")
-                             + (32*i + 16*inplace).to_bytes(2, "big") + b"\x52")
+                expected += (b"\x61" + (32*i+base).to_bytes(2, "big") + bytes.fromhex("51810161")
+                             + (32*i + base*inplace).to_bytes(2, "big") + b"\x52")
         tail = "5b" if inplace else "6103006105106105005e5b" if packed_draws else "610500610300610300375b"
         assert code[raw+1:shared+1] == expected + bytes.fromhex(tail)
         # A success leaves constant registers below the NTT stack. On
@@ -208,6 +214,8 @@ def audit_kernel(code, *, prefix=False):
         if 0x5F <= op <= 0x7F:
             height += 1
             pos += op - 0x5F
+        elif prefix and op == 0x59:  # MSIZE in the response decoder
+            height += 1
         elif 0x80 <= op <= 0x8F:
             assert height >= op - 0x7F
             height += 1

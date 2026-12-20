@@ -252,12 +252,12 @@ def sample (packed : Bool) : Except String (List S) := do
         .exprStmt (.call "mcopy" [offset "cb" d,.ident "pj",.lit 8]),
         .exprStmt (.call "mcopy" [.ident "pj",.call "byte" [.lit i,.ident "signs"],.lit 8])]]
     if packed then
-      -- The helper reserves bytes 0..15 for signs. Add two to each
+      -- The helper reserves bytes 0..31 for signs. Add four to each
       -- physical index of draws 0..44, where j ≤ i ≤ 251 and j XOR 3
       -- is at most 251. No byte carries into a neighbour. For the last
-      -- four draws the helper adds 16 after scaling, in a full word.
+      -- four draws the helper adds 32 after scaling, in a full word.
       let inc := (List.range (if k == 0 then 24 else 21)).foldl
-        (fun x j => x + (2 <<< (248-8*j))) 0
+        (fun x j => x + (4 <<< (248-8*j))) 0
       -- The 49th draw accepts any byte. Include byte 24 and its sign
       -- in the second pair of stores, without a separate pair of MSTORE8s.
       let signBytes ← if k == 1 then inlineWord withFinalSign_model [.ident "signs",.ident "signWord"]
@@ -311,7 +311,7 @@ def sample (packed : Bool) : Except String (List S) := do
 
 
 /-! In fresh kernel memory the signs live at 0 and 8. The 256
-    coefficients start at 16, initially zero. A copied lane can alias its
+    coefficients start at 32, initially zero. A copied lane can alias its
     own destination. Only the following sign copy may overwrite it. -/
 def drawProgram : Except String (List S) := do
   let mut code := [YulStmt.exprStmt (.call "mstore" [.lit 0,.hex (2^192 + 8380416 * 2^128)])]
@@ -322,8 +322,8 @@ def drawProgram : Except String (List S) := do
     for i in List.range (24+k) do
       let n := 24*k+i
       let j := YulExpr.call "byte" [.lit i,.ident "samples"]
-      let lane ← inlineWord atLane_model [.lit (if n < 45 then 0 else 16), j]
-      let dst := 16+8*((n+207) ^^^ 3)
+      let lane ← inlineWord atLane_model [.lit (if n < 45 then 0 else 32), j]
+      let dst := 32+8*((n+207) ^^^ 3)
       body := body ++ [.block [
         .let_ "pj" lane,
         .exprStmt (.call "mcopy" [.lit dst,.ident "pj",.lit 8]),
@@ -389,9 +389,35 @@ def inflate : List S :=
    .assign "ok" (.call "and" [.call "eq" [.ident "src",.ident "end"],
      .call "eq" [.call "sub" [.ident "dst",.ident "start"],.call "mload" [.ident "image"]]])]
 
+/-- Reinsert the two 24-bit roots of a PUSH19 using the same mask
+    and displacement rule for all parameter sets. -/
+def insertImageRoots (roots stores : List Nat) (off k : Nat) (value : YulExpr) :
+    Except String YulExpr := do
+  let mut word := value
+  -- A later store replaces any covered suffix. Each surviving
+  -- PUSH19 contains two roots, 16 bytes apart, in this store.
+  for (p,j) in roots.zipIdx do
+    if j % 2 == 0 && decide (off ≤ p ∧ p+3 ≤ off+32) && !(stores.any fun t => decide (off < t ∧ t ≤ p)) then
+      unless p+19 ≤ off+32 && roots[j+1]? == some (p+16) do throw "root straddles a store"
+      let dist := p - off
+      let r := 3*k+j/2
+      -- A 37-byte record interleaves five pairs in 0..30.
+      -- Pair 5 occupies bytes 31..36, loaded separately.
+      let addRoots := fun (input step mask : Nat) (w : YulExpr) => do
+        let ptr := if input < step then YulExpr.call "sub" [.ident "recordPtr",.lit (step-input)]
+                   else offset "recordPtr" (input-step)
+        inlineWord MLDSA65.Image65.insertRoot_model
+          [w,.call "mload" [ptr],.hex (mask <<< (8*(29-step)))]
+      if r < 5 then
+        word ← addRoots (3*r+16) (dist+16) 0xffffff00000000000000000000000000ffffff word
+      else
+        word ← addRoots 31 dist 0xffffff word
+        word ← addRoots 34 (dist+16) 0xffffff word
+  return word
+
 /-! Each two-byte immediate is fully contained in a store. Offsets 32
     and 62 overlap in two invariant bytes. The last three stores insert
-    inverse roots from the 18-byte records following the template. -/
+    inverse roots from the paired 37-byte records following the template. -/
 def imageConstructor : Except String (List S) := do
   let keys := [2,15,27,39,51,63,78,91,103,115,127,139]
   let splits := [8,21,33,45,57,69,84,97,109,121,133,145]
@@ -417,16 +443,7 @@ def imageConstructor : Except String (List S) := do
       else YulExpr.call "sub" [.ident "w", .hex (stride-alternate)]
     let mut pair := [YulStmt.let_ "w" even]
     for k in [0,1] do
-      let mut word := if k == 0 then YulExpr.ident "w" else odd
-      for (p,j) in roots.zipIdx do
-        if inside p then
-          unless p+3 ≤ off+32 do throw "root straddles a store"
-          let dist := p - off
-          let src := 3*j + k*18
-          let ptr := if src < dist then YulExpr.call "sub" [.ident "recordPtr", .lit (dist-src)]
-                     else offset "recordPtr" (src-dist)
-          word ← inlineWord MLDSA65.Image65.insertRoot_model
-            [word,.call "mload" [ptr],.hex (0xffffff <<< (8*(29-dist)))]
+      let word ← insertImageRoots roots stores off k (if k == 0 then .ident "w" else odd)
       pair := pair ++ [.exprStmt (.call "mstore" [offset "dst" (off+254*k),word])]
     body := body ++ [.block pair]
   return [
@@ -436,18 +453,18 @@ def imageConstructor : Except String (List S) := do
     .assign "dst" (offset "dst" 109),
     .let_ "templatePtr" (offset "src" 109),
     .let_ "recordPtr" (offset "src" 363),
-    .for_ [.let_ "i" (.lit 0)] (.call "lt" [.ident "i",.lit 56])
+    .for_ [.let_ "i" (.lit 0)] (.call "lt" [.ident "i",.lit 62])
       [.assign "i" (offset "i" 2),.assign "dst" (offset "dst" 508),
-       .assign "recordPtr" (offset "recordPtr" 36)] body,
+       .assign "recordPtr" (offset "recordPtr" 37)] body,
     .exprStmt (.call "mcopy" [.ident "dst",.ident "recordPtr",
-      .call "sub" [.call "mload" [.ident "image"],.lit 14333]])]
+      .call "sub" [.call "mload" [.ident "image"],.lit 15857]])]
 
 
 /-! Packed front end for the level-65 and level-87 forward transforms. A 644-byte
     call consists of four discarded bytes followed by a response row.
     The extra bytes let every overlapping load start at a nonnegative
     constant. Expand each 30-byte window directly into its final words.
-    Start at byte 16, just like the unrolled draws. This reserves both
+    Start at byte 32, just like the unrolled draws. This reserves both
     8-byte sign literals until the draws are complete. -/
 def row4Offset : Nat := 0xc70639716326060cf3b00b13df378eca4cda4e10220992abf1094a6e00000000
 
@@ -478,7 +495,7 @@ def packedWindow20 (lower i : Nat) : Except String S := do
     -- products. Reapplying the 20-bit coefficient mask is redundant.
     let out ← if tail then pure (YulExpr.call "sub" [.hex lifted,x])
               else inlineWord unpackForward4_model [x,.hex lifted]
-    body := body ++ [.exprStmt (.call "mstore" [.lit (16+32*index),out])]
+    body := body ++ [.exprStmt (.call "mstore" [.lit (32+32*index),out])]
   return .block (body ++ [.assign "bad" check])
 
 def normMask := (2^19+2^39+2^63)*lanes
@@ -490,7 +507,7 @@ def packedYul (blocks : List S) : List S :=
   [.if_ (.call "and" [.ident "bad",.hex normMask]) [
       .exprStmt (.call "mstore" [.lit 0,.lit 1]),
       .exprStmt (.call "return" [.lit 0,.lit 32])],
-   .exprStmt (.call "return" [.lit 16,.lit 2048])]
+   .exprStmt (.call "return" [.lit 32,.lit 2048])]
 
 -- Emit only the pure subset present in the compiled expression tree.
 -- Constant work registers are below the accumulator. An inaccessible
@@ -543,6 +560,16 @@ def packedPool (blocks : List S) : Except String Pool := do
   -- at depth three. The first norm constant alone can live at depth two.
   return [base,mask] ++ regs ++ [(hi+b) % 2^256,b]
 
+def checkStores (blocks : List S) : Except String Unit := do
+  let mut next := 32
+  for block in blocks do
+    let .block (_ :: _ :: rest) := block | throw "missing packed stores"
+    for store in rest.dropLast do
+      let .exprStmt (.call "mstore" [.lit p,_]) := store | throw "expected packed store"
+      unless p == next do throw "misaligned packed store"
+      next := next + 32
+  unless next == 2080 do throw "invalid decoder output size"
+
 -- At word 8, change the lifted subtraction register before the
 -- third store. This avoids a second full-width literal for word 9.
 def storeWords (pool : Frame) (stores : List S) : Except String String := do
@@ -550,12 +577,17 @@ def storeWords (pool : Frame) (stores : List S) : Except String String := do
   let mut frame := pool
   for st in stores do
     let .exprStmt (.call "mstore" [.lit p,v]) := st | throw "unexpected response store"
-    if p == 272 then
+    if p == 288 then
       let .call "sub" [.hex k,_] := v | throw "expected a lifted subtraction"
       -- The old register sits under the flag and the grouped fields.
       out := out ++ (← push k) ++ "9250"
       frame := {frame with regs := frame.regs.set 0 k}
-    out := out ++ (← zExpr frame 2 v) ++ (← push p) ++ "52"
+    -- Each response runs in a fresh frame. No earlier instruction
+    -- accesses memory except the aligned stores verified by checkStores.
+    -- The first store expands to 64 bytes. MSIZE then gives each
+    -- subsequent destination and saves a PUSH immediate.
+    let dst := if p == 32 then "6020" else "59"
+    out := out ++ (← zExpr frame 2 v) ++ dst ++ "52"
   return out
 
 def packedBlock (pool : Frame) (stmt : S) : Except String String := do
@@ -599,6 +631,7 @@ def packedBlock (pool : Frame) (stmt : S) : Except String String := do
 
 def packedCode (blocks : List S) : Except String String := do
   unless blocks.length == 22 do throw "incorrect packed input length"
+  checkStores blocks
   let mut pool ← packedPool blocks
   let mut out := ""
   for n in pool.reverse do out := out ++ (← push n)

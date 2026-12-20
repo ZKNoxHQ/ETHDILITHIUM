@@ -15,7 +15,7 @@ for level in (44, 87):
     source += f"""
 
 {marker}
-/// @dev Rebuild the first 56 dot-product blocks using a single template.
+/// @dev Rebuild the first 62 dot-product blocks using a single template.
 /// The intermediate seed and the final runtime each have a pinned digest.
 function _matrixImage{level}() pure returns (bytes memory image) {{
     bytes memory seed = _inflate65(MATRIX{level}_SEED, MATRIX{level}_SEED_SIZE, MATRIX{level}_SEED_HASH);

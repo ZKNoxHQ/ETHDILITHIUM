@@ -17,20 +17,24 @@ def within3 (x : BitVec 54) : Bool :=
     within (x.extractLsb' 36 18)
 
 def flags (v bias : Word) : Word :=
-  let high := 0x3ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1003ffb1ffec7ffb1
-  let mask : Word := 0x40001000040000004000100004000000400010000400000040001000040000
+  let high := 0x3ffb1ffec403ffb13ffb1ffec403ffb13ffb1ffec403ffb13ffb1ffec403ffb1
+  let mask : Word := 0x4000100000040000400010000004000040001000000400004000100000040000
   ((v + bias) ^^^ (high - v)) &&& mask
 
+-- Keep the low field at bit 0 and the next two at 26 and 44.
+def lane (x : BitVec 54) : BitVec 64 :=
+  0#2 ++ x.extractLsb' 18 36 ++ 0#8 ++ x.extractLsb' 0 18
+
 theorem full (a b c d : BitVec 54) :
-    let v := d.setWidth 64 ++ c.setWidth 64 ++ b.setWidth 64 ++ a.setWidth 64
-    let bias := 0x7ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1007ffb0ffec3ffb1
+    let v := lane d ++ lane c ++ lane b ++ lane a
+    let bias := 0x7ffb0ffec407ffb17ffb0ffec407ffb17ffb0ffec407ffb17ffb0ffec407ffb1
     (flags v bias == 0) = (within3 a && within3 b && within3 c && within3 d) := by
-  simp only [flags, within3, within]
+  simp only [lane, flags, within3, within]
   bv_decide
 
 theorem tail (a b c d : Field) :
     let v := d.setWidth 64 ++ c.setWidth 64 ++ b.setWidth 64 ++ a.setWidth 64
-    let bias := 0x8000100003ffb1008000100003ffb1008000100003ffb1008000100003ffb1
+    let bias := 0x800010000407ffb1800010000407ffb1800010000407ffb1800010000407ffb1
     (flags v bias == 0) = (within a && within b && within c && within d) := by
   simp only [flags, within]
   bv_decide

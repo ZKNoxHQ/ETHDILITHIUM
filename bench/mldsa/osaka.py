@@ -10,8 +10,7 @@ from time import sleep
 import csv
 import json
 import socket
-import os
-from warm65 import v7_image, helper_code, payloads as digest_payloads
+from warm65 import ARCHIVED, helper_mode, packed_image, helper_code, payloads as digest_payloads
 from eth_abi import encode
 
 
@@ -170,14 +169,11 @@ def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted
                 runtime = helpers[impl][1]
                 init = b"\x61" + len(runtime).to_bytes(2, "big") + bytes.fromhex("8061000b5f395ff3")
                 image = init + runtime
-                compressed = runtime == bytes.fromhex(Path("test/f1600_65.hex").read_text())
-                previous_v7 = name == "previous" and os.getenv("MLDSA_BASE_V7") == "1"
-                current_v7 = name == "current" and os.getenv("MLDSA65_PACKED") == "v7"
-                if previous_v7 or current_v7:
-                    assert runtime == v7_image()
-                    image = v7_image(init=True)
-                elif compressed:
-                    image = bytes.fromhex(Path("test/f1600_65_init.hex").read_text())
+                mode = helper_mode(previous=name == "previous")
+                compressed = mode == "1" or mode in ARCHIVED
+                if compressed:
+                    assert runtime == packed_image(mode)
+                    image = packed_image(mode, init=True)
                 helper_receipt = send(image)
                 deployed = helper_receipt["contractAddress"]
                 assert rpc("eth_getCode", deployed, "latest") == "0x" + runtime.hex()
@@ -190,7 +186,7 @@ def receipts(output, versions, helpers, proxy, target, slot, payloads, predicted
                 assert rpc("eth_getStorageAt", target, "0x0", "latest") == sentinel
                 h, v = (int(r["gasUsed"], 16) for r in (helper_receipt, receipt))
                 print(name, "fresh CREATE helper", h, "verifier", v, "total", h + v)
-                if name == "current" and (compressed or current_v7):
+                if name == "current" and compressed:
                     check_proxy_limits(impl)
         with Path(output).open("w", newline="") as stream:
             writer = csv.writer(stream, lineterminator="\n")
@@ -204,16 +200,15 @@ def shared_deployment(previous, current, output):
     """Measure all three verifier CREATE transactions with one shared helper."""
     from eth_utils import keccak
 
-    assert os.getenv("MLDSA_BASE_V7") == "1"
-    assert os.getenv("MLDSA65_PACKED") in ("1", "v7")
+    assert helper_mode(previous=True) in ARCHIVED
+    assert helper_mode() in ("1", helper_mode(previous=True))
     with output.open("w", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(["version", "helper_address", "helper", "verifier44", "verifier65",
                          "verifier87", "all_verifiers", "including_helper_once"])
         for name, folder in (("previous", previous), ("current", current)):
             with anvil() as (rpc, send):
-                use_v7 = name == "previous" or os.getenv("MLDSA65_PACKED") == "v7"
-                image = v7_image(init=True) if use_v7 else bytes.fromhex(Path("test/f1600_65_init.hex").read_text())
+                image = packed_image(helper_mode(previous=name == "previous"), init=True)
                 receipt = send(image)
                 helper = receipt["contractAddress"]
                 helper_gas = int(receipt["gasUsed"], 16)

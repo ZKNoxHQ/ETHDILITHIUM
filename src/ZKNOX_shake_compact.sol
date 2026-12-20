@@ -25,11 +25,7 @@ uint256 constant _SC_M64 = 0xffffffffffffffff;
 
 /// @dev Reverse bytes within a 64-bit lane; ignores the top 192 bits.
 function _reverseLaneCompact(uint256 w) pure returns (uint256 v) {
-    assembly ("memory-safe") {
-        w := or(shl(8, and(w, 0x00ff00ff00ff00ff)), and(shr(8, w), 0x00ff00ff00ff00ff))
-        w := or(shl(16, and(w, 0x0000ffff0000ffff)), and(shr(16, w), 0x0000ffff0000ffff))
-        v := or(shl(32, and(w, 0xffffffff)), shr(32, w))
-    }
+    return _reverseFourCompact(w) & _SC_M64;
 }
 
 /// @dev Swap bytes within four 64-bit lanes in parallel.
@@ -47,7 +43,7 @@ function _reverseFourCompact(uint256 w) pure returns (uint256 v) {
 }
 
 /// @dev Four groups of four lanes followed by the last lane at offset 128.
-function _xorBlockCompact(uint256[25] memory st, uint256 ptr) pure {
+function _xorBlockCompact(uint256[25] memory st, uint256 ptr, uint256 remaining) pure {
     uint256 w;
     unchecked {
         for (uint256 k;; k += 32) {
@@ -61,6 +57,12 @@ function _xorBlockCompact(uint256[25] memory st, uint256 ptr) pure {
                 mstore(add(p, 96), xor(mload(add(p, 96)), and(w, _SC_M64)))
             }
             if (k == 96) break;
+            // In a short final block the marker is in this group.
+            // The remaining rate bytes are zero except the high bit of lane 16.
+            if (k + 32 > remaining) {
+                st[16] ^= 0x8000000000000000;
+                return;
+            }
         }
         assembly ("memory-safe") { w := mload(add(ptr, 104)) }
         st[16] ^= _reverseLaneCompact(w);
@@ -105,28 +107,31 @@ function _squeezePrefixCompact(uint256[25] memory st, uint256 outPtr, uint256 of
 /// @dev Absorb `input` with FIPS 202 1111 + pad10*1 padding and run the final
 ///      permutation; leaves `st` ready for the first squeeze block.
 function _absorbCompact(uint256[25] memory st, bytes memory input, address helper) view {
+    // Process all complete rate blocks, including the final padded one,
+    // with the same permutation call. No write beyond the caller's input.
     uint256 ptr;
     uint256 len = input.length;
     assembly ("memory-safe") {
         ptr := add(input, 32)
     }
     unchecked {
-        for (; len >= 136; len -= 136) {
-            _xorBlockCompact(st, ptr);
+        while (true) {
+            if (len < 136) {
+                assembly ("memory-safe") {
+                    let dst := mload(0x40)
+                    calldatacopy(dst, calldatasize(), 136)
+                    mcopy(dst, ptr, len)
+                    mstore8(add(dst, len), 0x1f)
+                    mstore(add(dst, 104), xor(mload(add(dst, 104)), 0x80))
+                    ptr := dst
+                }
+            }
+            _xorBlockCompact(st, ptr, len);
             f1600Fast170(st, helper);
+            if (len < 136) break;
             ptr += 136;
+            len -= 136;
         }
-        assembly ("memory-safe") {
-            let dst := mload(0x40)
-            mstore(0x40, add(dst, 160))
-            calldatacopy(dst, calldatasize(), 136)
-            mcopy(dst, ptr, len)
-            mstore8(add(dst, len), 0x1f)
-            mstore(add(dst, 104), xor(mload(add(dst, 104)), 0x80))
-            ptr := dst
-        }
-        _xorBlockCompact(st, ptr);
-        f1600Fast170(st, helper);
     }
 }
 

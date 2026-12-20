@@ -86,6 +86,21 @@ contract ShakeCompactTest is Test {
         }
     }
 
+    /// Short final blocks stop after the group containing 0x1f. Check each
+    /// threshold with both zero and nonzero prior sponge state.
+    function test_shake256Compact_groupBoundaries() public view {
+        for (uint256 prior = 0; prior <= 136; prior += 136) {
+            for (uint256 boundary = 32; boundary <= 128; boundary += 32) {
+                for (uint256 len = prior + boundary - 1; len <= prior + boundary + 1; ++len) {
+                    bytes memory m = _msg(len);
+                    bytes32 original = keccak256(m);
+                    assertEq(keccak256(shake256Compact(m, 136, helper)), keccak256(_ref(m, 136)));
+                    assertEq(keccak256(m), original);
+                }
+            }
+        }
+    }
+
     /// the output buffer is exactly the squeezed blocks: nothing written past it
     function test_shake256Compact_no_overrun() public view {
         bytes memory m = _msg(98);

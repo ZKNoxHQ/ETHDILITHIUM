@@ -4,15 +4,17 @@ All three parameter sets fuse hint decoding, response decoding, norm checks and 
 
 ## Measuring this revision
 
-The [V8 report](../../verity/V8.md) lists dependencies, gas totals and coverage. The paired replay compares all three levels with `4f3f8fc`, using identical inputs directly and through a minimal ERC-1967 proxy on Osaka. It checks all four ABIs and storage layouts, receipts, warm calls and forwarding limits. It uses `referenceV7/src` from the ZIP or the baseline Git commit. The optional positional arguments are a baseline checkout or Git ref and an output path.
+The [V9 report](../../verity/V9.md) lists dependencies, gas totals and coverage. The paired replay compares all three levels with `a0bddbc`, using identical inputs directly and through a minimal ERC-1967 proxy on Osaka. It checks all four ABIs and storage layouts, receipts, warm calls and forwarding limits. It uses `referenceV8/src` from the ZIP or the baseline Git commit. The optional positional arguments are a baseline checkout or Git ref and an output path.
 
 ```bash
-base=4f3f8fcd71ceb8842a9aef06343b1a31847a1ae3
-if [ -d referenceV7/src ]; then base=referenceV7; fi
-MLDSA65_PACKED=1 bash bench/mldsa/replay_all.sh --v8 "$base" out/v8
-MLDSA65_PACKED=v7 bash bench/mldsa/replay_all.sh --v8 "$base" out/v8/reuse
-python bench/mldsa/check_v8.py out/v8 | cmp - verity/resultsV8/budgets.csv
+base=a0bddbcb88f206a8697f401c93971a8c455a85a7
+if [ -d referenceV8/src ]; then base=referenceV8; fi
+MLDSA65_PACKED=1 bash bench/mldsa/replay_all.sh --v9 "$base" out/v9
+MLDSA65_PACKED=v8 bash bench/mldsa/replay_all.sh --v9 "$base" out/v9/reuse
+python bench/mldsa/check_v9.py out/v9 | cmp - verity/resultsV9/budgets.csv
 ```
+
+The V9 replay with the latest helper also uses Anvil call traces for [stage attribution](../../verity/resultsV9/profile.csv). Each verification starts cold. The host column includes memory expansion, account access and call overhead.
 
 ### Specialized verification kernels
 
@@ -25,11 +27,11 @@ python bench/mldsa/check_v8.py out/v8 | cmp - verity/resultsV8/budgets.csv
 
 | Parameter set | Contract | Expanded key, bytes | Signature, bytes | Matrix runtime, bytes | Initcode with argument, bytes |
 |---|---|---:|---:|---:|---:|
-| ML-DSA-44 | [ZKNOX_dilithium](../../src/ZKNOX_dilithium.sol) | 21,216 | 2,420 | 23,209 | 30,480 |
-| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 23,487 | 31,393 |
-| ML-DSA-87 | [ZKNOX_dilithium87](../../src/ZKNOX_dilithium87.sol) | 67,680 | 4,627 | 24,418 | 31,975 |
+| ML-DSA-44 | [ZKNOX_dilithium](../../src/ZKNOX_dilithium.sol) | 21,216 | 2,420 | 23,140 | 28,495 |
+| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 23,518 | 29,180 |
+| ML-DSA-87 | [ZKNOX_dilithium87](../../src/ZKNOX_dilithium87.sol) | 67,680 | 4,627 | 24,442 | 29,508 |
 
-Pass the Keccak-f[1600] helper address as the only constructor argument. The V8 replay defaults to the V8 SHAKE helper. Use `MLDSA65_PACKED=v7` to reuse V7. All three verifiers accept the original helper too. Level 65 also supports V6. Each verifier deploys its matrix kernel followed by a fused kernel of 19,793, 20,150 or 20,453 bytes respectively. Both kernels are reconstructed from compressed templates. The ML-DSA-87 matrix runtime has 158 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
+Pass the Keccak-f[1600] helper address as the only constructor argument. The V9 replay defaults to the V9 SHAKE helper. Use `MLDSA65_PACKED=v8` to reuse V8. All three verifiers accept V7 and the original helper too. Level 65 also supports V6. Each verifier deploys its matrix kernel followed by a fused kernel of 19,606, 20,025 or 20,328 bytes respectively. Both kernels are reconstructed from compressed templates. The ML-DSA-87 matrix runtime has 134 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
 
 Both verify overloads, setKey and the storage layout are unchanged. Deploy the new implementation through its constructor to populate the immutable addresses. Check any implementation codehash allowlist and test the wallet's own upgrade authorization. ETHDilithium retains its original response decoder. The gas comparison covers the three FIPS verifiers.
 

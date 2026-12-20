@@ -46,6 +46,12 @@ contract Dilithium65VectorsTest is Test {
         _checkPinnedHelper();
     }
 
+    function testV8HelperUpgrade() public {
+        dilithium = _packed("test/f1600_65_v8.hex", address(0x6508));
+        testInterfaceSelector();
+        _checkPinnedHelper();
+    }
+
     function _checkPinnedHelper() internal {
         ZKNOX_dilithium65 packed = _packed("test/f1600_65.hex", address(0x6500));
         address target = packed.f1600Helper();

@@ -87,8 +87,8 @@ def test(level, weight, challenge, host):
     assert draw in bytes.fromhex(re.search(rf'FUSED{level}_CODE\s*=\s*hex"([0-9a-f]+)"', fused)[1])
     evm.insert_account_info(address(12345), pyrevm.AccountInfo(code=helper))
     evm.insert_account_info(address(12346), pyrevm.AccountInfo(code=host))
-    # Return the 256 lanes at address 16 before the bias and NTT.
-    evm.insert_account_info(address(12348), pyrevm.AccountInfo(code=draw + bytes.fromhex("6108006010f3")))
+    # Return the 256 lanes at address 32 before the bias and NTT.
+    evm.insert_account_info(address(12348), pyrevm.AccountInfo(code=draw + bytes.fromhex("6108006020f3")))
     rng = Random(448700+level)
 
     def verify(message, stream, refill):

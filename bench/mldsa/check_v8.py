@@ -10,7 +10,6 @@ if not __debug__:
     raise RuntimeError("Run without -O so assertions are enabled")
 
 verity = Path(__file__).resolve().parents[2] / "verity"
-root = Path(sys.argv[1]) if len(sys.argv) > 1 else verity / "resultsV8"
 
 
 def read(path, size, keys):
@@ -27,10 +26,8 @@ def compare(new, archived, keys, fields):
             assert row["previous_" + field] == baseline["current_" + field], (row, field)
 
 
-def check_level(level):
+def check_level(root, level, paired, digest_file, writer):
     folder = root / str(level)
-    v7 = verity / ("results" if level == 65 else "results4487")
-    paired = v7 if level == 65 else v7 / "paired" / str(level)
     for name in ("execution.csv", "receipts.csv"):
         new = read(folder / name, 335, ["input"])
         old = read(paired / name, 335, ["input"])
@@ -41,7 +38,7 @@ def check_level(level):
 
     keys = ["key", "sample"]
     extra = read(folder / "digests.csv", 1024, keys)
-    archived = read(v7 / ("digests.csv" if level == 65 else f"digests{level}.csv"), 1024, keys)
+    archived = read(digest_file, 1024, keys)
     compare(extra, archived, keys, ["wallet", "wallet_proxy", "fips", "fips_proxy"])
 
     limits = read(folder / "limit.csv", 400, ["input", "route"])
@@ -71,7 +68,7 @@ def check_level(level):
                              min(gas), max(gas), max(caps), probe, sum(passed)])
 
 
-def check_deployments():
+def check_deployments(root):
     deployments = read(root / "deployment.csv", 6, ["level", "version"])
     shared = read(root / "shared.csv", 2, ["version"])
     assert [r["version"] for r in shared] == ["previous", "current"]
@@ -90,10 +87,22 @@ def check_deployments():
         assert total == int(row["all_verifiers"])
         assert total + int(row["helper"]) == int(row["including_helper_once"])
 
+    return deployments, shared
 
-check_deployments()
-writer = csv.writer(sys.stdout, lineterminator="\n")
-writer.writerow(["level", "entry", "n", "proxy_mean100", "proxy_mean1024",
-                 "proxy_min", "proxy_max", "max_required_forwarded", "probe", "successes"])
-for level in (44, 65, 87):
-    check_level(level)
+
+def budget_writer():
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(["level", "entry", "n", "proxy_mean100", "proxy_mean1024",
+                     "proxy_min", "proxy_max", "max_required_forwarded", "probe", "successes"])
+    return writer
+
+
+if __name__ == "__main__":
+    root = Path(sys.argv[1]) if len(sys.argv) > 1 else verity / "resultsV8"
+    check_deployments(root)
+    writer = budget_writer()
+    for level in (44, 65, 87):
+        v7 = verity / ("results" if level == 65 else "results4487")
+        paired = v7 if level == 65 else v7 / "paired" / str(level)
+        digest_file = v7 / ("digests.csv" if level == 65 else f"digests{level}.csv")
+        check_level(root, level, paired, digest_file, writer)

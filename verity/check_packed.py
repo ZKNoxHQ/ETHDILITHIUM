@@ -46,11 +46,32 @@ def reference(data, *, lifted=False):
     return lanes(coeffs)
 
 
+def check_store_offsets(code):
+    """Check that MSIZE equals the next Yul destination in the linked decoder."""
+    # The only operations accessing memory are these 64 aligned stores.
+    # The dispatcher uses only CALLDATASIZE, pushes, XOR and JUMPI.
+    i, stores = 0, 0
+    previous = b""
+    while i < len(code):
+        op = code[i]
+        end = i + 1 + (op - 0x5F if 0x60 <= op <= 0x7F else 0)
+        if op == 0x52:
+            assert previous == (b"\x59" if stores else b"\x60\x20"), i
+            stores += 1
+        else:
+            assert (0x5F <= op <= 0x9F or
+                    op in (1, 2, 3, 9, 0x16, 0x17, 0x18, 0x1C, 0x35, 0x50, 0x59)), (i, op)
+        previous = code[i:end]
+        i = end
+    assert i == len(code) and stores == 64
+
+
 def decoder_programs():
     code = bytes.fromhex((GEN / f"{NAME}.hex").read_text())
+    check_store_offsets(code)
     # Consume the norm flag left on the stack. A valid row returns 2048
     # bytes. A nonzero flag jumps over that return and yields uint256(1).
-    valid = bytes.fromhex("6108006010f3")
+    valid = bytes.fromhex("6108006020f3")
     invalid = bytes.fromhex("5b60015f5260205ff3")
     dest = len(code) + 4 + len(valid)
     suffix = b"\x61" + dest.to_bytes(2, "big") + b"\x57" + valid + invalid
@@ -106,7 +127,9 @@ def main():
     direct = install("31", decoder)
     compiled = install("32", yul)
     fused_code = embedded(f"ZKNOX_fused{LEVEL}.sol", f"FUSED{LEVEL}_CODE")
-    assert bytes.fromhex((GEN / f"{NAME}.hex").read_text()) in fused_code
+    prefix = bytes.fromhex((GEN / f"{NAME}.hex").read_text())
+    assert fused_code[:6] == b"\x36\x61" + (PREFIX + 32*BITS).to_bytes(2, "big") + b"\x18\x61"
+    assert fused_code[8:9+len(prefix)] == b"\x57" + prefix
     fused = install("33", fused_code)
     original = install("34", embedded("ZKNOX_forward65.sol", "FORWARD65_BOUNDED_CODE"))
 

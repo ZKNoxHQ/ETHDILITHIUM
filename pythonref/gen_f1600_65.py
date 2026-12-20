@@ -46,25 +46,38 @@ from gen_f1600_170 import (
 )
 
 
-def emit_grev(e):
-    # The selected differences have disjoint shifted copies. MUL by
-    # 1 + 2**s duplicates them before they are XORed into both halves.
-    for mask, shift in ((K8, 8), (K16, 16)):
-        e.dup(1)
-        e.dup(1)
-        e.shr(shift)
-        e.xor()
-        e.push(W256 ^ mask)
-        e.and_()
-        e.mul((1 << shift) + 1)
-        e.xor()
+def load_grev(e, addr):
+    # Read each 16-bit pair with its upper and lower bytes exchanged.
+    # The unaligned reads extend one byte past each end of the word.
+    # Both external bytes are masked, even if a neighbour was overwritten.
+    e.load(addr + 1)
+    e.push(K8)
+    e.and_()
+    e.load(addr - 1)
+    e.push(W256 ^ K8)
+    e.and_()
+    e.or_()
+    swap_halves(e)
+
+
+def swap_halves(e):
+    # Duplicate each 16-bit difference into its adjacent half using
+    # a multiplication with disjoint copies, then apply both with XOR.
+    e.dup(1)
+    e.dup(1)
+    e.shr(16)
+    e.xor()
+    e.push(W256 ^ K16)
+    e.and_()
+    e.mul(0x10001)
+    e.xor()
 
 
 class Packed(Base):
     """Cache repeated constants below the state, relative to its stack base."""
     base = 0
-    values = (160, 223, 215, 0x100000001, PAIR << 2, W256 ^ K32, M64, REP, M64 << 192, REP ^ W256,
-              W256 ^ (PAIR << 129), W256 ^ K16, M02, W256 ^ K8)
+    values = (160, 223, M64, W256 ^ K32, PAIR << 2, M64 << 128, K8, REP, M64 << 192,
+              W256 ^ K8, W256 ^ (PAIR << 129), REP ^ W256, W256 ^ K16, M02)
 
     def initialize(self):
         self.base = 0
@@ -85,36 +98,46 @@ class Packed(Base):
 
 # Absorb starts above the sentinel at [64,72). Squeeze may overwrite
 # that sentinel after the last round. The loop offset lives at [288,320).
-SCR = 72
+SCR = 80
 OFF_SLOT = 288
 order = 'geadcfb'
 perm = [list(reversed([d['lane'] for d in x['sublanes']])) for x in packed(order, 0)]
 
 
-def pack_sponge(e, n=17):
-    # Read the padded rate block and reverse bytes within each 32-bit half.
-    for k in range((n+3)//4):
-        e.load(SCR + 32*k)
-        emit_grev(e)
-        e.store(SCR + 32*k)
-    # XOR rate into recurring packed diagonal rows.
+def pack_sponge(e, n=17, start=0):
+    # Offset partial windows by one lane. The three suffixes handle
+    # [7,13), [3,7) and [0,3) on disjoint words. The last window starts
+    # at byte 72 and leaves the theta sentinel at [64,72) intact.
+    pad = 0 if n == 17 else 1
+    assert (start + pad) % 4 == 0 or start == 0
+    for k in range((start + pad) // 4, (n + pad + 3) // 4):
+        addr = SCR + 32*k - 8*pad
+        load_grev(e, addr)
+        e.store(addr)
+    # The G word uses only the low and third lanes. The other
+    # row-1 lanes live in F. Skip swaps on untouched stack words.
     for i, lanes in enumerate(perm):
-        j = 6-i
-        if all(lane >= n and lane != 16 for lane in lanes):
+        cells = [(t, lane) for t, lane in enumerate(lanes)
+                 if (i or t % 2) and (start <= lane < n or (lane == 16 and not start))]
+        if not cells:
             continue
+        j = 6 - i
         if j:
             e.swap(j)
-        for t, lane in enumerate(lanes):
-            # The G word uses only the low and third lanes, at bit
-            # offsets 0 and 128. The other row-1 lanes live in F.
-            if i == 0 and t in (0, 2):
-                continue
+        for t, lane in cells:
             if lane < n:
-                e.load(SCR + 8*(lane-t))
-                e.push(M64 << (192-64*t))
-                e.and_()
+                # The low cell can be taken from the high end of a
+                # shifted window. SHR avoids materializing a mask.
+                if t == 3:
+                    e.load(SCR + 8*lane)
+                    e.shr(192)
+                else:
+                    e.push(M64 << (192-64*t))
+                    e.load(SCR + 8*(lane-t))
+                    e.and_()
                 e.xor()
-            elif lane == 16:
+            else:
+                assert lane == 16 and not start
                 e.push(0x80 << (216-64*t))
                 e.xor()
         if j:
@@ -173,16 +196,14 @@ def build():
     e.dup(2)
     e.push(SCR)
     e.op(0x37, -3)
-    e.op(0x36, 1)
-    e.op(0x03, -1)
-    e.dup(1)
-    e.push(136)
-    e.op(0x11, -1)
-    e.jumpi("SHORT")
-    e.op(0x50, -1)
-    e.load(OFF_SLOT)
+    # Compare the next offset to calldata size while retaining it.
+    # A full block can commit that offset without a second memory read.
     e.push(136)
     e.op(0x01, -1)
+    e.dup(1)
+    e.op(0x36, 1)
+    e.op(0x10, -1)
+    e.jumpi("SHORT")
     e.store(OFF_SLOT)
     e.label("FULL")
     pack_sponge(e)
@@ -218,29 +239,37 @@ def build():
     e.push(0)
     e.op(0xF3, -2)
     e.h = e.base+7
-    # Extract the first 17 lanes from the packed diagonal words.
-    e.label('OUTPUT')
-    # Lanes 0..5 already occupy the low 64 bits of a packed word.
-    # Write lanes 15..0 in descending order. Each overlapping MSTORE
-    # overwrites the preceding three cells before they are filled.
-    for lane in reversed(range(16)):
-        t, k = next((t, lanes.index(lane)) for t, lanes in enumerate(perm) if lane in lanes and (t or lane not in (8, 9)))
-        e.copy(t)
-        e.shr((3-k)*64)
-        e.store(8*lane)
-    for i in range(5):
-        if i < 4:
-            e.load(24 + 32*i)
+    e.label("OUTPUT")
+    # Start on lane 6. Write lanes 5..0 from the low end of each
+    # packed word, then 7..16 from the high end. Overlapping MSTOREs
+    # touch only lanes that have yet to be filled.
+    e.copy(0)
+    e.store(64)
+    for lane in (*reversed(range(6)), *range(7, 17)):
+        t, k = next((t, ls.index(lane)) for t, ls in enumerate(perm) if lane in ls and (t or lane not in (8, 9)))
+        if lane == 16:
+            assert t == 6 and k == 0
         else:
-            assert perm[6][0] == 16
-            e.copy(6)
-        emit_grev(e)
-        e.store(24+32*i)
+            e.copy(t)
+        if lane < 6:
+            assert k == 3
+            e.store(8*lane)
+        else:
+            e.shl(64*k)
+            e.store(24 + 8*lane)
+    for i in range(5):
+        load_grev(e, 24 + 32*i)
+        e.store(24 + 32*i)
     e.push(136)
     e.push(24)
     e.op(0xF3, -2)
     e.h = e.base + 8
     e.label("SHORT")
+    # Remaining length = calldatasize - next offset + 136 modulo 2**256.
+    e.op(0x36, 1)
+    e.op(0x03, -1)
+    e.push(136)
+    e.op(0x01, -1)
     e.push(0)
     e.store(OFF_SLOT)
     e.dup(1)
@@ -249,39 +278,43 @@ def build():
     e.push(SCR)
     e.op(0x01, -1)
     e.op(0x53, -2)
-    # If padding fits in the first n lanes, the remaining lanes vanish
-    # except for the last padding bit. Skip the empty words in pack_sponge.
-    for n in (3, 7, 13):
-        e.dup(1)
-        e.push(8*n)
-        e.op(0x11, -1)
-        e.jumpi(f"LAST{n}")
-    e.load(SCR+104)
+    # Padded lengths select one of three packing suffixes. A complete
+    # last rate word uses the full packer with explicit terminal padding.
+    e.dup(1)
+    e.push(56)
+    e.op(0x11, -1)
+    e.jumpi("LAST7")
+    e.push(104)
+    e.op(0x11, -1)
+    e.jumpi("PACK13")
+    e.load(SCR + 104)
     e.push(0x80)
     e.xor()
-    e.store(SCR+104)
-    e.op(0x50, -1)
+    e.store(SCR + 104)
     e.jump("FULL")
-    for n in (3, 7, 13):
-        e.h = e.base+8
-        e.label(f"LAST{n}")
-        if n == 3:
-            # A multiple of the rate (including the 1088-byte final
-            # transcript on ML-DSA-87) absorbs only the two padding bits
-            # and the SHAKE domain. The rotated lanes are 0 and 16.
-            e.jumpi("PARTIAL3")
-            e.swap(5)
-            e.push(0x1f << 32)
-            e.xor()
-            e.swap(5)
-            e.push(0x80 << 216)
-            e.xor()
-            e.jump("R0")
-            e.label("PARTIAL3")
-        else:
-            e.op(0x50, -1)
-        pack_sponge(e, n)
-        e.jump('R0')
+    e.h = e.base + 8
+    e.label("LAST7")
+    e.dup(1)
+    e.push(24)
+    e.op(0x11, -1)
+    e.jumpi("LAST3")
+    e.op(0x50, -1)
+    e.jump("PACK7")
+    e.h = e.base + 8
+    e.label("LAST3")
+    e.jumpi("PACK3")
+    # Multiples of 136 require only padding in lanes 0 and 16.
+    e.swap(5)
+    e.push(0x1f << 32)
+    e.xor()
+    e.swap(5)
+    e.push(0x80 << 216)
+    e.xor()
+    e.jump("R0")
+    for n, start in ((13, 7), (7, 3), (3, 0)):
+        e.label(f"PACK{n}")
+        pack_sponge(e, n, start)
+    e.jump('R0')
     e.patch()
     return bytes(e.code), e.labels
 

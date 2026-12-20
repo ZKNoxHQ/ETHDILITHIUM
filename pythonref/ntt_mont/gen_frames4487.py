@@ -29,14 +29,19 @@ def check_headers(polys, suffix):
             ok := iszero({tree(checks)})"""
 
 
+def decoder(level):
+    # The first response and every following frame share the same copy.
+    # See Frames.noClobber for the bound on each preceding output.
+    body = Path(f"verity/generated/frames{level}.yul").read_text().rstrip()
+    return "// Place the last input at its output. Earlier writes leave unread frames intact.\n" + body
+
+
 def frame(rows, slots, width):
     """Emit straight-line calls for the hot path and the raw oracle adapter."""
     level = str(rows * 10 + slots - 1)
     prefix, row_bytes = (6, 576) if level == "44" else (4, 640)
     step = (slots - 1) * POLY
-    # Until a call returns, p holds that call's input. STATICCALL copies
-    # the argument bytes before writing the 3,080-byte result over them.
-    size = prefix + row_bytes
+    decode = decoder(level)
     text = f"""/// @dev The response starts after c-tilde. Its first {prefix} ignored input
 /// bytes are taken from the end of c-tilde. A norm failure returns a
 /// single word equal to one. Any other unexpected return is a helper error.
@@ -49,21 +54,7 @@ function _responses{level}(bytes calldata response, uint256 zs, address forward)
                 revert(28, 4)
             }}
         }}
-        function decode(first, src, kernel) -> valid {{
-"""
-    for i in range(slots-1):
-        text += f"""            {{
-                let p := add(first, {SPLIT*i})
-                calldatacopy(p, add(src, {row_bytes*i}), {size})
-                let success := staticcall(gas(), kernel, p, {size}, p, {SPLIT})
-                if iszero(and(success, eq(returndatasize(), {SPLIT}))) {{
-                    verifyMarker(success, p)
-                    leave
-                }}
-            }}
-"""
-    text += f"""            valid := 1
-        }}
+        {decode}
         ok := decode(zs, sub(response.offset, {prefix}), forward)
     }}
 }}
@@ -129,7 +120,15 @@ def update(path, body):
 
 
 if __name__ == "__main__":
-    files = []
+    verifier65 = Path("src/ZKNOX_dilithium65.sol")
+    host = verifier65.read_text()
+    start = host.index("function _responses65(")
+    left = host.index("        function decode(", start)
+    if "// Place the last input" in host[start:left]:
+        left = host.index("        // Place the last input", start)
+    right = host.index("        ok := decode", left)
+    verifier65.write_text(host[:left] + "        " + decoder("65") + "\n" + host[right:])
+    files = [verifier65]
     for suffix, rows, slots, width in [("", 4, 5, 192), ("87", 8, 8, 128)]:
         verifier = Path(f"src/ZKNOX_dilithium{suffix}.sol")
         packed = verifier.with_name(verifier.stem + "_core_packed.sol")

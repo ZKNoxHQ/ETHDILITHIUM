@@ -113,14 +113,15 @@ def product(n, j, odd):
     # The upper 64 bits may overlap the preceding pair. Multiplication,
     # addition and subtraction preserve congruence modulo 2**192.
     # DLN02 discards the entire overlap after accumulation.
-    push(j * 3080 + n * 48 + 24 * odd)
+    push(j * 3080 + n * 48 + 24 * odd, 2 if n >= 2 else 0)
     op(load, mul)
 
 
 def group(n):
-    # Pad the three twiddle literals to the same width so that the
-    # first 56 groups have identical instruction layouts.
-    width = 19 if n >= 8 else 0
+    # The first 62 groups share one template. Padding nonzero PUSH1
+    # immediates to PUSH2 costs no execution gas. Keep the final two
+    # groups literal so their two zero addresses still use PUSH0.
+    width = 19 if n >= 2 else 0
     for odd in (0, 1):
         # Reserve the moduli for y3 and y2 under the even and odd
         # products respectively. The last two MODs consume them.
@@ -153,7 +154,7 @@ def group(n):
     dup(2)
     dup("K0")
     op(mul, mod)
-    push(32 * n + 24)
+    push(32 * n + 24, 2 if n >= 2 else 0)
     op(store)
     dup("q")
     dup(4)
@@ -161,19 +162,19 @@ def group(n):
     op(mul)
     dup("shift128") if level == "87" else push(128)
     op(shr, mod)
-    push(32 * n + 16)
+    push(32 * n + 16, 2 if n >= 2 else 0)
     op(store)
     push(p2, width)
     op(mul)
     op(mod)
-    push(32 * n + 8)
+    push(32 * n + 8, 2 if n >= 2 else 0)
     op(store)
     push(p3, width)
     op(mul)
     dup("shift128") if level == "87" else push(128)
     op(shr)
     op(mod)
-    push(32 * n)
+    push(32 * n, 2 if n >= 2 else 0)
     op(store)
 
 
@@ -188,7 +189,7 @@ for k in ("DLN02", "DOFFE", "DME"):
 HEADER = len(code)
 for n in reversed(range(64)):
     group(n)
-    if level == "65" and n >= 8:
+    if level == "65" and n >= 2:
         assert HEADER == 109 and len(code) == HEADER + 254 * (64-n)
     assert h == len(fixed)
 # The 64 packed results now live in bytes [24,2072). Transform each block of
@@ -517,13 +518,31 @@ for block in reversed(range(8)):
     sum_pair(3, 7, 3)
     write(3)
     sum_pair("s1", "s0", 0)
-    difference(0, 4, 4, tw[0])
-    write(4)
-    sum_pair(0, 4, 0)
-    write(0)
     if not kept and block:
+        # Stack [root, column4, column0]. Store the sum first, then
+        # consume the cached twiddle directly on the last difference.
+        assert stack == [4, 0]
+        dup(1)
+        dup(3)
+        op(add)
+        put(offset)
+        op(sub, mul)
+        dup("hi")
+        op(band)
+        dup("max")
+        swap(1)
+        dup("Qshift")
+        op(9)
+        dup("lo")
+        op(band)
+        put(offset + 128)
+        stack.clear()
         del fixed["root"]
-        op(0x50)
+    else:
+        difference(0, 4, 4, tw[0])
+        write(4)
+        sum_pair(0, 4, 0)
+        write(0)
     assert not stack and h == len(fixed)
 
 # Exact signed products in the same order as the last octet of the
@@ -796,6 +815,19 @@ if level == "44":
                 assert ((k << bit & U) >> 208).bit_count() == 1
         reg("mask" + str(i), mask)
         reg("mult" + str(i), k)
+    # A wrapped value contributes 44 in the six-bit output. Scatter
+    # every wrap flag directly to those packed bits with a third
+    # multiplication. Check each single flag and the discarded carry
+    # bound so the upper 48 output bits combine without interference.
+    wraps = set()
+    for i, lane in enumerate(offsets):
+        v = int.from_bytes((44 << (6*i)).to_bytes(6, "little"), "big")
+        wraps.update(208 + bit - lane - 7 for bit in range(48) if v >> bit & 1)
+    wrap = sum(1 << shift for shift in wraps)
+    for i, lane in enumerate(offsets):
+        assert (wrap << (lane+7) & U) >> 208 == int.from_bytes((44 << (6*i)).to_bytes(6, "little"), "big")
+    assert sum((wrap << (lane+7)) % (1 << 208) for lane in offsets) < 1 << 208
+    reg("wrap", wrap)
     for i in range(32):
         dup("h")
         push(31 - i)
@@ -818,8 +850,7 @@ if level == "44":
             dup("lo7" if j else "hi7")
             op(band)
         # v = (((f-1) mod 88) XOR hint) + 1 in [1,88]. Only v=88
-        # sets bit 7 of v+40. Map that bit to 88 by multiplying by 11
-        # and shifting by 4, then XOR to clear just those lanes.
+        # sets bit 7 of v+40. XOR its packed correction after encoding.
         op(add, 0x18)
         dup("flags")
         op(add)
@@ -828,22 +859,21 @@ if level == "44":
         op(add)
         dup("128")
         op(band)
-        push(11)
+        dup("wrap")
         op(mul)
-        push(4)
-        op(shr, 0x18)
-        # Keep v for the second multiplication.
+        # [v, correction]. Keep v under the correction. SWAP2
+        # brings it back for the second multiplication.
         for j in range(2):
             if j == 0:
-                dup(j + 1)
+                dup(2)
             else:
-                swap(1)
+                swap(2)
             dup("mask" + str(j))
             op(band)
             dup("mult" + str(j))
             op(mul)
-            if j:
-                op(0x17)
+        # Products cover disjoint bits in the high 48-bit window.
+        op(0x18, 0x18)
         put(6 * i)
         assert h == len(fixed)
     push(192)
@@ -892,7 +922,7 @@ print(f"uint256 constant {name}_PHASE_END = {phase_end};")
 def matrix_seed(code):
     # Byte-for-byte reconstruction of the image from the same four
     # position lists used by the Verity constructor. Keep the final
-    # eight irregular groups and the rest of the schedule verbatim.
+    # two irregular groups and the rest of the schedule verbatim.
     # Identify the address and twiddle positions from the actual
     # instructions, independently of the offsets in the Lean emitter.
     stride = {"44": 230, "65": 254, "87": 300}[level]
@@ -915,7 +945,7 @@ def matrix_seed(code):
     for off in roots:
         template[off:off+3] = bytes(3)
     factors = bytearray()
-    for i in range(56):
+    for i in range(62):
         block = code[HEADER+stride*i:HEADER+stride*(i+1)]
         check = bytearray(template)
         for offsets, step in [(keys, 16*i-32*(i % 2)), (splits, 48*i), (outputs, 32*i)]:
@@ -927,7 +957,16 @@ def matrix_seed(code):
             factors.extend(block[off:off+3])
             check[off:off+3] = block[off:off+3]
         assert check == block, i
-    return code[:HEADER] + template + factors + code[HEADER+stride*56:]
+    # Interleave five 24-bit root pairs at a separation of 16 bytes,
+    # matching the PUSH19 payloads. The final pair fits after the gap.
+    packed = bytearray()
+    for i in range(0, len(factors), 36):
+        f = factors[i:i+36]
+        packed.extend(b"".join(f[j:j+3] for j in range(0, 30, 6)))
+        packed.append(0)
+        packed.extend(b"".join(f[j:j+3] for j in range(3, 30, 6)))
+        packed.extend(f[30:])
+    return code[:HEADER] + template + packed + code[HEADER+stride*62:]
 
 
 seed = matrix_seed(code)

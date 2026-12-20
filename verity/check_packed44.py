@@ -13,7 +13,7 @@ LANES = sum(1 << (64*i) for i in range(4))
 MOD = (1 << 256) - 1
 LOW, HIGH = 79, U - 79
 PRODUCT = re.compile(r"and\((mul(?:mod)?)\(and\(w,(0x[0-9a-f]+)\),(0x[0-9a-f]+)(?:,(0x[0-9a-f]+))?\),(0x[0-9a-f]+)\)")
-SHIFTS = (18, 0, 36)
+SHIFTS = (26, 0, 44)
 
 
 def bit_positions(n):
@@ -71,8 +71,8 @@ def check_scatter(line, count):
 
 def check_norm():
     # In the first field, the sum gets bias HIGH. On valid input it
-    # contributes carry 1, the difference borrow 0. Higher fields use
-    # HIGH-1 plus the incoming carry, so the same test applies per field.
+    # contributes carry 1, the difference borrow 0. The middle field begins after an
+    # eight-bit gap. The top field uses HIGH-1 plus the incoming carry.
     # For the first out-of-range field, the XOR bit at the next boundary
     # changes regardless of any higher fields, since their parities cancel.
     for f in range(U):
@@ -80,10 +80,10 @@ def check_norm():
         borrow = int(HIGH < f)
         assert bool(carry ^ borrow) == (LOW <= f <= HIGH)
     # Check the tail bias in isolation, including the two unoccupied slots.
-    hi = HIGH*(1+U+U**2)
-    tail = hi - U - U**2 + U**3 + 80*(U+U**2)
+    hi = HIGH*(1+2**26+2**44)
+    tail = hi + U - 2**44 + 2**62 + 80*(2**26+2**44)
     for f in range(U):
-        flags = ((f+tail) ^ (hi-f)) & (U+U**2+U**3)
+        flags = ((f+tail) ^ (hi-f)) & (U+2**44+2**62)
         assert (flags == 0) == (LOW <= f <= HIGH)
 
 
@@ -117,12 +117,12 @@ def main():
                 if SHIFTS[j]:
                     value = f"shr({SHIFTS[j]},fieldsZ)"
                 value = f"and({value},{(U-1)*LANES:#x})"
-            assert lines.pop(0) == f"mstore({16+32*k},sub({lift:#x},{value}))"
-        hi = HIGH*(1+U+U**2)
-        bias = hi-U-U**2+U**3 + (80*(U+U**2) if n == 4 else 0)
+            assert lines.pop(0) == f"mstore({32+32*k},sub({lift:#x},{value}))"
+        hi = HIGH*(1+2**26+2**44)
+        bias = hi+U-2**44+2**62 + (80*(2**26+2**44) if n == 4 else 0)
         assert lines.pop(0) == f"bad:=or(bad,xor(add(fieldsZ,{bias*LANES:#x}),sub({hi*LANES:#x},fieldsZ)))"
         assert lines.pop(0) == "}"
-    assert lines == [f"ifand(bad,{(U+U**2+U**3)*LANES:#x}){{", "mstore(0,1)", "return(0,32)", "}", "return(16,2048)"]
+    assert lines == [f"ifand(bad,{(U+2**44+2**62)*LANES:#x}){{", "mstore(0,1)", "return(0,32)", "}", "return(32,2048)"]
     check_norm()
     print("ML-DSA-44: all 4,608 bits mapped without carries, 64 lifted words, all 262,144 field and tail norm cases")
 
