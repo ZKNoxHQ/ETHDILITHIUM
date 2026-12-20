@@ -1,0 +1,4 @@
+ML-DSA-87 Lean output matches matrix image and phase suffix 24555 bytes bb1e6e5a9954f7aead170df3c4424615b7a2946c6140ff0979523c842a6f3e81
+First 256 stores end at 19233 inverse blocks at 19352 phase tail at 23508
+Deployed matrix exactly matches the complete Lean object
+18 EVM rows of 33088 bytes all consumed 46269 gas per row

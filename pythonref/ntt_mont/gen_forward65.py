@@ -31,11 +31,11 @@ def const(k):
 # Mode 3 keeps sums from scratch row zero until middle(0).
 # Exchange selected sums with the three most frequently used phase
 # constants. Keep all sums in DUP16 range until their last use.
-# Keep three differences. Immediate divisors release two registers
-# and make room for a third saved word and two fewer exchanges.
-KEPT = (6, 2, 0, 4, 7, 1, 3, 5)
-DIFFERENCES = (0, 1, 2)
-ROTATE = {2: "scale", 0: "high", 4: "low", 1: "scale", 3: "low", 5: "high"}
+# Keep three differences. This order keeps all 11 values in DUP16 range
+# even with a fourth q reserved before loading the last octet.
+KEPT = (0, 1, 4, 2, 7, 6, 5, 3)
+DIFFERENCES = (0, 4, 2)
+ROTATE = {0: "scale", 4: "low", 2: "high", 6: "scale", 5: "low", 3: "high"}
 Q = 8380417
 M = const("DOT_M32")
 ALL = (1 << 256) - 1
@@ -687,13 +687,12 @@ def middle(j, fast, lifted=False):
     # Before descending stores, mode 3 leaves A0 A2 q A1 A3 q B2
     # B0 q B3 B1, with all eight operands already scaled. A single
     # exchange moves A3 onto B3 and B1 beside A1. The next exchange
-    # does the same for A2 and B2. In rows 1..7, reserve a fourth q
-    # below A0 before loading any values. The last row needs the
-    # extra DUP slot for row inputs, so it still reserves q late.
+    # does the same for A2 and B2. Reserve the fourth q below A0 in
+    # every octet, including the final one loaded from the stack.
     if fast and fast != 3:
         reserve("q")
     for k in (0, 1):
-        if fast == 3 and (k or j >= 1):
+        if fast == 3:
             reserve("q")
         x(k)
         if fast and fast != 3:
@@ -832,9 +831,6 @@ def middle(j, fast, lifted=False):
         if fast == 3:
             if k >= 2:
                 swap((0, k))
-            if k == 0 and j == 0:
-                reserve("q")
-                swap(2)
             assert stack[-3] == "q" and set(stack[-2:]) == {(0, k), (1, k)}
         elif fast:
             swap((1, k))
@@ -900,9 +896,9 @@ def build(fast, *, lifted=False):
         # Keep the masks near the top. Deeply nested phases fall
         # back to immediate constants when DUP16 cannot reach them.
         if fast == 3:
-            reg("high", ALL ^ M)
-            reg("low", M)
             reg("scale", Q << 192)
+            reg("low", M)
+            reg("high", ALL ^ M)
         else:
             reg("q", Q)
             reg("all", ALL)

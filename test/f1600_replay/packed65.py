@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Replay both SHAKE and raw entries of the shared V18 SHAKE helper."""
+"""Replay both SHAKE and raw entries of the shared V19 SHAKE helper."""
 
 import hashlib
 from pathlib import Path
@@ -22,7 +22,7 @@ def load(tag):
     assert len(code) <= 24576
     print(tag, len(code), 'runtime bytes, Keccak-256', keccak(code).hex())
     init = b'\x61' + len(code).to_bytes(2, 'big') + bytes.fromhex('8061000b5f395ff3') + code
-    if tag in ('65_v17', '65'):
+    if tag in ('65_v18', '65'):
         fixture = (ROOT / f'test/f1600_{tag}_init.hex').read_bytes()
         assert fixture == check_output([sys.executable, '-B', ROOT / f'pythonref/gen_f1600_{tag}.py', '--init'])
         init = bytes.fromhex(fixture.decode())
@@ -46,9 +46,9 @@ def load(tag):
 
 
 def main():
-    old, new = load('65_v17'), load('65')
-    assert keccak(old).hex() == '550a3625f89d1b760cdf66220ad55b3a6b2d575a4a6f7d8d547c30edf8baa977'
-    assert keccak(new).hex() == '30fabad0f5439e268ef2af338d92c011f1f06d8ee57fd3de9e61e4f937b75d54'
+    old, new = load('65_v18'), load('65')
+    assert keccak(old).hex() == '30fabad0f5439e268ef2af338d92c011f1f06d8ee57fd3de9e61e4f937b75d54'
+    assert keccak(new).hex() == 'c69faed3ed8e270143efe806daf014dc27b24c5387db460c945a5af7511cb946'
     vm = pyrevm.EVM(spec_id='CANCUN')
     addresses = ['0x' + x * 20 for x in ('11', '22', '33')]
     for target, code in zip(addresses, (old, new)):

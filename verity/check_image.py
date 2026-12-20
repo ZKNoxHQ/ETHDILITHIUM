@@ -14,7 +14,7 @@ import pyrevm
 
 ROOT = Path(__file__).resolve().parents[1]
 level = int(sys.argv[1]) if __name__ == "__main__" and len(sys.argv)>1 else 65
-head, stride = {44: (111,228), 65: (111,252), 87: (111,300)}[level]
+head, stride = {44: (111,228), 65: (111,252), 87: (111,299)}[level]
 end = head + 62*stride
 suffix = "" if level == 65 else str(level)
 SOL = (ROOT / f"src/ZKNOX_matrix{level}.sol").read_text()
@@ -69,7 +69,7 @@ def program(inplace):
     # Test the original disjoint layout as well as constructor aliasing.
     # In the latter the seed tail extends beyond the emitted runtime.
     size = const("SIZE")
-    saved = 6 * (328 - 104) if level == 87 else 5 * (334 - 104)
+    saved = 6 * (327 - 104) if level == 87 else 5 * (334 - 104)
     saved += 26*59 if level == 44 else (0 if level == 87 else 12*43)
     gap = (const("BLOCK_BYTES") + 63) & ~31
     assert const("BLOCK_BYTES") == 62 * stride + saved
@@ -184,7 +184,7 @@ def verify_inverse(seed, expected, run):
     # by their value instead of assuming offsets in the output template.
     start = head + stride + 31*37
     prefix = int.from_bytes(seed[start:start+2], "big")
-    block, record, constants = (328 if level == 87 else 334), 104, 13
+    block, record, constants = (327 if level == 87 else 334), 104, 13
     assert prefix >= block
     src, dst = start + 2 + prefix, end + prefix
     assert seed[start+2:src] == expected[end:dst]

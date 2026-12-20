@@ -32,7 +32,39 @@ theorem separate (cells hints : BitVec 16) (carry : BitVec 1) :
 #print axioms separate
 
 def masks := (List.range 8).map fun i => ("m" ++ toString i, 31 * lanes <<< (59 - 8*i))
-def factor := 2^196 + 2^136 + 2^60 + 1
+def factor := 2^196 + 2^124 + 2^72 + 1
+
+/-- The swapped lanes place all 16 nibbles in the same leading bytes
+    as the V18 multiplier applied to the unpermuted lanes. -/
+theorem packPermutation (a b c d : BitVec 64) :
+    let mask := BitVec.ofNat 256 (30 * flags)
+    let prev := BitVec.ofNat 256 (2^196 + 2^136 + 2^60 + 1)
+    (((d ++ b ++ c ++ a) &&& mask) * BitVec.ofNat 256 factor) >>> 192 =
+      (((d ++ c ++ b ++ a) &&& mask) * prev) >>> 192 := by
+  have h : BitVec.ofNat 256 (30 * flags) =
+      0x00f000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f0#256 := by decide
+  rw [h]
+  unfold factor
+  bv_decide
+
+private def exchange (x : BitVec 256) (m : BitVec 256) (d : Nat) :=
+  x ^^^ (((x ^^^ (x >>> d)) &&& m) * (((1 : BitVec 256) <<< d) + 1))
+
+/-- The first two new exchanges reverse the two high address bits
+    and the two low ones. The middle four bits are unchanged. -/
+theorem hintPermutation (x : BitVec 256) :
+    let old := exchange (exchange x 0xcccccccccccccccccccccccccccccccc 126)
+      0xaaaaaaaaaaaaaaaa0000000000000000aaaaaaaaaaaaaaaa 63
+    let fresh := exchange (exchange x 0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 127)
+      0xcccccccccccccccc0000000000000000cccccccccccccccc 62
+    let lo := exchange old 0x2222222222222222222222222222222222222222222222222222222222222222 1
+    fresh = lo.extractLsb' 192 64 ++ lo.extractLsb' 64 64 ++
+      lo.extractLsb' 128 64 ++ lo.extractLsb' 0 64 := by
+  unfold exchange
+  bv_decide
+
+#print axioms packPermutation
+#print axioms hintPermutation
 
 def corrected (i : Nat) : Except String E := do
   let mut pairs := []
@@ -45,7 +77,7 @@ def corrected (i : Nat) : Except String E := do
     pairs := pairs ++ [p]
   let [a,b,c,d] := pairs | throw "bad grouping"
   let cells := YulExpr.call "add" [.call "add" [a,b], .call "add" [c,d]]
-  let pos := 4*(1-i%2) + i/2
+  let pos := 4*(1-i%2) + 2*((i/2)%2) + i/4
   let bits := YulExpr.ident "bits"
   let aligned := if pos == 3 then bits else if pos > 3 then
       YulExpr.call "shr" [.lit (pos-3),bits] else YulExpr.call "shl" [.lit (3-pos),bits]
@@ -60,35 +92,47 @@ def build : Except String (List S × String) := do
   let mut code ← push (31 * lanes <<< 59)
   for j in [1:8] do
     unless (31 * lanes <<< 59) >>> (8*j) == (masks[j]!).2 do throw "bad mask"
-    code := code ++ "8060081c"
+    code := code ++ (← if j >= 5 then push (masks[j]!).2 else pure "8060081c")
   -- The shorter inverse leaves enough room for a direct hint literal.
   -- Reuse the Yul value instead of dividing and multiplying on each row.
   code := code ++ (← push factor) ++ (← push (30*flags)) ++ (← push (257*flags))
   ast := ast ++ [.let_ "bits" (.call "calldataload" [.lit 24640])]
   code := code ++ (← push 24640) ++ "35"
-  let transpose := ((← matrixTail).drop 8).take 4
+  -- The inverse consumes the lane order 0,2,1,3. Transpose the
+  -- address bits of the hints accordingly. The low two bits of
+  -- the aligned word are reversed too, as accounted for in pos.
+  let mut transpose : List S := []
+  for (a,b,inv) in [(128,1,false),(64,2,false),(32,8,true),(16,4,true)] do
+    let dist := if inv then a+b else a-b
+    let mask := (List.range 256).foldl (fun acc i =>
+      if i &&& a == 0 && ((i &&& b != 0) != inv) then acc + 2^i else acc) 0
+    unless mask &&& (mask <<< dist) == 0 && mask <<< dist < 2^256 do
+      throw "overlapping transpose"
+    let x ← inlineWord MLDSA65.Phase65.exchange_model
+      [.ident "bits", .lit dist, .hex mask, .hex (2^dist+1)]
+    transpose := transpose ++ [.assign "bits" x]
   for s in transpose do
     let .assign "bits" (.call "xor" [.ident "bits",rhs]) := s | throw "bad exchange"
     code := code ++ (← stackExpr names 0 rhs) ++ "18"
   ast := ast ++ transpose
-  for i in [0:8] do
-    let first ← corrected i
-    let name := "pair" ++ toString i
-    let dst := 32*(i/2)+8*(i%2)
-    ast := ast ++ [.let_ name first, .exprStmt (.call "mstore"
-      [.lit dst,pack (.call "shr" [.lit 8,.ident name])])]
-    -- Keep each corrected word until the two leading stores complete.
-    code := code ++ (← stackExpr names (i%2) first) ++ "8060081c" ++
-      (← stackExpr names (i%2+2) (.ident "keep")) ++ "16" ++
-      (← stackExpr names (i%2+2) (.ident "pack")) ++ "02" ++ (← push dst) ++ "52"
-    if i%2 == 1 then
-      code := code ++ "90"
-      for j in [0,1] do
-        let target := dst + 8*(1+j)
-        ast := ast ++ [.exprStmt (.call "mstore"
-          [.lit target,pack (.ident ("pair" ++ toString (i-1+j)))])]
-        code := code ++ (← stackExpr names (2-j) (.ident "keep")) ++ "16" ++
-          (← stackExpr names (2-j) (.ident "pack")) ++ "02" ++ (← push target) ++ "52"
+  for block in [0:4] do
+    -- Evaluate the second pair first. Both words then sit in the
+    -- order consumed by the trailing stores, with no SWAP.
+    for p in [1,0] do
+      let i := 2*block + p
+      let first ← corrected i
+      ast := ast ++ [.let_ ("pair" ++ toString i) first]
+      code := code ++ (← stackExpr names (1-p) first)
+    for k in [0:4] do
+      let name := "pair" ++ toString (2*block+k%2)
+      let dst := 32*block+8*k
+      let value := if k < 2 then YulExpr.call "shr" [.lit 8,.ident name] else .ident name
+      ast := ast ++ [.exprStmt (.call "mstore" [.lit dst,pack value])]
+      if k < 2 then
+        code := code ++ byteHex (0x80+k) ++ "60081c"
+      let depth := if k < 2 then 3 else 4-k
+      code := code ++ (← stackExpr names depth (.ident "keep")) ++ "16" ++
+        (← stackExpr names depth (.ident "pack")) ++ "02" ++ (← push dst) ++ "52"
   return (ast ++ [.exprStmt (.call "return" [.lit 0,.lit 128])],code ++ "60805ff3")
 
 def generate : IO Unit := do

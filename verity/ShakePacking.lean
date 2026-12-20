@@ -183,4 +183,50 @@ theorem squeezeWindows : ∀ i : Fin 17,
   decide
 
 #print axioms squeezeWindows
+
+-- V19 stores each 32-byte reversed word in an independent slot.
+-- The phase repeats every four blocks because 17 = 1 mod 4.
+private def blockSlot (b j : Nat) : Nat :=
+  [[160, 72, 120, 216, 320], [320, 160, 72, 120, 288],
+   [288, 160, 72, 120, 320], [320, 160, 72, 216, 120]][b % 4]![j]!
+
+-- None of the five windows alias. The theta sentinel at 64..71
+-- survives, and any split window uses the spill from preservedWindow.
+theorem distinctSlots : ∀ (b : Fin 8) (i j : Fin 5),
+    let x := blockSlot b.val i.val
+    let y := blockSlot b.val j.val
+    let w := 17*b.val / 4 + i.val
+    72 ≤ x ∧ x + 32 ≤ 352 ∧
+    (i ≠ j → x + 32 ≤ y ∨ y + 32 ≤ x) ∧
+    (4*w < 17*b.val ∨ 17*b.val+13 < 4*w → x = spill w) := by
+  decide
+
+-- In phase zero, MLOAD(96) supplies slots 0 and 3 of F.
+-- MLOAD(240) supplies slot 0 of A. The other lanes are zero on
+-- entry or explicitly cleared at 104 and 248 before block four.
+theorem phaseZeroGaps : ∀ (b : Fin 2) (j : Fin 5),
+    let slot := blockSlot (4*b.val)
+    slot 1 + 24 = 96 ∧ slot 2 = 120 ∧ slot 3 + 24 = 240 ∧
+    (slot j.val + 32 ≤ 104 ∨ 120 ≤ slot j.val) ∧
+    (slot j.val + 32 ≤ 248 ∨ 272 ≤ slot j.val) := by
+  decide
+
+-- A load shared by two slots is equivalent to independent XORs
+-- even when the unselected lanes contain arbitrary other data.
+theorem pairedXor (a x : Word) (i j : Fin 4) (h : i ≠ j) :
+    let lane := fun (t : Fin 4) => 0xffffffffffffffff#256 <<< (192 - 64*t.val)
+    a ^^^ (x &&& (lane i ||| lane j)) =
+      (a ^^^ (x &&& lane i)) ^^^ (x &&& lane j) := by
+  have separate : ∀ (u v : Fin 4), u ≠ v →
+      (0xffffffffffffffff#256 <<< (192 - 64*u.val)) &&&
+      (0xffffffffffffffff#256 <<< (192 - 64*v.val)) = 0 := by decide
+  generalize he : (0xffffffffffffffff#256 <<< (192 - 64*i.val)) = u
+  generalize hf : (0xffffffffffffffff#256 <<< (192 - 64*j.val)) = v
+  have huv := separate i j h
+  rw [he, hf] at huv
+  bv_decide
+
+#print axioms distinctSlots
+#print axioms phaseZeroGaps
+#print axioms pairedXor
 end MLDSA.ShakePacking

@@ -53,10 +53,10 @@ def load_grev(e, addr):
     # Select bytes from the two windows using their masked difference,
     # leaving a stack slot for a repeated rho multiplier.
     e.load(addr - 1)
-    e.dup(1)
+    e.push(K8)
+    e.dup(2)
     e.load(addr + 1)
     e.xor()
-    e.push(K8)
     e.and_()
     e.xor()
     swap_halves(e)
@@ -98,7 +98,7 @@ def swap_halves(e):
 class Packed(Base):
     """Cache repeated constants below the state, relative to its stack base."""
     base = 0
-    values = (PAIR << 2, M64 << 128, K8, W256 ^ K16,
+    values = (PAIR << 2, M64 << 128, K8, REP, W256 ^ K16,
               M64 << 192, REP ^ W256, W256 ^ (PAIR << 129), M02)
 
     def initialize(self):
@@ -206,14 +206,27 @@ def block_words(e, block):
     # of the next block. Keep it above the permutation workspace.
     start = 17 * block
 
+    # Spacing the reversed windows brings two lanes of a state
+    # word into a single MLOAD. Bytes 288 and 320 hold the split
+    # windows that must survive the round scratch writes.
+    slots_by_phase = (
+        (160, 72, 120, 216, 320),
+        (320, 160, 72, 120, 288),
+        (288, 160, 72, 120, 320),
+        (320, 160, 72, 216, 120),
+    )
+    starts = slots_by_phase[block % 4]
+    if block == 4:
+        # The phase-zero loads at 96 (lanes 7 and 8) and 240 (lane 15)
+        # use fresh memory in block zero. Restore just their zero gaps
+        # on the only repeat of that phase, before writing the windows.
+        for addr in (104, 248):
+            e.push(0)
+            e.store(addr)
+
     def address(lane):
-        # The partial head and tail windows alternate above the core.
-        # Interior words are consumed before the next permutation.
-        word, slot = divmod(start + lane, 4)
-        head = 4*word - start
-        if head < 0 or head > 13:
-            return 288 + 32*((word // 4) % 2) + 8*slot
-        return SCR + 8*lane
+        index, slot = divmod(block % 4 + lane, 4)
+        return starts[index] + 8*slot
 
     pending = set(range((start + 3)//4, (start + 20)//4))
     # The first block builds the initial stack in order. Later blocks
@@ -226,48 +239,57 @@ def block_words(e, block):
     order = orders[block % 4] if block else range(7)
     assert sorted(order) == list(range(7))
     for i in order:
-        if block and i != 6:
-            e.swap(6-i)
+        if block and i != 5:
+            e.swap((5-i) % 7)
         first = not block
         # In block four, F can consume lane 6 directly before lane 7
         # forces the window into memory. The XOR order is immaterial.
         slots = (2, 0, 1, 3) if block == 4 and i == 5 else range(4)
+        windows = {}
         for t in slots:
             lane = perm[i][t]
             if (i == 0 and t % 2 == 0) or lane > 16:
                 continue
-            word, slot = divmod(start + lane, 4)
-            addr = address(lane)
-            # A matching slot or a high-to-low extraction can use the
-            # just-read word directly, keeping a copy for later lanes.
-            direct = word in pending and (slot == t or (slot == 0 and t == 3))
-            if word in pending:
-                pending.remove(word)
-                read_grev(e, 32*word)
-                if direct:
-                    e.dup(1)
-                e.store(addr - 8*slot)
-            if t == 3 and not (direct and slot == 3):
+            windows.setdefault(address(lane) - 8*t, []).append((t, lane))
+        for at, cells in windows.items():
+            direct = False
+            bare = block % 4 == 0 and at in (96, 240)
+            if bare:
+                assert cells == ([(0, 7), (3, 8)] if at == 96 else [(0, 15)])
+            for t, lane in cells:
+                word, slot = divmod(start + lane, 4)
+                if word in pending:
+                    pending.remove(word)
+                    direct = not bare and len(cells) == 1 and (slot == t or (slot == 0 and t == 3))
+                    read_grev(e, 32*word)
+                    if direct:
+                        e.dup(1)
+                    e.store(address(lane) - 8*slot)
+            if bare:
+                e.load(at)
+            elif len(cells) == 1 and t == 3 and not (direct and slot == 3):
                 if not direct:
-                    e.load(addr)
+                    e.load(at + 24)
                 e.shr(192)
             else:
-                e.push(M64 << (192 - 64*t))
+                e.push(sum(M64 << (192 - 64*t) for t, _ in cells))
                 if not direct:
-                    e.load(addr - 8*t)
+                    e.load(at)
                 e.and_()
             if not first:
                 e.xor()
             first = False
-        if block and i != 6:
-            e.swap(6-i)
+        if block and i != 5:
+            e.swap((5-i) % 7)
     assert not pending
 
 
 def continuation(e, block, target):
+    # The return jump put B below G, leaving F on top. Absorb in
+    # this order to keep the cached byte masks within DUP16 reach.
+    block_words(e, block)
     e.push_label(target)
     e.swap(7)
-    block_words(e, block)
     e.jump("R0")
 
 
@@ -276,9 +298,16 @@ def fresh(e, n, direct=False):
     # a zero state. Only the low and third lanes of G are live.
     assert n in (7, 8, 12, 13, 17)
     pad = 1 if n == 7 else 0
+    if direct:
+        # On the 98-byte path one load supplies lanes 7 and 8 and
+        # another supplies lanes 11 and 0. For the 64-byte path zero
+        # gaps isolate lanes 0, 4 and 7 without shifts or masks.
+        assert n in (8, 12)
+        starts = (160, 72, 120) if n == 12 else (160, 104)
     for i in range((n + 3) // 4):
         addr = SCR + 32*i - 8*pad
         if direct:
+            addr = starts[i]
             read_grev(e, 32*i)
         else:
             load_grev(e, addr)
@@ -288,7 +317,24 @@ def fresh(e, n, direct=False):
         for t, lane in enumerate(lanes):
             if (not i and t % 2 == 0) or lane >= n:
                 continue
-            if lane == 16:
+            if direct:
+                if n == 12 and lane in (8, 0):
+                    continue
+                addr = starts[lane // 4] + (lane % 4)*8 - 8*t
+                if n == 12 and lane == 11:
+                    e.load(addr)
+                    e.push(M02)
+                    e.and_()
+                elif (n == 12 and lane == 7) or (n == 8 and lane in (0, 4, 7)):
+                    e.load(addr)
+                elif t == 3:
+                    e.load(addr + 24)
+                    e.shr(192)
+                else:
+                    e.load(addr)
+                    e.push(M64 << (192 - 64*t))
+                    e.and_()
+            elif lane == 16:
                 e.load(SCR + 8*lane)
                 assert not direct
             elif t == 3:
@@ -658,13 +704,15 @@ def build():
     e.h = e.base - 1
     e.push_label("OUTPUT")
     read_grev(e, 0)
-    e.store(SCR)
+    e.store(104)
     e.push(0)
     for lane in (0, 1, -1, 3, -2, 2):
         if lane < 0:
             e.push(0 if lane == -2 else 0x1f << 32)
+        elif lane == 0:
+            e.load(80)
         else:
-            e.load(SCR + 8*lane)
+            e.load(104 + 8*lane)
             e.shr(192)
     e.push(1 << 223)
     e.or_()
@@ -678,14 +726,16 @@ def build():
     e.h = e.base - 1
     e.label("SHORT48")
     e.push_label("OUTPUT")
-    for addr in (SCR, SCR + 32):
-        read_grev(e, addr - SCR)
+    for i, addr in enumerate((160, 104)):
+        read_grev(e, 32*i)
         e.store(addr)
     for lane in (5, 0, 1, 4, 3, 6, 2):
         if lane == 6:
             e.push(0x1f << 96)
+        elif lane in (0, 4):
+            e.load(136 if lane == 0 else 80)
         else:
-            e.load(SCR + 8*lane)
+            e.load((160, 104)[lane // 4] + (lane % 4)*8)
             e.shr(192)
             if lane == 5:
                 e.push(0x1f << 160)

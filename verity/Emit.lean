@@ -507,20 +507,20 @@ theorem inverseSpace (g extra : Nat) (hg : 1 ≤ g) :
     334 ≤ gap ∧ gap + 104 - 334 = (g - 1) * 230 + 31 * 37 + extra := by
   omega
 
-/-- The level-87 bulk inverse leaves all four sums below the products.
+/-- The level-87 bulk inverse defers the last sum until after both pairs.
     SWAP3 pairs both odd columns. No exchange follows the first pair. -/
-theorem inversePairs87 {α : Type} (s0 s1 s2 s3 c1 c3 c5 c7 : α) (tail : List α) :
-    let paired := inverseSwap 3 (c5 :: c7 :: c1 :: c3 :: s3 :: s2 :: s1 :: s0 :: tail)
+theorem inversePairs87 {α : Type} (s0 s1 s2 x3 y3 c1 c3 c5 c7 : α) (tail : List α) :
+    let paired := inverseSwap 3 (c5 :: c7 :: c1 :: c3 :: y3 :: x3 :: s2 :: s1 :: s0 :: tail)
     paired.take 2 = [c3,c7] ∧
-    paired.drop 2 = c1 :: c5 :: s3 :: s2 :: s1 :: s0 :: tail := by
+    paired.drop 2 = c1 :: c5 :: y3 :: x3 :: s2 :: s1 :: s0 :: tail := by
   exact ⟨rfl, rfl⟩
 
 #print axioms inversePairs87
 
-/-- The shorter level-87 schedule needs 224 bytes per block. -/
+/-- The shorter level-87 schedule needs 223 bytes per block. -/
 theorem inverseSpace87 (g extra : Nat) (hg : 1 ≤ g) :
-    let gap := g * 224 + 31 * 37 + extra
-    328 ≤ gap ∧ gap + 104 - 328 = (g - 1) * 224 + 31 * 37 + extra := by
+    let gap := g * 223 + 31 * 37 + extra
+    327 ≤ gap ∧ gap + 104 - 327 = (g - 1) * 223 + 31 * 37 + extra := by
   omega
 
 /-- The second word of a 43-byte packing row overwrites 21 bytes in
@@ -585,17 +585,17 @@ def phaseTail (is44 : Bool) : List S := Id.run do
     .for_ [] (.call "lt" [.ident "rows",.ident "limit"]) [.assign "rows" (offset "rows" width)] body,
     .exprStmt (.call "mcopy" [.ident "limit",.ident "recordPtr",.lit rest])]
 
-/-- The first stored block (328 bytes on 87, 334 elsewhere) is the relocation template.
+/-- The first stored block (327 bytes on 87, 334 elsewhere) is the relocation template.
     Replace sixteen high address bytes and thirteen PUSH8 operands
     from one 104-byte record per additional block. The two live
     blocks on 44 and 65 use the original separate reductions. -/
 def inverseTail (stop : Nat) : List S := Id.run do
-  let width := if stop == 0 then 328 else 334
+  let width := if stop == 0 then 327 else 334
   let addresses := if stop == 0 then
-    [11,17,21,27,31,41,111,121,204,209,225,230,271,303,313,325]
+    [11,17,21,27,31,35,45,115,202,207,223,228,270,302,312,324]
     else [11,17,23,33,103,109,115,125,209,214,231,236,277,309,319,331]
   let roots := if stop == 0 then
-    [2,52,63,81,92,132,143,161,172,243,254,275,286]
+    [2,56,67,85,96,130,141,159,170,242,253,274,285]
     else [2,44,55,73,84,136,147,165,176,249,260,281,292]
   let mut body : List S := [.exprStmt (.call "mcopy"
     [.ident "dst",.call "sub" [.ident "dst",.lit width],.lit width])]
@@ -674,15 +674,12 @@ theorem row4Bias : (row4Offset * 0x92e0bb0900ca2087) % (2^256) = (2^33)*lanes :=
 -- MLOAD leaves the live bias below the word. At the end of each run
 -- ADD consumes the bias directly, so no bias survives into the NTT.
 def challengeLift : Except String (List S × String) := do
-  -- Both lane biases share a single literal. Preserve q in all
-  -- four lanes while consuming 7q, then shift it left by eleven.
-  let mut code ← push (8380417*lanes)
+  -- Emit each full bias once to avoid scaling the first two in the EVM.
+  let mut code := ""
   let mut body := []
   for (start,stop,bias) in [(0,8,7*8380417*lanes), (8,24,2048*8380417*lanes),
                             (32,34,row4Offset)] do
-    if start == 0 then code := code ++ "80600702"
-    else if start == 8 then code := code ++ "600b1b"
-    else code := code ++ (← push bias)
+    code := code ++ (← push bias)
     for i in [start:stop] do
       let p := 32*(i+1)
       let addr ← push p

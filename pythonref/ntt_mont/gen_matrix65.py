@@ -122,6 +122,56 @@ def group(n):
     # immediates to PUSH2 costs no execution gas. Keep the final two
     # groups literal so their two zero addresses still use PUSH0.
     width = 19 if n >= 2 else 0
+    if level == "87":
+        # The two lane-index bits are transposed through the inverse.
+        # Pair y0 with y2 and y1 with y3 so ADD and SUB consume E,O
+        # without an intervening SWAP, including on unrestricted rows.
+        dup("q")
+        for odd in (1, 0):
+            product(n, cols-1, odd)
+            dup("DOFFE")
+            op(sub)
+            for j in range(cols-1):
+                product(n, j, odd)
+                op(add)
+            dup("DLN02")
+            op(band)
+        p1, p2, p3 = [
+            (x >> (32 * (n % 4))) & const("DMP") for x in words[96 + 3 * (n // 4) : 99 + 3 * (n // 4)]
+        ]
+        dup("q")
+        dup(3)
+        dup(3)
+        op(add)
+        # [q, o, e, q, s]. Complete the even pair.
+        dup("q")
+        dup(2)
+        dup("K0")
+        op(mul,mod)
+        push(32 * n + 24, 2 if n >= 2 else 0)
+        op(store)
+        push(p2,width)
+        op(mul,mod)
+        push(32 * n + 16, 2 if n >= 2 else 0)
+        op(store)
+        # [q, o, e]. Consume both accumulators directly.
+        dup("DBIAS")
+        op(add,sub)
+        dup("q")
+        dup(2)
+        push(p1,width)
+        op(mul)
+        dup("shift128")
+        op(shr,mod)
+        push(32 * n + 8, 2 if n >= 2 else 0)
+        op(store)
+        push(p3,width)
+        op(mul)
+        dup("shift128")
+        op(shr,mod)
+        push(32 * n, 2 if n >= 2 else 0)
+        op(store)
+        return
     for odd in (0, 1):
         # Reserve the moduli for y3 and y2 under the even and odd
         # products respectively. The last two MODs consume them.
@@ -224,7 +274,7 @@ else:
     dup("lo")
     op(0x19)
     live("hi")
-    reg_shift("Qshift", "q", 192, True)
+    reg("Qshift", Q << 192)
 stack = []
 
 
@@ -403,19 +453,28 @@ for block in reversed(range(8)):
             dup("lo")
             op(band)
         def pair(i):
-            # At 87 load all four left inputs first. Each sum replaces
-            # its left input and stays below both pairs of products.
+            # At 87 keep the three sums and the last two originals
+            # below both pairs of products.
             if kept:
                 left(i)
                 left(i + 1)
             elif not i:
                 for j in range(4):
                     left(j)
+                # Keep the fourth pair intact below the products.
+                # Its sum will consume both originals with one ADD.
+                right(3)
             for k in (0, 1):
                 if k:
                     dup("max")
+                if not kept and i + k == 3:
+                    # [s0,s1,s2,x3,y3,3,1,d2,max]
+                    dup(5)
+                    dup(7)
+                    op(sub)
+                    continue
                 right(i + k)
-                depth = (3 if kept else 5) + k
+                depth = (3 if kept else 6) + k
                 dup(depth)
                 dup(2)
                 op(add)
@@ -423,6 +482,9 @@ for block in reversed(range(8)):
                 op(sub)
             if kept:
                 del stack[-4:]
+            elif i:
+                del stack[-1]
+                stack[2] = "s2"
             else:
                 del stack[-2:]
                 stack[i:i+2] = [f"s{i}", f"s{i+1}"]
@@ -456,12 +518,12 @@ for block in reversed(range(8)):
         # Pair the two products of columns 3 and 7 before columns
         # 1 and 5. Each difference goes straight to memory, then
         # ADD consumes the adjacent operands. At 87 SWAP3 alone
-        # makes both pairs adjacent above the four undisturbed sums.
+        # makes both pairs adjacent above the untouched summands.
         if kept:
             assert stack == ["s0", "s1", 3, 1, "s2", "s3", 7, 5]
             schedule = ((3, (3, 5)), (1, (2,)))
         else:
-            assert stack == ["s0", "s1", "s2", "s3", 3, 1, 7, 5]
+            assert stack == ["s0", "s1", "s2", "x3", "y3", 3, 1, 7, 5]
             schedule = ((3, (3,)), (1, ()))
         for n, moves in schedule:
             for depth in moves:
@@ -469,19 +531,32 @@ for block in reversed(range(8)):
                 stack[-1], stack[-depth - 1] = stack[-depth - 1], stack[-1]
             assert stack[-2:] == [n + 4, n]
             dup("max")
-            dup(3)
-            if n == 3:
-                dup("lift2" if kept else "lift6")
+            if n == 3 and not kept:
+                # The extra live word puts 6q at DUP16. Subtract it
+                # from the right term first. The EVM word ring gives
+                # left - (right - 6q) = (left + 6q) - right.
+                dup("lift6")
                 dup(4)
-                op(add)
+                op(sub)
+                dup(3)
             else:
                 dup(3)
+                if n == 3:
+                    dup("lift2")
+                    dup(4)
+                    op(add)
+                else:
+                    dup(3)
             op(sub)
             twiddle(tw[0])
             put(offset + 32 * (n + 4))
             op(add)
             put(offset + 32 * n)
             del stack[-2:]
+        if not kept:
+            assert stack[-2:] == ["x3", "y3"]
+            op(add)
+            stack[-2:] = ["s3"]
         assert stack == ["s0", "s1", "s2", "s3"], stack
         # Leave all four sums in place. The last two differences
         # feed columns 2 and 6, then the original sums feed 0 and 4.
@@ -1031,10 +1106,22 @@ else:
     tail = bytes.fromhex((SRC.parent / "verity/generated" / filename).read_text())
     assert phase_end == len(code) and tail.endswith(bytes.fromhex("60805ff3"))
     code.extend(tail)
+if level == "87":
+    # The emitter above is an independent byte-for-byte regression oracle.
+    # Only the Lean image and link map feed the deployed level-87 contract.
+    direct = SRC.parent / "verity/generated"
+    runtime = bytearray.fromhex((direct / "matrix87.hex").read_text())
+    layout = tuple(map(int, (direct / "matrix87.map").read_text().split()))
+    if runtime != code or layout != (inverse_start, phase_end):
+        raise ValueError("Direct87 disagrees with the Python reference or its offsets")
+    code = runtime
+    inverse_start, phase_end = layout
 assert len(code) <= 24576, len(code)
 print(
     "// SPDX-License-Identifier: MIT\n// Copyright (C) 2026 - ZKNOX\n// Generated by pythonref/ntt_mont/gen_matrix65.py.\npragma solidity ^0.8.25;"
 )
+if level == "87":
+    print("// Runtime assembled by verity/Direct87.lean")
 name = "MATRIX" + level
 print("bytes constant " + name + '_CODE = hex"' + code.hex() + '";')
 
@@ -1054,7 +1141,7 @@ def matrix_seed(code):
     # two irregular groups verbatim, then fold the regular inverse blocks.
     # Identify the address and twiddle positions from the actual
     # instructions, independently of the offsets in the Lean emitter.
-    stride = {"44": 228, "65": 252, "87": 300}[level]
+    stride = {"44": 228, "65": 252, "87": 299}[level]
     template = bytearray(code[HEADER:HEADER+stride])
     loads, outputs, roots = [], [], []
     pc = 0
@@ -1099,9 +1186,9 @@ def matrix_seed(code):
     # five or six. Replace high address bytes and PUSH8 constants.
     start = HEADER + 62 * stride
     if level == "87":
-        width, record = 328, 104
-        addresses = (11, 17, 21, 27, 31, 41, 111, 121, 204, 209, 225, 230, 271, 303, 313, 325)
-        roots = (2, 52, 63, 81, 92, 132, 143, 161, 172, 243, 254, 275, 286)
+        width, record = 327, 104
+        addresses = (11, 17, 21, 27, 31, 35, 45, 115, 202, 207, 223, 228, 270, 302, 312, 324)
+        roots = (2, 56, 67, 85, 96, 130, 141, 159, 170, 242, 253, 274, 285)
     else:
         width, record = 334, 104
         addresses = (11, 17, 23, 33, 103, 109, 115, 125, 209, 214, 231, 236, 277, 309, 319, 331)

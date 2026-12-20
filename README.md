@@ -1,6 +1,6 @@
 # ETHDILITHIUM
 
-**ML-DSA-44, 65 and 87 · Noble 0.5.4 verification** — [V18 results for all three levels](verity/V18.md) · [V17](verity/V17.md) · [V16](verity/V16.md) · [V15](verity/V15.md) · [V14](verity/V14.md) · [V13](verity/V13.md) · [V12](verity/V12.md) · [V11](verity/V11.md) · [V10](verity/V10.md) · [V9](verity/V9.md) · [V8](verity/V8.md) · [V7 ML-DSA-65 Verity kernels and measurements](verity/README.md) · [ML-DSA-44 and 87 Verity port](verity/MLDSA4487.md) · [Earlier validation for all levels](bench/mldsa/validation/README.md) · [Lean 4 proofs and assumptions](formal/README.md) · [Benchmark instructions](bench/mldsa/README.md).
+**ML-DSA-44, 65 and 87 · Noble 0.5.4 verification** — [V19 results for all three levels](verity/V19.md) · [V18](verity/V18.md) · [V17](verity/V17.md) · [V16](verity/V16.md) · [V15](verity/V15.md) · [V14](verity/V14.md) · [V13](verity/V13.md) · [V12](verity/V12.md) · [V11](verity/V11.md) · [V10](verity/V10.md) · [V9](verity/V9.md) · [V8](verity/V8.md) · [V7 ML-DSA-65 Verity kernels and measurements](verity/README.md) · [ML-DSA-44 and 87 Verity port](verity/MLDSA4487.md) · [Earlier validation for all levels](bench/mldsa/validation/README.md) · [Lean 4 proofs and assumptions](formal/README.md) · [Benchmark instructions](bench/mldsa/README.md).
 
 The final challenge is compared byte for byte. The Lean theorem relates two executable models. A separate differential suite checks the original Noble verifier and the deployed EVM code. The [independent oracle tests](bench/mldsa/README.md#independent-oracle-tests) also compare 312 cases with the Python FIPS 204 implementation. Run `bash formal/check.sh` to check the proofs and built-in fixtures.
 
@@ -43,19 +43,15 @@ The repo contains a solidity verifier and a python signer.
 make bench
 ```
 
-Mean cold execution gas for 100 signed 32-byte digests with `verify(bytes,bytes32,bytes)` on Solidity 0.8.30, via IR, Osaka, one million optimizer runs. This excludes the transaction base cost, calldata and the transaction floor. V17 at `9ccc3f8` is the reference.
+Mean cold execution gas for 100 signed 32-byte digests with `verify(bytes,bytes32,bytes)` on Solidity 0.8.30, via IR, Osaka, one million optimizer runs. This excludes the transaction base cost, calldata and the transaction floor. V18 at `8120c57` is the reference.
 
-| Verifier | V17 direct | V18 direct | V17 via ERC-1967 | V18 via ERC-1967 | Saved per call |
+| Verifier | V18 direct | V19 direct | V18 via ERC-1967 | V19 via ERC-1967 | Saved per call |
 |---|---:|---:|---:|---:|---:|
-| ML-DSA-44 | 467,766.78 | 467,655.78 | 478,072.78 | 477,961.78 | 111.00 |
-| ML-DSA-65 | 570,917.31 | 570,806.31 | 586,780.31 | 586,669.31 | 111.00 |
-| ML-DSA-87 | 793,264.96 | 792,584.96 | 821,640.96 | 820,960.96 | 680.00 |
+| ML-DSA-44 | 467,655.78 | 467,467.78 | 477,961.78 | 477,773.78 | 188 |
+| ML-DSA-65 | 570,806.31 | 570,606.31 | 586,669.31 | 586,469.31 | 200 |
+| ML-DSA-87 | 792,584.96 | 790,308.96 | 820,960.96 | 818,684.96 | 2,276 |
 
-Against the upstream test branch at `87a400f`, V18 reduces the ML-DSA-87 proxy mean from 828,657.68 to 820,960.96 gas. The [V18 report](verity/V18.md) covers the direct upgrade from that commit, benchmarks with the installed SHAKE helper, the expanded oracle tests, transaction receipts and [gas by stage](verity/resultsV18/profile.csv). The 800,000 gas proxy target remains open.
-
-The largest measured [minimum gas to forward](verity/resultsV18/budgets.csv) to the proxy on 1,124 wallet examples per level was 488,474, 598,903 and 837,769 respectively. Nested calls retain gas under EIP-150. Including 4,096 additional signatures per level, [ML-DSA-65](verity/resultsV18/extras/forwarding65.log) passed 5,220 of 5,220 wallet calls at 599,999 gas forwarded. [ML-DSA-87](verity/resultsV18/extras/forwarding87.log) passed all 5,220 at 839,999 and none at 799,999. These sample maxima depend on the proxy and inputs.
-
-[Deploying all three implementations](verity/resultsV18/shared.csv) with two kernels each and one new shared SHAKE helper costs 36,678,240 gas, compared with 36,681,712 in V17. With SHAKE V18 already installed at the [benchmark address](verity/resultsV18/deployment.csv), the three implementations cost 10,423,729, 10,731,537 and 11,803,018 gas respectively.
+[Direct87.lean](verity/Direct87.lean) generates the entire ML-DSA-87 matrix runtime directly as EVM bytecode. The [V19 report](verity/V19.md) covers the upgrade, [forwarding limits](verity/resultsV19/targets.csv), [deployment costs](verity/resultsV19/shared.csv) and [contributions by stage](verity/resultsV19/profile.csv). The ML-DSA-87 proxy mean remains 18,684.96 gas above 800,000.
 
 See [the reproduction commands](bench/mldsa/README.md) for paired execution and receipt measurements. `make bench` measures a Solidity caller and individual test inputs.
 
@@ -79,11 +75,11 @@ for code deposit) and pass its address to each new verifier. Existing verifiers
 remain bound to their original helper. See [proofs and measurements](test/f1600_replay/README.md)
 and DECISIONS.md ADR-015.
 
-For V18 at all three levels, run a dry deployment of the [17,864-byte helper](script/DeployF1600Helper65.s.sol) with
+For V19 at all three levels, run a dry deployment of the [17,310-byte helper](script/DeployF1600Helper65.s.sol) with
 `forge script script/DeployF1600Helper65.s.sol:Script_Deploy_F1600_Helper65 --ffi`.
 Supply its deployed address as the same single constructor argument.
 The [generator](pythonref/gen_f1600_65.py) reproduces the [runtime](test/f1600_65.hex) and the [compressed creation code](test/f1600_65_init.hex).
-All three levels still accept the original shared helper, V7, V8, V9, V10, V11, V12, V15, V16 and V17. ML-DSA-65 also accepts V6. Each implementation checks the specific code hash it selected at creation.
+All three levels still accept the original shared helper, V7, V8, V9, V10, V11, V12, V15, V16, V17 and V18. ML-DSA-65 also accepts V6. Each implementation checks the specific code hash it selected at creation.
 
 Dilithium is an implementation of the NIST standardized signature scheme, where the public key is expanded in order to save computations.
 ETHDilithium is an alternative version with a cheaper hash function. Precomputations in the public key has been done in order to accelerate the verification. 
@@ -102,7 +98,7 @@ the SSTORE2 blob of ETHDilithium). The verifier runtime is 4,673 bytes.
 ## ML-DSA-65
 `src/ZKNOX_dilithium65.sol` verifies ML-DSA-65 (FIPS 204, k = 6, l = 5, tau = 49,
 gamma1 = 2^19, gamma2 = (q-1)/32, omega = 55, 3309-byte signatures) with the
-same 4x64-bit lane layout as ML-DSA-44 and a choice of eight SHAKE256 helpers.
+same 4x64-bit lane layout as ML-DSA-44 and a choice of thirteen SHAKE256 helpers.
 `src/ZKNOX_fused65.sol` contains the Verity response decoder linked to the
 forward NTT. The internal arithmetic references include
 `src/ZKNOX_dilithium65_core_dot.sol` (20-bit z decode by rotations, five-column

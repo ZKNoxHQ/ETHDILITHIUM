@@ -4,7 +4,9 @@ Run python bench/mldsa/matrix_equivalence.py original/src/ZKNOX_matrix44.sol
 for ML-DSA-44. Replace 44 with 65 or 87 to check those levels.
 
 Compare all dot instructions up to calldata relocation and reuse of the
-constant 128. This check assumes overlapping split loads have the same low
+constant 128. When the V19 level-87 schedule swaps the middle two
+lanes, compare all 256 reduced expressions with the former image after
+the corresponding permutation. This check assumes overlapping split loads have the same low
 192 bits and that the masked product ignores the upper 64 bits.
 Then assume 64 arbitrary words after its 256 overlapping stores. Check
 that the phase bias is included once for both legacy and compact inputs.
@@ -126,6 +128,41 @@ def dot_stage(code, compact, slots, cached_shift):
     return pc, ops, [(value, ()) for value in stack]
 
 
+def dot_words(ops):
+    """Symbolically execute the normalized prefix up to all 256 MSTOREs.
+
+    The canonical inputs are words at relocated calldata offsets. Retain
+    every nonlinear operation, including MOD and SHR, as an opaque atom.
+    ADD, SUB and constant multiplication normalize in the EVM word ring.
+    Each result is reduced modulo q and hence fits in the surviving low
+    eight bytes of its overlapping store. Store order must be descending.
+    """
+    stack, words = [], []
+    for i, (op, *args) in enumerate(ops):
+        if op == "push":
+            stack.append((args[0], ()))
+        elif op == 0x35:
+            stack.append(atom("load", literal(stack.pop())))
+        elif 0x80 <= op <= 0x8F:
+            stack.append(stack[0x7F-op])
+        elif 0x90 <= op <= 0x9F:
+            j = 0x8E - op
+            stack[j], stack[-1] = stack[-1], stack[j]
+        elif op == 0x52:
+            assert ops[i-2] == (6,) and ops[i-1][0] == "push"
+            assert literal(stack.pop()) == 8*(255-len(words))
+            words.append(stack.pop())
+        else:
+            assert op in (1, 2, 3, 6, 0x16, 0x1C)
+            x, y = stack.pop(), stack.pop()
+            if op == 6:
+                assert literal(y) == 8380417
+            stack.append(node(op, x, y))
+        assert len(stack) < 1024
+    assert len(words) == 256 and len(stack) == 6 and all(not terms for _, terms in stack)
+    return words
+
+
 def evaluate(path, level):
     slots = level % 10 + 1
     source = path.read_text()
@@ -139,6 +176,9 @@ def evaluate(path, level):
     assert code[start] == 0x61 and code[start + 3] == 0x35
     first = int.from_bytes(code[start + 1:start + 3], "big")
     key_offset = 1056 * (slots - 1) + 1008
+    # The transposed schedule begins with the odd key, four bytes earlier.
+    if level == 87 and first == slots*3080 + key_offset - 4:
+        first += 4
     compact = {slots * 3080: True, slots * 4096: False}[first - key_offset]
     pc, dot, stack = dot_stage(code, compact, slots, cached_shift)
     assert pc < end
@@ -242,9 +282,16 @@ if __name__ == "__main__":
     new_dot, current, compact = evaluate(Path(f"src/ZKNOX_matrix{level}.sol"), level)
     assert compact
     expected_bias = 0 if prior_compact else BIAS
-    assert prior_dot == new_dot, "unexpected change to dot-stage arithmetic"
+    if level == 87 and prior_dot != new_dot:
+        old, new = map(dot_words, (prior_dot, new_dot))
+        for i, word in enumerate(new):
+            j = (i & ~3) + (0, 2, 1, 3)[i % 4]
+            assert word == old[j], ("unexpected dot expression", i, j)
+        print("OK: 256 equivalent dot expressions with lanes 1 and 2 transposed")
+    else:
+        assert prior_dot == new_dot, "unexpected change to dot-stage arithmetic"
     count = (level % 10 + 1) * 128
-    print(f"OK: ML-DSA-{level} normalized dot instructions ({count} splits, {count} key loads)")
+    print(f"OK: ML-DSA-{level} normalized dot checks ({count} splits, {count} key loads)")
     ids = {v: k for k, v in atoms.items()}
     projected = 0
     for offset, (before, terms) in previous.items():

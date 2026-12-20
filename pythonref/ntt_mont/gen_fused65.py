@@ -61,18 +61,22 @@ def link(packed, ntt, level="65"):
     # take 128 bytes of draws or the raw 2048-byte refill.
     size = {"44": 582, "65": 644, "87": 644}[level]
     # Decode straight into NTT scratch. A rejected row returns the word 1.
-    reject = bytes.fromhex("60015f5260205ff3")
-    entry = 9 + len(packed) + 5 + len(reject)
+    # Valid responses fall through without an ISZERO. The lone
+    # challenge per verification jumps back to this same transform.
+    reject = bytes.fromhex("5b60015f5260205ff3")
+    transform = 9 + len(packed) + 4
+    invalid = transform + 1 + len(ntt)
+    entry = invalid + len(reject)
     # Dispatch hint records on the non-response branch only.
     frame = {"44": 116, "65": 93, "87": 115}[level]
     body = memory_input(ntt)
     raw = challenge(entry + 8, "" if level == "65" else level)
-    hints = entry + len(raw) + 8 + 1 + len(body)
+    hints = entry + len(raw) + 8 + 4
     raw = raw[:1] + bytes((0x36, 0x60, frame, 0x14)) + push2(hints) + b"\x57" + raw[1:]
     header = b"\x36" + push2(size) + b"\x18" + push2(entry) + b"\x57"
-    check = b"\x15" + push2(entry + len(raw)) + b"\x57"
+    check = push2(invalid) + b"\x57"
     hint = hint_code(hints) if level == "65" else hint_code4487(hints, level)
-    code = header + packed + check + reject + raw + b"\x5b" + body + hint
+    code = header + packed + check + b"\x5b" + body + reject + raw + push2(transform) + b"\x56" + hint
     assert len(code) <= 24576, (level, len(code))
     return code
 

@@ -79,7 +79,7 @@ if baseline in ARCHIVED:
 elif level == 65 and os.getenv("MLDSA65_BASE_V6") == "1":
     print("Previous implementation uses V6 SHAKE", keccak(helpers[20000][1]).hex())
 if packed:
-    label = helper_mode().upper() if helper_mode() in ARCHIVED else "V18"
+    label = helper_mode().upper() if helper_mode() in ARCHIVED else "V19"
     print(f"Current implementation uses {label} SHAKE", keccak(helpers[20001][1]).hex())
 assert helpers[20000][0] != helpers[20001][0] or helpers[20000][1] == helpers[20001][1]
 evm = pyrevm.EVM(spec_id="CANCUN")
@@ -104,11 +104,24 @@ def audit_kernel(code, *, prefix=False):
         assert code[4:6] == bytes.fromhex("1861")
         assert int.from_bytes(code[2:4], "big") == (582 if level == 44 else 644)
         raw = int.from_bytes(code[6:8], "big")
-        shared = int.from_bytes(code[raw-11:raw-9], "big")
         assert code[8] == 0x57
-        decoder = code[9:raw-13]
-        assert code[raw-13:raw-11] == b"\x15\x61"
-        assert code[raw-9:raw+1] == bytes.fromhex("5760015f5260205ff35b")
+        # V19 falls through into the NTT on success. A rejected response
+        # jumps over the NTT and the challenge jumps back to its entry.
+        fallthrough = code[raw-9:raw+1] == bytes.fromhex("5b60015f5260205ff35b")
+        if fallthrough:
+            end = int.from_bytes(code[raw+6:raw+8], "big")
+            shared = end-4
+            assert code[shared] == 0x61 and code[end-1] == 0x56
+            start = int.from_bytes(code[shared+1:shared+3], "big")
+            assert 13 < start < raw-9 < raw+8 < shared < end < len(code)
+            assert code[start-4:start+1] == b"\x61" + (raw-9).to_bytes(2, "big") + b"\x57\x5b"
+            decoder = code[9:start-4]
+            ntt = code[start+1:raw-9]
+        else:
+            shared = int.from_bytes(code[raw-11:raw-9], "big")
+            decoder = code[9:raw-13]
+            assert code[raw-13:raw-11] == b"\x15\x61"
+            assert code[raw-9:raw+1] == bytes.fromhex("5760015f5260205ff35b")
         lanes = sum(1 << (64*i) for i in range(4))
         expected = bytearray()
         sliced = False
@@ -218,9 +231,9 @@ def audit_kernel(code, *, prefix=False):
             # V10 consumes the last copy of each bias and uses minimal PUSH widths.
             for lo, hi, bias in [(0, 8, lanes*8380417*7), (8, 24, lanes*8380417*2048),
                                  (32, 34, ((lanes << 33)*pow(0x92E0BB0900CA2087, -1, 1 << 256)) % (1 << 256))]:
-                if shifted and lo == 0:
+                if not fallthrough and shifted and lo == 0:
                     expected += literal(lanes*8380417) + dup(1) + literal(7) + b"\x02"
-                elif shifted and lo == 8:
+                elif not fallthrough and shifted and lo == 8:
                     expected += literal(11) + b"\x1b"
                 else:
                     expected += literal(bias)
@@ -244,7 +257,12 @@ def audit_kernel(code, *, prefix=False):
                 expected += (b"\x61" + (32*i+base).to_bytes(2, "big") + bytes.fromhex("51810161")
                              + (32*i + base*inplace).to_bytes(2, "big") + b"\x52")
         tail = "5b" if inplace else "6103006105106105005e5b" if packed_draws else "610500610300610300375b"
-        assert code[raw+1:shared+1] == expected + bytes.fromhex(tail)
+        if fallthrough:
+            assert lift and shifted and sliced and inplace
+            assert code[raw+1:shared] == expected
+        else:
+            assert code[raw+1:shared+1] == expected + bytes.fromhex(tail)
+            ntt = code[shared+1:]
         # A success leaves constant registers below the NTT stack. On
         # rejection we return 1. The raw entry has two live bias words.
         # Packed draws also leave width, two batch words and row-4 bias.
@@ -258,7 +276,7 @@ def audit_kernel(code, *, prefix=False):
             if sliced:
                 live -= 1 if level == 87 else 2  # Each short batch consumes its samples.
         peak = max(peak, height + 1, live + 3,
-                   max(live, height - 1) + audit_kernel(code[shared+1:]))
+                   max(live, height - 1) + audit_kernel(ntt))
         assert peak <= 1024
         return peak
 

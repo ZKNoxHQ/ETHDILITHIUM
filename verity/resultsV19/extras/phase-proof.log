@@ -1,0 +1,14 @@
+'Phase87.byteStep' depends on axioms: [propext, Classical.choice, Quot.sound, byteStep._native.bv_decide.ax_1_5]
+'Phase87.separate' depends on axioms: [propext, Classical.choice, Quot.sound, separate._native.bv_decide.ax_1_5]
+'Phase87.packPermutation' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ packPermutation._native.bv_decide.ax_1_5]
+'Phase87.hintPermutation' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ hintPermutation._native.bv_decide.ax_1_5]
+'Direct87.restoreLane' depends on axioms: [propext, Quot.sound]
+'Direct87.reassociate' depends on axioms: [propext, Quot.sound]
+'Direct87.undoScale' does not depend on any axioms
+Direct87: 24555 bytes, peak 46 words, 46066 gas excluding memory

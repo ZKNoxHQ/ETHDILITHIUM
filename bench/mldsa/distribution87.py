@@ -40,11 +40,13 @@ def compare(current, previous, baseline="V17", latest="V18"):
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
-    current = Path(sys.argv[1]) if len(sys.argv) > 1 else verity / "resultsV18"
+    current = Path(sys.argv[1]) if len(sys.argv) > 1 else verity / "resultsV19"
     with (current / "profile.csv").open() as stream:
         columns = next(csv.reader(stream))
     if columns[2:4] == ["v16_mean", "v17_mean"]:
         compare(current, verity / "resultsV16", "V16", "V17")
+    elif columns[2:4] == ["v18_mean", "v19_mean"]:
+        compare(current, verity / "resultsV18", "V18", "V19")
     else:
         assert columns[2:4] == ["v17_mean", "v18_mean"]
         compare(current, verity / "resultsV17")

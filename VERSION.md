@@ -1,6 +1,12 @@
 # VERSION.md — changelog
 
-## [unreleased] — 2026-12-20 — Verity V18 et tests de production
+## [unreleased] — 2026-12-20 — Verity V19 et génération directe du bytecode de la matrice ML-DSA-87
+
+[Direct87.lean](verity/Direct87.lean) assemble les 24 555 octets du noyau matriciel ML-DSA-87. La disposition des coefficients, la transformée inverse et la correction des indices économisent 2 016 gas. La transformée avant et SHAKE apportent 260 gas supplémentaires. La vérification à froid via ERC-1967 coûte en moyenne 818 684,96 gas sur 100 condensats signés. La cible de 800 000 gas reste à atteindre.
+
+Les anciens modules SHAKE restent compatibles. Le [rapport V19](verity/V19.md) détaille les mesures et la portée des preuves locales.
+
+## [8120c57] — 2026-12-20 — Verity V18 et tests de production
 
 La V18 intègre le commit `87a400f` de `mldsa-verity`. Les 19 nouveaux tests couvrent les trois niveaux. Le test des modules SHAKE compare désormais les 12 versions acceptées au niveau 65 et les 11 acceptées aux niveaux 44 et 87.
 

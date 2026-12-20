@@ -4,22 +4,24 @@ All three parameter sets fuse hint decoding, response decoding, norm checks and 
 
 ## Measuring this revision
 
-The [V18 report](../../verity/V18.md) lists dependencies, gas totals and coverage. The paired replay compares all three levels with `9ccc3f8`, using identical inputs directly and through a minimal ERC-1967 proxy on Osaka. It checks all four ABIs and storage layouts, receipts, warm calls and forwarding limits. It uses `referenceV17/src` from the ZIP or the baseline Git commit. The optional positional arguments are a baseline checkout or Git ref and an output path.
+The [V19 report](../../verity/V19.md) lists dependencies, gas totals and coverage. The paired replay compares all three levels with `8120c57`, using identical inputs directly and through a minimal ERC-1967 proxy on Osaka. It checks all four ABIs and storage layouts, receipts, warm calls and forwarding limits. It uses `referenceV18/src` from the ZIP or the baseline Git commit. The optional positional arguments are a baseline checkout or Git ref and an output path.
 
 ```bash
-base=9ccc3f8e1633654249bc42562a13aba1f8c83883
-if [ -d referenceV17/src ]; then base=referenceV17; fi
-MLDSA65_PACKED=1 bash bench/mldsa/replay_all.sh --v18 "$base" out/v18
-MLDSA65_PACKED=v17 bash bench/mldsa/replay_all.sh --v18 "$base" out/v18/reuse
-python bench/mldsa/check_v18.py out/v18 | cmp - verity/resultsV18/budgets.csv
-python bench/mldsa/targets.py out/v18 | cmp - verity/resultsV18/targets.csv
-python bench/mldsa/distribution87.py out/v18 | cmp - verity/resultsV18/distribution87.csv
-python bench/mldsa/segments87.py | cmp - verity/resultsV18/segments87.csv
+base=8120c5720e82289d7ddfc09293fdb65915dc96ae
+if [ -d referenceV18/src ]; then base=referenceV18; fi
+MLDSA65_PACKED=1 bash bench/mldsa/replay_all.sh --v19 "$base" out/v19
+MLDSA65_PACKED=v18 bash bench/mldsa/replay_all.sh --v19 "$base" out/v19/reuse
+python bench/mldsa/check_v19.py out/v19 | cmp - verity/resultsV19/budgets.csv
+python bench/mldsa/targets.py out/v19 | cmp - verity/resultsV19/targets.csv
+python bench/mldsa/distribution87.py out/v19 | cmp - verity/resultsV19/distribution87.csv
+python bench/mldsa/segments87.py | cmp - verity/resultsV19/segments87.csv
 ```
 
-The V18 replay with the latest helper also uses Anvil call traces for [stage attribution](../../verity/resultsV18/profile.csv). Each verification starts cold. The host column includes memory expansion, account access and call overhead.
+The V19 replay with the latest helper also uses Anvil call traces for [stage attribution](../../verity/resultsV19/profile.csv). Each verification starts cold. The host column includes memory expansion, account access and call overhead.
 
 ### Specialized verification kernels
+
+[Direct87.lean](../../verity/Direct87.lean) assembles the ML-DSA-87 matrix runtime. The [release notes](../../verity/V19.md) explain the phase link, the independent bytecode check and the cold gas figures.
 
 - ML-DSA-44 decodes 18-bit fields and uses beta 78. ML-DSA-65 and 87 decode 20-bit fields with beta 196 and 120 respectively. A valid row produces a 3,080-byte compact transform. The original 44 decoder stays in the ETHDilithium path.
 - SampleInBall consumes 39, 49 or 60 draws. The challenge path retains full sponge refills. The hint parser consumes a 32-byte ignored prefix and returns 4, 6 or 8 masks.
@@ -30,11 +32,11 @@ The V18 replay with the latest helper also uses Anvil call traces for [stage att
 
 | Parameter set | Contract | Expanded key, bytes | Signature, bytes | Matrix runtime, bytes | Initcode with argument, bytes |
 |---|---|---:|---:|---:|---:|
-| ML-DSA-44 | [ZKNOX_dilithium](../../src/ZKNOX_dilithium.sol) | 21,216 | 2,420 | 23,239 | 25,580 |
-| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 23,622 | 26,730 |
-| ML-DSA-87 | [ZKNOX_dilithium87](../../src/ZKNOX_dilithium87.sol) | 67,680 | 4,627 | 24,538 | 29,292 |
+| ML-DSA-44 | [ZKNOX_dilithium](../../src/ZKNOX_dilithium.sol) | 21,216 | 2,420 | 23,239 | 25,587 |
+| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 23,622 | 26,770 |
+| ML-DSA-87 | [ZKNOX_dilithium87](../../src/ZKNOX_dilithium87.sol) | 67,680 | 4,627 | 24,555 | 29,468 |
 
-Pass the Keccak-f[1600] helper address as the only constructor argument. The V18 replay uses the new V18 SHAKE helper. Use `MLDSA65_PACKED=v17` to reuse V17. All three verifiers also accept V16, V15, V12, V11, V10, V9, V8, V7 and the original helper. Level 65 also supports V6. Each verifier deploys its matrix kernel followed by a fused kernel of 21,084, 21,539 or 24,135 bytes respectively. Both kernels are reconstructed from compressed templates. The ML-DSA-87 matrix runtime has 38 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
+Pass the Keccak-f[1600] helper address as the only constructor argument. The V19 replay uses the new V19 SHAKE helper. Use `MLDSA65_PACKED=v18` to reuse V18. All three verifiers also accept V17, V16, V15, V12, V11, V10, V9, V8, V7 and the original helper. Level 65 also supports V6. Each verifier deploys its matrix kernel followed by a fused kernel of 21,037, 21,492 or 24,088 bytes respectively. Both kernels are reconstructed from compressed templates. The ML-DSA-87 matrix runtime has 21 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
 
 Both verify overloads, setKey and the storage layout are unchanged. Deploy the new implementation through its constructor to populate the immutable addresses. Check any implementation codehash allowlist and test the wallet's own upgrade authorization. ETHDilithium retains its original response decoder. The gas comparison covers the three FIPS verifiers.
 
@@ -58,7 +60,7 @@ forge test -vv
 
 ## Upgrade from the upstream oracle commit
 
-Run `bash bench/mldsa/upgrade_87a400f.sh` to check a single upgrade from `87a400fc5c7561210e7436224762e9fc82953232` with the original V12 helper and with V18. The [paired results](../../verity/V18.md) separate execution gas from transaction receipts. The script compares four ABIs and storage layouts, checks exact return and revert data, and replays 335 calls per level directly and through ERC-1967.
+Run `bash bench/mldsa/upgrade_87a400f.sh` to check a single upgrade from `87a400fc5c7561210e7436224762e9fc82953232` with the original V12 helper and with V19. The [paired results](../../verity/V19.md) separate execution gas from transaction receipts. The script compares four ABIs and storage layouts, checks exact return and revert data, and replays 335 calls per level directly and through ERC-1967.
 
 ## Independent oracle tests
 
