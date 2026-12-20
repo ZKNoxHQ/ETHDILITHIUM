@@ -121,4 +121,37 @@ theorem rateLane16 (left right : Octet) (data : BitVec 64) (nextBlock : BitVec 1
 
 #print axioms calldataStart
 #print axioms rateLane16
+
+-- The 17 rate lanes can intersect five 4-lane words. A word straddling
+-- a permutation must be kept above the workspace, at 288 or 320.
+private def blockWord (b i : Nat) := (17*b+i)/4
+private def spill (w : Nat) := 288 + 32*((w/4)%2)
+
+theorem readWindow (b i : Nat) (hi : i < 17) :
+    let w := blockWord b i
+    w < (17*b+20)/4 ∧
+    (w < (17*b+3)/4 ↔ 4*w < 17*b) ∧
+    32*w + 8*((17*b+i)%4) = 136*b + 8*i := by
+  unfold blockWord
+  omega
+
+-- A partial head is exactly the previous partial tail. The next tail
+-- goes to a different word even when the head has yet to be consumed.
+theorem preservedWindow : ∀ (b : Fin 7) (i : Fin 17),
+    let x := b.val
+    let w := blockWord (x+1) i.val
+    4*w < 17*(x+1) →
+    w = blockWord x 16 ∧ 17*x+13 < 4*w ∧
+    288 ≤ spill w ∧ spill w + 32 ≤ 352 ∧
+    spill w ≠ spill (blockWord (x+1) 16) := by
+  decide
+
+theorem finalHalf :
+    let word := blockWord 5 16
+    word = 25 ∧ spill word + 16 = 304 ∧ spill word + 24 = 312 := by
+  decide
+
+#print axioms readWindow
+#print axioms preservedWindow
+#print axioms finalHalf
 end MLDSA.ShakePacking

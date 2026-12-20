@@ -61,6 +61,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
     bytes32 private constant V12_CODEHASH87 = 0x0ed45f823cd9a23087461dca35288173381ed0b62915045407264162a732ed72;
     bytes32 private constant V15_CODEHASH87 = 0x03440886b64c40b07f7984f9a69ffefaf038104d2007f2480f372b38a58d9e3c;
     bytes32 private constant V16_CODEHASH87 = 0x63eabb9d6c6b4fa3fc89423c512c0e856547e02b2837863e8dd81a6a84c88832;
+    bytes32 private constant V17_CODEHASH87 = 0x550a3625f89d1b760cdf66220ad55b3a6b2d575a4a6f7d8d547c30edf8baa977;
     bytes32 private immutable selectedHash87;
 
     /// @notice the bound Keccak-f[1600] helper
@@ -83,6 +84,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
             runtimeHash != F1600_CODEHASH && runtimeHash != ROTATED_CODEHASH87 && runtimeHash != V8_CODEHASH87
                 && runtimeHash != V9_CODEHASH87 && runtimeHash != V10_CODEHASH87 && runtimeHash != V11_CODEHASH87
                 && runtimeHash != V12_CODEHASH87 && runtimeHash != V15_CODEHASH87 && runtimeHash != V16_CODEHASH87
+                && runtimeHash != V17_CODEHASH87
         ) {
             revert BadHelper();
         }
@@ -1355,22 +1357,7 @@ function _matrixImage87() pure returns (bytes memory image) {
             mcopy(add(dst, 277), add(recordPtr, 88), 8)
             mcopy(add(dst, 288), add(recordPtr, 96), 8)
         }
-        let limit := sub(add(add(image, 32), mload(image)), 43)
-        let rows := sub(limit, 516)
-        mcopy(dst, recordPtr, sub(rows, dst))
-        recordPtr := add(recordPtr, sub(rows, dst))
-        let word := mload(sub(rows, 43))
-        let fixedPart := shr(16, shl(16, mload(sub(rows, 11))))
-        let shifts := shl(64, 0x031b0a1c061c021c021b0b1c071c031c011b0c1c081c041c)
-        for {} lt(rows, limit) {
-            rows := add(rows, 43)
-        } {
-            word := add(word, 0x08000000800000000000800000000000008000000000008000000000000000)
-            mstore(rows, word)
-            mstore(add(rows, 32), or(shl(240, shr(240, shifts)), fixedPart))
-            shifts := shl(16, shifts)
-        }
-        mcopy(limit, recordPtr, 43)
+        mcopy(dst, recordPtr, sub(add(add(image, 32), mload(image)), dst))
     }
     if (keccak256(image) != MATRIX87_HASH) revert HelperCallFailed();
 }

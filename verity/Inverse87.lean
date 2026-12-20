@@ -163,7 +163,7 @@ theorem signedCarry (x y r s carry : Int)
   unfold b87 at ha hb bx
   omega
 /-- Bounds for the three weighted pairs in every ML-DSA-87 block.
-    The extra 80q applies to block zero only. -/
+    V16 used the extra 80q on block zero. V17 takes extra = 0 throughout. -/
 theorem signedInputs (extra : Int) (he : extra = 0 ∨ extra = 80*q87) (x₀ y₀ x₁ y₁ x₂ y₂ x₃ y₃ : Int)
     (h₀ : 0 ≤ x₀ ∧ x₀ < q87) (k₀ : 0 ≤ y₀ ∧ y₀ < q87)
     (h₁ : 0 ≤ x₁ ∧ x₁ < q87) (k₁ : 0 ≤ y₁ ∧ y₁ < q87)
@@ -182,4 +182,54 @@ theorem signedInputs (extra : Int) (he : extra = 0 ∨ extra = 80*q87) (x₀ y�
 
 #print axioms signedPair
 #print axioms signedCarry
+
+/-- Terminal dot products have one term of width 64q (sum), two of
+    width 16q or four of width 8q. A signed term with absolute value
+    at most w, scaled by a rounded twiddle, contributes at most w*q
+    units of scaled rounding error and w*(B-1) to the raw product. -/
+theorem terminalTerm (w x k r : Int)
+    (hx : -w ≤ x ∧ x ≤ w)
+    (hk : 0 ≤ k ∧ k < b87)
+    (hr : -q87 ≤ q87*k - b87*r ∧ q87*k - b87*r ≤ q87) :
+    -(w*(b87-1)) ≤ x*k ∧ x*k ≤ w*(b87-1) ∧
+    -(w*q87) ≤ x*(q87*k - b87*r) ∧ x*(q87*k - b87*r) ≤ w*q87 := by
+  have hw : 0 ≤ w := by omega
+  have hl := Int.mul_le_mul_of_nonneg_right hx.1 hk.1
+  have hu := Int.mul_le_mul_of_nonneg_right hx.2 hk.1
+  have hm := Int.mul_le_mul_of_nonneg_left (show k ≤ b87-1 by omega) hw
+  rw [Int.neg_mul] at hl
+  constructor
+  · omega
+  refine ⟨by omega, ?_⟩
+  by_cases h : 0 ≤ x
+  · have l := Int.mul_le_mul_of_nonneg_left hr.1 h
+    have u := Int.mul_le_mul_of_nonneg_left hr.2 h
+    rw [Int.mul_neg] at l
+    dsimp only [q87] at *
+    omega
+  · have h' : 0 ≤ -x := by omega
+    have l := Int.mul_le_mul_of_nonneg_left hr.1 h'
+    have u := Int.mul_le_mul_of_nonneg_left hr.2 h'
+    rw [Int.mul_neg, Int.neg_mul, Int.neg_mul] at l
+    rw [Int.neg_mul, Int.neg_mul] at u
+    dsimp only [q87] at *
+    omega
+
+/-- The first lane starts at carry zero. The same signed interval
+    propagates through all four lanes. Modulo B, the lane is at most
+    128q+1 phase units away from the floor for the target residue.
+    In particular, terminal recovery does not require the 80q lift. -/
+theorem terminalCarry (raw target carry : Int)
+    (hx : -(64*q87*(b87-1)) ≤ raw ∧ raw ≤ 64*q87*(b87-1))
+    (hr : -(64*q87*q87) ≤ q87*raw - b87*target ∧ q87*raw - b87*target ≤ 64*q87*q87)
+    (hc : -(64*q87) ≤ carry ∧ carry ≤ 64*q87) :
+    let x := raw + carry
+    let delta := x - b87*(target / q87) - (b87*(target % q87)) / q87
+    (-(64*q87) ≤ x / b87 ∧ x / b87 ≤ 64*q87 ∧
+    -(128*q87) ≤ delta ∧ delta ≤ 128*q87+1) := by
+  dsimp only [q87, b87] at *
+  omega
+
+#print axioms terminalTerm
+#print axioms terminalCarry
 end MLDSA87.Inverse

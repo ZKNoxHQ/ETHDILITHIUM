@@ -56,6 +56,7 @@ contract ZKNOX_dilithium is ISigVerifier {
     bytes32 private constant V12_CODEHASH44 = 0x0ed45f823cd9a23087461dca35288173381ed0b62915045407264162a732ed72;
     bytes32 private constant V15_CODEHASH44 = 0x03440886b64c40b07f7984f9a69ffefaf038104d2007f2480f372b38a58d9e3c;
     bytes32 private constant V16_CODEHASH44 = 0x63eabb9d6c6b4fa3fc89423c512c0e856547e02b2837863e8dd81a6a84c88832;
+    bytes32 private constant V17_CODEHASH44 = 0x550a3625f89d1b760cdf66220ad55b3a6b2d575a4a6f7d8d547c30edf8baa977;
     bytes32 private immutable selectedHash44;
 
     /// @notice the bound Keccak-f[1600] helper
@@ -78,6 +79,7 @@ contract ZKNOX_dilithium is ISigVerifier {
             runtimeHash != F1600_CODEHASH && runtimeHash != ROTATED_CODEHASH44 && runtimeHash != V8_CODEHASH44
                 && runtimeHash != V9_CODEHASH44 && runtimeHash != V10_CODEHASH44 && runtimeHash != V11_CODEHASH44
                 && runtimeHash != V12_CODEHASH44 && runtimeHash != V15_CODEHASH44 && runtimeHash != V16_CODEHASH44
+                && runtimeHash != V17_CODEHASH44
         ) {
             revert BadHelper();
         }

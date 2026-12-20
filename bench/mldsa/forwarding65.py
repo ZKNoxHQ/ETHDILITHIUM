@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Probe the V16 proxy with 4,096 extra ML-DSA-65 or ML-DSA-87 signatures."""
+"""Probe the V17 proxy with 4,096 extra ML-DSA-65 or ML-DSA-87 signatures."""
 import json
 from pathlib import Path
 import sys

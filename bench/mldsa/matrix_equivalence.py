@@ -258,7 +258,7 @@ if __name__ == "__main__":
         assert new_terms == terms, (offset, "changed symbolic terms")
         assert (after - before) & MASK == expected_bias, (offset, "incorrect phase bias")
     if projected:
-        assert projected == (56 if level == 87 else 48), projected
+        assert projected == (63 if level == 87 else 48), projected
         print(f"OK: {64-projected} exact symbolic phase words after bias and {projected} matching projected linear forms")
     elif prior_compact:
         print("OK: all 64 symbolic inverse outputs are unchanged")

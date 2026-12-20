@@ -7,6 +7,7 @@ Run from the repository root. No forward or inverse transform is involved.
 from pathlib import Path
 from random import Random
 import re
+from subprocess import check_output
 
 import pyrevm
 
@@ -54,11 +55,21 @@ def check(level):
     evm = pyrevm.EVM(spec_id="CANCUN")
     target = address(20000)
     evm.insert_account_info(target, pyrevm.AccountInfo(code=code))
+    if level == 87:
+        # Replay the Verity Yul separately from the compact stack emitter.
+        source = Path("verity/generated/phase87.yul").read_text()
+        yul = "{ calldatacopy(24,0,2048) " + source + " }"
+        result = check_output(["solc", "--strict-assembly", "--optimize", "--evm-version", "osaka",
+                               "--bin", "-"], input=yul, text=True)
+        reference = bytes.fromhex(result.strip().splitlines()[-1])
+        evm.insert_account_info(address(20001), pyrevm.AccountInfo(code=reference))
     padding = bytes((level % 10 + 1) * 3080 - 2048)
     for n, (row, hints) in enumerate(cases(level), 1):
         data = row + padding + hints.to_bytes(32, "big")
         result = evm.message_call(address(30001), target, data, gas=2000000)
         assert result == scalar(level, row, hints), (level, n, hints)
+        if level == 87:
+            assert evm.message_call(address(30001), address(20001), data, gas=2000000) == result, n
     print(f"ML-DSA-{level}: {n} matrix suffix outputs match the scalar oracle")
 
 

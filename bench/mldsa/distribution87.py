@@ -25,7 +25,7 @@ def samples(root):
 def compare(current, previous):
     out = csv.writer(sys.stdout, lineterminator="\n")
     out.writerow(["revision", "metric", "n", "mean", "min", "p50", "p95", "p99", "max", "below_800k"])
-    for revision, root in (("V15", previous), ("V16", current)):
+    for revision, root in (("V16", previous), ("V17", current)):
         data = dict(samples(root))
         for d, p, f in zip(*data.values(), strict=True):
             assert p - d == 28376 and p <= f
@@ -40,4 +40,4 @@ def compare(current, previous):
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
-    compare(Path(sys.argv[1]) if len(sys.argv) > 1 else verity / "resultsV16", verity / "resultsV15")
+    compare(Path(sys.argv[1]) if len(sys.argv) > 1 else verity / "resultsV17", verity / "resultsV16")

@@ -136,20 +136,4 @@ for {
     mcopy(add(dst, 277), add(recordPtr, 88), 8)
     mcopy(add(dst, 288), add(recordPtr, 96), 8)
 }
-let limit := sub(add(add(image, 32), mload(image)), 43)
-let rows := sub(limit, 516)
-mcopy(dst, recordPtr, sub(rows, dst))
-recordPtr := add(recordPtr, sub(rows, dst))
-let word := mload(sub(rows, 43))
-let fixedPart := shr(16, shl(16, mload(sub(rows, 11))))
-let shifts := shl(64, 0x031b0a1c061c021c021b0b1c071c031c011b0c1c081c041c)
-for {
-} lt(rows, limit) {
-    rows := add(rows, 43)
-} {
-    word := add(word, 0x08000000800000000000800000000000008000000000008000000000000000)
-    mstore(rows, word)
-    mstore(add(rows, 32), or(shl(240, shr(240, shifts)), fixedPart))
-    shifts := shl(16, shifts)
-}
-mcopy(limit, recordPtr, 43)
+mcopy(dst, recordPtr, sub(add(add(image, 32), mload(image)), dst))

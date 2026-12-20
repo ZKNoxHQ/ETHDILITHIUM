@@ -1,0 +1,9 @@
+Compiler run successful. Artifact(s) can be found in directory "out".
+MATRIX87_CODE 24531 bytes, keccak256 0x8295499e31c1291c636a6c564d08289d344c24dc0f74acb0c8539f6212f2e047
+OK: 2 matching extreme canonical differences
+OK: unrestricted 1026 matching decoded phase rows
+OK: canonical 1026 matching decoded phase rows
+OK: canonical split, unrestricted key 1026 matching decoded phase rows
+OK: 256 isolated hint bits, 3336 matching packed and decoded phase rows
+Reference kernel: all 3336 outputs match, previous row execution gas 46693
+Row kernel execution gas, excluding intrinsic and caller overhead 46591

@@ -57,7 +57,13 @@ def imageFor (headSize strideBytes stop : Nat) (keys splits outputs roots stores
     .let_ "recordPtr" (offset "src" (headSize+strideBytes)),
     .for_ [.let_ "i" (.lit 0)] (.call "lt" [.ident "i",.lit 62])
       [.assign "i" (offset "i" 2),.assign "dst" (offset "dst" (2*strideBytes)),
-       .assign "recordPtr" (offset "recordPtr" 37)] body] ++ inverseTail stop ++ phaseTail (strideBytes == 228)
+       .assign "recordPtr" (offset "recordPtr" 37)] body] ++ inverseTail stop ++
+    (if stop == 0 then
+      -- The 87 suffix packs two groups together. It is already
+      -- compressed with the other literals in the creation image.
+      [.exprStmt (.call "mcopy" [.ident "dst",.ident "recordPtr",
+        .call "sub" [.call "add" [offset "image" 32,.call "mload" [.ident "image"]],.ident "dst"]])]
+     else phaseTail true)
 
 
 def image44 := imageFor 111 228 1

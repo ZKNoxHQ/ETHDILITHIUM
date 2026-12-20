@@ -1,0 +1,2 @@
+OK: ML-DSA-44 normalized dot instructions (640 splits, 640 key loads)
+OK: all 64 symbolic inverse outputs are unchanged

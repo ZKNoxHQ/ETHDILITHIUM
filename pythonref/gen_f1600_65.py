@@ -98,7 +98,7 @@ def swap_halves(e):
 class Packed(Base):
     """Cache repeated constants below the state, relative to its stack base."""
     base = 0
-    values = (M64 << 128, PAIR << 38, K8, W256 ^ K16,
+    values = (PAIR << 2, M64 << 128, K8, W256 ^ K16,
               M64 << 192, REP ^ W256, W256 ^ (PAIR << 129), M02)
 
     def initialize(self):
@@ -126,12 +126,7 @@ order = 'geadcfb'
 perm = [list(reversed([d['lane'] for d in x['sublanes']])) for x in packed(order, 0)]
 
 
-def pack_sponge(e, n=17, start=0, block=None):
-    def read(addr):
-        if block is None:
-            load_grev(e, addr)
-        else:
-            read_grev(e, 136*block + addr - SCR)
+def pack_sponge(e, n=17, start=0):
     # Offset partial windows by one lane. The three suffixes handle
     # [7,13), [3,7) and [0,3) on disjoint words. The last window starts
     # at byte 72 and leaves the theta sentinel at [64,72) intact.
@@ -140,17 +135,17 @@ def pack_sponge(e, n=17, start=0, block=None):
     if n < 17:
         for k in range((start + pad) // 4, (n + pad + 3) // 4):
             addr = SCR + 32*k - 8
-            read(addr)
+            load_grev(e, addr)
             e.store(addr)
     else:
         # Keep the last reversed lane on the stack. Window 8 must
         # precede windows 0 and 4, which absorb lanes 11 and 10.
-        read(SCR + 128)
+        load_grev(e, SCR + 128)
         e.push(M64 << 192)
         e.and_()
         e.xor()
         for addr in (SCR + 64, SCR + 96):
-            read(addr)
+            load_grev(e, addr)
             e.store(addr)
     if n < 17 and not start:
         # The final partial window sets the terminal bit in lane 16.
@@ -174,7 +169,7 @@ def pack_sponge(e, n=17, start=0, block=None):
             t, lane = cells.pop()
             assert t == 3 and lane in (0, 4)
             addr = SCR + 8*lane
-            read(addr)
+            load_grev(e, addr)
             e.dup(1)
             e.store(addr)
             e.shr(192)
@@ -205,10 +200,61 @@ def half_swap(e):
     e.xor()
 
 
+def block_words(e, block):
+    # At most five contiguous 32-byte windows intersect a 136-byte
+    # rate block. The last window may also supply the initial lanes
+    # of the next block. Keep it above the permutation workspace.
+    start = 17 * block
+
+    def address(lane):
+        # The partial head and tail windows alternate above the core.
+        # Interior words are consumed before the next permutation.
+        word, slot = divmod(start + lane, 4)
+        head = 4*word - start
+        if head < 0 or head > 13:
+            return 288 + 32*((word // 4) % 2) + 8*slot
+        return SCR + 8*lane
+
+    pending = set(range((start + 3)//4, (start + 20)//4))
+    for i in ((1, 3, 0, 2, 4, 5, 6) if block else range(7)):
+        if block and i != 6:
+            e.swap(6-i)
+        first = not block
+        for t, lane in enumerate(perm[i]):
+            if (i == 0 and t % 2 == 0) or lane > 16:
+                continue
+            word, slot = divmod(start + lane, 4)
+            addr = address(lane)
+            # A matching slot or a high-to-low extraction can use the
+            # just-read word directly, keeping a copy for later lanes.
+            direct = word in pending and (slot == t or (slot == 0 and t == 3))
+            if word in pending:
+                pending.remove(word)
+                read_grev(e, 32*word)
+                if direct:
+                    e.dup(1)
+                e.store(addr - 8*slot)
+            if t == 3 and not (direct and slot == 3):
+                if not direct:
+                    e.load(addr)
+                e.shr(192)
+            else:
+                e.push(M64 << (192 - 64*t))
+                if not direct:
+                    e.load(addr - 8*t)
+                e.and_()
+            if not first:
+                e.xor()
+            first = False
+        if block and i != 6:
+            e.swap(6-i)
+    assert not pending
+
+
 def continuation(e, block, target):
     e.push_label(target)
     e.swap(7)
-    pack_sponge(e, block=block)
+    block_words(e, block)
     e.jump("R0")
 
 
@@ -231,10 +277,7 @@ def fresh(e, n, direct=False):
                 continue
             if lane == 16:
                 e.load(SCR + 8*lane)
-                if direct:
-                    # Do not absorb the following block into B.
-                    e.push(M64 << 192)
-                    e.and_()
+                assert not direct
             elif t == 3:
                 e.load(SCR + 8*lane)
                 e.shr(192)
@@ -412,19 +455,15 @@ def build():
     e.op(0xF3, -2)
     e.h = e.base + 6
     e.label("OUTPUT")
-    e.push(0)
-    e.swap(7)
+    # SWAP7 left B below the six other words. Read it in place.
     # Start on lane 6. Write lanes 5..0 from the low end of each
     # packed word, then 7..16 from the high end. Overlapping MSTOREs
     # touch only lanes that have yet to be filled.
-    e.copy(0)
+    e.dup(6)
     e.store(64)
     for lane in (*reversed(range(6)), *range(7, 17)):
         t, k = next((t, ls.index(lane)) for t, ls in enumerate(perm) if lane in ls and (t or lane not in (8, 9)))
-        if lane == 16:
-            assert t == 6 and k == 0
-        else:
-            e.copy(t)
+        e.dup(7 if t == 6 else 6 - t)
         if lane < 6:
             assert k == 3
             e.store(8*lane)
@@ -528,7 +567,7 @@ def build():
     e.h = e.base - 1
     e.label("FIRST")
     e.push_label("BLOCK1")
-    fresh(e, 17, direct=True)
+    block_words(e, 0)
     e.jump("R0")
     e.h = e.base
     e.label("COPY_FIRST")
@@ -569,13 +608,13 @@ def build():
     e.label("TAIL16")
     e.push_label("OUTPUT")
     e.swap(7)
-    read_grev(e, 816)
-    e.store(SCR)
+    # The final half of the 800..831 word is still in the spill
+    # at byte 288. Recover lanes 102 and 103 directly from memory.
     e.push((1 << 223) | (0x1f << 32))
     e.xor()
     for depth in (5, 4):
         e.swap(depth)
-        e.load(SCR + 8*(5 - depth))
+        e.load(304 + 8*(5 - depth))
         e.shr(192)
         e.xor()
         e.swap(depth)

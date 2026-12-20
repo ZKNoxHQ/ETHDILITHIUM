@@ -3,6 +3,8 @@
 # --4487 [baseline checkout or Git ref] [output] selects the two new ports.
 # --v8 [V7 checkout or Git ref] [output] includes all three levels and additional tests.
 # --v9 [V8 checkout or Git ref] [output] runs the same checks against V8.
+# --v17 [V16 checkout or Git ref] [output] uses V16 SHAKE on the reference.
+# MLDSA65_PACKED=v16 retains the V16 SHAKE runtime on both sides.
 # --v16 [V15 checkout or Git ref] [output] runs both versions with the selected helper.
 # --v15 [V14 checkout or Git ref] [output] runs the same checks against V14.
 # Set MLDSA65_PACKED=v12 to keep the V12 SHAKE helper on both sides.
@@ -28,13 +30,18 @@ summary_args=()
 default_base=7cf3811090c9fd675d10b377860d6c02a32d9340
 default_output=out/validation
 paired=""
-if [[ ${1:-} =~ ^--v(8|9|10|11|12|13|14|15|16)$ ]]; then
+if [[ ${1:-} =~ ^--v(8|9|10|11|12|13|14|15|16|17)$ ]]; then
     paired=${1#--}
     summary_args=("$1")
     shift
     default_output=out/$paired
-    unset MLDSA65_BASE_V6 MLDSA_BASE_V7 MLDSA_BASE_V8 MLDSA_BASE_V9 MLDSA_BASE_V10 MLDSA_BASE_V11 MLDSA_BASE_V12 MLDSA_BASE_V15
-    if [[ $paired == v16 ]]; then
+    unset MLDSA65_BASE_V6 MLDSA_BASE_V7 MLDSA_BASE_V8 MLDSA_BASE_V9 MLDSA_BASE_V10 MLDSA_BASE_V11 MLDSA_BASE_V12 MLDSA_BASE_V15 MLDSA_BASE_V16
+    if [[ $paired == v17 ]]; then
+        default_base=08112a32ebc4f543603c1e4d2b550d63aef31ad4
+        if [[ -d referenceV16/src ]]; then default_base=referenceV16; fi
+        export MLDSA_BASE_V16=1
+        reuse=v16
+    elif [[ $paired == v16 ]]; then
         default_base=e9b5659daf7272db82b6f87f307e1f178310dec8
         if [[ -d referenceV15/src ]]; then default_base=referenceV15; fi
         if [[ ${MLDSA65_PACKED:-1} == v12 ]]; then
@@ -193,9 +200,12 @@ fi
 python bench/mldsa/summary_all.py "$output" "${summary_args[@]}"
 if [[ -n $paired ]]; then
     python bench/mldsa/osaka.py "$work/previous/compiled" "$work/current/compiled" "$output/shared.csv"
-    if [[ $paired =~ ^v(10|11|12|13|14|15|16)$ || ( $paired == v9 && $MLDSA65_PACKED == 1 ) ]]; then
+    if [[ $paired =~ ^v(10|11|12|13|14|15|16|17)$ || ( $paired == v9 && $MLDSA65_PACKED == 1 ) ]]; then
         python bench/mldsa/profile_v9.py "$work/previous/compiled" "$work/current/compiled" "$output" "--$paired"
     fi
+    if [[ $paired == v17 ]]; then
+        python bench/mldsa/distribution87.py "$output" > "$output/distribution87.csv"
+    fi
     python "bench/mldsa/check_$paired.py" "$output" | tee "$output/budgets.csv"
-    if [[ $paired == v16 || $paired == v15 ]]; then python bench/mldsa/targets.py "$output" > "$output/targets.csv"; fi
+    if [[ $paired == v17 || $paired == v16 || $paired == v15 ]]; then python bench/mldsa/targets.py "$output" > "$output/targets.csv"; fi
 fi

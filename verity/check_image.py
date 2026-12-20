@@ -70,7 +70,7 @@ def program(inplace):
     # In the latter the seed tail extends beyond the emitted runtime.
     size = const("SIZE")
     saved = 6 * (330 - 104) if level == 87 else 5 * (334 - 104)
-    saved += 26*59 if level == 44 else 12*43
+    saved += 26*59 if level == 44 else (0 if level == 87 else 12*43)
     gap = (const("BLOCK_BYTES") + 63) & ~31
     assert const("BLOCK_BYTES") == 62 * stride + saved
     assert 61*stride + saved == size - const("SEED_SIZE") + 31*37 + 2 + 48
@@ -208,7 +208,7 @@ def verify_inverse(seed, expected, run):
                 p += op-95
         assert p == dst+block and roots == constants and addresses == 16
         src, dst = src+record, p
-    width, count, rest = (59, 26, 60) if level == 44 else (43, 12, 43)
+    width, count, rest = (59, 26, 60) if level == 44 else ((0, 0, 4) if level == 87 else (43, 12, 43))
     # The directory covers exactly 14 address bytes per column.
     literal = expected[dst:-(count*width + rest)]
     normalized = seed[src:-rest-48]

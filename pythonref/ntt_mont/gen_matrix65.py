@@ -213,14 +213,13 @@ if kept:
     reg("Qshift", Q << 192)
     reg("hi", U ^ (0xFFFFFFFF * lanes))
 else:
-    # Each stored block has space for one more constant. Generate
-    # repeated patterns by shifting and complementing earlier words.
+    # The odd terminal difference can reuse the 6q lift. Keep this
+    # constant close enough for both the initial sums and final pairs.
     reg("lift16", 16 * Q * lanes)
-    reg("lift6", 6 * Q * lanes)
     push(0)
     op(0x19)
     live("max")
-    reg_shift("lift2", "lift16", 3)
+    reg("lift6", 6 * Q * lanes)
     reg("lo", 0xFFFFFFFF * lanes)
     dup("lo")
     op(0x19)
@@ -294,12 +293,7 @@ def butterfly(a, b, s, d, k=0, lift=0, diff_first=False, next_lift=0, dst=None):
     if k:
         twiddle(k)
         if next_lift:
-            if not kept and next_lift == 84:
-                # A single multiply gives 84q in all four lanes.
-                dup("lift2")
-                push(42)
-                op(mul)
-            elif next_lift > 80 or (kept and next_lift == 80):
+            if next_lift >= 80:
                 push(next_lift * Q * lanes)
             else:
                 dup("lift" + str(next_lift))
@@ -328,19 +322,13 @@ for block in reversed(range(8)):
     offset = 24 + block * 256
     w, t = words[80 + 2 * block : 82 + 2 * block]
     tw = [(x >> (64 * i)) & (2**64 - 1) for x, n in ((w, 3), (t, 4)) for i in range(n)]
-    # First-stage lifts for 87 are (16,0,6,0)q, with 96q replacing
-    # 16q on block zero. Keep the 22q total and the extra 80q for
-    # block zero. Signed second differences are consumed in pairs.
+    # First-stage lifts for 87 are (16,0,6,0)q in every block.
+    # Their 22q total cancels in each difference of block sums.
+    # Signed second differences are consumed in pairs.
     # The other levels use four unsigned lifts and keep two blocks.
     assert 2048 * Q > 2**32 and 2050 * 106 * Q < 2**64 // Q
     if block >= kept:
-        # Reserve a shared root with its modulus. The final block
-        # of level 87 also keeps the 80q lift under the reserved pair.
-        if not block:
-            dup("lift2")
-            push(40)
-            op(mul)
-            live("lift80")
+        # Reserve a shared root with its modulus.
         dup("max")
         fixed["outer_max"] = fixed["max"]
         live("max")
@@ -351,12 +339,7 @@ for block in reversed(range(8)):
         if not kept:
             if i & 1:
                 return
-            if i == block == 0:
-                dup("lift16")
-                dup("lift80")
-                op(add)
-            else:
-                dup("lift16" if i == 0 else "lift6")
+            dup("lift16" if i == 0 else "lift6")
         elif i == 0 and block == 0:
             push(92 * Q * lanes)
         else:
@@ -446,7 +429,6 @@ for block in reversed(range(8)):
             op(mul, add)
             recover()
             # Combine the two canonical products under one lift.
-            # The 87 schedule adds 80q after the last reductions.
             # The other levels need 8q here so block 1 retains 6q
             # and 2q, keeping the difference of sums above q.
             if not i:
@@ -465,16 +447,9 @@ for block in reversed(range(8)):
                 stack[-1], stack[-depth - 1] = stack[-depth - 1], stack[-1]
             assert stack[-2:] == [n + 4, n]
             dup("max")
-            # Reach lift2 in DUP16 range before copying column 7.
-            if n == 3 and not block:
-                dup("lift2")
-                dup(4)
-                swap(1)
-            else:
-                dup(3)
+            dup(3)
             if n == 3:
-                if block:
-                    dup("lift2")
+                dup("lift2" if kept else "lift6")
                 dup(4)
                 op(add)
             else:
@@ -483,9 +458,6 @@ for block in reversed(range(8)):
             twiddle(tw[0])
             put(offset + 32 * (n + 4))
             op(add)
-            if not block:
-                dup("lift80")
-                op(add)
             put(offset + 32 * n)
             del stack[-2:]
         assert stack == ["s0", "s1", "s2", "s3"], stack
@@ -514,9 +486,6 @@ for block in reversed(range(8)):
         push(coeff(a))
         op(mul, add)
         recover()
-        if not block:
-            dup("lift80")
-            op(add)
         put(offset + 32 * 2)
         op(add)
         swap(2)
@@ -531,16 +500,13 @@ for block in reversed(range(8)):
             put(offset + 32 * 4)
         else:
             # [max, root, ss1, ss0, sum] becomes
-            # [sum, max, root, ss1, ss0]. Leave 4 and 0 live and
-            # restore the shared 80q lift above both of them.
+            # [sum, max, root, ss1, ss0]. Leave 0 and 4 live.
             for depth in (4, 3, 2, 1):
                 swap(depth)
             op(sub, mul)
             recover()
-            swap(2)
-            fixed["kept04"] = fixed["lift80"]
-            fixed["kept00"] = fixed["lift80"] + 1
-            fixed["lift80"] = h - 1
+            fixed["kept00"] = h - 2
+            fixed["kept04"] = h - 1
         stack.clear()
         del fixed["root"]
         fixed["max"] = fixed.pop("outer_max")
@@ -648,21 +614,21 @@ saved = ()
 if level == "87":
     # Replace repeated PUSH8 by DUPn in the final column pass. The
     # coefficients with the fewest live operands sit deepest.
-    # Keep one full-width literal for the phase offset. This frees
-    # a stack slot during register initialization and avoids a SWAP.
+    # The first block no longer needs its extra 80q. After cancelling
+    # the common lifts, the all-positive sum is in [0,64q). Each
+    # signed dot uses one input of width 32q, two of width 16q, or
+    # four of width 8q. Thus sum(abs(x_i)) <= 64q in every phase.
+    # With B=2^64 and 0 <= t_i < B, each signed carry is in
+    # [-64q,64q]. Each rounded t_i has error at most one unit.
+    # Inverse87.terminalTerm and terminalCarry bound the combined
+    # phase error by 128q+1, within the existing cell tolerance.
     saved = (
-        80 * Q * lanes, e, b, c, d, f, a, phase_bias,
-        0x16D1F44F6FF35E0, (phase_zero - 80 * Q * lanes) & U, 0xFF00000200801C07,
+        e, b, c, d, f, a, phase_bias,
+        0x16D1F44F6FF35E0, phase_zero, 0xFF00000200801C07,
         0x200200400C02808,
     )
     for value in saved:
-        if value == 80 * Q * lanes:
-            # The last inverse block already leaves this lift on top.
-            # Reuse the slot instead of duplicating its value.
-            assert h == fixed["lift80"] + 1
-            fixed[value] = fixed.pop("lift80")
-        else:
-            reg(value, value)
+        reg(value, value)
 
 
 def factor_word(value):
@@ -708,9 +674,6 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
         if x in fixed:
             dup(x)
             stack.append(x)
-            if col >= 4:
-                factor_word(80 * Q * lanes)
-                op(add)
             fetch(y, offset(1))
         else:
             fetch(y, offset(1))
@@ -719,7 +682,7 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
     # kept07 in place until the very last use of p0. This needs one
     # SWAP instead of moving both words before the first butterfly.
     delayed = bool(kept) and col == 6
-    if col >= 4 and x not in fixed:
+    if kept and col >= 4:
         assert stack[-1] == x
         factor_word(80 * Q * lanes)
         op(add)
@@ -792,10 +755,9 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
     # The all-positive sum alone needs removal of the shared lifts.
     copy_pair("ss0", "ss1", add, "sum")
     take("sum")
-    if col < 2:
-        factor_word((phase_zero - (80 + 8 * (22, (8 if kept else 6))[col]) * Q * lanes) & U)
-    else:
-        factor_word((phase_zero - 80 * Q * lanes) & U)
+    common = (22, 8 if kept else 6)[col] if col < 2 else 0
+    lift = (80 if kept else 0) + 8 * common
+    factor_word((phase_zero - lift * Q * lanes) & U)
     op(add)
     factor_word(0xFF00000200801C07)
     op(mul)
@@ -1027,29 +989,9 @@ if level == "44":
 else:
     # Verity generates the terminal block over the 64 pre-biased words.
     # The hint is in the first unused key header at the end of the splits.
-    tail = bytes.fromhex((SRC.parent / "verity/generated/phase.hex").read_text())
+    filename = "phase87.hex" if level == "87" else "phase.hex"
+    tail = bytes.fromhex((SRC.parent / "verity/generated" / filename).read_text())
     assert phase_end == len(code) and tail.endswith(bytes.fromhex("60805ff3"))
-    if level == "87":
-        # The header consists of seven literal pushes and one CALLDATALOAD.
-        # Relocate the immediate on that load. Replace the three shifted
-        # mask literals by DUP1 PUSH1 16 SHR. Verify each identity here.
-        assert tail[206:210] == bytes.fromhex("61483035")
-        tail = tail[:207] + base.to_bytes(2, "big") + tail[209:]
-        assert tail[0] == 0x7e
-        mask = int.from_bytes(tail[1:32], "big")
-        head = bytearray(tail[:32])
-        pos = 32
-        for size in (29, 27, 25):
-            mask >>= 16
-            assert tail[pos] == 0x5f + size
-            assert int.from_bytes(tail[pos + 1:pos + 1 + size], "big") == mask
-            head.extend(bytes.fromhex("8060101c"))
-            pos += 1 + size
-        # The nibbles in keep are 0xf0. Dividing by 30 produces
-        # flags (0x08 in each matching position) without a PUSH31.
-        assert tail[142] == tail[174] == 0x7e
-        assert int.from_bytes(tail[143:174], "big") == 30 * int.from_bytes(tail[175:206], "big")
-        tail = bytes(head) + tail[pos:174] + bytes.fromhex("601e8104") + tail[206:]
     code.extend(tail)
 assert len(code) <= 24576, len(code)
 print(
@@ -1151,6 +1093,10 @@ def matrix_seed(code):
     if level == "44":
         width, count, rest = 59, 26, 60
         delta = (6 << 240) - (1 << 208) + (64 << 144) + (64 << 56)
+    elif level == "87":
+        # Paired corrections have different output lifetimes. Keep the
+        # complete suffix in the seed, including its four-byte return.
+        width, count, rest = 0, 0, 4
     else:
         width, count, rest = 43, 12, 43
         delta = (8 << 240) + sum(128 << (8 * (31-p)) for p in (5, 11, 18, 24))

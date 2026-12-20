@@ -4,19 +4,20 @@ All three parameter sets fuse hint decoding, response decoding, norm checks and 
 
 ## Measuring this revision
 
-The [V16 report](../../verity/V16.md) lists dependencies, gas totals and coverage. The paired replay compares all three levels with `e9b5659`, using identical inputs directly and through a minimal ERC-1967 proxy on Osaka. It checks all four ABIs and storage layouts, receipts, warm calls and forwarding limits. It uses `referenceV15/src` from the ZIP or the baseline Git commit. The optional positional arguments are a baseline checkout or Git ref and an output path.
+The [V17 report](../../verity/V17.md) lists dependencies, gas totals and coverage. The paired replay compares all three levels with `08112a3`, using identical inputs directly and through a minimal ERC-1967 proxy on Osaka. It checks all four ABIs and storage layouts, receipts, warm calls and forwarding limits. It uses `referenceV16/src` from the ZIP or the baseline Git commit. The optional positional arguments are a baseline checkout or Git ref and an output path.
 
 ```bash
-base=e9b5659daf7272db82b6f87f307e1f178310dec8
-if [ -d referenceV15/src ]; then base=referenceV15; fi
-MLDSA65_PACKED=1 bash bench/mldsa/replay_all.sh --v16 "$base" out/v16
-MLDSA65_PACKED=v15 bash bench/mldsa/replay_all.sh --v16 "$base" out/v16/reuse
-python bench/mldsa/check_v16.py out/v16 | cmp - verity/resultsV16/budgets.csv
-python bench/mldsa/targets.py out/v16 | cmp - verity/resultsV16/targets.csv
-python bench/mldsa/distribution87.py out/v16 | cmp - verity/resultsV16/distribution87.csv
+base=08112a32ebc4f543603c1e4d2b550d63aef31ad4
+if [ -d referenceV16/src ]; then base=referenceV16; fi
+MLDSA65_PACKED=1 bash bench/mldsa/replay_all.sh --v17 "$base" out/v17
+MLDSA65_PACKED=v16 bash bench/mldsa/replay_all.sh --v17 "$base" out/v17/reuse
+python bench/mldsa/check_v17.py out/v17 | cmp - verity/resultsV17/budgets.csv
+python bench/mldsa/targets.py out/v17 | cmp - verity/resultsV17/targets.csv
+python bench/mldsa/distribution87.py out/v17 | cmp - verity/resultsV17/distribution87.csv
+python bench/mldsa/segments87.py | cmp - verity/resultsV17/segments87.csv
 ```
 
-The V16 replay with the latest helper also uses Anvil call traces for [stage attribution](../../verity/resultsV16/profile.csv). Each verification starts cold. The host column includes memory expansion, account access and call overhead.
+The V17 replay with the latest helper also uses Anvil call traces for [stage attribution](../../verity/resultsV17/profile.csv). Each verification starts cold. The host column includes memory expansion, account access and call overhead.
 
 ### Specialized verification kernels
 
@@ -29,11 +30,11 @@ The V16 replay with the latest helper also uses Anvil call traces for [stage att
 
 | Parameter set | Contract | Expanded key, bytes | Signature, bytes | Matrix runtime, bytes | Initcode with argument, bytes |
 |---|---|---:|---:|---:|---:|
-| ML-DSA-44 | [ZKNOX_dilithium](../../src/ZKNOX_dilithium.sol) | 21,216 | 2,420 | 23,239 | 25,484 |
-| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 23,622 | 26,634 |
-| ML-DSA-87 | [ZKNOX_dilithium87](../../src/ZKNOX_dilithium87.sol) | 67,680 | 4,627 | 24,560 | 28,713 |
+| ML-DSA-44 | [ZKNOX_dilithium](../../src/ZKNOX_dilithium.sol) | 21,216 | 2,420 | 23,239 | 25,532 |
+| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 23,622 | 26,682 |
+| ML-DSA-87 | [ZKNOX_dilithium87](../../src/ZKNOX_dilithium87.sol) | 67,680 | 4,627 | 24,531 | 29,202 |
 
-Pass the Keccak-f[1600] helper address as the only constructor argument. The V16 replay uses the new V16 SHAKE helper. Use `MLDSA65_PACKED=v15` to reuse V15. All three verifiers also accept V12, V11, V10, V9, V8, V7 and the original helper. Level 65 also supports V6. Each verifier deploys its matrix kernel followed by a fused kernel of 21,084, 21,539 or 24,135 bytes respectively. Both kernels are reconstructed from compressed templates. The ML-DSA-87 matrix runtime has 16 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
+Pass the Keccak-f[1600] helper address as the only constructor argument. The V17 replay uses the new V17 SHAKE helper. Use `MLDSA65_PACKED=v16` to reuse V16. All three verifiers also accept V15, V12, V11, V10, V9, V8, V7 and the original helper. Level 65 also supports V6. Each verifier deploys its matrix kernel followed by a fused kernel of 21,084, 21,539 or 24,135 bytes respectively. Both kernels are reconstructed from compressed templates. The ML-DSA-87 matrix runtime has 45 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
 
 Both verify overloads, setKey and the storage layout are unchanged. Deploy the new implementation through its constructor to populate the immutable addresses. Check any implementation codehash allowlist and test the wallet's own upgrade authorization. ETHDilithium retains its original response decoder. The gas comparison covers the three FIPS verifiers.
 
