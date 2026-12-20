@@ -69,7 +69,11 @@ def main():
     for k, (row, hints) in enumerate(cases(), 1):
         biased = b"".join(((int.from_bytes(row[j:j+32], "big") + BIAS) % LIMIT).to_bytes(32, "big")
                           for j in range(0, 2048, 32))
-        data = biased + bytes(18480-2048) + hints.to_bytes(32, "big")
+        # Preserve the oracle's carry semantics. The tail receives the
+        # transposed lanes after the full-width bias has been added.
+        transposed = b"".join(biased[j+off:j+off+8] for j in range(0, 2048, 32)
+                              for off in (0, 16, 8, 24))
+        data = transposed + bytes(18480-2048) + hints.to_bytes(32, "big")
         want = reference(row, hints)
         for addr in addresses:
             actual = vm.message_call("0x"+"33"*20, addr, data, gas=2_000_000)

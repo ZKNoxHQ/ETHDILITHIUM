@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: MIT
 """Measure the ML-DSA-87 matrix stages and SHAKE round bodies in isolation.
 
-Run from the root with a completed V19 paired replay. By default the old
-matrix comes from the source ZIP's referenceV18 directory or Git history.
+Run from the root with a completed V20 paired replay. By default the old
+matrix comes from the source ZIP's referenceV19 directory or Git history.
+Pass --v19 to verify the archived V18 to V19 segmentation.
 The sums are checked against the actual cold Anvil call traces.
 """
 import csv
@@ -18,7 +19,7 @@ import pyrevm
 from matrix_compare import generated
 
 sys.path.insert(0, str(Path("pythonref").resolve()))
-import gen_f1600_65_v18 as before
+import gen_f1600_65_v19 as before
 import gen_f1600_65 as after
 
 
@@ -70,7 +71,10 @@ def measure(root, generator, fixture):
     for i, rc in enumerate(generator.RC):
         shift = ((23 - i) * 6 + 32) % 64
         rotated = ((rc << shift) | (rc >> (64 - shift))) & generator.M64
-        generator.inner(e, rotated, i == 0)
+        if generator is after:
+            generator.inner(e, rotated, i == 0, i == 23)
+        else:
+            generator.inner(e, rotated, i == 0)
     offset = labels["R0"] + 1
     assert deployed[offset:offset+len(e.code)-start] == e.code[start:]
     assert e.msize == 288 and len(generator.RC) == 24
@@ -81,32 +85,50 @@ def measure(root, generator, fixture):
     return {**kernel, "permutation_bodies": rounds, "sponge_and_dispatch": sum(costs) - rounds}
 
 
-def main(reference, profile):
-    values = (measure(reference, before, Path("test/f1600_65_v18.hex")),
-              measure(Path("."), after, Path("test/f1600_65.hex")))
+def main(reference, profile, archived=None):
+    if archived is not None:
+        import gen_f1600_65_v18 as previous
+        columns = ("v18", "v19")
+        values = (measure(reference, previous, Path("test/f1600_65_v18.hex")),
+                  measure(archived, before, Path("test/f1600_65_v19.hex")))
+    else:
+        columns = ("v19", "v20")
+        values = (measure(reference, before, Path("test/f1600_65_v19.hex")),
+                  measure(Path("."), after, Path("test/f1600_65.hex")))
     with profile.open() as stream:
         traces = {r["stage"]: r for r in csv.DictReader(stream) if r["level"] == "87"}
-    for m, k in zip(values, ("v18_mean", "v19_mean"), strict=True):
+    for m, k in zip(values, (c+"_mean" for c in columns), strict=True):
         assert sum(list(m.values())[:3]) == float(traces["matrix"][k])
         assert sum(list(m.values())[3:]) == sum(float(traces[name][k])
                                                 for name in ("shake_seed", "shake_mu", "shake_final"))
     writer = csv.writer(sys.stdout, lineterminator="\n")
-    writer.writerow(["segment", "v18", "v19", "saved"])
+    writer.writerow(["segment", *columns, "saved"])
     for name in values[0]:
         x, y = (v[name] for v in values)
         writer.writerow([name, x, y, x-y])
 
 
+def matrix_source(revision, commit, tmp):
+    path = Path("src/ZKNOX_matrix87.sol")
+    root = Path("reference" + revision)
+    if (root/path).is_file():
+        return root
+    root = Path(tmp)/revision
+    (root/path).parent.mkdir(parents=True)
+    (root/path).write_bytes(subprocess.check_output(["git", "show", f"{commit}:{path}"]))
+    return root
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
-    profile = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("verity/resultsV19/profile.csv")
-    if len(sys.argv) > 1 or Path("referenceV18/src").is_dir():
-        main(Path(sys.argv[1]) if len(sys.argv) > 1 else Path("referenceV18"), profile)
-    else:
-        base = "8120c5720e82289d7ddfc09293fdb65915dc96ae"
-        with tempfile.TemporaryDirectory() as tmp:
-            path = "src/ZKNOX_matrix87.sol"
-            (Path(tmp) / "src").mkdir()
-            (Path(tmp) / path).write_bytes(subprocess.check_output(["git", "show", f"{base}:{path}"]))
-            main(Path(tmp), profile)
+    with tempfile.TemporaryDirectory() as tmp:
+        v19 = "bf888c189f78c5b09c7cffdba1bcda06f063e3de"
+        if sys.argv[1:] == ["--v19"]:
+            v18 = "8120c5720e82289d7ddfc09293fdb65915dc96ae"
+            main(matrix_source("V18", v18, tmp), Path("verity/resultsV19/profile.csv"),
+                 matrix_source("V19", v19, tmp))
+        else:
+            profile = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("verity/resultsV20/profile.csv")
+            reference = Path(sys.argv[1]) if len(sys.argv) > 1 else matrix_source("V19", v19, tmp)
+            main(reference, profile)

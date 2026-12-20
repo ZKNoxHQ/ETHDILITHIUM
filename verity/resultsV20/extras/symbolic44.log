@@ -1,0 +1,3 @@
+OK: 256 equivalent dot expressions with lanes 1 and 2 transposed
+OK: ML-DSA-44 normalized dot checks (640 splits, 640 key loads)
+OK: all 64 symbolic inverse outputs are unchanged

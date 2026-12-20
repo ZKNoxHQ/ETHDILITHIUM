@@ -1,6 +1,12 @@
 # VERSION.md — changelog
 
-## [unreleased] — 2026-12-20 — Verity V19 et génération directe du bytecode de la matrice ML-DSA-87
+## [unreleased] — 2026-12-20 — Verity V20 et bytecode EVM pour les trois matrices
+
+Le backend Lean assemble désormais les matrices des trois niveaux. La V20 change l’ordre des coefficients des niveaux 44 et 65, conserve davantage de résultats intermédiaires sur la pile et réduit les échanges de mots lors de l’absorption SHAKE. Les signatures, les clés étendues, les interfaces et le stockage restent compatibles.
+
+Sur 100 condensats signés, le coût moyen à froid via ERC-1967 atteint 476 906,78 gas pour ML-DSA-44, 584 783,31 pour ML-DSA-65 et 818 408,96 pour ML-DSA-87. Le [rapport V20](verity/V20.md) donne les distributions, les coûts de déploiement et les limites des preuves.
+
+## [bf888c1] — 2026-12-20 — Verity V19 et génération directe du bytecode de la matrice ML-DSA-87
 
 [Direct87.lean](verity/Direct87.lean) assemble les 24 555 octets du noyau matriciel ML-DSA-87. La disposition des coefficients, la transformée inverse et la correction des indices économisent 2 016 gas. La transformée avant et SHAKE apportent 260 gas supplémentaires. La vérification à froid via ERC-1967 coûte en moyenne 818 684,96 gas sur 100 condensats signés. La cible de 800 000 gas reste à atteindre.
 

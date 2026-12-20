@@ -65,12 +65,9 @@ def check(level):
         evm.insert_account_info(address(20001), pyrevm.AccountInfo(code=reference))
     padding = bytes((level % 10 + 1) * 3080 - 2048)
     for n, (row, hints) in enumerate(cases(level), 1):
-        # The oracle receives canonical lane order. Both 87 implementations
-        # consume the transposed words emitted by the inverse transform.
-        frame = row
-        if level == 87:
-            frame = b"".join(row[p+off:p+off+8] for p in range(0, 2048, 32)
-                             for off in (0, 16, 8, 24))
+        # The oracle receives logical order, both tails consume transposed words.
+        frame = b"".join(row[p+off:p+off+8] for p in range(0, 2048, 32)
+                         for off in (0, 16, 8, 24))
         data = frame + padding + hints.to_bytes(32, "big")
         result = evm.message_call(address(30001), target, data, gas=2000000)
         assert result == scalar(level, row, hints), (level, n, hints)

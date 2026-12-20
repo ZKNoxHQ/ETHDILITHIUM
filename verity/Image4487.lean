@@ -3,7 +3,7 @@
 import Emit
 import Std.Tactic.BVDecide
 
-/-! Specialize the paired matrix constructor for both additional parameter sets.
+/-! Specialize the paired matrix constructor for the three parameter sets.
     Each pair shares the base word and even relocation. -/
 namespace Images4487
 open Compiler.Yul Emit
@@ -24,8 +24,35 @@ theorem pairedInsert (base : BitVec 256) (a b : BitVec 24)
 
 #print axioms pairedInsert
 
-def imageFor (headSize strideBytes stop : Nat) (keys splits outputs roots stores : List Nat) :
+/-- A split read remains inside its 3080-byte slot. On the key side
+    the low 96 bits selected by DME start at least 32 bytes into
+    that polynomial, beyond its header, even on the odd pass. -/
+theorem dotWindows (column n odd : Nat) (hn : n < 64) (hp : odd ≤ 1) :
+    let split := 3080*column + 48*n + 24*odd
+    let key := 1056*column + 32*(n/2) + 32 - 16*(n%2) - 4*odd
+    split + 32 ≤ 3080*(column+1) ∧
+    1056*column + 32 ≤ key + 20 ∧ key + 32 ≤ 1056*(column+1) := by
+  omega
+
+/-- Descending quartets share a template. The split and store
+    offsets decrease uniformly. For the key, every other quartet
+    needs the 32-byte adjustment made by the paired constructor. -/
+theorem dotRelocation (i odd : Nat) (hi : i < 62) (hp : odd ≤ 1) :
+    let key := fun n : Nat => 32*(n/2) + 32 - 16*(n%2) - 4*odd
+    let n := 63 - i
+    key n + 16*i = key 63 + 32*(i%2) ∧
+    48*n + 24*odd + 48*i = 48*63 + 24*odd ∧
+    32*n + 32*i = 32*63 := by
+  dsimp only
+  omega
+
+#print axioms dotWindows
+#print axioms dotRelocation
+
+
+def imageFor (headSize strideBytes level : Nat) (keys splits outputs roots stores : List Nat) :
     Except String (List S) := do
+  let stop := if level == 87 then 0 else 1
   let mut body : List S := []
   for off in stores do
     -- Overlapping stores may cover the first byte of the next immediate.
@@ -58,30 +85,37 @@ def imageFor (headSize strideBytes stop : Nat) (keys splits outputs roots stores
     .for_ [.let_ "i" (.lit 0)] (.call "lt" [.ident "i",.lit 62])
       [.assign "i" (offset "i" 2),.assign "dst" (offset "dst" (2*strideBytes)),
        .assign "recordPtr" (offset "recordPtr" 37)] body] ++ inverseTail stop ++
-    (if stop == 0 then
-      -- The 87 suffix packs two groups together. It is already
+    (if level != 44 then
+      -- Each paired suffix packs two groups together. It is already
       -- compressed with the other literals in the creation image.
       [.exprStmt (.call "mcopy" [.ident "dst",.ident "recordPtr",
         .call "sub" [.call "add" [offset "image" 32,.call "mload" [.ident "image"]],.ident "dst"]])]
-     else phaseTail true)
+     else phaseTail44)
 
 
-def image44 := imageFor 111 228 1
-  [2, 15, 27, 39, 51, 66, 79, 91, 103, 115]
-  [8, 21, 33, 45, 57, 72, 85, 97, 109, 121]
-  [141, 171, 197, 225] [147, 163, 175, 191, 201, 217]
-  [0, 32, 64, 96, 128, 146, 174, 196]
+def image44 := imageFor 111 227 44
+  [2, 15, 27, 39, 51, 65, 78, 90, 102, 114]
+  [8, 21, 33, 45, 57, 71, 84, 96, 108, 120]
+  [137, 163, 196, 224] [141, 157, 172, 188, 200, 216]
+  [0, 32, 64, 95, 126, 141, 172, 195]
 
-def image87 := imageFor 111 299 0
+def image65 := imageFor 111 251 65
+  [2, 15, 27, 39, 51, 63, 77, 90, 102, 114, 126, 138]
+  [8, 21, 33, 45, 57, 69, 83, 96, 108, 120, 132, 144]
+  [161, 187, 220, 248] [165, 181, 196, 212, 224, 240]
+  [0, 32, 63, 95, 126, 158, 190, 219]
+
+def image87 := imageFor 111 299 87
   [2, 15, 27, 39, 51, 63, 75, 87, 101, 114, 126, 138, 150, 162, 174, 186]
   [8, 21, 33, 45, 57, 69, 81, 93, 107, 120, 132, 144, 156, 168, 180, 192]
   [209, 235, 268, 296] [213, 229, 244, 260, 272, 288]
-  [0, 31, 63, 95, 126, 158, 190, 213, 244, 267]
+  [0, 29, 59, 90, 122, 152, 182, 211, 237, 267]
 
 
 def generateImages (dir : String) : IO Unit := do
   IO.FS.createDirAll dir
   emit dir "image44" (← unwrap image44)
+  emit dir "image" (← unwrap image65)
   emit dir "image87" (← unwrap image87)
 
 #eval generateImages "generated"

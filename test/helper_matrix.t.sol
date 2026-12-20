@@ -20,10 +20,10 @@ interface IMatrixVerifier {
 }
 
 /// Every Keccak-f[1600] runtime accepted by the constructors: the original
-/// helper, V6 (65 only), V7 through V12, V15 through V19.
+/// helper, V6 (65 only), V7 through V12, V15 through V20.
 /// The verifiers pin each image at deployment.
 abstract contract HelperImages is Test {
-    uint256 internal constant IMAGE_COUNT = 13;
+    uint256 internal constant IMAGE_COUNT = 14;
 
     function _images() internal pure returns (string[IMAGE_COUNT] memory) {
         return [
@@ -39,6 +39,7 @@ abstract contract HelperImages is Test {
             "test/f1600_65_v16.hex",
             "test/f1600_65_v17.hex",
             "test/f1600_65_v18.hex",
+            "test/f1600_65_v19.hex",
             "test/f1600_65.hex"
         ];
     }
@@ -127,7 +128,7 @@ contract HelperMatrixShakeTest is HelperImages {
                 assertEq(keccak256(_call(h[i], state, 800)), expected, _images()[i]);
             }
         }
-        console.log("SHAKE256 lengths", n, "x 13 helpers, raw states 64");
+        console.log("SHAKE256 lengths", n, "x 14 helpers, raw states 64");
     }
 }
 

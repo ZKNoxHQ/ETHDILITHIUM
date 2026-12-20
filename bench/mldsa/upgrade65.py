@@ -79,7 +79,7 @@ if baseline in ARCHIVED:
 elif level == 65 and os.getenv("MLDSA65_BASE_V6") == "1":
     print("Previous implementation uses V6 SHAKE", keccak(helpers[20000][1]).hex())
 if packed:
-    label = helper_mode().upper() if helper_mode() in ARCHIVED else "V19"
+    label = helper_mode().upper() if helper_mode() in ARCHIVED else "V20"
     print(f"Current implementation uses {label} SHAKE", keccak(helpers[20001][1]).hex())
 assert helpers[20000][0] != helpers[20001][0] or helpers[20000][1] == helpers[20001][1]
 evm = pyrevm.EVM(spec_id="CANCUN")

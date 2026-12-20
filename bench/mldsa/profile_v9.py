@@ -79,6 +79,7 @@ def main(before, after, root, revision="--v9"):
         "--v15": ("v14", "v15"), "--v16": ("v15", "v16"),
         "--v17": ("v16", "v17"), "--v18": ("v17", "v18"),
         "--v19": ("v18", "v19"),
+        "--v20": ("v19", "v20"),
     }[revision]
     mode = helper_mode() or "1"
     # V13 and V14 share V12 SHAKE. Their profile labels identify the

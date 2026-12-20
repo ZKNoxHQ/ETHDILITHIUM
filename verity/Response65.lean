@@ -48,12 +48,12 @@ verity_contract Response65 where
     let c := bitAnd right 0xff0000ff0000ff0000ff0000ff0000ff0000ff0000000000ff0000ff0000
     return (add a (add b c))
 
-  -- Swap the first and third bytes of each selected triple by XOR.
+  -- Exchange selected nibbles two bytes apart by XOR.
   -- The earlier load already aligns the high byte with the low one.
   -- The two copies of the delta occupy disjoint bytes, so their sum
   -- is also their OR. The scatter masks ignore the high two bytes.
   function gatherDelta (left : Uint256, mid : Uint256) : Uint256 := do
-    let delta := bitAnd (bitXor left mid) 0xff0000ff0000ff0000ff0000ff000000ff000000ff0000ff0000ff00
+    let delta := bitAnd (bitXor left mid) 0xff0000ff0000ff0000ff0000ff000000ff000000ff0000ff00000f00
     return (bitXor mid (mul delta 65537))
 
   -- In each 64-bit lane, fields i, i+4 and i+8 start at 40, 20 and 0.
@@ -82,12 +82,12 @@ verity_contract Response65 where
     let a := bitAnd (fullMulMod (bitAnd w 0xf00000ff0000000000ffff00fffff000fff0000000000000000000000000)
                          0x10000000000000000000000100000000000000000000000 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)
                     0xfff000000000ff000000000000000ffffff000000000000ffff
-    let b := bitAnd (mul (bitAnd w 0xff000000ff0000000000000000ffff000fffff)
-                         0x100000000000000000010000000000000000000000100000000000000010000)
-                    0xff0000ff00000000fff00000000000ffffff0000000000000000000000000000
-    let c := bitAnd (mul (bitAnd w 0xfff00000000000000000000000fff00000ff0000fff00000)
-                         0x1000000000000000000000010000000000000000000000100000000)
-                    0xfff000fffff000000ff000000000000000f000000000000000000000000000
+    let b := bitAnd (mul (bitAnd w 0xfff00000ff00000fff0f00)
+                         0x1000000000010000000000010000000000000000000000100000000)
+                    0xff000000ff000f0fff000000000000000f000000000000000000000000000
+    let c := bitAnd (mul (bitAnd w 0xfff0000000ff000000ff0000000000000000fffff000f0ff)
+                         0x100010000000000000000001000000000000000000100000000000100010000)
+                    0xfff000fffff000000f000000000000ffffff0000000000000000000000000000
     let d := bitAnd (fullMulMod (bitAnd w 0xfffff00ffff000fff00000000000f00000fff000fffff00000000000000)
                          0x10000000000000000000000100000000000000000000001000000000000 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)
                     0xfff00fff00000000ffff000000fffff0ffffff0000

@@ -263,11 +263,10 @@ def compare(source, level, wide=None, compact=None):
         assert got == pack(want, mask), (level, mode, i, "packed row")
         got = evm.message_call(caller, probe, frame, gas=5000000)
         assert len(got) == len(want) == OUT_BYTES, (level, mode, i, len(got), len(want))
-        if level == 87:
-            # The deployed packing tail undoes the transposition directly.
-            # Only the test probe converts the raw, unbiased phase words.
-            got = b"".join(got[p+off:p+off+8] for p in range(0, OUT_BYTES, 32)
-                           for off in (0, 16, 8, 24))
+        # The deployed packing tail undoes the transposition directly.
+        # Only the test probe converts the raw, unbiased phase words.
+        got = b"".join(got[p+off:p+off+8] for p in range(0, OUT_BYTES, 32)
+                       for off in (0, 16, 8, 24))
         # A fused pair can differ from the scalar intermediate by
         # an integer multiple of q. Require matching decoded phases
         # and a bounded error for every coefficient independently.

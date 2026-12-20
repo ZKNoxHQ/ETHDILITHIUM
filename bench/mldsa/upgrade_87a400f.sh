@@ -4,7 +4,7 @@
 # the option of keeping its original SHAKE V12 runtime installed.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-unset PYTHONOPTIMIZE MLDSA65_BASE_V6 MLDSA_BASE_V7 MLDSA_BASE_V8 MLDSA_BASE_V9 MLDSA_BASE_V10 MLDSA_BASE_V11 MLDSA_BASE_V15 MLDSA_BASE_V16 MLDSA_BASE_V17 MLDSA_BASE_V18
+unset PYTHONOPTIMIZE MLDSA65_BASE_V6 MLDSA_BASE_V7 MLDSA_BASE_V8 MLDSA_BASE_V9 MLDSA_BASE_V10 MLDSA_BASE_V11 MLDSA_BASE_V15 MLDSA_BASE_V16 MLDSA_BASE_V17 MLDSA_BASE_V18 MLDSA_BASE_V19
 export MLDSA_BASE_V12=1
 base=87a400fc5c7561210e7436224762e9fc82953232
 out=${1:-out/from-87a400f}
@@ -51,5 +51,5 @@ for mode in 1 v12; do
     for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
     for level in 87 65 44; do tail -n 4 "$out/$profile/$level/upgrade.log"; done
     if ((failed)); then exit 1; fi
-    python bench/mldsa/summary_all.py "$out/$profile" --v19
+    python bench/mldsa/summary_all.py "$out/$profile" --v20
 done

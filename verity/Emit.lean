@@ -65,46 +65,6 @@ def window (i : Nat) (tail : Bool) : Except String S := do
 
 def lanes : Nat := (2^256-1) / (2^64-1)
 def flags : Nat := 8 * ((2^256-1) / (2^16-1))
-def regs : List (String × Nat) :=
-  [("m0",31*lanes <<< 51), ("m1",31*lanes <<< 35), ("m2",31*lanes <<< 19), ("m3",31*lanes <<< 3),
-   ("pack",2^196 + 2^136 + 2^60 + 1), ("keep",30*flags), ("flags",flags)]
-
-partial def useRegisters : E → E
-  | .call op args => .call op (args.map useRegisters)
-  | .hex k => match regs.find? (fun p => p.2 == k) with
-    | some (n,_) => .ident n
-    | none => .hex k
-  | e => e
-
-def matrixTail : Except String (List S) := do
-  let mut code := regs.map fun (name,n) => YulStmt.let_ name (.hex n)
-  code := code ++ [.let_ "bits" (.call "calldataload" [.lit 18480])]
-  -- A bit is addressed by [group(4), word(2), lane(2)]. Swap pairs of
-  -- address bits to obtain [lane, ~word, ~groupLow, groupHigh].
-  for (a,b,inv) in [(128,2,false),(64,1,false),(32,8,true),(16,4,true)] do
-    let dist := if inv then a+b else a-b
-    let mask := (List.range 256).foldl (fun acc i =>
-      if i &&& a == 0 && ((i &&& b != 0) != inv) then acc + 2^i else acc) 0
-    unless mask &&& (mask <<< dist) == 0 && mask <<< dist < 2^256 do
-      throw "overlapping transpose"
-    let x ← inlineWord MLDSA65.Phase65.exchange_model
-      [.ident "bits", .lit dist, .hex mask, .hex (2^dist+1)]
-    code := code ++ [.assign "bits" x]
-  for i in List.range 16 do
-    let first := 24 + 128*i
-    let loads := [0,1,2,3].map fun j =>
-      YulExpr.call "mload" [.lit (first + 32*j - (1+2*j))]
-    let pos := 4*(3-i%4) + i/4
-    let bits := YulExpr.ident "bits"
-    let aligned := if pos == 3 then bits else if pos > 3 then
-        YulExpr.call "shr" [.lit (pos-3),bits] else YulExpr.call "shl" [.lit (3-pos),bits]
-    let loPair ← inlineWord MLDSA65.Phase65.phasePair_model (loads.take 2 ++ [.ident "m0",.ident "m1"])
-    let hiPair ← inlineWord MLDSA65.Phase65.phasePair_model (loads.drop 2 ++ [.ident "m2",.ident "m3"])
-    let word ← inlineWord MLDSA65.Phase65.encode16_model [loPair,hiPair,aligned]
-    let word := useRegisters word
-    code := code ++ [.exprStmt (.call "mstore" [.lit (8*i), word])]
-  return code ++ [.exprStmt (.call "return" [.lit 0,.lit 128])]
-
 def byteHex (n : Nat) : String := (Compiler.Hex.natToHex n 2 |>.drop 2).toString
 
 def push (n : Nat) : Except String String := do
@@ -127,41 +87,6 @@ partial def stackExpr (names : List String) (depth : Nat) : E → Except String 
     let (x,y) := if op == "shr" || op == "shl" then (b,a) else (a,b)
     return (← stackExpr names depth x) ++ (← stackExpr names (depth+1) y) ++ opcode
   | _ => throw "invalid matrix expression"
-
--- In the final store the hint bitset no longer needs a copy. Consume it
--- first, leaving flags, keep and pack under the result in evaluation order.
--- The four operands will have no later uses. The only reordered operation
--- is a commutative XOR on pure words.
-def finalWord (names : List String) (word : E) : Except String String := do
-  let "bits" :: "flags" :: "keep" :: "pack" :: _ := names
-    | throw "unexpected final register layout"
-  let .call "mul" [.call "and" [.call "add" [.call "xor"
-      [cells, .call "and" [.ident "bits", .ident "flags"]], .ident "flags"],
-      .ident "keep"], .ident "pack"] := word
-    | throw "unexpected final packing expression"
-  -- DUP2 AND, evaluate cells with the selected hints above the constants,
-  -- XOR ADD AND MUL. The removed bitset is inaccessible to cells.
-  return "8116" ++ (← stackExpr names.tail 1 cells) ++ "18011602"
-
-def stackCode (code : List S) : Except String String := do
-  let mut names : List String := []
-  let mut out := ""
-  for (stmt,i) in code.dropLast.zipIdx do
-    match stmt with
-    | .let_ name v =>
-      if names.contains name then throw "duplicate register"
-      out := out ++ (← stackExpr names 0 v)
-      names := name :: names
-    | .assign name (.call "xor" [.ident lhs, rhs]) =>
-      unless name == lhs && names.head? == some name do throw "expected accumulator at TOS"
-      out := out ++ (← stackExpr names 0 rhs) ++ "18"
-    | .exprStmt (.call "mstore" [.lit dst,v]) =>
-      let value ← if i + 2 == code.length then finalWord names v else stackExpr names 0 v
-      out := out ++ value ++ (← push dst) ++ "52"
-    | _ => throw "invalid matrix statement"
-  unless code.getLast? == some (.exprStmt (.call "return" [.lit 0, .lit 128])) do
-    throw "invalid matrix output"
-  return out ++ "60805ff3"
 
 /-! Each common length has a fixed tree of ORs. For other lengths,
     the generic four-at-a-time host routine remains the fallback. -/
@@ -523,13 +448,6 @@ theorem inverseSpace87 (g extra : Nat) (hg : 1 ≤ g) :
     327 ≤ gap ∧ gap + 104 - 327 = (g - 1) * 223 + 31 * 37 + extra := by
   omega
 
-/-- The second word of a 43-byte packing row overwrites 21 bytes in
-    the following row. The last literal tail has 43 bytes and is copied
-    after the loop. The 59-byte variant has no such overrun. -/
-theorem phaseTailSpace (g : Nat) (hg : 1 ≤ g) :
-    32 + 32 ≤ g * 43 + 43 ∧ 27 + 32 ≤ g * 59 := by
-  omega
-
 /-- The final address byte in every column is shared. Three starting
     positions per column let the instruction strings vary in length.
     The directory follows all literal bytes and is consumed before
@@ -551,36 +469,29 @@ def columnAddresses (is87 : Bool) : List S := Id.run do
     .for_ [.let_ "low" (.lit 24)] (.call "lt" [.ident "low",.lit 256])
       [.assign "low" (offset "low" 32),.assign "directory" (offset "directory" 6)] body]
 
-/-- Derive the regular packing rows from the final literal template.
-    The mutable address fields are in the first word. The 43-byte
-    schedule also varies one shift immediate and its SHR/SHL opcode. -/
-def phaseTail (is44 : Bool) : List S := Id.run do
-  let width := if is44 then 59 else 43
-  let count := if is44 then 26 else 12
-  let rest := if is44 then 60 else 43
-  let delta := if is44 then 6*2^240 - 2^208 + 64*2^144 + 64*2^56
-    else 8*2^240 + 128*(2^208 + 2^160 + 2^104 + 2^56)
-  let fixed := YulExpr.call "mload" [.call "sub" [.ident "rows",.lit (if is44 then 32 else 11)]]
-  let mut pre : List S := [
+/-- The two overlapping stores fill a single 59-byte ML-DSA-44 row. -/
+theorem phaseTailSpace (g : Nat) (hg : 1 ≤ g) : 27 + 32 ≤ g * 59 := by
+  omega
+
+/-- Derive the 26 regular ML-DSA-44 packing rows from the final
+    literal template. The mutable address fields are in the first word. -/
+def phaseTail44 : List S := Id.run do
+  let width := 59
+  let count := 26
+  let rest := 60
+  let delta := 6*2^240 - 2^208 + 64*2^144 + 64*2^56
+  let fixed := YulExpr.call "mload" [.call "sub" [.ident "rows",.lit 32]]
+  let pre : List S := [
     .let_ "limit" (.call "sub" [.call "add" [offset "image" 32,.call "mload" [.ident "image"]],.lit rest]),
     .let_ "rows" (.call "sub" [.ident "limit",.lit (width*count)]),
     .exprStmt (.call "mcopy" [.ident "dst",.ident "recordPtr",.call "sub" [.ident "rows",.ident "dst"]]),
     .assign "recordPtr" (.call "add" [.ident "recordPtr",.call "sub" [.ident "rows",.ident "dst"]]),
-    .let_ "word" (.call "mload" [.call "sub" [.ident "rows",.lit width]])]
-  let mut body : List S := [
+    .let_ "word" (.call "mload" [.call "sub" [.ident "rows",.lit width]]),
+    .let_ "fixedPart" fixed]
+  let body : List S := [
     .assign "word" (.call "add" [.ident "word",.hex delta]),
-    .exprStmt (.call "mstore" [.ident "rows",.ident "word"])]
-  if is44 then
-    pre := pre ++ [.let_ "fixedPart" fixed]
-    body := body ++ [.exprStmt (.call "mstore" [offset "rows" 27,.ident "fixedPart"])]
-  else
-    pre := pre ++ [
-      .let_ "fixedPart" (.call "shr" [.lit 16,.call "shl" [.lit 16,fixed]]),
-      .let_ "shifts" (.call "shl" [.lit 64,.hex 0x031b0a1c061c021c021b0b1c071c031c011b0c1c081c041c])]
-    let pair := YulExpr.call "shl" [.lit 240,.call "shr" [.lit 240,.ident "shifts"]]
-    body := body ++ [
-      .exprStmt (.call "mstore" [offset "rows" 32,.call "or" [pair,.ident "fixedPart"]]),
-      .assign "shifts" (.call "shl" [.lit 16,.ident "shifts"])]
+    .exprStmt (.call "mstore" [.ident "rows",.ident "word"]),
+    .exprStmt (.call "mstore" [offset "rows" 27,.ident "fixedPart"])]
   return pre ++ [
     .for_ [] (.call "lt" [.ident "rows",.ident "limit"]) [.assign "rows" (offset "rows" width)] body,
     .exprStmt (.call "mcopy" [.ident "limit",.ident "recordPtr",.lit rest])]
@@ -592,10 +503,10 @@ def phaseTail (is44 : Bool) : List S := Id.run do
 def inverseTail (stop : Nat) : List S := Id.run do
   let width := if stop == 0 then 327 else 334
   let addresses := if stop == 0 then
-    [11,17,21,27,31,35,45,115,202,207,223,228,270,302,312,324]
+    [11,17,21,27,31,35,45,113,200,205,223,228,270,302,312,324]
     else [11,17,23,33,103,109,115,125,209,214,231,236,277,309,319,331]
   let roots := if stop == 0 then
-    [2,56,67,85,96,130,141,159,170,242,253,274,285]
+    [2,56,67,85,96,128,139,157,168,242,253,274,285]
     else [2,44,55,73,84,136,147,165,176,249,260,281,292]
   let mut body : List S := [.exprStmt (.call "mcopy"
     [.ident "dst",.call "sub" [.ident "dst",.lit width],.lit width])]
@@ -612,49 +523,6 @@ def inverseTail (stop : Nat) : List S := Id.run do
     .for_ [.let_ "lane" (.lit 6)] (.call "gt" [.ident "lane",.lit stop])
       [.assign "lane" (.call "sub" [.ident "lane",.lit 1]),
        .assign "dst" (offset "dst" width),.assign "recordPtr" (offset "recordPtr" 104)] body]
-
-/-! Each two-byte immediate is fully contained in a store. Offsets 32
-    and 62 overlap in two invariant bytes. The last three stores insert
-    inverse roots from the paired 37-byte records following the template. -/
-def imageConstructor : Except String (List S) := do
-  let keys := [2,15,27,39,51,63,78,91,103,115,127,139]
-  let splits := [8,21,33,45,57,69,84,97,109,121,133,145]
-  let outputs := [165,195,221,249]
-  let roots := [171,187,199,215,225,241]
-  let stores := [0,32,62,94,126,158,190,220]
-  let mut body : List S := []
-  for off in stores do
-    -- Offset 63 belongs to the store at 62. The store at 32 writes
-    -- its first byte too, which is overwritten by the following store.
-    let inside := fun p => decide (off ≤ p ∧ p+2 ≤ off+32)
-    let weight := fun (ps : List Nat) => (ps.filter inside).foldl
-      (fun w p => w + 2^(8*(off+30-p))) 0
-    let stride := 16 * weight keys + 48 * weight splits + 32 * weight outputs
-    let alternate := 32 * weight keys
-    let base := YulExpr.call "mload" [offset "templatePtr" off]
-    -- Two adjacent groups share the even relocation. For odd i+1
-    -- the extra displacement is exactly alternate minus stride.
-    let even ← inlineWord MLDSA65.Image65.relocate_model
-      [base, .ident "i", .hex stride, .lit 0]
-    let odd := if alternate ≥ stride then
-        YulExpr.call "add" [.ident "w", .hex (alternate-stride)]
-      else YulExpr.call "sub" [.ident "w", .hex (stride-alternate)]
-    let mut pair := [YulStmt.let_ "w" even]
-    for k in [0,1] do
-      let word ← insertImageRoots roots stores off k (if k == 0 then .ident "w" else odd)
-      pair := pair ++ [.exprStmt (.call "mstore" [offset "dst" (off+252*k),word])]
-    body := body ++ [.block pair]
-  return [
-    .let_ "dst" (offset "image" 32),
-    .let_ "src" (offset "seed" 32)] ++ columnAddresses false ++ [
-    .exprStmt (.call "mcopy" [.ident "dst",.ident "src",.lit 111]),
-    .assign "dst" (offset "dst" 111),
-    .let_ "templatePtr" (offset "src" 111),
-    .let_ "recordPtr" (offset "src" 363),
-    .for_ [.let_ "i" (.lit 0)] (.call "lt" [.ident "i",.lit 62])
-      [.assign "i" (offset "i" 2),.assign "dst" (offset "dst" 504),
-       .assign "recordPtr" (offset "recordPtr" 37)] body] ++ inverseTail 1 ++ phaseTail false
-
 
 /-! Packed front end for the level-65 and level-87 forward transforms. A 644-byte
     call consists of four discarded bytes followed by a response row.
@@ -876,9 +744,6 @@ def main (args : List String) : IO Unit := do
   IO.FS.writeFile (dir ++ "/challengeLift.hex") (liftCode ++ "\n")
   emit dir "windows" (← unwrap ((List.range 7).mapM (fun i => window i false)))
   emit dir "tail" [← unwrap (window 0 true)]
-  let phase ← unwrap matrixTail
-  emit dir "phase" phase
-  IO.FS.writeFile (dir ++ "/phase.hex") ((← unwrap (stackCode phase)) ++ "\n")
   emit dir "rows" (← unwrap dispatchRows)
   let widths ← unwrap (inlineWord MLDSA65.Response65.widths_model [.ident "counts"])
   let diff ← unwrap (inlineWord MLDSA65.Response65.countsInvalid_model [.ident "counts", .ident "d"])
@@ -889,7 +754,6 @@ def main (args : List String) : IO Unit := do
   emit dir "draw" draw
   IO.FS.writeFile (dir ++ "/draw.hex") ((← unwrap (drawCode draw)) ++ "\n")
   emit dir "inflate" inflate
-  emit dir "image" (← unwrap imageConstructor)
   for (name,lower) in [("packed",197),("packed87",121)] do
     let packed ← unwrap ((List.range 22).mapM (packedWindow20 lower))
     emit dir name (packedYul packed)

@@ -2,30 +2,31 @@
 -- Copyright (C) 2026 - ZKNOX
 import Std
 
-/-! A direct Lean backend for the straight-line ML-DSA-87 matrix contract.
+/-! A direct Lean backend for the straight-line ML-DSA-44, -65 and -87 matrix contracts.
 The inputs are the canonical NTT table and the Verity phase fragment.
 All slots are numbered from the bottom. Only literals can be rematerialized.
 -/
-namespace Direct87
+namespace DirectMatrix
 
 inductive Op where
   | add | mul | sub | mod | mulmod | band | bor | xor | bnot | shl | shr
-  | calldata | load | store | ret
+  | calldata | load | store | ret | pop | getByte
   deriving BEq, Repr, Inhabited
 
 def Op.byte : Op → Nat
   | .add => 1 | .mul => 2 | .sub => 3 | .mod => 6 | .mulmod => 9
   | .band => 0x16 | .bor => 0x17 | .xor => 0x18 | .bnot => 0x19
   | .shl => 0x1b | .shr => 0x1c | .calldata => 0x35 | .load => 0x51
+  | .pop => 0x50 | .getByte => 0x1a
   | .store => 0x52 | .ret => 0xf3
 
 def Op.inputs : Op → Nat
-  | .bnot | .calldata | .load => 1
+  | .pop | .bnot | .calldata | .load => 1
   | .mulmod => 3
   | _ => 2
 
 def Op.gas : Op → Nat
-  | .ret => 0 | .mul | .mod => 5 | .mulmod => 8 | _ => 3
+  | .pop => 2 | .ret => 0 | .mul | .mod => 5 | .mulmod => 8 | _ => 3
 
 inductive Insn where
   | push (n : Nat) (minBytes : Nat := 0)
@@ -71,7 +72,7 @@ def emit (insn : Insn) : Gen Unit := do
     code := code.push (0x8f+d).toUInt8
   | .op op =>
     requireOK (op.inputs ≤ h) s!"stack underflow on {repr op}"
-    h := h - op.inputs + (if op == .store || op == .ret then 0 else 1)
+    h := h - op.inputs + (if op == .pop || op == .store || op == .ret then 0 else 1)
     code := code.push op.byte.toUInt8
     gas := op.gas
     ended := op == .ret
@@ -116,8 +117,8 @@ def setup : Gen DotRegs := do
 
 -- For a quartet, each of the two wide products retains lanes 0 and 2.
 -- The 24-byte split loads intentionally overlap in the discarded bits.
-def product (r : DotRegs) (n j odd width : Nat) : Gen Unit := do
-  let addr := 8*3080 + j*1056 + 32*(n/2) + 32 - 16*(n%2) - 4*odd
+def product (r : DotRegs) (cols n j odd width : Nat) : Gen Unit := do
+  let addr := cols*3080 + j*1056 + 32*(n/2) + 32 - 16*(n%2) - 4*odd
   ops [.push addr, .op .calldata]
   atSlot r.even
   ops [.op .band, .push (j*3080 + n*48 + 24*odd) width, .op .calldata, .op .mul]
@@ -138,22 +139,22 @@ theorem reassociate (x y lift : BitVec 256) :
 #print axioms restoreLane
 #print axioms reassociate
 
-def quartet (words : Array Nat) (r : DotRegs) (n : Nat) : Gen Unit := do
+def quartet (words : Array Nat) (r : DotRegs) (cols n : Nat) : Gen Unit := do
   let width := if n ≥ 2 then 2 else 0
   let p := fun i => (words[96+3*(n/4)+i]! >>> (32*(n%4))) &&& (0xffffffff*paired)
   atSlot r.q
   for odd in [1,0] do
-    product r n 7 odd width
+    product r cols n (cols-1) odd width
     atSlot r.off
     emit (.op .sub)
-    for j in [0:7] do
-      product r n j odd width
+    for j in [0:cols-1] do
+      product r cols n j odd width
       emit (.op .add)
     atSlot r.keep
     emit (.op .band)
   -- Keep q, o, e on the stack. Form the sum first, use it twice,
   -- then consume the original accumulators in the biased difference.
-  -- Physical order 0,2,1,3 is undone by Phase87's transpose and pack.
+  -- Physical order 0,2,1,3 is undone in each level's hint and packing pass.
   atSlot r.q
   ops [.dup 3, .dup 3, .op .add]
   for i in [0,2,1,3] do
@@ -235,17 +236,12 @@ def octet (words : Array Nat) (regs : InverseRegs) (block : Nat) : Gen Unit := d
     fused r (root (3+i)) (root (4+i)) (root (1+i/2)) 4
     ops [.swap 3, .push (tw (3+i)), .op .mul, .swap 1, .push (tw (4+i)), .op .mul, .op .add]
     recover r
-    if i == 0 then
-      atSlot r.lift6
-      emit (.op .add)
   for i in [3,1] do
     if i == 3 then emit (.swap 3)
     atSlot r.maxWord
-    if i == 3 then
-      -- x - (y - lift) saves a live stack word at DUP16.
-      atSlot r.lift6
-      ops [.dup 4, .op .sub, .dup 3]
-    else ops [.dup 3, .dup 3]
+    -- Apply 6q only to the difference. Neither sum inherits the lift.
+    atSlot r.lift6
+    ops [.dup 4, .op .sub, .dup 3]
     emit (.op .sub)
     atSlot k
     emit (.op .mul)
@@ -281,8 +277,7 @@ def phaseZero := 0x86635e06a0d5185080859ea9cc040ba799a9a75b4ecc021507d6dc9200000
 theorem undoScale : phaseZero*scale0 % 2^256 = phaseBias := by decide
 theorem offsetExact : offset = 0x3ff000800000000100000000000000003ff000800000 := by decide
 
--- Constant registers are allocated lazily for the two deepest values.
--- The live inputs from the last octet can then still be reached by DUP.
+-- The two live inputs plus all thirteen constants fit within DUP15.
 def terminal (c anchor : Nat) : Gen Unit := do
   let addr := fun i => 24 + 32*c + 256*i
   let reg := fun i => atSlot (anchor+i)
@@ -295,9 +290,7 @@ def terminal (c anchor : Nat) : Gen Unit := do
   let shared := 0x668cf871024fb1e8
   let diag := 0x200200400c02809
   if c == 0 then
-    for v in [e,b,cc,d,f,a,phaseBias,0x16d1f44f6ff35e0,phaseZero,scale0,diag-1] do push v
-  if c == 3 then push diag
-  if c == 2 then push shared
+    for v in [e,b,cc,d,f,a,phaseBias,0x16d1f44f6ff35e0,phaseZero,scale0,diag-1,diag,shared] do push v
   let depth := (← get).height
   if c == 0 || c == 4 then
     atSlot (anchor-2+c/4)
@@ -317,9 +310,9 @@ def terminal (c anchor : Nat) : Gen Unit := do
   -- Share R = (r0+r1)*shared + phaseBias across outputs 2 and 6.
   ops [.dup 6, .dup 6, .op .add, .dup 2, .dup 5, .op .add,
        .dup 4, .dup 11, .op .sub, .dup 2, .dup 4, .op .sub, .dup 1, .dup 3, .op .add]
-  if depth ≤ anchor+12 then push shared else reg 12
+  reg 12
   ops [.op .mul, .dup 9, .op .add, .swap 2]
-  if depth ≤ anchor+11 then push diag else reg 11
+  reg 11
   ops [.op .mul, .dup 3, .op .add]
   storeAt (addr 2)
   reg 10
@@ -328,7 +321,7 @@ def terminal (c anchor : Nat) : Gen Unit := do
   -- Only the all-positive sum needs compensation for the common lifts.
   ops [.op .add, .swap 3, .op .sub, .dup 9, .dup 2, .op .add,
        .swap 9, .op .sub, .swap 7, .op .add, .dup 2, .dup 2, .op .add]
-  if c < 2 then push (phaseZero - 8*(if c == 0 then 22 else 6)*Q*lanes) else reg 8
+  if c == 0 then push (phaseZero - 8*22*Q*lanes) else reg 8
   emit (.op .add)
   reg 9
   emit (.op .mul)
@@ -397,7 +390,7 @@ def readTable (source : String) : Except String (Array Nat) := do
 -- stack so that no value left by the inverse can be used by accident.
 def link (b : ByteArray) : Gen Unit := do
   let allowed : List Op := [.add,.mul,.sub,.mod,.mulmod,.band,.bor,.xor,.bnot,
-                            .shl,.shr,.calldata,.load,.store,.ret]
+                            .shl,.shr,.calldata,.load,.store,.ret,.pop,.getByte]
   let mut pc := 0
   for _ in [0:b.size] do
     if pc == b.size then break
@@ -415,19 +408,410 @@ def link (b : ByteArray) : Gen Unit := do
       emit (.op op)
   requireOK (← get).ended "missing RETURN"
 
-def generate (words : Array Nat) (phase : ByteArray) : Gen (Nat × Nat) := do
+-- ML-DSA-44 and ML-DSA-65 use the same seven roots per octet.
+-- Only the last two octets remain live across the column transform.
+namespace Small
+
+theorem reverseProduct (x y k : BitVec 256) : (y - x) * (-k) = (x - y) * k := by
+  rw [BitVec.mul_neg, ← BitVec.neg_mul, BitVec.neg_sub, BitVec.add_comm, BitVec.sub_eq_add_neg]
+
+#print axioms reverseProduct
+
+structure Literal where
+  slot : Nat
+  value : Nat
+
+def bindLiteral (v : Nat) : Gen Literal := do
+  return ⟨← bindWord v, v⟩
+
+-- The two live octets can bury a constant below DUP16. Recreate
+-- that literal only. All references to computed values use emit.
+def Literal.read (r : Literal) : Gen Unit := do
+  if (← get).height > r.slot + 16 then push r.value else atSlot r.slot
+
+def Literal.copy (r : Literal) : Gen Literal := do
+  let slot := (← get).height
+  r.read
+  return {r with slot}
+
+structure Regs where
+  eight : Literal
+  six : Literal
+  twelve : Literal
+  modulus : Literal
+  two : Literal
+  low : Literal
+  scale : Literal
+  high : Literal
+
+def registers : Gen Regs := do
+  let m := 2^256-1
+  let lo := 0xffffffff*lanes
+  return ⟨← bindLiteral (8*Q*lanes), ← bindLiteral (6*Q*lanes),
+    ← bindLiteral (12*Q*lanes), ← bindLiteral m, ← bindLiteral (2*Q*lanes),
+    ← bindLiteral lo, ← bindLiteral (Q <<< 192), ← bindLiteral (m-lo)⟩
+
+def recoverWord (r : Regs) : Gen Unit := do
+  r.high.read
+  emit (.op .band)
+  r.scale.read
+  emit (.op .mulmod)
+  r.low.read
+  emit (.op .band)
+
+def left (r : Regs) (base i : Nat) : Gen Unit := do
+  readAt (base+64*i)
+  if i == 0 && base == 24 then push (92*Q*lanes)
+  else if i == 0 then r.twelve.read
+  else if i == 2 then r.six.read
+  else r.two.read
+  emit (.op .add)
+
+-- The cross product uses roots a*c and -b*c. The two differences
+-- survive on the stack to form the ordinary product a*x + b*y.
+def cross (r : Regs) (a b c depth : Nat) : Gen Unit := do
+  r.modulus.read
+  ops [.dup depth, .push (coeff (a*c)), .op .mul,
+       .dup 3, .push (coeff ((Q-b)*c)), .op .mul, .op .add]
+  recoverWord r
+
+def storedOctet (regs : Regs) (base : Nat) (tw : Nat → Nat) : Gen Unit := do
+  let root := fun i => tw i * Q / 2^64
+  let start := (← get).height
+  let r := {regs with modulus := ← regs.modulus.copy}
+  let k ← bindWord (tw 0)
+  for i in [0,2] do
+    left r base i
+    left r base (i+1)
+    for j in [0:2] do
+      if j == 1 then r.modulus.read
+      readAt (base+64*(i+j)+32)
+      ops [.dup (3+j), .dup 2, .op .add, .swap (3+j), .op .sub]
+    cross r (root (3+i)) (root (4+i)) (root (1+i/2)) 4
+    ops [.swap 3, .push (tw (3+i)), .op .mul, .swap 1, .push (tw (4+i)), .op .mul, .op .add]
+    recoverWord r
+    if i == 0 then
+      r.eight.read
+      emit (.op .add)
+  -- From [s0,s1,3,1,s2,s3,7,5] the two swaps expose 7,3.
+  -- Storing the difference and then the sum frees the top two slots.
+  for i in [3,1] do
+    if i == 3 then ops [.swap 3, .swap 5] else emit (.swap 2)
+    r.modulus.read
+    emit (.dup 3)
+    if i == 3 then
+      r.two.read
+      ops [.dup 4, .op .add]
+    else emit (.dup 3)
+    emit (.op .sub)
+    atSlot k
+    emit (.op .mul)
+    recoverWord r
+    storeAt (base+32*(i+4))
+    emit (.op .add)
+    storeAt (base+32*i)
+  r.modulus.read
+  ops [.dup 4, .dup 6, .op .sub, .dup 3, .dup 5, .op .sub]
+  cross r (root 1) (root 2) (root 0) 3
+  storeAt (base+192)
+  ops [.push (tw 2), .op .mul, .swap 1, .push (tw 1), .op .mul, .op .add]
+  recoverWord r
+  storeAt (base+64)
+  ops [.op .add, .swap 2, .op .add, .dup 1, .dup 3, .op .add]
+  storeAt base
+  ops [.op .sub, .op .mul]
+  recoverWord r
+  storeAt (base+128)
+  requireOK ((← get).height == start) "unbalanced stored octet"
+
+-- Duplicate both operands after reserving the modulus. The optional
+-- lift is applied to their left operand before the signed subtraction.
+def difference (r : Regs) (k dx : Nat) (dy : Nat := 2) (lift : Bool := false) : Gen Unit := do
+  r.modulus.read
+  ops [.dup dy, .dup dx]
+  if lift then
+    r.two.read
+    emit (.op .add)
+  ops [.op .sub, .push k, .op .mul]
+  recoverWord r
+
+def sumPair (depth : Nat) : Gen Unit := ops [.swap depth, .op .add]
+
+def butterfly (r : Regs) (k depth : Nat) (nextLift : Nat := 0) (lift : Bool := false) :
+    Gen Unit := do
+  difference r k (depth+2) 2 lift
+  if nextLift != 0 then
+    if nextLift == 2 then r.two.read
+    else if nextLift == 6 then r.six.read
+    else push (nextLift*Q*lanes)
+    emit (.op .add)
+  sumPair depth
+
+def liveOctet (regs : Regs) (base : Nat) (tw : Nat → Nat) : Gen Unit := do
+  let start := (← get).height
+  let last := base == 24
+  let extra := if last then 80 else 0
+  left regs base 0
+  readAt (base+32)
+  butterfly regs (tw 3) 2 (6+extra)
+  left regs base 1
+  readAt (base+96)
+  difference regs (tw 4) 4
+  butterfly regs (tw 1) 5 extra
+  sumPair 2
+  butterfly regs (tw 1) 3 extra
+  left regs base 2
+  readAt (base+160)
+  butterfly regs (tw 5) 2 2
+  left regs base 3
+  -- In the last octet, restore the four constants in their order of
+  -- consumption by the final AND, MULMOD, AND sequence.
+  let r ← if last then do
+      let low ← regs.low.copy
+      let modulus ← regs.modulus.copy
+      let scale ← regs.scale.copy
+      let high ← regs.high.copy
+      pure {regs with low, modulus, scale, high}
+    else pure regs
+  readAt (base+224)
+  if last then r.modulus.read
+  difference r (tw 6) (if last then 9 else 4) (if last then 3 else 2)
+  difference r (tw 2) (if last then 12 else 7)
+  if last then
+    -- Negate both the difference and its factor to access the deeper
+    -- input with DUP16. The product is unchanged modulo 2^256.
+    difference r (2^256 - tw 0) 3 16
+    sumPair 15
+  else butterfly r (tw 0) 10 0 true
+  sumPair (if last then 10 else 5)
+  if last then
+    ops [.dup 1, .dup 13, .op .add, .swap 12, .op .sub, .push (tw 0), .op .mul]
+    recoverWord r
+  else butterfly r (tw 0) 7
+  sumPair (if last then 6 else 2)
+  difference r (tw 2) (if last then 9 else 5)
+  butterfly r (tw 0) (if last then 12 else 8) 0 (!last)
+  sumPair (if last then 7 else 3)
+  if last then
+    ops [.dup 1, .dup 10, .op .add, .swap 9, .op .sub, .push (tw 0),
+         .op .mul, .op .band, .op .mulmod, .op .band]
+  else butterfly r (tw 0) 5
+  requireOK ((← get).height == start+8) "live octet must leave eight words"
+
+-- The live blocks arrive bottom to top in the orders 7..0 and
+-- 7,6,1,0,3,2,5,4. The column order releases two words at a time.
+def column (c : Nat) : Gen Unit := do
+  let addr := fun i => 24 + 32*c + 256*i
+  let start := (← get).height
+  let a := 0x525c176120194411
+  let b := 0x1ffbffbff7fe7fb0
+  let cc := 0x7fa4b82ec240328
+  let d := 0x3fffff7fdff90
+  let e := 0x63421cc0abf17b07
+  let f := 0x3ffbff7fe7fafef0
+  let shared := 0x668cf871024fb1e8
+  let diag := 0x200200400c02809
+  if c ≥ 4 then ops [.push (80*Q*lanes), .op .add]
+  if c == 4 then ops [.swap 1, .swap 12]
+  if c == 3 then emit (.swap 9)
+  if c == 1 then emit (.swap 5)
+  -- Column 6 delays the exchange with column 7 until p0 is consumed.
+  let extra := if c == 6 then 7 else 0
+  if c ≥ 5 then ops [.dup (2+extra), .dup 2] else ops [.dup 1, .dup 3]
+  ops [.op .sub, .swap (2+extra), .op .add]
+  for i in [3,5,4] do readAt (addr i)
+  push phaseBias
+  readAt (addr 6)
+  readAt (addr 2)
+  ops [.dup 6, .dup 2, .op .sub, .swap 6, .op .add]
+  readAt (addr 7)
+  -- Outputs 2 and 6 share the scaled sum of the two differences.
+  ops [.dup 6, .dup 6, .op .add, .dup 2, .dup 5, .op .add,
+       .dup 4, .dup 11, .op .sub, .dup 2, .dup 4, .op .sub, .dup 1, .dup 3, .op .add,
+       .push shared, .op .mul, .dup 9, .op .add, .swap 2,
+       .push diag, .op .mul, .dup 3, .op .add]
+  storeAt (addr 2)
+  ops [.push (diag-1), .op .mul, .op .add]
+  storeAt (addr 6)
+  -- Only output 0 retains all common lifts. Move its phase correction
+  -- through scale0 using undoScale, once for the full packed word.
+  let common := if c == 0 then 22 else if c == 1 then 8 else 0
+  let adjust := (80 + 8*common)*Q*lanes
+  requireOK (adjust ≤ phaseZero) "phase correction underflow"
+  ops [.op .add, .swap 3, .op .sub, .dup (9+extra), .dup 2, .op .add,
+       .swap (9+extra), .op .sub, .swap 7, .op .add, .dup 2, .dup 2, .op .add,
+       .push (phaseZero-adjust), .op .add, .push scale0, .op .mul]
+  storeAt (addr 0)
+  ops [.op .sub, .push 0x16d1f44f6ff35e0, .op .mul, .op .add]
+  storeAt (addr 4)
+  -- Odd products share U = a*(p0+p1)+phaseBias and V = b*(b0-b1).
+  ops [.op .sub, .dup 2, .dup 2, .op .add, .swap 2, .op .sub,
+       .dup 1, .dup 4, .op .sub, .push b, .op .mul, .dup 3, .dup (6+extra), .op .add,
+       .push a, .op .mul, .push phaseBias, .op .add, .swap 4,
+       .push d, .op .mul, .dup 2, .op .add, .swap 2, .push f, .op .mul, .op .add, .swap 4]
+  if c == 6 then emit (.swap 11)
+  ops [.push cc, .op .mul, .dup 4, .op .sub, .dup 1, .dup 3, .op .add]
+  storeAt (addr 1)
+  emit (.op .sub)
+  storeAt (addr 7)
+  ops [.push e, .op .mul, .op .add, .dup 1, .dup 3, .op .add]
+  storeAt (addr 3)
+  emit (.op .sub)
+  storeAt (addr 5)
+  requireOK ((← get).height+2 == start) "column must consume two live inputs"
+
+end Small
+
+def inverseSmall (words : Array Nat) : Gen Nat := do
+  requireOK (words.size ≥ 96) "truncated inverse table"
+  let regs ← Small.registers
+  let hdr ← get
+  for i in [0:8] do
+    let block := 7-i
+    let base := 24 + 256*block
+    let tw := fun j => (words[80+2*block+(if j < 3 then 0 else 1)]! >>>
+                        (64*(if j < 3 then j else j-3))) &&& (2^64-1)
+    for j in [0:7] do
+      requireOK (coeff (tw j * Q / 2^64) == tw j) "noncanonical inverse root"
+    if block ≥ 2 then
+      Small.storedOctet regs base tw
+      requireOK ((← get).code.size == hdr.code.size+334*(i+1)) "inverse template stride"
+    else Small.liveOctet regs base tw
+  for c in [4,3,1,6,0,2,5,7] do Small.column c
+  requireOK ((← get).height == hdr.height) "unbalanced inverse"
+  return hdr.code.size
+
+
+-- Each pair of phase words contributes eight six-bit values to six bytes.
+-- The two quartets occupy bit positions 32 and 8 in each 64-bit lane.
+-- Assign logical coefficient i to physical slot perm(i % 4) so the hint
+-- and packing masks undo the dot product permutation without any swaps.
+def cell44 (perm : Nat → Nat) (i : Nat) :=
+  32 + 64 * perm (i % 4) - 24 * (i / 4)
+
+def target44 (i j : Nat) :=
+  let bit := 6*i+j
+  248 - 8*(bit/8) + bit%8
+
+structure Pack44 where
+  flags : Nat := 0
+  spread : Nat := 0
+  outer : Nat := 0
+  outerK : Nat := 0
+  middle : Nat := 0
+  middleK : Nat := 0
+  wrap : Nat := 0
+  deriving Inhabited
+
+def pack44 (perm : Nat → Nat) : Pack44 := Id.run do
+  let mut p : Pack44 := {}
+  for i in [0:8] do
+    let pos := cell44 perm i
+    p := { p with flags := p.flags ||| (1 <<< pos), spread := p.spread ||| (1 <<< (pos-i)) }
+    for j in [0:6] do
+      let src := pos+1+j
+      let dst := target44 i j
+      let bit := 1 <<< src
+      let k := 1 <<< (dst-src)
+      if (6*i+j)/8%3 == 1 then
+        p := { p with middle := p.middle ||| bit, middleK := p.middleK ||| k }
+      else
+        p := { p with outer := p.outer ||| bit, outerK := p.outerK ||| k }
+      -- A set bit 7 in v+40 marks v=88, corrected by XOR with 44.
+      if (44 : Nat).testBit j then
+        p := { p with wrap := p.wrap ||| (1 <<< (dst-(pos+7))) }
+  return p
+
+def tail44With (perm : Nat → Nat) : Gen Unit := do
+  let p := pack44 perm
+  let lo32 ← bindWord (0xffffffff*lanes)
+  let hi7 ← bindWord (127*lanes <<< 32)
+  let lo7 ← bindWord (127*lanes <<< 8)
+  let outer ← bindWord p.outer
+  let outerK ← bindWord p.outerK
+  let middle ← bindWord p.middle
+  let middleK ← bindWord p.middleK
+  let wrap ← bindWord p.wrap
+  let bit7 ← bindWord (128*p.flags)
+  let plus40 ← bindWord (40*p.flags)
+  let flags ← bindWord p.flags
+  let spread ← bindWord p.spread
+  let hint := (← get).height
+  ops [.push (5*3080), .op .calldata]
+  for i in [0:32] do
+    let last := i == 31
+    if !last then atSlot hint
+    ops [.push (31-i), .op .getByte]
+    if !last then atSlot spread
+    emit (.op .mul)
+    atSlot flags
+    emit (.op .band)
+    for j in [0:2] do
+      -- A four-byte displacement puts the high halves in the low mask.
+      readAt (20+64*i+32*j)
+      atSlot lo32
+      ops [.op .band, .push 88, .op .mul]
+      if j == 1 then ops [.push 24, .op .shr]
+      atSlot (if j == 1 then lo7 else hi7)
+      emit (.op .band)
+    ops [.op .add, .op .xor]
+    if !last then atSlot flags
+    emit (.op .add)
+    if !last then
+      emit (.dup 1)
+      atSlot plus40
+      emit (.op .add)
+      atSlot bit7
+      emit (.op .band)
+      atSlot wrap
+      emit (.op .mul)
+    for j in [0:2] do
+      if last then emit (.dup (1+j))
+      else if j == 0 then emit (.dup 2)
+      else emit (.swap 2)
+      atSlot (if j == 0 then outer else middle)
+      emit (.op .band)
+      atSlot (if j == 0 then outerK else middleK)
+      emit (.op .mul)
+    emit (.op .xor)
+    if last then
+      -- Replace middleK by the packed bytes and consume the final
+      -- three correction constants directly from the stack.
+      ops [.swap 5, .op .pop, .op .add, .op .band, .op .mul]
+    emit (.op .xor)
+    storeAt (6*i)
+    requireOK ((← get).height == (if last then middleK else hint+1)) "unbalanced phase44"
+  ops [.push 192, .push 0, .op .ret]
+
+def tail44 : Gen Unit := tail44With lane
+
+
+inductive Level where
+  | ml44 | ml65 | ml87
+  deriving BEq
+
+def Level.number : Level → Nat
+  | .ml44 => 44 | .ml65 => 65 | .ml87 => 87
+
+def Level.columns : Level → Nat
+  | .ml44 => 5 | .ml65 => 6 | .ml87 => 8
+
+def generate (level : Level) (words : Array Nat) (phase : ByteArray) : Gen (Nat × Nat) := do
   let r ← setup
   let hdr ← get
   for i in [0:64] do
-    quartet words r (63-i)
+    quartet words r level.columns (63-i)
     let s ← get
     requireOK (s.height == hdr.height) "unbalanced product"
-    if i < 62 then requireOK (s.code.size == hdr.code.size+299*(i+1)) "template stride"
-  let regs ← prepare
-  let inverse := (← get).code.size
-  for i in [0:8] do octet words regs (7-i)
-  let anchor := (← get).height
-  for c in [0,3,2,4,1,5,6,7] do terminal c anchor
+    if i < 62 then requireOK (s.code.size == hdr.code.size+(107+24*level.columns)*(i+1)) "template stride"
+  let inverse ← if level == .ml87 then do
+      let regs ← prepare
+      let start := (← get).code.size
+      for i in [0:8] do octet words regs (7-i)
+      let anchor := (← get).height
+      for c in [0,3,2,4,1,5,6,7] do terminal c anchor
+      pure start
+    else inverseSmall words
   let split := (← get).code.size
   match (link phase).run {} with
   | .error e => throw e
@@ -457,16 +841,23 @@ def rejected (program : Gen Unit) : Bool :=
 #guard rejected (link ⟨#[0x5f,0x5f,0x55]⟩)
 #guard !(rejected (link ⟨#[0x5f,0x5f,0xf3]⟩))
 
-end Direct87
-open Direct87
+end DirectMatrix
+open DirectMatrix
 
 def main (args : List String) : IO Unit := do
   let [root,dir] := args | throw (IO.userError "usage: lean --run Direct87.lean ROOT GENERATED_DIR")
   let src ← IO.FS.readFile (root ++ "/src/ZKNOX_NTT_dilithium_dot.sol")
-  let suffix ← IO.FS.readFile (dir ++ "/phase87.hex")
   let words ← IO.ofExcept (readTable src)
-  let tail ← IO.ofExcept (unhex suffix.trimAscii.toString)
-  let ((inv,split),s) ← IO.ofExcept ((generate words tail).run {})
-  IO.FS.writeFile (dir ++ "/matrix87.hex") (hex s.code ++ "\n")
-  IO.FS.writeFile (dir ++ "/matrix87.map") s!"{inv} {split}\n"
-  IO.println s!"Direct87: {s.code.size} bytes, peak {s.peak} words, {s.gas} gas excluding memory"
+  let phase44 ← IO.ofExcept (tail44.run {})
+  let mut artifacts := #[]
+  for l in [Level.ml44, .ml65, .ml87] do
+    let tail ← if l == .ml44 then pure phase44.2.code else do
+      let file := if l == .ml87 then "phase87.hex" else "phase.hex"
+      let suffix ← IO.FS.readFile (dir ++ "/" ++ file)
+      IO.ofExcept (unhex suffix.trimAscii.toString)
+    let ((inv,split),s) ← IO.ofExcept ((generate l words tail).run {})
+    let stem := dir ++ s!"/matrix{l.number}"
+    artifacts := artifacts.push (stem ++ ".hex", hex s.code ++ "\n")
+    artifacts := artifacts.push (stem ++ ".map", s!"{inv} {split}\n")
+    IO.println s!"Direct{l.number}: {s.code.size} bytes, peak {s.peak} words, {s.gas} gas excluding memory"
+  for (path, body) in artifacts do IO.FS.writeFile path body

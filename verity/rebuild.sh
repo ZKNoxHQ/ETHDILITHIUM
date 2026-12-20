@@ -34,7 +34,7 @@ name = "Compiler"
 LAKE
 lean --version | grep 'version 4.36.0'
 lake build Verity.Macro Verity.Core.Model.DenoteFunctionCalls Compiler.CompilationModel Compiler.Yul.PrettyPrint
-cp "$src"/{Response65,Response44,Inverse87,Order,Order4487,Norm44,Norm87,Bridge,Emit,Emit44,Phase87,Direct87,ForwardImage,Image4487,Refill,Frames,HintDelta,Headers,ShakeTheta,ShakePacking,Draw4487,SamplePrefix,Compact65}.lean .
+cp "$src"/{Response65,Response44,Inverse87,Compensation,Order,Order4487,Norm44,Norm87,Bridge,Emit,Emit44,Phase87,Direct87,ForwardImage,Image4487,Refill,Frames,HintDelta,Headers,ShakeTheta,ShakePacking,Draw4487,SamplePrefix,Compact65}.lean .
 export LEAN_PATH="$build/.lake/build/lib/lean:$build"
 {
     lean -o Order.olean Order.lean
@@ -42,6 +42,7 @@ export LEAN_PATH="$build/.lake/build/lib/lean:$build"
     lean SamplePrefix.lean
     lean Compact65.lean
     lean Inverse87.lean
+    lean Compensation.lean
     lean Bridge.lean
     lean Norm44.lean
     lean Norm87.lean
@@ -63,7 +64,7 @@ export LEAN_PATH="$build/.lake/build/lib/lean:$build"
 } | tee axioms.log
 if grep -q sorryAx axioms.log; then exit 1; fi
 cd "$root"
-cp "$build"/generated/phase87.{hex,yul} "$build"/generated/matrix87.{hex,map} verity/generated/
+cp "$build"/generated/phase87.{hex,yul} "$build"/generated/matrix{44,65,87}.{hex,map} verity/generated/
 cp "$build"/generated/shortMask87.{hex,yul} verity/generated/
 cp "$build"/generated/hintHeader{44,65,87}.{hex,yul} verity/generated/
 cp "$build"/generated/{requireKey44.yul,requireKey65.yul,requireKey87.yul,walletReply.yul,fipsReply.yul,signature44.yul,signature65.yul,signature87.yul,challengeLift.hex,challengeLift.yul,headers44.yul,headers65.yul,headers87.yul,frames44.yul,frames65.yul,frames87.yul,packed.hex,packed.yul,forward.yul,refill.yul,image.yul,inflate.yul,sample.yul,draws.yul,draw.yul,draw.hex,phase.hex,phase.yul,windows.yul,tail.yul,rows.yul,counts.yul} verity/generated/

@@ -4,7 +4,7 @@ Run python bench/mldsa/matrix_equivalence.py original/src/ZKNOX_matrix44.sol
 for ML-DSA-44. Replace 44 with 65 or 87 to check those levels.
 
 Compare all dot instructions up to calldata relocation and reuse of the
-constant 128. When the V19 level-87 schedule swaps the middle two
+constant 128. When the schedules differ in the order of the middle two
 lanes, compare all 256 reduced expressions with the former image after
 the corresponding permutation. This check assumes overlapping split loads have the same low
 192 bits and that the masked product ignores the upper 64 bits.
@@ -177,7 +177,7 @@ def evaluate(path, level):
     first = int.from_bytes(code[start + 1:start + 3], "big")
     key_offset = 1056 * (slots - 1) + 1008
     # The transposed schedule begins with the odd key, four bytes earlier.
-    if level == 87 and first == slots*3080 + key_offset - 4:
+    if first == slots*3080 + key_offset - 4:
         first += 4
     compact = {slots * 3080: True, slots * 4096: False}[first - key_offset]
     pc, dot, stack = dot_stage(code, compact, slots, cached_shift)
@@ -282,7 +282,7 @@ if __name__ == "__main__":
     new_dot, current, compact = evaluate(Path(f"src/ZKNOX_matrix{level}.sol"), level)
     assert compact
     expected_bias = 0 if prior_compact else BIAS
-    if level == 87 and prior_dot != new_dot:
+    if prior_dot != new_dot:
         old, new = map(dot_words, (prior_dot, new_dot))
         for i, word in enumerate(new):
             j = (i & ~3) + (0, 2, 1, 3)[i % 4]

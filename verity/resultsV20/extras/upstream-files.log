@@ -1,0 +1,7 @@
+helper_matrix.t.sol only extends coverage to SHAKE V20
+packed65.py retains all checks, comparing V20 against V19
+bf888c189f78c5b09c7cffdba1bcda06f063e3de test 3d1c0472f7b37eac675f9e3b0f003bbea8f8937d 119 upstream files verified
+test/f1600_65.hex preserved as test/f1600_65_v19.hex
+test/f1600_65_init.hex preserved as test/f1600_65_v19_init.hex
+bf888c189f78c5b09c7cffdba1bcda06f063e3de src 69c537b3d58abc6bec9f16e42f89288ffada4207 39 upstream files verified
+bf888c189f78c5b09c7cffdba1bcda06f063e3de foundry.toml 472e1c96aa9511a258154a1559094c882aac2455 1 upstream files verified

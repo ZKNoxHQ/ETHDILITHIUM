@@ -95,11 +95,11 @@ def fusedPadding (omega : Nat) (n : Byte) (x : BitVec 640) : Prop :=
 
 theorem padding44 (n : Byte) (x : BitVec 640) (h : n ≤ 80) : fusedPadding 80 n x := by
   simp only [fusedPadding, bits]
-  bv_decide
+  bv_decide (config := { timeout := 120 })
 
 theorem padding87 (n : Byte) (x : BitVec 640) (h : n ≤ 75) : fusedPadding 75 n x := by
   simp only [fusedPadding, bits]
-  bv_decide
+  bv_decide (config := { timeout := 120 })
 
 #print axioms fused_order
 #print axioms padding44

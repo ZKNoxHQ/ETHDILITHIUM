@@ -2,7 +2,7 @@
 -- Copyright (C) 2026 - ZKNOX
 import Emit
 
-/-! Pair ML-DSA-87 rows of 16 coefficients at offsets 0 and 32. The
+/-! Pair ML-DSA-65 and ML-DSA-87 rows of 16 coefficients at offsets 0 and 32. The
     existing hint transpose puts their flags eight bits apart. A single
     word can therefore correct 32 coefficients, one per byte. -/
 namespace Phase87
@@ -66,6 +66,10 @@ theorem hintPermutation (x : BitVec 256) :
 #print axioms packPermutation
 #print axioms hintPermutation
 
+-- Double with two reads and ADD to fit the final literal at EIP-170.
+theorem twice (x : BitVec 256) : x + x = x <<< 1 := by bv_decide
+#print axioms twice
+
 def corrected (i : Nat) : Except String E := do
   let mut pairs := []
   for j in [0,2,4,6] do
@@ -79,25 +83,26 @@ def corrected (i : Nat) : Except String E := do
   let cells := YulExpr.call "add" [.call "add" [a,b], .call "add" [c,d]]
   let pos := 4*(1-i%2) + 2*((i/2)%2) + i/4
   let bits := YulExpr.ident "bits"
-  let aligned := if pos == 3 then bits else if pos > 3 then
+  let aligned := if pos == 3 then bits else if pos == 2 then
+      YulExpr.call "add" [bits, bits] else if pos > 3 then
       YulExpr.call "shr" [.lit (pos-3),bits] else YulExpr.call "shl" [.lit (3-pos),bits]
   return .call "add" [.call "xor" [cells, .call "and" [aligned,.ident "h"]],.ident "h"]
 
 def pack (x : E) : E := .call "mul" [.call "and" [x,.ident "keep"],.ident "pack"]
 
-def build : Except String (List S × String) := do
+def build (hintOffset : Nat) : Except String (List S × String) := do
   let table := masks ++ [("pack",factor),("keep",30*flags),("h",257*flags)]
   let mut ast := table.map fun (name,n) => YulStmt.let_ name (.hex n)
   let names := "bits" :: (table.map Prod.fst).reverse
   let mut code ← push (31 * lanes <<< 59)
   for j in [1:8] do
     unless (31 * lanes <<< 59) >>> (8*j) == (masks[j]!).2 do throw "bad mask"
-    code := code ++ (← if j >= 5 then push (masks[j]!).2 else pure "8060081c")
+    code := code ++ (← if hintOffset == 6 * 3080 || j >= 2 then push (masks[j]!).2 else pure "8060081c")
   -- The shorter inverse leaves enough room for a direct hint literal.
   -- Reuse the Yul value instead of dividing and multiplying on each row.
   code := code ++ (← push factor) ++ (← push (30*flags)) ++ (← push (257*flags))
-  ast := ast ++ [.let_ "bits" (.call "calldataload" [.lit 24640])]
-  code := code ++ (← push 24640) ++ "35"
+  ast := ast ++ [.let_ "bits" (.call "calldataload" [.lit hintOffset])]
+  code := code ++ (← push hintOffset) ++ "35"
   -- The inverse consumes the lane order 0,2,1,3. Transpose the
   -- address bits of the hints accordingly. The low two bits of
   -- the aligned word are reversed too, as accounted for in pos.
@@ -136,9 +141,10 @@ def build : Except String (List S × String) := do
   return (ast ++ [.exprStmt (.call "return" [.lit 0,.lit 128])],code ++ "60805ff3")
 
 def generate : IO Unit := do
-  let (body,code) ← unwrap build
-  emit "generated" "phase87" body
-  IO.FS.writeFile "generated/phase87.hex" (code ++ "\n")
+  for (name,slots) in [("phase",6),("phase87",8)] do
+    let (body,code) ← unwrap (build (slots * 3080))
+    emit "generated" name body
+    IO.FS.writeFile ("generated/" ++ name ++ ".hex") (code ++ "\n")
 
 #eval generate
 end Phase87

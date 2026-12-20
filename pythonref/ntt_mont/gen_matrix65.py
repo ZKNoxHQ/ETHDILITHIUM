@@ -122,108 +122,52 @@ def group(n):
     # immediates to PUSH2 costs no execution gas. Keep the final two
     # groups literal so their two zero addresses still use PUSH0.
     width = 19 if n >= 2 else 0
-    if level == "87":
-        # The two lane-index bits are transposed through the inverse.
-        # Pair y0 with y2 and y1 with y3 so ADD and SUB consume E,O
-        # without an intervening SWAP, including on unrestricted rows.
-        dup("q")
-        for odd in (1, 0):
-            product(n, cols-1, odd)
-            dup("DOFFE")
-            op(sub)
-            for j in range(cols-1):
-                product(n, j, odd)
-                op(add)
-            dup("DLN02")
-            op(band)
-        p1, p2, p3 = [
-            (x >> (32 * (n % 4))) & const("DMP") for x in words[96 + 3 * (n // 4) : 99 + 3 * (n // 4)]
-        ]
-        dup("q")
-        dup(3)
-        dup(3)
-        op(add)
-        # [q, o, e, q, s]. Complete the even pair.
-        dup("q")
-        dup(2)
-        dup("K0")
-        op(mul,mod)
-        push(32 * n + 24, 2 if n >= 2 else 0)
-        op(store)
-        push(p2,width)
-        op(mul,mod)
-        push(32 * n + 16, 2 if n >= 2 else 0)
-        op(store)
-        # [q, o, e]. Consume both accumulators directly.
-        dup("DBIAS")
-        op(add,sub)
-        dup("q")
-        dup(2)
-        push(p1,width)
-        op(mul)
-        dup("shift128")
-        op(shr,mod)
-        push(32 * n + 8, 2 if n >= 2 else 0)
-        op(store)
-        push(p3,width)
-        op(mul)
-        dup("shift128")
-        op(shr,mod)
-        push(32 * n, 2 if n >= 2 else 0)
-        op(store)
-        return
-    for odd in (0, 1):
-        # Reserve the moduli for y3 and y2 under the even and odd
-        # products respectively. The last two MODs consume them.
-        dup("q")
-        product(n, cols - 1, odd)
+    # The two lane-index bits are transposed through the inverse.
+    # Pair y0 with y2 and y1 with y3 so ADD and SUB consume E,O
+    # without an intervening SWAP, including on unrestricted rows.
+    dup("q")
+    for odd in (1, 0):
+        product(n, cols-1, odd)
         dup("DOFFE")
         op(sub)
-        for j in range(cols - 1):
+        for j in range(cols-1):
             product(n, j, odd)
             op(add)
         dup("DLN02")
         op(band)
-    # [q, e, q, o] -> [q, e, q, o, d] -> [q, d, q, s].
-    # The four overlapping stores retain their original order.
-    dup(1)
-    dup(4)
-    dup("DBIAS")
-    op(add, sub)
-    swap(3)
-    op(add)
     p1, p2, p3 = [
         (x >> (32 * (n % 4))) & const("DMP") for x in words[96 + 3 * (n // 4) : 99 + 3 * (n // 4)]
     ]
-    # y1 and y3 reduce the high 128 bits. The two other products
-    # reduce the full low 256 bits, exactly like the Solidity path.
-    # Fill the four lanes in reverse address order. Each MSTORE writes
-    # a full zero-extended word, overwriting only still unused bytes.
-    # The first word needs 24 bytes of padding to its left.
+    dup("q")
+    dup(3)
+    dup(3)
+    op(add)
+    # [q, o, e, q, s]. Complete the even pair.
     dup("q")
     dup(2)
     dup("K0")
-    op(mul, mod)
+    op(mul,mod)
     push(32 * n + 24, 2 if n >= 2 else 0)
     op(store)
-    dup("q")
-    dup(4)
-    push(p1, width)
-    op(mul)
-    dup("shift128")
-    op(shr, mod)
+    push(p2,width)
+    op(mul,mod)
     push(32 * n + 16, 2 if n >= 2 else 0)
     op(store)
-    push(p2, width)
-    op(mul)
-    op(mod)
-    push(32 * n + 8, 2 if n >= 2 else 0)
-    op(store)
-    push(p3, width)
+    # [q, o, e]. Consume both accumulators directly.
+    dup("DBIAS")
+    op(add,sub)
+    dup("q")
+    dup(2)
+    push(p1,width)
     op(mul)
     dup("shift128")
-    op(shr)
-    op(mod)
+    op(shr,mod)
+    push(32 * n + 8, 2 if n >= 2 else 0)
+    op(store)
+    push(p3,width)
+    op(mul)
+    dup("shift128")
+    op(shr,mod)
     push(32 * n, 2 if n >= 2 else 0)
     op(store)
 
@@ -239,8 +183,8 @@ for k in ("DLN02", "DOFFE", "DME"):
 HEADER = len(code)
 for n in reversed(range(64)):
     group(n)
-    if level == "65" and n >= 2:
-        assert HEADER == 111 and len(code) == HEADER + 252 * (64-n)
+    if n >= 2:
+        assert HEADER == 111 and len(code) == HEADER + (107 + 24 * cols) * (64-n)
     assert h == len(fixed)
 # The 64 packed results now live in bytes [24, 2072). Transform each block of
 # eight, then each column. Registers from the first stage can stay buried.
@@ -504,11 +448,11 @@ for block in reversed(range(8)):
             push(coeff(b))
             op(mul, add)
             recover()
-            # Combine the two canonical products under one lift.
-            # The other levels need 8q here so block 1 retains 6q
-            # and 2q, keeping the difference of sums above q.
-            if not i:
-                dup("lift8" if kept else "lift6")
+            # Only 44 and 65 need an 8q lift here, matching the
+            # two live blocks with 6q and 2q. At 87 both lifts apply
+            # solely to differences so neither sum needs correction.
+            if not i and kept:
+                dup("lift8")
                 op(add)
             if kept:
                 stack.extend((f"s{i}", f"s{i+1}"))
@@ -531,7 +475,7 @@ for block in reversed(range(8)):
                 stack[-1], stack[-depth - 1] = stack[-depth - 1], stack[-1]
             assert stack[-2:] == [n + 4, n]
             dup("max")
-            if n == 3 and not kept:
+            if not kept:
                 # The extra live word puts 6q at DUP16. Subtract it
                 # from the right term first. The EVM word ring gives
                 # left - (right - 6q) = (left + 6q) - right.
@@ -738,7 +682,7 @@ if level == "87":
     saved = (
         e, b, c, d, f, a, phase_bias,
         0x16D1F44F6FF35E0, phase_zero, 0xFF00000200801C07,
-        0x200200400C02808,
+        0x200200400C02808, 0x200200400C02809, shared,
     )
     for value in saved:
         reg(value, value)
@@ -752,13 +696,6 @@ def factor_word(value):
 
 
 for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
-    if saved and col in (3, 2):
-        # Delay the last two constant registers until the two deepest
-        # outputs are consumed. Each remaining output stays within DUP16.
-        value = 0x200200400C02809 if col == 3 else 0x668CF871024FB1E8
-        reg(value, value)
-        saved += (value,)
-
     def offset(i):
         return 24 + 32 * col + 256 * i
 
@@ -868,7 +805,7 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
     # The all-positive sum alone needs removal of the shared lifts.
     copy_pair("ss0", "ss1", add, "sum")
     take("sum")
-    common = (22, 8 if kept else 6)[col] if col < 2 else 0
+    common = (22, 8 if kept else 0)[col] if col < 2 else 0
     lift = (80 if kept else 0) + 8 * common
     factor_word((phase_zero - lift * Q * lanes) & U)
     op(add)
@@ -967,7 +904,8 @@ if level == "44":
     # their low bits at 32 and 8. This 24-bit distance matches the
     # three output bytes per quartet, so the two quartets can share
     # each packing product without overlapping in the high 48 bits.
-    offsets = [32 + 64 * (i % 4) - 24 * (i // 4) for i in range(8)]
+    # Map each logical coefficient to its physical lane after the inverse.
+    offsets = [32 + 64 * (0, 2, 1, 3)[i % 4] - 24 * (i // 4) for i in range(8)]
     flags = sum(1 << shift for shift in offsets)
     spread = sum(1 << (shift - i) for i, shift in enumerate(offsets))
     for bits in range(256):
@@ -1106,22 +1044,20 @@ else:
     tail = bytes.fromhex((SRC.parent / "verity/generated" / filename).read_text())
     assert phase_end == len(code) and tail.endswith(bytes.fromhex("60805ff3"))
     code.extend(tail)
-if level == "87":
-    # The emitter above is an independent byte-for-byte regression oracle.
-    # Only the Lean image and link map feed the deployed level-87 contract.
-    direct = SRC.parent / "verity/generated"
-    runtime = bytearray.fromhex((direct / "matrix87.hex").read_text())
-    layout = tuple(map(int, (direct / "matrix87.map").read_text().split()))
-    if runtime != code or layout != (inverse_start, phase_end):
-        raise ValueError("Direct87 disagrees with the Python reference or its offsets")
-    code = runtime
-    inverse_start, phase_end = layout
+# The emitter above is an independent byte-for-byte regression oracle.
+# Only the Lean image and link map feed the deployed matrix contracts.
+direct = SRC.parent / "verity/generated"
+runtime = bytearray.fromhex((direct / f"matrix{level}.hex").read_text())
+layout = tuple(map(int, (direct / f"matrix{level}.map").read_text().split()))
+if runtime != code or layout != (inverse_start, phase_end):
+    raise ValueError(f"Direct{level} disagrees with the Python reference or its offsets")
+code = runtime
+inverse_start, phase_end = layout
 assert len(code) <= 24576, len(code)
 print(
     "// SPDX-License-Identifier: MIT\n// Copyright (C) 2026 - ZKNOX\n// Generated by pythonref/ntt_mont/gen_matrix65.py.\npragma solidity ^0.8.25;"
 )
-if level == "87":
-    print("// Runtime assembled by verity/Direct87.lean")
+print("// Runtime assembled by verity/Direct87.lean")
 name = "MATRIX" + level
 print("bytes constant " + name + '_CODE = hex"' + code.hex() + '";')
 
@@ -1141,7 +1077,7 @@ def matrix_seed(code):
     # two irregular groups verbatim, then fold the regular inverse blocks.
     # Identify the address and twiddle positions from the actual
     # instructions, independently of the offsets in the Lean emitter.
-    stride = {"44": 228, "65": 252, "87": 299}[level]
+    stride = 107 + 24 * cols
     template = bytearray(code[HEADER:HEADER+stride])
     loads, outputs, roots = [], [], []
     pc = 0
@@ -1187,8 +1123,8 @@ def matrix_seed(code):
     start = HEADER + 62 * stride
     if level == "87":
         width, record = 327, 104
-        addresses = (11, 17, 21, 27, 31, 35, 45, 115, 202, 207, 223, 228, 270, 302, 312, 324)
-        roots = (2, 56, 67, 85, 96, 130, 141, 159, 170, 242, 253, 274, 285)
+        addresses = (11, 17, 21, 27, 31, 35, 45, 113, 200, 205, 223, 228, 270, 302, 312, 324)
+        roots = (2, 56, 67, 85, 96, 128, 139, 157, 168, 242, 253, 274, 285)
     else:
         width, record = 334, 104
         addresses = (11, 17, 23, 33, 103, 109, 115, 125, 209, 214, 231, 236, 277, 309, 319, 331)
@@ -1218,21 +1154,15 @@ def matrix_seed(code):
     if level == "44":
         width, count, rest = 59, 26, 60
         delta = (6 << 240) - (1 << 208) + (64 << 144) + (64 << 56)
-    elif level == "87":
+    else:
         # Paired corrections have different output lifetimes. Keep the
         # complete suffix in the seed, including its four-byte return.
         width, count, rest = 0, 0, 4
-    else:
-        width, count, rest = 43, 12, 43
-        delta = (8 << 240) + sum(128 << (8 * (31-p)) for p in (5, 11, 18, 24))
-        shifts = bytes.fromhex("031b0a1c061c021c021b0b1c071c031c011b0c1c081c041c")
     cut = len(code) - rest - width * count
     assert cut - width >= src
     check = code[cut-width:cut]
     for i in range(count):
         check[:32] = (int.from_bytes(check[:32], "big") + delta).to_bytes(32, "big")
-        if level != "44":
-            check[32:34] = shifts[2*i:2*i+2]
         assert check == code[cut+i*width:cut+(i+1)*width]
     reserve = 62 * stride + lanes * inverse_reserve + width * count
     seed = code[:HEADER] + template + packed + code[src:cut] + code[-rest:]

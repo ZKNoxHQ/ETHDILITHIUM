@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MIT
 """Check exact success and revert bytes on both ML-DSA verify overloads.
 
-Run from the project root after replay_all.sh --v19 has populated out/inputs.
+Run from the project root after replay_all.sh --v20 has populated out/inputs.
     python3 bench/mldsa/abi_words.py
-The V18 ABI archive and the SHAKE fixtures are part of the source ZIP.
+The V19 ABI archive and the SHAKE fixtures are part of the source ZIP.
 """
 import json
 from pathlib import Path
@@ -18,7 +18,7 @@ from warm65 import PROXY_CODE, SLOT, address, packed_image, payloads, unhex
 
 
 LEVELS = {44: "ZKNOX_dilithium", 65: "ZKNOX_dilithium65", 87: "ZKNOX_dilithium87"}
-ARCHIVE = Path("verity/resultsV18")
+ARCHIVE = Path("verity/resultsV19")
 CALLER, WRAPPER, HELPER = map(address, (12347, 12348, 12345))
 
 
@@ -139,7 +139,7 @@ def check(level, name, spec):
 
     # The implementation pins its constructor's helper. Replacing it with
     # another supported image must preserve the signature-length error priority.
-    for mode in ("1", "v18", "v17", "v16", "v15", "v12", "v11"):
+    for mode in ("1", "v19", "v18", "v17", "v16", "v15", "v12", "v11"):
         vm.insert_account_info(HELPER, pyrevm.AccountInfo(code=packed_image(mode)))
         for short_or_long in (b"", sig[:-1], sig + b"!"):
             expect(wallet(b"", short_or_long), True, REJECTED)
@@ -154,8 +154,8 @@ if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
     if not Path("out/inputs").is_dir():
-        raise SystemExit("Run bench/mldsa/replay_all.sh --v19 from the project root first")
+        raise SystemExit("Run bench/mldsa/replay_all.sh --v20 from the project root first")
     contracts = compile_verifiers()
     counts = [check(level, name, contracts[f"src/{name}.sol"][name]) for level, name in LEVELS.items()]
-    assert counts == [173, 237, 349], counts
+    assert counts == [179, 243, 355], counts
     print(f"Passed {sum(counts)} exact ABI checks")

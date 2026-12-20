@@ -229,4 +229,86 @@ theorem pairedXor (a x : Word) (i j : Fin 4) (h : i ≠ j) :
 #print axioms distinctSlots
 #print axioms phaseZeroGaps
 #print axioms pairedXor
+
+-- V20 models the stack with its top at the head. In the last chi
+-- the D load precedes A. No operation on the packed words changes.
+private def exch {α : Type} [Inhabited α] (k : Nat) (s : List α) : List α :=
+  (s.set 0 s[k]!).set k s[0]!
+
+private inductive Term
+  | input (i : Nat)
+  | inv (x : Term)
+  | shr64 (x : Term)
+  | bor (x y : Term)
+  | xor (x y : Term)
+  deriving Inhabited, DecidableEq
+
+private def copyTerm (n : Nat) (s : List Term) := s[n-1]! :: s
+private def unary (op : Term → Term) (s : List Term) := op s[0]! :: s.drop 1
+private def binary (op : Term → Term → Term) (s : List Term) :=
+  op s[1]! s[0]! :: s.drop 2
+
+-- Inputs 0..4 are A..E, 5..7 the three wrapped edge words,
+-- and 8 the rotated round constant. Compare expression trees, so
+-- the equivalence does not depend on specific numerical inputs.
+private def chiRoute (last : Bool) : List Term :=
+  let s := (if last then [7,6,5,0,3,4] else [7,3,6,5,0,4]).map Term.input
+  let s := unary .inv (copyTerm (if last then 2 else 3) s)
+  let s := binary .xor (binary .bor (copyTerm (if last then 4 else 5) s))
+  let s := copyTerm (if last then 6 else 7) (.input 2 :: .input 1 :: s)
+  let s := binary .xor (binary .bor (copyTerm 3 (unary .inv (copyTerm 3 s))))
+  let s := copyTerm 4 (exch (if last then 5 else 6) s)
+  let s := copyTerm 11 (copyTerm (if last then 9 else 6) s)
+  let s := copyTerm 7 (copyTerm (if last then 9 else 10) s)
+  let s := binary .xor (binary .bor s)
+  let s := binary .xor (.input 8 :: copyTerm 1 s)
+  let s := binary .xor (binary .bor (exch (if last then 10 else 11) s))
+  let s := binary .xor (unary .shr64 (binary .bor (exch (if last then 6 else 7) s)))
+  let s := binary .xor (binary .bor (copyTerm (if last then 5 else 6) (exch 8 s)))
+  binary .xor (binary .bor (exch (if last then 7 else 4) (copyTerm 1 s)))
+
+theorem lastChiOrder : chiRoute true =
+    [0,1,3,4,5,2,6].map (fun i => (chiRoute false)[i]!) := by
+  decide
+
+-- Represent each untouched word by its original slot i in G,E,A,D,C,F,B.
+-- Mark an XOR into the top word by adding 7. A completed block must
+-- update each word exactly once and leave the return label (14) below G.
+private def absorbSlot (s : List Nat) (i : Nat) : List Nat :=
+  let s := if i == 6 then exch 7 (14 :: s) else exch (s.idxOf i) s
+  let s := s.set 0 (s[0]! + 7)
+  if i == 5 || i == 6 then s else exch (5-i) s
+
+private def absorbOrder (b : Nat) : List Nat :=
+  [[5,4,3,2,1,0,6], [5,3,2,1,4,0,6],
+   [5,1,0,4,3,2,6], [4,3,2,1,5,0,6]][b%4]!
+
+theorem cyclicAbsorb : ∀ b : Fin 4,
+    (absorbOrder b.val).foldl absorbSlot [5,3,2,1,4,0,6] =
+      [13,12,11,10,9,8,7,14] := by
+  decide
+
+theorem restoreOrder :
+    [5,2,3,4,5].foldl (fun s i => exch i s) [6,5,3,2,1,4,0] =
+      [6,5,4,3,2,1,0] := by
+  decide
+
+-- Both the complete 17-lane path and the three-lane suffix complete
+-- the same rotation. The seven-lane prefix restores each temporary.
+private def cycleSlot (prefixOnly : Bool) (s : List Nat) (i : Nat) : List Nat :=
+  let j := s.idxOf i
+  exch (if prefixOnly then j else 6-i) (exch j s)
+
+theorem genericRestore :
+    let initial := [6,5,3,2,1,4,0]
+    let target := [6,5,4,3,2,1,0]
+    [1,4,3,2,0,5,6].foldl (cycleSlot false) initial = target ∧
+    [0,3,4,5].foldl (cycleSlot true) initial = initial ∧
+    [4,3,2,1,6].foldl (cycleSlot false) initial = target := by
+  decide
+
+#print axioms genericRestore
+#print axioms lastChiOrder
+#print axioms cyclicAbsorb
+#print axioms restoreOrder
 end MLDSA.ShakePacking

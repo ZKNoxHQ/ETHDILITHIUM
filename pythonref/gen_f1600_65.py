@@ -72,11 +72,11 @@ def read_grev(e, offset):
     else:
         e.push(offset - 1)
         e.op(0x35, 0)
-    e.dup(1)
+    e.push(K8)
+    e.dup(2)
     e.push(offset + 1)
     e.op(0x35, 0)
     e.xor()
-    e.push(K8)
     e.and_()
     e.xor()
     swap_halves(e)
@@ -154,15 +154,20 @@ def pack_sponge(e, n=17, start=0):
         e.xor()
     # The G word uses only the low and third lanes. The other
     # row-1 lanes live in F. Skip swaps on untouched stack words.
-    for i in ((1, 3, 0, 2, 4, 5, 6) if n == 17 else range(7)):
+    # C,D,A,E emerge in one cycle. The first update on full blocks
+    # must cover lanes 0 and 4 before their windows are shared.
+    order = {17: (1, 4, 3, 2, 0, 5, 6), 3: (4, 3, 2, 1, 6)}.get(n, range(7))
+    state = [0, 4, 1, 2, 3, 5, 6] if n in (17, 7, 3) else list(range(7))
+    for i in order:
         lanes = perm[i]
         cells = [(t, lane) for t, lane in enumerate(lanes)
                  if (i or t % 2) and start <= lane < min(n, 16)]
-        if not cells:
+        if not cells and n != 3:
             continue
-        j = 6 - i
-        if j:
-            e.swap(j)
+        j = state.index(i)
+        if j != 6:
+            e.swap(6-j)
+            state[-1], state[j] = state[j], state[-1]
         if n == 17 and i in (1, 3):
             # First use of windows 0 and 4 consumes the reversed
             # word directly. Keep a copy for later cells.
@@ -185,8 +190,12 @@ def pack_sponge(e, n=17, start=0):
                 e.load(SCR + 8*(lane-t))
                 e.and_()
             e.xor()
-        if j:
-            e.swap(j)
+        j = j if n == 7 else i
+        if j != 6:
+            e.swap(6-j)
+            state[-1], state[j] = state[j], state[-1]
+    if n != 7:
+        assert state == list(range(7))
 
 
 def half_swap(e):
@@ -200,7 +209,7 @@ def half_swap(e):
     e.xor()
 
 
-def block_words(e, block):
+def block_words(e, block, target=None):
     # At most five contiguous 32-byte windows intersect a 136-byte
     # rate block. The last window may also supply the initial lanes
     # of the next block. Keep it above the permutation workspace.
@@ -229,22 +238,29 @@ def block_words(e, block):
         return starts[index] + 8*slot
 
     pending = set(range((start + 3)//4, (start + 20)//4))
-    # The first block builds the initial stack in order. Later blocks
-    # swap a word to the top and restore it after XOR. Choose the order
-    # by the starting lane of each rate block, so more lanes can consume
-    # a freshly reversed word before its spill. The order repeats every
-    # four blocks because 17 = 1 mod 4.
-    orders = ((5, 3, 1, 6, 4, 2, 0), (2, 6, 4, 5, 3, 1, 0),
-              (5, 1, 6, 4, 3, 2, 0), (3, 4, 6, 2, 1, 0, 5))
+    # The final chi returns B,G,C,E,A,D,F. Swapping the updated C
+    # into its normal position exposes D, then A and E. Start this
+    # cycle at the word that best reuses the newly reversed inputs.
+    # B stays below G until SWAP7 exchanges it for the continuation.
+    orders = ((5, 4, 3, 2, 1, 0, 6), (5, 3, 2, 1, 4, 0, 6),
+              (5, 1, 0, 4, 3, 2, 6), (4, 3, 2, 1, 5, 0, 6))
     order = orders[block % 4] if block else range(7)
     assert sorted(order) == list(range(7))
+    state = [6, 0, 4, 1, 2, 3, 5]
     for i in order:
-        if block and i != 5:
-            e.swap((5-i) % 7)
+        if block and i == 6:
+            e.push_label(target)
+            e.swap(7)
+        elif block and state[-1] != i:
+            pos = state.index(i)
+            e.swap(6-pos)
+            state[-1], state[pos] = state[pos], state[-1]
         first = not block
-        # In block four, F can consume lane 6 directly before lane 7
-        # forces the window into memory. The XOR order is immaterial.
-        slots = (2, 0, 1, 3) if block == 4 and i == 5 else range(4)
+        slots = range(4)
+        if i == 5 and block == 4:
+            slots = (1, 2, 0, 3)
+        if i == 5 and block % 4 == 3:
+            slots = (3, 0, 1, 2)
         windows = {}
         for t in slots:
             lane = perm[i][t]
@@ -279,17 +295,19 @@ def block_words(e, block):
             if not first:
                 e.xor()
             first = False
-        if block and i != 5:
-            e.swap((5-i) % 7)
+        if block and i not in (5, 6):
+            pos = i + 1
+            e.swap(6-pos)
+            state[-1], state[pos] = state[pos], state[-1]
+    if block:
+        assert state == [6, 0, 1, 2, 3, 4, 5]
     assert not pending
 
 
 def continuation(e, block, target):
     # The return jump put B below G, leaving F on top. Absorb in
     # this order to keep the cached byte masks within DUP16 reach.
-    block_words(e, block)
-    e.push_label(target)
-    e.swap(7)
+    block_words(e, block, target)
     e.jump("R0")
 
 
@@ -464,14 +482,16 @@ def build():
     e.dup(2)
     e.push(SCR)
     e.op(0x37, -3)
-    # Compare the next offset to calldata size while retaining it.
-    # A full block can commit that offset without a second memory read.
+    # Retain this offset so a partial block can compute its length
+    # directly. Full blocks advance it after checking the boundary.
+    e.dup(1)
     e.push(136)
     e.op(0x01, -1)
-    e.dup(1)
     e.op(0x36, 1)
     e.op(0x10, -1)
     e.jumpi("SHORT")
+    e.push(136)
+    e.op(0x01, -1)
     e.store(OFF_SLOT)
     e.label("FULL")
     pack_sponge(e)
@@ -481,7 +501,7 @@ def build():
     for iteration, value in enumerate(RC):
         shift = ((23 - iteration) * 6 + 32) % 64
         rc = ((value << shift) | (value >> (64 - shift))) & M64
-        inner(e, rc, iteration == 0)
+        inner(e, rc, iteration == 0, iteration == 23)
     assert e.h == e.base + 7
     # Each call stacks a constant return label just below the seven
     # state words. SWAP7 and JUMP consume it. A continuation restores
@@ -491,13 +511,13 @@ def build():
     e.label("RAW_RETURN")
     e.push(0)
     e.swap(7)
-    # Move G and E to the top, keeping both masks in their slots
+    # Move G and C to the top, keeping both masks in their slots
     # until RETURN. The saved mask is read before output overwrites it.
     e.load(OFF_SLOT + 32)
     e.swap(7)
     e.push(M64)
     e.swap(7)
-    for t in (1, 0, *reversed(range(2, 7))):
+    for t in (4, 0, 6, 5, 3, 2, 1):
         half_swap(e)
         for k, lane in enumerate(perm[t]):
             if t == 0 and k in (0, 2):
@@ -523,32 +543,31 @@ def build():
     # The second slot of F gives lane 9 at 120, then its low slot
     # supplies lane 8 at 112 without disturbing lane 7 at 80.
     # A supplies lane 12 at 152 in the same second-slot alignment.
-    # Consume F and C in their last stores to save two DUPs.
+    # Consume F, D and A in their last stores to save three DUPs.
     for lane in reversed(range(6)):
         t = next(i for i, ls in enumerate(perm) if ls[3] == lane)
-        e.dup(7 if t == 6 else 6 - t)
+        e.dup((6, 4, 3, 2, 5, 1, 7)[t])
         e.store(8*lane)
     e.dup(1)
     e.store(80)
     e.dup(1)
     e.store(112)
     e.store(88)
-    e.dup(2)
     e.shl(64)
     e.store(128)
-    e.dup(4)
+    e.dup(2)
     e.shl(64)
     e.store(136)
-    e.dup(3)
+    e.dup(1)
     e.store(144)
-    e.dup(6)
+    e.dup(5)
     e.shl(64)
     e.store(160)
+    e.dup(3)
     e.shl(64)
     e.store(168)
-    e.dup(2)
     e.store(176)
-    e.dup(5)
+    e.dup(4)
     e.store(184)
     for i, addr in enumerate((24, 56, 112, 152, 184)):
         load_grev(e, addr)
@@ -558,11 +577,9 @@ def build():
     e.op(0xF3, -2)
     e.h = e.base + 8
     e.label("SHORT")
-    # Remaining length = calldatasize - next offset + 136 modulo 2**256.
+    # Remaining length = calldatasize - current offset.
     e.op(0x36, 1)
     e.op(0x03, -1)
-    e.push(136)
-    e.op(0x01, -1)
     # Replace CONTINUE by OUTPUT for the last, partial block.
     e.swap(8)
     e.op(0x50, -1)
@@ -590,8 +607,9 @@ def build():
     e.h = e.base + 8
     e.label("LAST3")
     e.jumpi("PACK3")
-    # Multiples of 136 require only padding in lanes 0 and 16.
-    e.swap(5)
+    # Rotate C,D,A,E back in order while applying the padding.
+    for depth in (5, 2, 3, 4):
+        e.swap(depth)
     e.push(0x1f << 32)
     e.xor()
     e.swap(5)
@@ -619,24 +637,19 @@ def build():
     e.push(0)
     e.push(SCR)
     e.op(0x37, -3)
+    e.push(0x1F)
+    e.op(0x36, 1)
+    e.push(SCR)
+    e.op(0x01, -1)
+    e.op(0x53, -2)
     e.push(56)
     e.op(0x36, 1)
     e.op(0x10, -1)
     e.jumpi("FRESH7")
-    e.push(0x1F)
-    e.op(0x36, 1)
-    e.push(SCR)
-    e.op(0x01, -1)
-    e.op(0x53, -2)
     fresh(e, 13)
     e.jump("R0")
     e.h = e.base
     e.label("FRESH7")
-    e.push(0x1F)
-    e.op(0x36, 1)
-    e.push(SCR)
-    e.op(0x01, -1)
-    e.op(0x53, -2)
     fresh(e, 7)
     e.jump("R0")
     e.label("PACK13")
@@ -673,12 +686,15 @@ def build():
     # Exactly eight blocks still need a separate padding block.
     e.h = e.base + 6
     e.label("BLOCK8")
-    e.push_label("OUTPUT")
-    e.swap(7)
-    e.swap(5)
+    e.swap(4)
+    e.swap(1)
+    e.swap(2)
+    e.swap(3)
     e.push(0x1f << 32)
     e.xor()
-    e.swap(5)
+    e.swap(4)
+    e.push_label("OUTPUT")
+    e.swap(7)
     e.push(1 << 223)
     e.xor()
     e.jump("R0")
@@ -686,18 +702,20 @@ def build():
     # 832 = 6 * 136 + 16. The two remaining lanes occupy E and A.
     # Both padding bits belong to B, in lanes 2 and 16.
     e.label("TAIL16")
-    e.push_label("OUTPUT")
-    e.swap(7)
     # The final half of the 800..831 word is still in the spill
     # at byte 288. Recover lanes 102 and 103 directly from memory.
-    e.push((1 << 223) | (0x1f << 32))
-    e.xor()
-    for depth in (5, 4):
+    e.swap(4)
+    e.swap(1)
+    for depth in (2, 3):
         e.swap(depth)
-        e.load(304 + 8*(5 - depth))
+        e.load(304 + 8*(3 - depth))
         e.shr(192)
         e.xor()
-        e.swap(depth)
+    e.swap(4)
+    e.push_label("OUTPUT")
+    e.swap(7)
+    e.push((1 << 223) | (0x1f << 32))
+    e.xor()
     e.jump("R0")
     # Four data lanes and an immediate delimiter in lane 4.
     e.label("FRESH32")
@@ -752,33 +770,38 @@ def build():
     return bytes(e.code), e.labels
 
 
-def middle_chi(e, a, b, edge, wrap, rc, c=72, d=0):
+def middle_chi(e, a, b, edge, wrap, rc, c=72, d=0, last=False):
     # Complemented inputs allow OR to implement the five main chi terms.
+    # Loading D first on the last round changes the output order from
+    # G,E,A,D,C,F,B to G,C,E,A,D,F,B without any extra instructions.
+    if last:
+        e.load(d)
     e.load(a)
     e.load(edge[0])
     e.dup(1)
     e.store(wrap)
     e.load(edge[2])
-    e.load(d)
+    if not last:
+        e.load(d)
     e.load(edge[4])
-    e.dup(3)
+    e.dup(2 if last else 3)
     e.inv()
-    e.dup(5)
+    e.dup(4 if last else 5)
     e.or_()
     e.xor()
     e.load(b)
     e.load(c)
-    e.dup(7)
+    e.dup(6 if last else 7)
     e.dup(3)
     e.inv()
     e.dup(3)
     e.or_()
     e.xor()
-    e.swap(6)
+    e.swap(5 if last else 6)
     e.dup(4)
-    e.dup(6)
+    e.dup(9 if last else 6)
     e.dup(11)
-    e.dup(10)
+    e.dup(9 if last else 10)
     e.dup(7)
     e.or_()
     e.xor()
@@ -787,24 +810,24 @@ def middle_chi(e, a, b, edge, wrap, rc, c=72, d=0):
     # E stays available for chi of D, before the iota adjustment.
     e.push(rc)
     e.xor()
-    e.swap(11)
+    e.swap(10 if last else 11)
     e.or_()
     e.xor()
-    e.swap(7)
+    e.swap(6 if last else 7)
     e.or_()
     e.shr(64)
     e.xor()
     e.swap(8)
-    e.dup(6)
+    e.dup(5 if last else 6)
     e.or_()
     e.xor()
     e.dup(1)
-    e.swap(4)
+    e.swap(7 if last else 4)
     e.or_()
     e.xor()
 
 
-def inner(e, rc, first):
+def inner(e, rc, first, last=False):
     # The C/F pair overwrites three slots of G, retaining its low lane.
     # Each successive word overlaps a shifted four-lane parity window.
     # The second correction word is stored at offset 144 in both paths.
@@ -975,7 +998,7 @@ def inner(e, rc, first):
     e.shl(165-8*off)
     e.store(215)
     e.store(223)
-    middle_chi(e, 160, 199, (117-off, 125-off, 133-off, 141-off, 149-off), 157-off, rc)
+    middle_chi(e, 160, 199, (117-off, 125-off, 133-off, 141-off, 149-off), 157-off, rc, last=last)
 
 
 def initcode(runtime):

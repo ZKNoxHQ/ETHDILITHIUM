@@ -34,53 +34,53 @@ for {
 mcopy(dst, src, 111)
 dst := add(dst, 111)
 let templatePtr := add(src, 111)
-let recordPtr := add(src, 363)
+let recordPtr := add(src, 362)
 for {
     let i := 0
 } lt(i, 62) {
     i := add(i, 2)
-    dst := add(dst, 504)
+    dst := add(dst, 502)
     recordPtr := add(recordPtr, 37)
 } {
     {
         let w := add(sub(mload(templatePtr), mul(0x1000000000003000000000000010000000000030000000000010000000, i)), mul(0, and(i, 1)))
         mstore(dst, w)
-        mstore(add(dst, 252), add(w, 0x0fffffffffffd00000000000000fffffffffffd0000000000010000000))
+        mstore(add(dst, 251), add(w, 0x0fffffffffffd00000000000000fffffffffffd0000000000010000000))
     }
     {
         let w := add(sub(mload(add(templatePtr, 32)), mul(0x300000000000100000000000300000000000100000000000300000000000, i)), mul(0, and(i, 1)))
         mstore(add(dst, 32), w)
-        mstore(add(dst, 284), sub(w, 0x2ffffffffffff000000000002ffffffffffff00000000000300000000000))
+        mstore(add(dst, 283), sub(w, 0x2ffffffffffff000000000002ffffffffffff00000000000300000000000))
     }
     {
-        let w := add(sub(mload(add(templatePtr, 62)), mul(0x100000000000300000000000000000100000000000300000000000001000, i)), mul(0, and(i, 1)))
-        mstore(add(dst, 62), w)
-        mstore(add(dst, 314), add(w, 0x0fffffffffffd000000000000000000fffffffffffd00000000000001000))
+        let w := add(sub(mload(add(templatePtr, 63)), mul(0x10000000000030000000000000001000000000003000000000000010000000, i)), mul(0, and(i, 1)))
+        mstore(add(dst, 63), w)
+        mstore(add(dst, 314), add(w, 0x0fffffffffffd0000000000000000fffffffffffd000000000000010000000))
     }
     {
-        let w := add(sub(mload(add(templatePtr, 94)), mul(0x30000000000010000000000030000000000010000000000030000000, i)), mul(0, and(i, 1)))
-        mstore(add(dst, 94), w)
-        mstore(add(dst, 346), sub(w, 0x2ffffffffffff000000000002ffffffffffff0000000000030000000))
+        let w := add(sub(mload(add(templatePtr, 95)), mul(0x300000000000100000000000300000000000100000000000300000000000, i)), mul(0, and(i, 1)))
+        mstore(add(dst, 95), w)
+        mstore(add(dst, 346), sub(w, 0x2ffffffffffff000000000002ffffffffffff00000000000300000000000))
     }
     {
-        let w := add(sub(mload(add(templatePtr, 126)), mul(0x100000000000300000000000100000000000300000000000000000000000, i)), mul(0, and(i, 1)))
+        let w := add(sub(mload(add(templatePtr, 126)), mul(0x10000000000030000000000010000000000030000000000000000000000000, i)), mul(0, and(i, 1)))
         mstore(add(dst, 126), w)
-        mstore(add(dst, 378), add(w, 0x0fffffffffffd000000000000fffffffffffd00000000000000000000000))
+        mstore(add(dst, 377), add(w, 0x0fffffffffffd000000000000fffffffffffd0000000000000000000000000))
     }
     {
-        let w := add(sub(mload(add(templatePtr, 158)), mul(0x200000000000000000000000000000000000000000000000, i)), mul(0, and(i, 1)))
-        mstore(add(dst, 158), or(w, and(mload(sub(recordPtr, 13)), 0xffffff00000000000000000000000000ffffff)))
-        mstore(add(dst, 410), or(sub(w, 0x200000000000000000000000000000000000000000000000), and(mload(sub(recordPtr, 4)), 0xffffff00000000000000000000000000ffffff)))
+        let w := add(sub(mload(add(templatePtr, 158)), mul(0x20000000000000000000000000000000000000000000000000002000, i)), mul(0, and(i, 1)))
+        mstore(add(dst, 158), or(w, and(mload(sub(recordPtr, 7)), 0xffffff00000000000000000000000000ffffff000000000000)))
+        mstore(add(dst, 409), or(sub(w, 0x20000000000000000000000000000000000000000000000000002000), and(mload(add(recordPtr, 2)), 0xffffff00000000000000000000000000ffffff000000000000)))
     }
     {
-        let w := add(sub(mload(add(templatePtr, 190)), mul(0x2000000000000000000000000000000000000000000000000000, i)), mul(0, and(i, 1)))
-        mstore(add(dst, 190), or(w, and(mload(sub(recordPtr, 6)), 0xffffff00000000000000000000000000ffffff00000000)))
-        mstore(add(dst, 442), or(sub(w, 0x2000000000000000000000000000000000000000000000000000), and(mload(add(recordPtr, 3)), 0xffffff00000000000000000000000000ffffff00000000)))
+        let w := add(sub(mload(add(templatePtr, 190)), mul(0x20, i)), mul(0, and(i, 1)))
+        mstore(add(dst, 190), or(w, and(mload(sub(recordPtr, 3)), 0xffffff00000000000000000000000000ffffff00000000000000)))
+        mstore(add(dst, 441), or(sub(w, 0x20), and(mload(add(recordPtr, 6)), 0xffffff00000000000000000000000000ffffff00000000000000)))
     }
     {
-        let w := add(sub(mload(add(templatePtr, 220)), mul(0x200000000000000000000000000000000000000000000000000000002000, i)), mul(0, and(i, 1)))
-        mstore(add(dst, 220), or(w, and(mload(add(recordPtr, 1)), 0xffffff00000000000000000000000000ffffff0000000000000000)))
-        mstore(add(dst, 472), or(or(sub(w, 0x200000000000000000000000000000000000000000000000000000002000), and(mload(add(recordPtr, 26)), 0xffffff000000000000000000000000000000000000000000000000)), and(mload(add(recordPtr, 13)), 0xffffff0000000000000000)))
+        let w := add(sub(mload(add(templatePtr, 219)), mul(0x200000000000000000000000000000000000000000000000000000002000, i)), mul(0, and(i, 1)))
+        mstore(add(dst, 219), or(w, and(mload(add(recordPtr, 1)), 0xffffff00000000000000000000000000ffffff0000000000000000)))
+        mstore(add(dst, 470), or(or(sub(w, 0x200000000000000000000000000000000000000000000000000000002000), and(mload(add(recordPtr, 26)), 0xffffff000000000000000000000000000000000000000000000000)), and(mload(add(recordPtr, 13)), 0xffffff0000000000000000)))
     }
 }
 let prefix := shr(240, mload(recordPtr))
@@ -126,20 +126,4 @@ for {
     mcopy(add(dst, 281), add(recordPtr, 88), 8)
     mcopy(add(dst, 292), add(recordPtr, 96), 8)
 }
-let limit := sub(add(add(image, 32), mload(image)), 43)
-let rows := sub(limit, 516)
-mcopy(dst, recordPtr, sub(rows, dst))
-recordPtr := add(recordPtr, sub(rows, dst))
-let word := mload(sub(rows, 43))
-let fixedPart := shr(16, shl(16, mload(sub(rows, 11))))
-let shifts := shl(64, 0x031b0a1c061c021c021b0b1c071c031c011b0c1c081c041c)
-for {
-} lt(rows, limit) {
-    rows := add(rows, 43)
-} {
-    word := add(word, 0x08000000800000000000800000000000008000000000008000000000000000)
-    mstore(rows, word)
-    mstore(add(rows, 32), or(shl(240, shr(240, shifts)), fixedPart))
-    shifts := shl(16, shifts)
-}
-mcopy(limit, recordPtr, 43)
+mcopy(dst, recordPtr, sub(add(add(image, 32), mload(image)), dst))

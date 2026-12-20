@@ -58,7 +58,7 @@ def call_sig(name, types, args):
     return keccak(text=name + "(" + ",".join(types) + ")")[:4] + encode(types, args)
 
 
-def residual_probe(code, level):
+def residual_probe(code):
     """Expose the matrix residual before the fused first inverse butterflies.
 
     At each of the 64 accumulator boundaries, clone the even and odd
@@ -66,14 +66,9 @@ def residual_probe(code, level):
     matches. Run only this straight-line prefix, so no JUMP offsets change.
     The original code is run separately for each complete packed row.
     """
-    if level == 87:
-        # [q, odd, even] just before reserving another q and adding.
-        marker = bytes.fromhex("8682820188818b0206")
-        even, odd = 0x80, 0x81
-    else:
-        # [q, even, q, odd] just before the difference.
-        marker = bytes.fromhex("80838b01039201")
-        even, odd = 0x82, 0x80
+    # [q, odd, even] just before reserving another q and adding.
+    marker = bytes.fromhex("8682820188818b0206")
+    even, odd = 0x80, 0x81
     probe = bytearray()
     groups = 0
     pc = 0
@@ -154,7 +149,7 @@ class Run:
         # Fetch the kernels actually deployed by the constructor.
         matrix = self.evm.get_code(self.matrix).rstrip(b"\x00")
         assert 0 < len(matrix) <= 24576 and matrix[-1] == 0xF3
-        self.install(self.tap, residual_probe(matrix, level))
+        self.install(self.tap, residual_probe(matrix))
         src = (work / f"src/ZKNOX_matrix{level}.sol").read_text()
         phase_end = int(re.search(rf"MATRIX{level}_PHASE_END\s*=\s*(\d+)", src)[1])
         self.install(self.phase, matrix[:phase_end] + bytes.fromhex("6108006018f3"))
@@ -181,10 +176,9 @@ class Run:
         bias = (B - 2**33) * sum(B**k for k in range(4))
         phase = b"".join(word((int.from_bytes(phase[p:p+32], "big") - bias) % (1 << 256))
                          for p in range(0, 2048, 32))
-        if self.level == 87:
-            # Restore logical lane order after the full-width subtraction.
-            phase = b"".join(phase[p+off:p+off+8] for p in range(0, 2048, 32)
-                             for off in (0, 16, 8, 24))
+        # Restore logical lane order after the full-width subtraction.
+        phase = b"".join(phase[p+off:p+off+8] for p in range(0, 2048, 32)
+                         for off in (0, 16, 8, 24))
         for j, (f, r) in enumerate(zip(unpack_words(phase, 64), seen["inverse"][i], strict=True)):
             delta = (f - (B * r // Q) + B // 2) % B - B // 2
             assert -ERROR <= delta <= ERROR + 1, ("inverse phase", i, j, delta)

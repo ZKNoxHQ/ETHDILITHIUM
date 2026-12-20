@@ -59,6 +59,7 @@ contract ZKNOX_dilithium is ISigVerifier {
     bytes32 private constant V17_CODEHASH44 = 0x550a3625f89d1b760cdf66220ad55b3a6b2d575a4a6f7d8d547c30edf8baa977;
     bytes32 private constant V18_CODEHASH44 = 0x30fabad0f5439e268ef2af338d92c011f1f06d8ee57fd3de9e61e4f937b75d54;
     bytes32 private constant V19_CODEHASH44 = 0xc69faed3ed8e270143efe806daf014dc27b24c5387db460c945a5af7511cb946;
+    bytes32 private constant V20_CODEHASH44 = 0xae0a741ae4e522baeb93134dfa0378854516e1b9e06f049761997f800becac11;
     bytes32 private immutable selectedHash44;
 
     /// @notice the bound Keccak-f[1600] helper
@@ -82,6 +83,7 @@ contract ZKNOX_dilithium is ISigVerifier {
                 && runtimeHash != V9_CODEHASH44 && runtimeHash != V10_CODEHASH44 && runtimeHash != V11_CODEHASH44
                 && runtimeHash != V12_CODEHASH44 && runtimeHash != V15_CODEHASH44 && runtimeHash != V16_CODEHASH44
                 && runtimeHash != V17_CODEHASH44 && runtimeHash != V18_CODEHASH44 && runtimeHash != V19_CODEHASH44
+                && runtimeHash != V20_CODEHASH44
         ) {
             revert BadHelper();
         }
@@ -742,12 +744,12 @@ function _matrixImage44() pure returns (bytes memory image) {
         mcopy(dst, src, 111)
         dst := add(dst, 111)
         let templatePtr := add(src, 111)
-        let recordPtr := add(src, 339)
+        let recordPtr := add(src, 338)
         for {
             let i := 0
         } lt(i, 62) {
             i := add(i, 2)
-            dst := add(dst, 456)
+            dst := add(dst, 454)
             recordPtr := add(recordPtr, 37)
         } {
             {
@@ -757,7 +759,7 @@ function _matrixImage44() pure returns (bytes memory image) {
                         mul(0, and(i, 1))
                     )
                 mstore(dst, w)
-                mstore(add(dst, 228), add(w, 0x0fffffffffffd00000000000000fffffffffffd0000000000010000000))
+                mstore(add(dst, 227), add(w, 0x0fffffffffffd00000000000000fffffffffffd0000000000010000000))
             }
             {
                 let w :=
@@ -769,72 +771,78 @@ function _matrixImage44() pure returns (bytes memory image) {
                         mul(0, and(i, 1))
                     )
                 mstore(add(dst, 32), w)
-                mstore(add(dst, 260), sub(w, 0x2ffffffffffff000000000002ffffffffffff00000000000300000000000))
+                mstore(add(dst, 259), sub(w, 0x2ffffffffffff000000000002ffffffffffff00000000000300000000000))
             }
             {
                 let w :=
                     add(
                         sub(
                             mload(add(templatePtr, 64)),
-                            mul(0x1000000000003000000000000010000000000030000000000010000000, i)
+                            mul(0x100000000000300000000000001000000000003000000000001000000000, i)
                         ),
                         mul(0, and(i, 1))
                     )
                 mstore(add(dst, 64), w)
-                mstore(add(dst, 292), add(w, 0x0fffffffffffd00000000000000fffffffffffd0000000000010000000))
+                mstore(add(dst, 291), add(w, 0x0fffffffffffd00000000000000fffffffffffd000000000001000000000))
             }
             {
                 let w :=
                     add(
                         sub(
-                            mload(add(templatePtr, 96)),
+                            mload(add(templatePtr, 95)),
                             mul(0x300000000000100000000000300000000000100000000000300000000000, i)
                         ),
                         mul(0, and(i, 1))
                     )
-                mstore(add(dst, 96), w)
-                mstore(add(dst, 324), sub(w, 0x2ffffffffffff000000000002ffffffffffff00000000000300000000000))
+                mstore(add(dst, 95), w)
+                mstore(add(dst, 322), sub(w, 0x2ffffffffffff000000000002ffffffffffff00000000000300000000000))
             }
             {
                 let w :=
                     add(
-                        sub(mload(add(templatePtr, 128)), mul(0x200000000000000000000000000000000000, i)),
+                        sub(mload(add(templatePtr, 126)), mul(0x2000000000000000000000000000000000000000, i)),
                         mul(0, and(i, 1))
                     )
-                mstore(add(dst, 128), w)
-                mstore(add(dst, 356), sub(w, 0x200000000000000000000000000000000000))
+                mstore(add(dst, 126), w)
+                mstore(add(dst, 353), sub(w, 0x2000000000000000000000000000000000000000))
             }
             {
-                let w := add(sub(mload(add(templatePtr, 146)), mul(0x200000000000, i)), mul(0, and(i, 1)))
+                let w := add(sub(mload(add(templatePtr, 141)), mul(0x200000000000000000, i)), mul(0, and(i, 1)))
                 mstore(
-                    add(dst, 146),
-                    or(
-                        w,
-                        and(mload(sub(recordPtr, 1)), 0xffffff00000000000000000000000000ffffff000000000000000000000000)
-                    )
+                    add(dst, 141),
+                    or(w, and(mload(recordPtr), 0xffffff00000000000000000000000000ffffff00000000000000000000000000))
                 )
                 mstore(
-                    add(dst, 374),
+                    add(dst, 368),
                     or(
-                        sub(w, 0x200000000000),
-                        and(mload(add(recordPtr, 8)), 0xffffff00000000000000000000000000ffffff000000000000000000000000)
+                        sub(w, 0x200000000000000000),
+                        and(
+                            mload(add(recordPtr, 9)),
+                            0xffffff00000000000000000000000000ffffff00000000000000000000000000
+                        )
                     )
                 )
             }
             {
-                let w := add(sub(mload(add(templatePtr, 174)), mul(0x2000000000000000, i)), mul(0, and(i, 1)))
+                let w := add(sub(mload(add(templatePtr, 172)), mul(0x20000000000000, i)), mul(0, and(i, 1)))
                 mstore(
-                    add(dst, 174),
+                    add(dst, 172),
                     or(
                         w,
-                        and(mload(add(recordPtr, 2)), 0xffffff00000000000000000000000000ffffff000000000000000000000000)
+                        and(
+                            mload(add(recordPtr, 3)),
+                            0xffffff00000000000000000000000000ffffff00000000000000000000000000
+                        )
                     )
                 )
                 mstore(
-                    add(dst, 402),
+                    add(dst, 399),
                     or(
-                        sub(w, 0x2000000000000000),
-                        and(mload(add(recordPtr, 11)), 0xffffff00000000000000000000000000ffffff000000000000000000000000)
+                        sub(w, 0x20000000000000),
+                        and(
+                            mload(add(recordPtr, 12)),
+                            0xffffff00000000000000000000000000ffffff00000000000000000000000000
+                        )
                     )
                 )
             }
@@ -842,17 +850,17 @@ function _matrixImage44() pure returns (bytes memory image) {
                 let w :=
                     add(
                         sub(
-                            mload(add(templatePtr, 196)),
+                            mload(add(templatePtr, 195)),
                             mul(0x200000000000000000000000000000000000000000000000000000002000, i)
                         ),
                         mul(0, and(i, 1))
                     )
                 mstore(
-                    add(dst, 196),
+                    add(dst, 195),
                     or(w, and(mload(add(recordPtr, 1)), 0xffffff00000000000000000000000000ffffff0000000000000000))
                 )
                 mstore(
-                    add(dst, 424),
+                    add(dst, 422),
                     or(
                         or(
                             sub(w, 0x200000000000000000000000000000000000000000000000000000002000),
