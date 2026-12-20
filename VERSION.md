@@ -1,6 +1,12 @@
 # VERSION.md — changelog
 
-## [unreleased] — 2026-12-20 — Verity V22 pour ML-DSA-65
+## [unreleased] — 2026-12-20 — Verity V23 pour ML-DSA-44 et ML-DSA-87
+
+Le backend Lean réutilise les registres de pile pendant la transformée inverse. Le décodage des réponses et les contrôles des indices courts passent par des séquences EVM spécialisées. Les contrats du niveau 65 restent inchangés.
+
+Sur 100 condensats signés de 32 octets via ERC-1967 à froid, le 44 passe à 475 849,78 gas et le 87 à 818 234,96 gas. Les économies au déploiement avec le même contrat SHAKE atteignent respectivement 134 416 et 90 746 gas. Le [rapport V23](verity/V23.md) détaille les mesures et la limite de gas transmise au proxy.
+
+## [6823afd] — 2026-12-20 — Verity V22 pour ML-DSA-65
 
 Le backend Lean émet directement le bytecode de la matrice. Il garde sur la pile les huit sorties du dernier bloc et trois du bloc précédent. Les six lignes économisent 1 368 gas par signature. Le décodage des cinq réponses économise 60 gas supplémentaires. Le contrôle des indices économise 91 gas si chaque ligne contient moins de 32 indices et 12 gas sinon. Les contrats des niveaux 44 et 87 et le SHAKE partagé restent identiques.
 

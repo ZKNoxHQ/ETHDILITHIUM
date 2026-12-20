@@ -1,0 +1,24 @@
+node js/gen_test_vectors87.js 100
+wrote test/dilithium87KATS.t.sol (rsp count 0)
+ACVP sigVer (external, pure): 15 vectors
+wrote test/KAT/mldsa87_kat0.json
+wrote test/KAT/mldsa87_vectors.json: 118 vectors (100 from the .rsp)
+FOUNDRY_PROFILE=kat100 forge test -vv --match-path "test/dilithium87_vectors.t.sol" \
+	|| ( node js/gen_test_vectors87.js 10 ; exit 1 )
+No files changed, compilation skipped
+
+Ran 2 tests for test/dilithium87_vectors.t.sol:Dilithium87VectorsTest
+[PASS] testInterfaceSelector() (gas: 5777792806)
+[PASS] testNistVectors() (gas: 16198517711)
+Logs:
+  vectors: 118 valid: 105
+  rejected as expected: 13
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 29.29s (30.06s CPU time)
+
+Ran 1 test suite in 29.30s (29.29s CPU time): 2 tests passed, 0 failed, 0 skipped (2 total tests)
+node js/gen_test_vectors87.js 10
+wrote test/dilithium87KATS.t.sol (rsp count 0)
+ACVP sigVer (external, pure): 15 vectors
+wrote test/KAT/mldsa87_kat0.json
+wrote test/KAT/mldsa87_vectors.json: 28 vectors (10 from the .rsp)

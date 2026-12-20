@@ -1,0 +1,36 @@
+node js/gen_test_vectors65.js 100
+wrote test/dilithium65KATS.t.sol (rsp count 0)
+ACVP sigVer (external, pure): 15 vectors
+wrote test/KAT/mldsa65_kat0.json
+wrote test/KAT/mldsa65_vectors.json: 118 vectors (100 from the .rsp)
+FOUNDRY_PROFILE=kat100 forge test -vv --match-path "test/dilithium65_vectors.t.sol" \
+	|| ( node js/gen_test_vectors65.js 10 ; exit 1 )
+No files changed, compilation skipped
+
+Ran 10 tests for test/dilithium65_vectors.t.sol:Dilithium65VectorsTest
+[PASS] testInterfaceSelector() (gas: 2013285576)
+[PASS] testNistVectors() (gas: 5892596580)
+Logs:
+  vectors: 118 valid: 105
+  rejected as expected: 13
+
+[PASS] testPackedHelperPinnedAtCreation() (gas: 10222696)
+[PASS] testPackedNistVectors() (gas: 11082854856)
+Logs:
+  vectors: 118 valid: 105
+  rejected as expected: 13
+
+[PASS] testV10HelperUpgrade() (gas: 2036786943)
+[PASS] testV11HelperUpgrade() (gas: 2036770448)
+[PASS] testV6HelperUpgrade() (gas: 2037727272)
+[PASS] testV7HelperUpgrade() (gas: 2037343142)
+[PASS] testV8HelperUpgrade() (gas: 2036946221)
+[PASS] testV9HelperUpgrade() (gas: 2036865845)
+Suite result: ok. 10 passed; 0 failed; 0 skipped; finished in 18.63s (47.55s CPU time)
+
+Ran 1 test suite in 18.63s (18.63s CPU time): 10 tests passed, 0 failed, 0 skipped (10 total tests)
+node js/gen_test_vectors65.js 10
+wrote test/dilithium65KATS.t.sol (rsp count 0)
+ACVP sigVer (external, pure): 15 vectors
+wrote test/KAT/mldsa65_kat0.json
+wrote test/KAT/mldsa65_vectors.json: 28 vectors (10 from the .rsp)

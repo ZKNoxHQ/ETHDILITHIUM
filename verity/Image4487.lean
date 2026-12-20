@@ -52,7 +52,6 @@ theorem dotRelocation (i odd : Nat) (hi : i < 62) (hp : odd ≤ 1) :
 
 def imageFor (headSize strideBytes level : Nat) (keys splits outputs roots stores : List Nat) :
     Except String (List S) := do
-  let stop := if level == 44 then 1 else 0
   let mut body : List S := []
   for off in stores do
     -- Overlapping stores may cover the first byte of the next immediate.
@@ -84,11 +83,11 @@ def imageFor (headSize strideBytes level : Nat) (keys splits outputs roots store
     .let_ "recordPtr" (offset "src" (headSize+strideBytes)),
     .for_ [.let_ "i" (.lit 0)] (.call "lt" [.ident "i",.lit 62])
       [.assign "i" (offset "i" 2),.assign "dst" (offset "dst" (2*strideBytes)),
-       .assign "recordPtr" (offset "recordPtr" 37)] body] ++ inverseTail stop ++
-    -- At level 65 all thirteen roots still use the standard patches.
+       .assign "recordPtr" (offset "recordPtr" 37)] body] ++ inverseTail 0 ++
+    -- At levels 44 and 65 all thirteen roots still use the standard patches.
     -- The trailing 26 bytes of the last copy are overwritten by the
     -- literal register schedule, beginning immediately after its root uses.
-    (if level == 65 then [.assign "dst" (.call "sub" [.ident "dst",.lit 26])] else []) ++
+    (if level != 87 then [.assign "dst" (.call "sub" [.ident "dst",.lit 26])] else []) ++
     (if level != 44 then
       -- Each paired suffix packs two groups together. It is already
       -- compressed with the other literals in the creation image.

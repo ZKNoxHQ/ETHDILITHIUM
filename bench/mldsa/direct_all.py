@@ -54,7 +54,7 @@ def run(level, compiled=None):
     slots = level % 10 + 1
     assert sum(op == 0x35 for pc, op in program.items() if pc < inverse) == 256 * slots
     # Count retained outputs for the three stack schedules.
-    transfers = 128 - {44: 16, 65: 11, 87: 2}[level]
+    transfers = 128 - {44: 11, 65: 11, 87: 3}[level]
     assert sum(op == 0x51 for pc, op in program.items() if inverse <= pc < phase) == transfers
     assert sum(op == 0x52 for pc, op in program.items() if inverse <= pc < phase) == transfers
     print(f"ML-DSA-{level} Lean output matches matrix image and phase boundaries", len(code), "bytes", digest)

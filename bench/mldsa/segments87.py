@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT
 """Measure the ML-DSA-87 matrix stages and SHAKE round bodies in isolation.
 
-Run from the root with a completed V20 paired replay. By default the old
+Run from the root with --v23 and a completed V23 paired replay.
+Without a version flag, replay the archived V20 inputs. By default the old
 matrix comes from the source ZIP's referenceV19 directory or Git history.
 Pass --v19 to verify the archived V18 to V19 segmentation.
 The sums are checked against the actual cold Anvil call traces.
@@ -85,8 +86,12 @@ def measure(root, generator, fixture):
     return {**kernel, "permutation_bodies": rounds, "sponge_and_dispatch": sum(costs) - rounds}
 
 
-def main(reference, profile, archived=None):
-    if archived is not None:
+def main(reference, profile, archived=None, *, v23=False, v20_source=None):
+    if v23:
+        columns = ("v22", "v23")
+        # V22 and V23 reuse the identical SHAKE image.
+        values = tuple(measure(root, after, Path("test/f1600_65.hex")) for root in (reference, Path(".")))
+    elif archived is not None:
         import gen_f1600_65_v18 as previous
         columns = ("v18", "v19")
         values = (measure(reference, previous, Path("test/f1600_65_v18.hex")),
@@ -94,7 +99,7 @@ def main(reference, profile, archived=None):
     else:
         columns = ("v19", "v20")
         values = (measure(reference, before, Path("test/f1600_65_v19.hex")),
-                  measure(Path("."), after, Path("test/f1600_65.hex")))
+                  measure(v20_source, after, Path("test/f1600_65.hex")))
     with profile.open() as stream:
         traces = {r["stage"]: r for r in csv.DictReader(stream) if r["level"] == "87"}
     for m, k in zip(values, (c+"_mean" for c in columns), strict=True):
@@ -124,11 +129,17 @@ if __name__ == "__main__":
         raise RuntimeError("Run without -O so assertions are enabled")
     with tempfile.TemporaryDirectory() as tmp:
         v19 = "bf888c189f78c5b09c7cffdba1bcda06f063e3de"
-        if sys.argv[1:] == ["--v19"]:
+        if sys.argv[1:2] == ["--v23"]:
+            v22 = "6823afd8ba4dd491bc32a40e3add1b7988ed9784"
+            reference = Path(sys.argv[2]) if len(sys.argv) > 2 else matrix_source("V22", v22, tmp)
+            profile = Path(sys.argv[3]) if len(sys.argv) > 3 else Path("verity/resultsV23/profile.csv")
+            main(reference, profile, v23=True)
+        elif sys.argv[1:] == ["--v19"]:
             v18 = "8120c5720e82289d7ddfc09293fdb65915dc96ae"
             main(matrix_source("V18", v18, tmp), Path("verity/resultsV19/profile.csv"),
                  matrix_source("V19", v19, tmp))
         else:
             profile = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("verity/resultsV20/profile.csv")
             reference = Path(sys.argv[1]) if len(sys.argv) > 1 else matrix_source("V19", v19, tmp)
-            main(reference, profile)
+            v20 = "aa9870a521341cbe36f4777510d23ca8a85496b8"
+            main(reference, profile, v20_source=matrix_source("V20", v20, tmp))

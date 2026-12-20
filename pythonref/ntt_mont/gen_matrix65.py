@@ -35,10 +35,8 @@ if len(sys.argv) > 2:
 level = sys.argv[1] if len(sys.argv) == 2 else "65"
 cols = {"44": 5, "65": 6, "87": 8}[level]
 base = cols * 3080
-# EIP-170 limits the number of constants we can materialize with PUSH.
-# Keeping block 1 forces spills during block 0. At level 87 we reserve
-# stack slots for shared multiplication constants instead of live blocks.
-kept = 2 if level == "44" else 0
+# EIP-170 leaves room for a table of thirteen terminal factors on
+# level 87, or for literal factors on the two smaller levels.
 code = bytearray()
 h = 0
 fixed = {}
@@ -195,36 +193,22 @@ phase_bias = ((1 << 64) - (1 << 33)) * lanes
 # in the EVM word ring covers arbitrary inputs, including lane carries.
 phase_zero = (phase_bias * pow(0xFF00000200801C07, -1, 1 << 256)) & U
 assert (phase_zero * 0xFF00000200801C07) & U == phase_bias
-if kept:
-    # Use immediate constants in the inverse, including the 8q
-    # lift that matches the separate 6q and 2q offsets in live blocks.
-    reg("lift8", 8 * Q * lanes)
-    reg("lift6", 6 * Q * lanes)
-    reg("lift12", 12 * Q * lanes)
+reg("lift16", 16 * Q * lanes)
+if level != "87":
     reg("max", U)
-    reg("lift2", 2 * Q * lanes)
-    reg("lo", 0xFFFFFFFF * lanes)
-    reg("Qshift", Q << 192)
+else:
+    push(0)
+    op(0x19)
+    live("max")
+reg("lift6", 6 * Q * lanes)
+reg("lo", 0xFFFFFFFF * lanes)
+if level != "87":
     reg("hi", U ^ (0xFFFFFFFF * lanes))
 else:
-    # The odd terminal difference can reuse the 6q lift. Keep this
-    # constant close enough for both the initial sums and final pairs.
-    reg("lift16", 16 * Q * lanes)
-    if level == "65":
-        reg("max", U)
-    else:
-        push(0)
-        op(0x19)
-        live("max")
-    reg("lift6", 6 * Q * lanes)
-    reg("lo", 0xFFFFFFFF * lanes)
-    if level == "65":
-        reg("hi", U ^ (0xFFFFFFFF * lanes))
-    else:
-        dup("lo")
-        op(0x19)
-        live("hi")
-    reg("Qshift", Q << 192)
+    dup("lo")
+    op(0x19)
+    live("hi")
+reg("Qshift", Q << 192)
 stack = []
 
 
@@ -254,10 +238,8 @@ def put(offset):
 def twiddle(k):
     # Exact Q0.64 recovery from nttInvPhaseTailTb. The upper half
     # of each lane is scaled by q and rotated by one lane.
-    if block >= kept and k == tw[0]:
-        dup("root")
-    else:
-        push(k)
+    assert k == tw[0]
+    dup("root")
     op(mul)
     dup("hi")
     op(band)
@@ -267,429 +249,222 @@ def twiddle(k):
     op(band)
 
 
-def butterfly(a, b, s, d, k=0, lift=0, diff_first=False, next_lift=0, dst=None):
-    # With the right operand on top, the first result replaces the
-    # left operand. The second result consumes the originals.
+def butterfly(a, b, s, d, diff_first=False):
     take(b)
     depth = len(stack) - stack.index(a) + 1
-    diff_first = bool(k) or diff_first
     if diff_first:
-        # In a twiddled butterfly, put the modulus below both operands
-        # so MULMOD can consume it directly, saving a SWAP1 each time.
-        if k:
-            dup("max")
-        dup(1 + bool(k))
-        dup(depth + 1 + bool(k))
+        dup(1)
+        dup(depth + 1)
+        op(sub)
+        swap(depth)
+        op(add)
+        stack[stack.index(a)] = d
+        stack.append(s)
     else:
         dup(depth)
         dup(2)
         op(add)
         swap(depth)
         stack[stack.index(a)] = s
-    if lift:
-        dup("lift" + str(lift))
-        op(add)
-    op(sub)
-    if k:
-        twiddle(k)
-        if next_lift:
-            if next_lift >= 80:
-                push(next_lift * Q * lanes)
-            else:
-                dup("lift" + str(next_lift))
-            op(add)
-    if dst is not None:
-        assert diff_first and depth == 2
-        # The operands are adjacent. Store the difference immediately,
-        # then consume the originals with ADD and store their sum.
-        put(dst[1])
-        op(add)
-        put(dst[0])
-        stack.pop()
-    elif diff_first:
-        swap(depth)
-        op(add)
-        stack[stack.index(a)] = d
-        stack.append(s)
-    else:
+        op(sub)
         stack.append(d)
 
 
-# Keep the last zero, one or two blocks on the stack. Below the
-# 16 reachable words, materialize constants with PUSH at the same gas.
 inverse_start = len(code)
 for block in reversed(range(8)):
     offset = 24 + block * 256
     w, t = words[80 + 2 * block : 82 + 2 * block]
     tw = [(x >> (64 * i)) & (2**64 - 1) for x, n in ((w, 3), (t, 4)) for i in range(n)]
-    # First-stage lifts for 65 and 87 are (16,0,6,0)q in every block.
+    # First-stage lifts at all levels are (16,0,6,0)q in every block.
     # Their 22q total cancels in each difference of block sums.
     # Signed second differences are consumed in pairs.
-    # Level 44 uses four unsigned lifts and keeps two blocks.
     assert 2048 * Q > 2**32 and 2050 * 106 * Q < 2**64 // Q
-    if block >= kept:
-        # Put the shared root below the modulus in block zero so the
-        # retained sum can replace the root with a single SWAP3.
-        if level == "65" and not block:
-            # Arrange [root,lo,max,Qshift,hi] for the last recovery.
-            dup("max")
-            swap(1)
-            push(tw[0])
-            swap(4)
-            swap(3)
-            fixed["outer_max"] = fixed["max"]
-            fixed.update(root=h-5, lo=h-4, max=h-3, Qshift=h-2, hi=h-1)
-        else:
-            if not block:
-                reg("root", tw[0])
-            dup("max")
-            fixed["outer_max"] = fixed["max"]
-            live("max")
-            if block:
-                reg("root", tw[0])
+    if not block:
+        # Arrange [root,lo,max,Qshift,hi] for the last recovery.
+        dup("max")
+        swap(1)
+        push(tw[0])
+        swap(4)
+        swap(3)
+        fixed["outer_max"] = fixed["max"]
+        fixed.update(root=h-5, lo=h-4, max=h-3, Qshift=h-2, hi=h-1)
+    else:
+        dup("max")
+        fixed["outer_max"] = fixed["max"]
+        live("max")
+        reg("root", tw[0])
 
     def left(i):
         fetch(f"x{i}", offset + 64 * i)
-        if not kept:
-            if i & 1:
-                return
-            dup("lift16" if i == 0 else "lift6")
-        elif i == 0 and block == 0:
-            push(92 * Q * lanes)
-        else:
-            dup(("lift12", "lift2", "lift6", "lift2")[i])
+        if i & 1:
+            return
+        dup("lift16" if i == 0 else "lift6")
         op(add)
     def right(i):
         fetch(f"y{i}", offset + 64 * i + 32)
-    def difference(x, y, result, k, *, lift=False, next_lift=False):
-        # Leave both operands on the stack for a later ADD.
-        dup("max")
-        dup(1 + len(stack) - stack.index(y))
-        if lift:
-            dup("lift2")
-        dup(2 + int(lift) + len(stack) - stack.index(x))
-        if lift:
-            op(add)
-        op(sub)
-        twiddle(k)
-        if next_lift:
-            dup("lift2")
-            op(add)
-        stack.append(result)
-    def sum_pair(x, y, result):
-        take(x)
-        assert stack[-1] == y
-        op(add)
-        stack[-1] = result
-    def write(i):
-        assert stack[-1] == i
-        stack.pop()
-        put(offset + 32 * i)
-    if block >= kept:
-        # Fuse two weighted differences x,y with the next butterfly:
-        # recover a*x + b*y and (a*c)*x + (-b*c)*y independently.
-        # The dot prefix has already reduced every lane modulo Q, even
-        # on noncanonical key words. For level 44 the second
-        # difference is positive. For 65 and 87, treat packed subtractions
-        # as signed lane sums modulo 2**256. In each fused product,
-        # 5Q < x < 98Q and -Q < y < 8Q. The carry can be negative.
-        # Inverse87.signedPair proves recovery for all three pairs
-        # with carry in [-Q,106Q]. For either schedule the rounding
-        # margin exceeds 2**32 and stays below 2**64/Q.
-        # All three reductions agree modulo Q with the scalar inverse.
-        # The unreduced terminal phases can differ by a rounding error.
-
-        def root(k):
-            return (k * Q) >> 64
-        def coeff(k):
-            return (((k % Q) << 64) + Q - 1) // Q + 2048
-        assert all(coeff(root(k)) == k for k in tw)
-        assert 2050 * 106 * Q < 2**64 // Q
-        def recover():
-            dup("hi")
-            op(band)
-            dup("Qshift")
-            op(9)
-            dup("lo")
-            op(band)
-        def pair(i):
-            # At 65 and 87 keep the three sums and the last two originals
-            # below both pairs of products.
-            if kept:
-                left(i)
-                left(i + 1)
-            elif not i:
-                for j in range(4):
-                    left(j)
-                # Keep the fourth pair intact below the products.
-                # Its sum will consume both originals with one ADD.
-                right(3)
-            for k in (0, 1):
-                if k:
-                    dup("max")
-                if not kept and i + k == 3:
-                    # [s0,s1,s2,x3,y3,3,1,d2,max]
-                    dup(5)
-                    dup(7)
-                    op(sub)
-                    continue
-                right(i + k)
-                depth = (3 if kept else 6) + k
-                dup(depth)
-                dup(2)
-                op(add)
-                swap(depth)
+    # The dot prefix has reduced every lane modulo Q, even on arbitrary
+    # key words. Inverse87.signedPair proves exact recovery for the
+    # lifted signed differences below, including their cross-lane carries.
+    def root(k):
+        return (k * Q) >> 64
+    def coeff(k):
+        return (((k % Q) << 64) + Q - 1) // Q + 2048
+    assert all(coeff(root(k)) == k for k in tw)
+    assert 2050 * 106 * Q < 2**64 // Q
+    def recover():
+        dup("hi")
+        op(band)
+        dup("Qshift")
+        op(9)
+        dup("lo")
+        op(band)
+    def pair(i):
+        if not i:
+            for j in range(4):
+                left(j)
+            # Keep the fourth pair intact below the products.
+            # Its sum will consume both originals with one ADD.
+            right(3)
+        for k in (0, 1):
+            if k:
+                dup("max")
+            if i + k == 3:
+                # [s0,s1,s2,x3,y3,3,1,d2,max]
+                dup(5)
+                dup(7)
                 op(sub)
-            if kept:
-                del stack[-4:]
-            elif i:
-                del stack[-1]
-                stack[2] = "s2"
-            else:
-                del stack[-2:]
-                stack[i:i+2] = [f"s{i}", f"s{i+1}"]
-            a, b, c = root(tw[3 + i]), root(tw[4 + i]), root(tw[1 + i // 2])
-            dup("max")
-            dup(4)
-            push(coeff(a * c))
-            op(mul)
-            dup(3)
-            push(coeff(-b * c))
-            op(mul, add)
-            recover()
-            swap(3)
-            push(coeff(a))
-            op(mul)
-            swap(1)
-            push(coeff(b))
-            op(mul, add)
-            recover()
-            # Only 44 needs an 8q lift here, matching the
-            # two live blocks with 6q and 2q. At 65 and 87 both lifts apply
-            # solely to differences so neither sum needs correction.
-            if not i and kept:
-                dup("lift8")
-                op(add)
-            if kept:
-                stack.extend((f"s{i}", f"s{i+1}"))
-            stack.extend((3 + 2 * i, 1 + 2 * i))
-        pair(0)
-        pair(2)
-        # Pair the two products of columns 3 and 7 before columns
-        # 1 and 5. Each difference goes straight to memory, then
-        # ADD consumes the adjacent operands. At 65 and 87 SWAP3 alone
-        # makes both pairs adjacent above the untouched summands.
-        if kept:
-            assert stack == ["s0", "s1", 3, 1, "s2", "s3", 7, 5]
-            schedule = ((3, (3, 5)), (1, (2,)))
-        else:
-            assert stack == ["s0", "s1", "s2", "x3", "y3", 3, 1, 7, 5]
-            schedule = ((3, (3,)), (1, ()))
-        def write_result(i):
-            # Reuse the dead dot registers and the original modulus.
-            # The local copy of max outlives the final recovery.
-            slots = {7: "outer_max", 3: "lift16", 5: "lift6", 1: "DOFFE", 6: "DME", 2: "DLN02"}
-            if block == 1:
-                slots = {2: "q", 0: "DBIAS", 4: "shift128"}
-            if level == "65" and block < 2 and i in slots:
-                slot = fixed[slots[i]]
-                swap(h-1-slot)
-                op(0x50)
-                fixed[f"kept{block}{i}"] = fixed.pop(slots[i])
-            else:
-                put(offset + 32*i)
-        for n, moves in schedule:
-            for depth in moves:
-                swap(depth)
-                stack[-1], stack[-depth - 1] = stack[-depth - 1], stack[-1]
-            assert stack[-2:] == [n + 4, n]
-            dup("max")
-            if not kept:
-                # The extra live word puts 6q at DUP16. Subtract it
-                # from the right term first. The EVM word ring gives
-                # left - (right - 6q) = (left + 6q) - right.
-                dup("lift6")
-                dup(4)
-                op(sub)
-                dup(3)
-            else:
-                dup(3)
-                if n == 3:
-                    dup("lift2")
-                    dup(4)
-                    op(add)
-                else:
-                    dup(3)
+                continue
+            right(i + k)
+            depth = 6 + k
+            dup(depth)
+            dup(2)
+            op(add)
+            swap(depth)
             op(sub)
-            twiddle(tw[0])
-            write_result(n + 4)
-            op(add)
-            write_result(n)
+        if i:
+            del stack[-1]
+            stack[2] = "s2"
+        else:
             del stack[-2:]
-        if not kept:
-            assert stack[-2:] == ["x3", "y3"]
-            op(add)
-            stack[-2:] = ["s3"]
-        assert stack == ["s0", "s1", "s2", "s3"], stack
-        # Leave all four sums in place. The last two differences
-        # feed columns 2 and 6, then the original sums feed 0 and 4.
+            stack[i:i+2] = [f"s{i}", f"s{i+1}"]
+        a, b, c = root(tw[3 + i]), root(tw[4 + i]), root(tw[1 + i // 2])
         dup("max")
         dup(4)
-        dup(6)
-        op(sub)
-        dup(3)
-        dup(5)
-        op(sub)
-        a, b, c = root(tw[1]), root(tw[2]), root(tw[0])
-        dup("max")
-        dup(3)
         push(coeff(a * c))
         op(mul)
         dup(3)
         push(coeff(-b * c))
         op(mul, add)
         recover()
-        write_result(6)
-        push(coeff(b))
+        swap(3)
+        push(coeff(a))
         op(mul)
         swap(1)
-        push(coeff(a))
+        push(coeff(b))
         op(mul, add)
         recover()
-        write_result(2)
+        stack.extend((3 + 2 * i, 1 + 2 * i))
+    pair(0)
+    pair(2)
+    assert stack == ["s0", "s1", "s2", "x3", "y3", 3, 1, 7, 5]
+    schedule = ((3, (3,)), (1, ()))
+    def write_result(i):
+        # Reuse the dead dot registers and the original modulus.
+        # The local copy of max outlives the final recovery.
+        slots = {7: "outer_max", 3: "lift16", 5: "lift6", 1: "DOFFE", 6: "DME", 2: "DLN02"}
+        if block == 1:
+            slots = {2: "q", 0: "DBIAS", 4: "shift128"}
+        retain = (block < 2 and i in slots) if level != "87" else block == 0 and i == 5
+        if retain:
+            slot = fixed[slots[i]]
+            swap(h-1-slot)
+            op(0x50)
+            fixed[f"kept{block}{i}"] = fixed.pop(slots[i])
+        else:
+            put(offset + 32*i)
+    for n, moves in schedule:
+        for depth in moves:
+            swap(depth)
+            stack[-1], stack[-depth - 1] = stack[-depth - 1], stack[-1]
+        assert stack[-2:] == [n + 4, n]
+        dup("max")
+        # The extra live word puts 6q at DUP16. Subtract it
+        # from the right term first. The EVM word ring gives
+        # left - (right - 6q) = (left + 6q) - right.
+        dup("lift6")
+        dup(4)
+        op(sub)
+        dup(3)
+        op(sub)
+        twiddle(tw[0])
+        write_result(n + 4)
         op(add)
+        write_result(n)
+        del stack[-2:]
+    assert stack[-2:] == ["x3", "y3"]
+    op(add)
+    stack[-2:] = ["s3"]
+    assert stack == ["s0", "s1", "s2", "s3"], stack
+    # Leave all four sums in place. The last two differences
+    # feed columns 2 and 6, then the original sums feed 0 and 4.
+    dup("max")
+    dup(4)
+    dup(6)
+    op(sub)
+    dup(3)
+    dup(5)
+    op(sub)
+    a, b, c = root(tw[1]), root(tw[2]), root(tw[0])
+    dup("max")
+    dup(3)
+    push(coeff(a * c))
+    op(mul)
+    dup(3)
+    push(coeff(-b * c))
+    op(mul, add)
+    recover()
+    write_result(6)
+    push(coeff(b))
+    op(mul)
+    swap(1)
+    push(coeff(a))
+    op(mul, add)
+    recover()
+    write_result(2)
+    op(add)
+    swap(2)
+    op(add)
+    if block:
+        dup(1)
+        dup(3)
+        op(add)
+        write_result(0)
+        op(sub, mul)
+        recover()
+        write_result(4)
+    else:
+        # Place the sum in the root slot beneath the recovery inputs.
+        # SWAP6 leaves (sum, lo, max, scale, hi, difference, root) so MUL and
+        # recovery consume their operands directly.
+        dup(2)
+        dup(2)
+        op(sub)
         swap(2)
         op(add)
-        if block:
-            dup(1)
-            dup(3)
-            op(add)
-            write_result(0)
-            op(sub, mul)
-            recover()
-            write_result(4)
-        else:
-            # [root, max, ss1, ss0] -> [root, max, difference, sum].
-            # SWAP3 leaves [sum, max, difference, root] so MUL and
-            # recovery consume their operands directly.
-            dup(2)
-            dup(2)
-            op(sub)
-            swap(2)
-            op(add)
-            if level == "65":
-                swap(6)
-                op(mul, band, 9, band)
-                for label in ("lo","Qshift","hi"):
-                    del fixed[label]
-            else:
-                swap(3)
-                op(mul)
-                recover()
-            fixed["kept00"] = h - 2
-            fixed["kept04"] = h - 1
-        stack.clear()
-        del fixed["root"]
-        if "outer_max" in fixed:
-            fixed["max"] = fixed.pop("outer_max")
-        else:
-            del fixed["max"]
-        assert h == len(fixed), (h, len(fixed))
-        continue
-    if block < kept:
-        # Fold the last twiddles into the second layer. The kept
-        # blocks use one swap per sum. Block 0 exchanges columns 0 and 1 with 4 and 5.
-        def keep(i):
-            if not block and i in (0, 1):
-                # Form the sum first. The difference consumes the
-                # two originals and the modulus reserved below them.
-                depth = len(stack) - stack.index(i)
-                assert stack[-1] == i + 4
-                dup(1)
-                dup(depth + 1)
-                op(add)
-                swap(depth)
-                op(sub)
-                push(tw[0])
-                op(mul)
-                if i:
-                    dup("hi")
-                    op(band)
-                    dup("Qshift")
-                    op(9)
-                    dup("lo")
-                    op(band)
-                    assert stack[-2] == "mod1"
-                    stack[-2:] = ["kept05"]
-                else:
-                    # The operands are already on the stack, including
-                    # four constants. Consume them on last use.
-                    op(band, 9, band)
-                    assert stack[-5:-1] == ["lo", "max", "Qshift", "hi"]
-                    stack[-5:] = ["kept04"]
-                stack[stack.index(i)] = f"kept0{i}"
-                return
-            if not block and i == 3:
-                # Duplicate the deeper operand first to stay within
-                # DUP16. Reversing the subtraction is exact when we
-                # also negate the following multiplier modulo 2**256.
-                depth = len(stack) - stack.index(i)
-                assert depth == 15 and stack[-1] == 7
-                dup("max")
-                dup(depth + 1)
-                dup(3)
-                op(sub)
-                twiddle((-tw[0]) & U)
-                swap(depth)
-                op(add)
-                stack[-depth] = "kept07"
-                stack[-1] = "kept03"
-                return
-            butterfly(i, i + 4, f"kept{block}{i}", f"kept{block}{i + 4}",
-                      tw[0], 2 if block and i >= 2 else 0)
-        left(0)
-        right(0)
-        butterfly("x0", "y0", "s0", "d0", tw[3], next_lift=6 if block else 86)
-        left(1)
-        right(1)
-        difference("x1", "y1", "d1", tw[4])
-        butterfly("d0", "d1", 1, 3, tw[1], next_lift=0 if block else 80)
-        sum_pair("x1", "y1", "s1")
-        butterfly("s0", "s1", 0, 2, tw[1], next_lift=0 if block else 80)
-        left(2)
-        right(2)
-        butterfly("x2", "y2", "s2", "d2", tw[5], next_lift=2)
-        left(3)
-        if not block:
-            # Cache the repeated 32-byte literals through the final twiddles.
-            for label in ("lo", "max", "Qshift", "hi"):
-                dup(label)
-                stack.append(label)
-                fixed[label] = h - 1
-        right(3)
-        if not block:
-            dup("max")
-            stack.append("mod1")
-        difference("x3", "y3", "d3", tw[6])
-        difference("d2", "d3", 7, tw[2])
-        keep(3)
-        sum_pair("d2", "d3", 5)
-        keep(1)
-        sum_pair("x3", "y3", "s3")
-        difference("s2", "s3", 6, tw[2])
-        keep(2)
-        sum_pair("s2", "s3", 4)
-        keep(0)
-        order = reversed(range(8)) if block else (7, 6, 1, 0, 3, 2, 5, 4)
-        assert stack[-8:] == [f"kept{block}{i}" for i in order]
-        assert h == len(fixed) + len(stack)
-        continue
-    raise AssertionError("unhandled inverse block")
-
-# Exact signed products in the same order as the last octet of the
-# Solidity inverse. Each y goes to its own Q0.64 output slot.
-# This order needs just five swaps to assemble both blocks at level 44.
-columns = (4, 0, 5, 7, 3, 6, 1, 2) if level == "65" else (4, 3, 1, 6, 0, 2, 5, 7)
+        swap(6)
+        op(mul, band, 9, band)
+        for label in ("lo", "Qshift", "hi"):
+            del fixed[label]
+        fixed["kept00"] = h - 2
+        fixed["kept04"] = h - 1
+    stack.clear()
+    del fixed["root"]
+    if "outer_max" in fixed:
+        fixed["max"] = fixed.pop("outer_max")
+    else:
+        del fixed["max"]
+    assert h == len(fixed), (h, len(fixed))
+columns = (4, 0, 5, 7, 3, 6, 1, 2) if level != "87" else (0, 3, 2, 4, 1, 5, 6, 7)
 a, b = 0x525C176120194411, 0x1FFBFFBFF7FE7FB0
 c, d = 0x7FA4B82EC240328, 0x3FFFFF7FDFF90
 e, f = 0x63421CC0ABF17B07, 0x3FFBFF7FE7FAFEF0
@@ -733,7 +508,7 @@ def factor_word(value):
         push(value)
 
 
-for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
+for col in columns:
     def offset(i):
         return 24 + 32 * col + 256 * i
 
@@ -754,11 +529,11 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
         dup(len(stack) - stack.index(left) + 1)
         op(operation)
         stack.append(name)
-    # In columns 5 and 7 the kept operands are adjacent with x on
+    # Column 2 on levels 44 and 65 has both inputs adjacent with x on
     # top. Consume them directly without another SWAP1.
     y = f"kept1{col}"
     x = f"kept0{col}"
-    if level == "65":
+    if level != "87":
         slot = fixed.pop(x)
         assert slot == h-1
         if col == 2:
@@ -772,7 +547,7 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
                 stack.append(y)
             else:
                 fetch(y, offset(1))
-    elif not kept:
+    else:
         if x in fixed:
             dup(x)
             stack.append(x)
@@ -780,19 +555,8 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
         else:
             fetch(y, offset(1))
             fetch(x, offset(0))
-    # In column 6, d0 and then p0 can use the deep y slot. Leave
-    # kept07 in place until the very last use of p0. This needs one
-    # SWAP instead of moving both words before the first butterfly.
-    delayed = bool(kept) and col == 6
-    if kept and col >= 4:
-        assert stack[-1] == x
-        factor_word(80 * Q * lanes)
-        op(add)
-        if stack[-2] != y and not delayed:
-            swap(1)
-            stack[-2], stack[-1] = stack[-1], stack[-2]
     if stack[-1] == x:
-        assert stack[-2] == y or delayed
+        assert stack[-2] == y
         left_on_top(0, y)
     else:
         assert stack[-2] == x
@@ -849,16 +613,12 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
     assert stack[-1] == "s1"
     op(add)
     stack[-1] = "ss0"
-    if delayed:
-        assert stack[-8] == "kept07"
-    else:
-        assert stack[-8] == "p0"
+    assert stack[-8] == "p0"
     assert stack[-7:] == ["b0", "d1", "y2", "x2", "bias", "ss1", "ss0"]
     # The all-positive sum alone needs removal of the shared lifts.
     copy_pair("ss0", "ss1", add, "sum")
     take("sum")
-    common = (22, 8 if kept else 0)[col] if col < 2 else 0
-    lift = (80 if kept else 0) + 8 * common
+    lift = 8*22 if col == 0 else 0
     factor_word((phase_zero - lift * Q * lanes) & U)
     op(add)
     factor_word(0xFF00000200801C07)
@@ -891,7 +651,7 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
     op(mul)
     factor_word(phase_bias)
     op(add)
-    assert stack[-6:] == ["kept07" if delayed else "p0", "b0", "p1", "b1", "V", "U"]
+    assert stack[-6:] == ["p0", "b0", "p1", "b1", "V", "U"]
     # y1 = d * b0 + V, z1 = f * b1 + V.
     swap(4)
     factor_word(d)
@@ -903,11 +663,6 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
     op(mul, add)
     # [p0, U, p1, y1, z1]. Form y0 = U - c * p0.
     swap(4)
-    if delayed:
-        idx = stack.index("p0")
-        # These six symbolic names now stand for five live words.
-        swap(len(stack) - idx - 2)
-        stack[idx] = "kept07"
     factor_word(c)
     op(mul)
     dup(4)
@@ -1171,21 +926,16 @@ def matrix_seed(code):
         packed.extend(b"".join(f[j:j+3] for j in range(3, 30, 6)))
         packed.extend(f[30:])
     # The first stored inverse block is a template for the following
-    # five or six. Replace high address bytes and PUSH8 constants.
+    # six. Replace high address bytes and PUSH8 constants.
     start = HEADER + 62 * stride
-    if level != "44":
-        width, record = 327, 104
-        addresses = (11, 17, 21, 27, 31, 35, 45, 113, 200, 205, 223, 228, 270, 302, 312, 324)
-        roots = (2, 56, 67, 85, 96, 128, 139, 157, 168, 242, 253, 274, 285)
-    else:
-        width, record = 334, 104
-        addresses = (11, 17, 23, 33, 103, 109, 115, 125, 209, 214, 231, 236, 277, 309, 319, 331)
-        roots = (2, 44, 55, 73, 84, 136, 147, 165, 176, 249, 260, 281, 292)
+    width, record = 327, 104
+    addresses = (11, 17, 21, 27, 31, 35, 45, 113, 200, 205, 223, 228, 270, 302, 312, 324)
+    roots = (2, 56, 67, 85, 96, 128, 139, 157, 168, 242, 253, 274, 285)
     inverse_reserve = width - record
     src = inverse_start + width
     packed.extend((src - start).to_bytes(2, "big"))
     packed.extend(code[start:src])
-    lanes = 5 if level == "44" else 6
+    lanes = 6
     for lane in range(6, 6-lanes, -1):
         block = code[src:src+width]
         check = code[inverse_start:inverse_start+width]
@@ -1196,10 +946,10 @@ def matrix_seed(code):
             assert check[j-1] == 0x67
             check[j:j+8] = block[j:j+8]
             packed.extend(block[j:j+8])
-        # The penultimate octet at level 65 stores columns 2, 0,
+        # The penultimate octet at levels 44 and 65 stores columns 2, 0,
         # and 4 in three dead dot registers. The suffix after its
         # last root is literal, replacing 26 template bytes.
-        used = width - 26 if level == "65" and lane == 1 else width
+        used = width - 26 if level != "87" and lane == 1 else width
         assert check[:used] == block[:used], lane
         src += used
     # Leave space for the expansion of all inverse blocks in front of
@@ -1221,7 +971,7 @@ def matrix_seed(code):
         check[:32] = (int.from_bytes(check[:32], "big") + delta).to_bytes(32, "big")
         assert check == code[cut+i*width:cut+(i+1)*width]
     reserve = 62 * stride + lanes * inverse_reserve + width * count
-    if level == "65":
+    if level != "87":
         reserve -= 26
     seed = code[:HEADER] + template + packed + code[src:cut] + code[-rest:]
     # The eight columns use the same low byte for every memory operand.

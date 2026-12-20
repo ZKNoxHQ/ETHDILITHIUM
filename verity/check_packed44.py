@@ -60,12 +60,19 @@ def check_scatter(line, count):
             mapping[target] = source
     expected = {}
     for bit in range(18*count):
-        # The gather reverses each three-byte substring, with a four-byte
-        # prefix in the second load. The subsequent bit order is little-endian
-        # within each 24-bit triple in the big-endian EVM word.
         i, b = divmod(bit, 18)
-        triple, r = divmod(bit, 24)
-        expected[64*(i % 4) + (SHIFTS[i//4] if count == 12 else 0) + b] = 8*((25 if count == 12 else 6) - 3*triple) + r
+        if count == 12:
+            # The gather reverses each three-byte substring.
+            triple, r = divmod(bit, 24)
+            source = 8*(25 - 3*triple) + r
+        else:
+            # CALLDATALOAD at byte 573 contains exactly nine bytes.
+            # The two source slices are disjoint including dirty prefixes.
+            j, r = divmod(bit, 8)
+            source = 8*(31-j) + r
+            if j not in (1, 4, 5, 7):
+                source -= 172
+        expected[64*(i % 4) + (SHIFTS[i//4] if count == 12 else 0) + b] = source
     assert mapping == expected
 
 
@@ -99,12 +106,13 @@ def main():
     for i in range(22):
         n = 12 if i < 21 else 4
         p = 27*i
-        if n == 4:
-            p -= 19
-            swaps = sum(255 << (8*(6-3*j)) for j in range(3))
         assert lines.pop(0) == "{"
-        left, mid = f"calldataload({p})", f"calldataload({p+2})"
-        assert lines.pop(0) == f"letw:=xor({mid},mul(and(xor({left},{mid}),{swaps:#x}),0x10001))"
+        if n == 4:
+            assert 72 <= 172 <= 256-72
+            assert lines.pop(0) == "letw:=or(calldataload(573),shr(172,calldataload(573)))"
+        else:
+            left, mid = f"calldataload({p})", f"calldataload({p+2})"
+            assert lines.pop(0) == f"letw:=xor({mid},mul(and(xor({left},{mid}),{swaps:#x}),0x10001))"
         check_scatter(lines.pop(0), n)
         for j in range(n//4):
             k = 3*i+j

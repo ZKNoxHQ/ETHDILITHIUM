@@ -2,6 +2,7 @@
 -- Copyright (C) 2026 - ZKNOX
 import Response44
 import Emit
+import Std.Tactic.BVDecide
 
 /-! Specialize the Verity word functions for 21 triples of four coefficients
     followed by four remaining coefficients. Use the same stack-expression
@@ -20,10 +21,17 @@ def liftAt (index : Nat) : Nat :=
   ((multiple+1)*8380417 + 2^17)*lanes +
     (if 32 ≤ index && index < 34 then row4Offset else 0)
 
+theorem duplicateTail44 (x : BitVec 72) :
+    let w := x ++ (0 : BitVec 184)
+    w ||| (w >>> 172) = x ++ (0 : BitVec 100) ++ x ++ (0 : BitVec 12) := by
+  bv_decide
+
+#print axioms duplicateTail44
+
 def blockAt (i : Nat) : Except String S := do
   let tail := i == 21
   let read := fun j => YulExpr.call "calldataload" [.lit (27*i+j)]
-  let w ← if tail then inlineWord gatherTail_model [.call "calldataload" [.lit 548], .call "calldataload" [.lit 550]]
+  let w ← if tail then inlineWord gatherTail_model [.call "calldataload" [.lit 573]]
           else inlineWord gather_model [read 0,read 2]
   let g ← inlineWord (if tail then tail4_model else scatter_model) [.ident "w",.hex modWord]
   let b := bias + (if tail then 80*(2^26+2^44)*lanes else 0)
@@ -57,35 +65,41 @@ def registerPool (blocks : List S) : Except String Pool := do
     (fun a b => decide (a.log2 ≥ b.log2))
   return [liftAt 0,coeff,modWord] ++ products.take 8 ++ [swap, (hi*lanes+bias)%2^256, bias]
 
--- Level 44 has 18-bit fields and gamma1 = 2^17. Derive its replacement
--- lift from the Verity store at byte 288. The 20-bit schedule in Emit
--- installs its own gamma1 = 2^19 lift earlier and cannot be shared here.
+-- Consume the last copy of each lift in SUB when its replacement
+-- arrives, as in the 20-bit schedule but with gamma1 = 2^17.
 private def storeWords44 (pool : Frame) (stores : List S) : Except String String := do
   let mut out := ""
   let mut frame := pool
   for st in stores do
     let .exprStmt (.call "mstore" [.lit p,v]) := st | throw "unexpected response store"
-    if p == 288 then
-      let .call "sub" [.hex k,_] := v | throw "expected a lifted subtraction"
-      -- The old register sits under the flag and the grouped fields.
-      out := out ++ (← push k) ++ "9250"
-      frame := {frame with regs := frame.regs.set 0 k}
+    let value ← if p == 256 || p == 768 then do
+      let .call "sub" [.hex old,x] := v | throw "expected a lifted subtraction"
+      unless frame.regs.head? == some old do throw "unexpected outgoing lift"
+      let k := liftAt (p/32)
+      pure ((← zExpr frame 2 x) ++ (← push k) ++ "9303")
+    else zExpr frame 2 v
+    if p == 256 then
+      frame := {frame with regs := frame.regs.set 0 (liftAt 8)}
     -- Each response runs in a fresh frame. No earlier instruction
     -- accesses memory except the aligned stores verified by checkStores.
     -- The first store expands to 64 bytes. MSIZE then gives each
     -- subsequent destination and saves a PUSH immediate.
     let dst := if p == 32 then "6020" else "59"
-    out := out ++ (← zExpr frame 2 v) ++ dst ++ "52"
+    out := out ++ value ++ dst ++ "52"
   return out
 
 def emitBlock (pool : Frame) (stmt : S) : Except String String := do
   let .block (.let_ "w" w :: .let_ "fieldsZ" g :: rest) := stmt
     | throw "unexpected packed 44 window"
-  let .call "xor" [mid,.call "mul" [.call "and" [.call "xor" [left,other],mask],k]] := w
-    | throw "unexpected gather expression"
-  unless mid == other do throw "unexpected gather loads"
-  let mut out := (← zExpr pool 1 mid) ++ "80" ++ (← zExpr pool 3 left) ++ "18" ++
-      (← zExpr pool 3 mask) ++ "16" ++ (← zExpr pool 3 k) ++ "0218"
+  let mut out ← match w with
+    | .call "xor" [mid,.call "mul" [.call "and" [.call "xor" [left,other],mask],k]] => do
+      unless mid == other do throw "unexpected gather loads"
+      pure ((← zExpr pool 1 mid) ++ "80" ++ (← zExpr pool 3 left) ++ "18" ++
+        (← zExpr pool 3 mask) ++ "16" ++ (← zExpr pool 3 k) ++ "0218")
+    | .call "or" [word,.call "shr" [distance,copy]] => do
+      unless word == copy do throw "unexpected tail source"
+      pure ((← zExpr pool 1 word) ++ "80" ++ (← zExpr pool 3 distance) ++ "1c17")
+    | _ => throw "unexpected gather expression"
   -- Accumulate terms left to right, then consume the input word in the
   -- final product. DUP(modulus) SWAP1 SWAP2 leaves [sum,modulus,w].
   let .call "add" [first,others] := g | throw "empty scatter"
@@ -119,7 +133,6 @@ def packedPrefix (blocks : List S) : Except String String := do
   for (stmt,i) in blocks.zipIdx do
     if i == 3 || i == 8 then
       let k := liftAt (3*i)
-      if i == 8 then out := out ++ (← push k) ++ "9150"
       pool := pool.set 0 k
     out := out ++ (← emitBlock ⟨pool, i == 0⟩ stmt)
   return out ++ (← push normBits) ++ "16"

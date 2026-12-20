@@ -130,23 +130,28 @@ def generateShort87 : IO Unit := do
 #eval generateShort87
 
 
--- ML-DSA-65 shares one insertion table between all six rows. Lower each
--- short-row check directly. The linker resolves the rejection target and
--- jumps into the common table at finish - distance.
-def shortRows65 : Except String (List S × String) := do
+-- ML-DSA-44 and 65 share one insertion table across their rows. Lower each
+-- short-row check directly. The 87 variant rejects immediately and jumps
+-- to an inlined table at finish - distance.
+def shortRows (rows : Nat) (inlined : Bool) : Except String (List S × String) := do
   let mut code := ""
   let mut source : List S := []
-  for i in [26:32] do
+  for i in [32-rows:32] do
     let bad ← inlineWord badSuffix_model [.ident "x",.ident "y",.ident "mask",.ident "distance"]
     let .call "shl" [.call "sub" [.lit width,.ident "distance"],
         .call "and" [.call "xor" [.call "xor" [.ident "x",.ident "y"],
           .call "add" [.call "sub" [.ident "y",.ident "x"],.ident "mask"]],.ident "mask"]] := bad
       | throw "unexpected suffix check"
     let rowIx ← push i
-    -- [one, counts, distances, finish, mask, ret] -> [..., x, 0, distance, bad]
-    code := code ++ "84" ++ rowIx ++ "1a355f85" ++ rowIx ++
-      "1a828060081c81810387011818851681" ++ (← push width) ++ "031b\n"
-    source := source ++ [.funcDef ("checkRow" ++ toString (i-26)) ["counts","distances","mask"]
+    if inlined then
+      -- [one, counts, distances, mask] -> [..., x, 0, distance, bad].
+      code := code ++ "82" ++ rowIx ++ "1a355f83" ++ rowIx ++
+        "1a828060081c81810386011818841681" ++ (← push width) ++ "031b\n"
+    else
+      -- [one, counts, distances, finish, mask, ret] -> [..., x, 0, distance, bad]
+      code := code ++ "84" ++ rowIx ++ "1a355f85" ++ rowIx ++
+        "1a828060081c81810387011818851681" ++ (← push width) ++ "031b\n"
+    source := source ++ [.funcDef ("checkRow" ++ toString (i-(32-rows))) ["counts","distances","mask"]
       ["x","distance","bad"] [
         .assign "x" (.call "calldataload" [.call "byte" [.lit i,.ident "counts"]]),
         .assign "distance" (.call "byte" [.lit i,.ident "distances"]),
@@ -154,11 +159,21 @@ def shortRows65 : Except String (List S × String) := do
         .assign "bad" bad]]
   return (source,code)
 
-def generateShort65 : IO Unit := do
-  let (body,code) ← unwrap shortRows65
-  emit "generated" "shortRows65" body
-  IO.FS.writeFile "generated/shortRows65.hex" code
+def generateShortRows : IO Unit := do
+  for (level,rows) in [(44,4),(65,6),(87,8)] do
+    let (body,code) ← unwrap (shortRows rows (level == 87))
+    let name := "shortRows" ++ toString level
+    emit "generated" name body
+    IO.FS.writeFile ("generated/" ++ name ++ ".hex") code
 
-#eval generateShort65
+#eval generateShortRows
+
+-- The header has ruled out widths over 75. After the wide-row guard
+-- the remaining widths are at most 31 and the jump offsets are aligned.
+theorem guarded87 (w : BitVec 64) (h : w &&& 0x8080808080808080 = 0)
+    (s : w &&& 0x6060606060606060 = 0) :
+    (w <<< 3) &&& 0x0707070707070707 = 0 := by bv_decide
+
+#print axioms guarded87
 
 end HintDelta

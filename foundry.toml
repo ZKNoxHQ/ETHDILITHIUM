@@ -16,7 +16,8 @@ ffi = true
 fs_permissions = [{ access = "read", path = "./test/KAT" }]
 
 [profile.lite]
-optimizer = false
+# solc 0.8.30 needs Yul stack allocation for the packed NTT tests.
+optimizer = true
 solc_version = "0.8.30"
 evm_version = "cancun"
 via_ir = true

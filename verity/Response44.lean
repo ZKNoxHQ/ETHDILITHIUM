@@ -37,19 +37,19 @@ verity_contract Response44 where
                     0x3ffffffffc00000000000fc00003f0000003f000000000000000000000000000
     return (add a (add b (add c d)))
 
-  -- Right-align the final three triples. The lower 36 input bits
-  -- need only a truncated product to reach their destination lanes.
-  function gatherTail (left : Uint256, mid : Uint256) : Uint256 := do
-    let delta := bitAnd (bitXor left mid) 0xff0000ff0000ff
-    return (bitXor mid (mul delta 65537))
+  -- CALLDATALOAD at byte 573 of a 582-byte input gives the last nine
+  -- bytes and 184 zero bits. A second copy sits 172 bits below them.
+  function gatherTail (word : Uint256) : Uint256 := do
+    return (bitOr word (shr 172 word))
 
+  -- The two masks below jointly select one copy of each input bit.
   function tail4 (w : Uint256, modulus : Uint256) : Uint256 := do
-    let a := bitAnd (fullMulMod (bitAnd w 0xfffffffff000000000)
-                       0x4000000000010000000000000000000000000000100000000000000000000000 modulus)
-                    0xfff000000000000003f000000000003ffff
-    let b := bitAnd (mul (bitAnd w 0xfffffffff)
-                       0x40000000000100000000000000000000000400000000000)
-                    0x3ffff000000000003f000000000000003ffc00000000000000000
+    let a := bitAnd (fullMulMod (bitAnd w 0xff0000ffff0000000000000000000000000000000ff0003000000000000000)
+                       0x100000001000100000000000400000000000000000000001000000 modulus)
+                    0xfff000000000003c000000000000003ffff
+    let b := bitAnd (mul (bitAnd w 0xff0000000000000000000000000000000fcff0000ff00ff000)
+                       0x400000004000000000010000000000000000000000040004)
+                    0x3ffff000000000003f0000000000000003fff0000000000000000
     return (add a b)
 
   -- The first field outside [79, 262065] flips a boundary bit.

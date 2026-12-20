@@ -93,17 +93,11 @@ def pack (x : E) : E := .call "mul" [.call "and" [x,.ident "keep"],.ident "pack"
 def build (hintOffset : Nat) : Except String (List S × String) := do
   let table := masks ++ [("pack",factor),("keep",30*flags),("h",257*flags)]
   let mut ast := table.map fun (name,n) => YulStmt.let_ name (.hex n)
-  let consume := hintOffset == 6 * 3080
-  let names := if consume then "bits" :: "h" :: (masks.map Prod.fst).reverse
-    else "bits" :: (table.map Prod.fst).reverse
+  let names := "bits" :: "h" :: (masks.map Prod.fst).reverse
   let mut code ← push (31 * lanes <<< 59)
   for j in [1:8] do
     unless (31 * lanes <<< 59) >>> (8*j) == (masks[j]!).2 do throw "bad mask"
     code := code ++ (← if hintOffset == 6 * 3080 || j >= 2 then push (masks[j]!).2 else pure "8060081c")
-  -- The shorter inverse leaves enough room for a direct hint literal.
-  -- Reuse the Yul value instead of dividing and multiplying on each row.
-  unless consume do
-    code := code ++ (← push factor) ++ (← push (30*flags))
   code := code ++ (← push (257*flags))
   ast := ast ++ [.let_ "bits" (.call "calldataload" [.lit hintOffset])]
   code := code ++ (← push hintOffset) ++ "35"
@@ -124,11 +118,10 @@ def build (hintOffset : Nat) : Except String (List S × String) := do
     let .assign "bits" (.call "xor" [.ident "bits",rhs]) := s | throw "bad exchange"
     code := code ++ (← stackExpr names 0 rhs) ++ "18"
   ast := ast ++ transpose
-  -- For 65, defer these two literals until the permutation is complete.
-  -- The last store can consume both registers directly.
-  if consume then
-    code := code ++ (← push factor) ++ (← push (30*flags))
-  let names := if consume then "keep" :: "pack" :: names else names
+  -- Both levels delay these literals until after the permutation.
+  -- Consume both registers directly on the final store.
+  code := code ++ (← push factor) ++ (← push (30*flags))
+  let names := "keep" :: "pack" :: names
   for block in [0:4] do
     -- Evaluate the second pair first. Both words then sit in the
     -- order consumed by the trailing stores, with no SWAP.
@@ -145,7 +138,7 @@ def build (hintOffset : Nat) : Except String (List S × String) := do
       if k < 2 then
         code := code ++ byteHex (0x80+k) ++ "60081c"
       let depth := if k < 2 then 3 else 4-k
-      if consume && block == 3 && k == 3 then
+      if block == 3 && k == 3 then
         code := code ++ "1602"
       else
         code := code ++ (← stackExpr names depth (.ident "keep")) ++ "16" ++

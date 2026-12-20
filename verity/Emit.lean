@@ -569,13 +569,9 @@ theorem duplicateTail65 (x : BitVec 80) :
 def packedWindow20 (lower i : Nat) : Except String S := do
   let tail := i == 21
   let read := fun j => YulExpr.call "calldataload" [.lit (30*i+j)]
-  let w ← if tail && lower == 197 then
-              inlineWord gatherLast65_model [.call "calldataload" [.lit 634]]
-           else if tail then inlineWord pairTail_model [.call "calldataload" [.lit 612], .call "calldataload" [.lit 614]]
+  let w ← if tail then inlineWord gatherLast65_model [.call "calldataload" [.lit 634]]
            else inlineWord gatherDelta_model [read 0,read 2]
-  let group ← if tail then
-                inlineWord (if lower == 197 then scatterLast65_model else tailPacked_model)
-                  [.ident "w",.hex (2^244-1)]
+  let group ← if tail then inlineWord scatterLast65_model [.ident "w",.hex (2^244-1)]
               else inlineWord scatterWindow_model [.ident "w"]
   let positions := (if tail then 1 else 1 + 2^20 + 2^44)*lanes
   let hi := (2^20-lower)*positions
@@ -695,7 +691,7 @@ def storeWords (pool : Frame) (stores : List S) : Except String String := do
 def packedBlock (pool : Frame) (stmt : S) : Except String String := do
   let .block (.let_ "w" w :: .let_ "fieldsZ" g :: rest) := stmt
     | throw "unexpected packed window"
-  -- On 65 preload the third term's mask while it is still within
+  -- For 20-bit signatures preload the third term's mask while it is still within
   -- DUP16. Its extra copy sits below w until the last product.
   let saved := pool.regs.length == 15
   let mut out ← match (w,g) with
@@ -747,16 +743,15 @@ def packedBlock (pool : Frame) (stmt : S) : Except String String := do
   -- modulo 2^256. This removes one SWAP from every window.
   return out ++ (← zConst pool 2 b) ++ "0180" ++ (← zConst pool 3 ((hi+b) % 2^256)) ++ "0316" ++ (if pool.first then "" else "17")
 
-def packedCode (blocks : List S) (level65 : Bool) : Except String String := do
+def packedCode (blocks : List S) : Except String String := do
   unless blocks.length == 22 do throw "incorrect packed input length"
   checkStores blocks
   let mut pool ← packedPool blocks
-  if level65 then
-    let some (.block [_ ,.let_ "fieldsZ" g,_,_,_,_]) := blocks.head? | throw "missing scatter block"
-    let .call "add" [_,.call "add" [_,.call "add" [third,_]]] := g | throw "missing third product"
-    let .call "and" [.call "mul" [.call "and" [.ident "w",.hex r],_],_] := third
-      | throw "missing mask"
-    pool := pool ++ [r]
+  let some (.block [_ ,.let_ "fieldsZ" g,_,_,_,_]) := blocks.head? | throw "missing scatter block"
+  let .call "add" [_,.call "add" [_,.call "add" [third,_]]] := g | throw "missing third product"
+  let .call "and" [.call "mul" [.call "and" [.ident "w",.hex r],_],_] := third
+    | throw "missing mask"
+  pool := pool ++ [r]
   let mut out := ""
   for n in pool.reverse do out := out ++ (← push n)
   for (stmt,i) in blocks.zipIdx do
@@ -792,4 +787,4 @@ def main (args : List String) : IO Unit := do
   for (name,lower) in [("packed",197),("packed87",121)] do
     let packed ← unwrap ((List.range 22).mapM (packedWindow20 lower))
     emit dir name (packedYul packed)
-    IO.FS.writeFile (dir ++ "/" ++ name ++ ".hex") ((← unwrap (packedCode packed (lower == 197))) ++ "\n")
+    IO.FS.writeFile (dir ++ "/" ++ name ++ ".hex") ((← unwrap (packedCode packed)) ++ "\n")

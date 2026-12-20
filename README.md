@@ -1,6 +1,6 @@
 # ETHDILITHIUM
 
-**ML-DSA-44, 65 and 87 · Noble 0.5.4 verification** — [V22 for ML-DSA-65](verity/V22.md) · [V20 results for all three levels](verity/V20.md) · [V19](verity/V19.md) · [V18](verity/V18.md) · [V17](verity/V17.md) · [V16](verity/V16.md) · [V15](verity/V15.md) · [V14](verity/V14.md) · [V13](verity/V13.md) · [V12](verity/V12.md) · [V11](verity/V11.md) · [V10](verity/V10.md) · [V9](verity/V9.md) · [V8](verity/V8.md) · [V7 ML-DSA-65 Verity kernels and measurements](verity/README.md) · [ML-DSA-44 and 87 Verity port](verity/MLDSA4487.md) · [Earlier validation for all levels](bench/mldsa/validation/README.md) · [Lean 4 proofs and assumptions](formal/README.md) · [Benchmark instructions](bench/mldsa/README.md).
+**ML-DSA-44, 65 and 87 · Noble 0.5.4 verification** — [V23 for ML-DSA-44 and ML-DSA-87](verity/V23.md) · [V22 for ML-DSA-65](verity/V22.md) · [V20 results for all three levels](verity/V20.md) · [V19](verity/V19.md) · [V18](verity/V18.md) · [V17](verity/V17.md) · [V16](verity/V16.md) · [V15](verity/V15.md) · [V14](verity/V14.md) · [V13](verity/V13.md) · [V12](verity/V12.md) · [V11](verity/V11.md) · [V10](verity/V10.md) · [V9](verity/V9.md) · [V8](verity/V8.md) · [V7 ML-DSA-65 Verity kernels and measurements](verity/README.md) · [ML-DSA-44 and 87 Verity port](verity/MLDSA4487.md) · [Earlier validation for all levels](bench/mldsa/validation/README.md) · [Lean 4 proofs and assumptions](formal/README.md) · [Benchmark instructions](bench/mldsa/README.md).
 
 The final challenge is compared byte for byte. The Lean theorem relates two executable models. A separate differential suite checks the original Noble verifier and the deployed EVM code. The [independent oracle tests](bench/mldsa/README.md#independent-oracle-tests) also compare 312 cases with the Python FIPS 204 implementation. Run `bash formal/check.sh` to check the proofs and built-in fixtures.
 
@@ -43,15 +43,15 @@ The repo contains a solidity verifier and a python signer.
 make bench
 ```
 
-Mean cold execution gas for 100 signed 32-byte digests with `verify(bytes,bytes32,bytes)` on Solidity 0.8.30, via IR, Osaka, one million optimizer runs. This excludes the transaction base cost, calldata charges and the transaction floor. The [V22 replay](verity/V22.md) compares ML-DSA-65 with V20 at `aa9870a`. The 44 and 87 figures come from [V20](verity/V20.md) since their contracts and the shared SHAKE helper are unchanged.
+Mean cold execution gas for 100 signed 32-byte digests with `verify(bytes,bytes32,bytes)` on Solidity 0.8.30, via IR, Osaka, one million optimizer runs. This excludes the transaction base cost, calldata charges and the transaction floor. The [V23 replay](verity/V23.md) compares ML-DSA-44 and ML-DSA-87 with V22. The ML-DSA-65 verifier and both kernels [remain identical to V22](verity/V22.md). All three use the same SHAKE helper.
 
 | Verifier | Direct | Via ERC-1967 | V20 via ERC-1967 | Saved since V20 |
 |---|---:|---:|---:|---:|
-| ML-DSA-44 | 466,600.78 | 476,906.78 | 476,906.78 | 0 |
+| ML-DSA-44 | 465,543.78 | **475,849.78** | 476,906.78 | 1,057 |
 | ML-DSA-65 | 567,401.31 | **583,264.31** | 584,783.31 | **1,519** |
-| ML-DSA-87 | 790,032.96 | 818,408.96 | 818,408.96 | 0 |
+| ML-DSA-87 | 789,858.96 | **818,234.96** | 818,408.96 | 174 |
 
-[Direct87.lean](verity/Direct87.lean) generates the three matrix runtimes directly as EVM bytecode. The 65 [deployment](verity/resultsV22/deployment.csv) drops by 215,960 gas with the same helper. For 65, the [mean proxy receipt](verity/resultsV22/summary.csv) remains 1,364,881.20 gas on the 100 wallet transactions because the calldata floor applies. The 100 variable-length KAT messages average 840,651.33 gas in proxy execution.
+[Direct87.lean](verity/Direct87.lean) emits all three matrix runtimes as EVM bytecode. The [87 proxy](verity/resultsV23/proxy-budget.csv) adds 28,376 gas on wallet digests, leaving the mean 18,235 gas above a strict sub-800k target. [Standalone transactions](verity/resultsV23/summary.csv) through the proxy average 805,695.26 gas for 44 and 2,355,696.40 for 87. The [65 transaction](verity/resultsV22/summary.csv) averages 1,364,881.20 gas. The calldata floor applies to the two larger levels.
 
 See [the reproduction commands](bench/mldsa/README.md) for paired execution and receipt measurements. `make bench` measures a Solidity caller and individual test inputs.
 
@@ -75,7 +75,7 @@ for code deposit) and pass its address to each new verifier. Existing verifiers
 remain bound to their original helper. See [proofs and measurements](test/f1600_replay/README.md)
 and DECISIONS.md ADR-015.
 
-For V20 and V22 at all three levels, run a dry deployment of the [17,286-byte helper](script/DeployF1600Helper65.s.sol) with
+For V20, V22 and V23 at all three levels, run a dry deployment of the [17,286-byte helper](script/DeployF1600Helper65.s.sol) with
 `forge script script/DeployF1600Helper65.s.sol:Script_Deploy_F1600_Helper65 --ffi`.
 Supply its deployed address as the same single constructor argument.
 The [generator](pythonref/gen_f1600_65.py) reproduces the [runtime](test/f1600_65.hex) and the [compressed creation code](test/f1600_65_init.hex).

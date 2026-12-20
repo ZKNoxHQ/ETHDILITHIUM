@@ -1,0 +1,6 @@
+44 D=+1 old/new y1 731434 731434 same packed output True
+44 D=-1 old/new y1 7106982 4511465 same packed output False
+65 D=+1 old/new y1 731434 731434 same packed output True
+65 D=-1 old/new y1 7106982 4511465 same packed output False
+87 D=+1 old/new y1 731434 731434 same packed output True
+87 D=-1 old/new y1 7106982 4511465 same packed output False

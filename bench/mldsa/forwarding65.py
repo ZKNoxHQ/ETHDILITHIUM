@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Probe the V20 proxy with 4,096 extra ML-DSA-65 or ML-DSA-87 signatures."""
+"""Probe the proxy with 4,096 extra ML-DSA-65 or ML-DSA-87 signatures."""
+import csv
 import json
 from pathlib import Path
 import sys
@@ -12,7 +13,7 @@ from limit65 import call, checked_limit
 from warm65 import PROBES, PROXY, contracts, helper_mode, pair, unhex
 
 
-def main(compiled, level=65):
+def main(compiled, level=65, output=None):
     pk_len, sig_len = {65: (38112, 3309), 87: (67680, 4627)}[level]
     assert helper_mode() == "1"
     wallet = keccak(text="verify(bytes,bytes32,bytes)")[:4]
@@ -20,6 +21,7 @@ def main(compiled, level=65):
     code = contracts(compiled, level)
     expected = {"wallet": wallet + bytes(28), "fips": (1).to_bytes(32, "big")}
     peaks, successes = {}, {r: dict.fromkeys(PROBES[level], 0) for r in expected}
+    rows = []
     total = 0
     for line in sys.stdin:
         data = json.loads(line)
@@ -33,13 +35,18 @@ def main(compiled, level=65):
                 "wallet": wallet + encode(["bytes", "bytes32", "bytes"], [key, message, sig]),
                 "fips": fips + encode(["bytes"] * 4, [key, message, sig, b""]),
             }
+            row = dict(key=data["key"], sample=index)
             for route, payload in requests.items():
                 # Each probe runs in its own fresh VM independently of the gas meter.
                 for cap in PROBES[level]:
-                    successes[route][cap] += int(call(code, payload, expected[route], cap, PROXY))
+                    passed = int(call(code, payload, expected[route], cap, PROXY))
+                    row[f"{route}_success_{cap}"] = passed
+                    successes[route][cap] += passed
                 spent = pair(code, payload, expected[route], PROXY)[0]
+                row[route + "_proxy"] = spent
                 if route not in peaks or spent > peaks[route][0]:
                     peaks[route] = (spent, data["key"], index, payload)
+            rows.append(row)
             total += 1
     assert total == 4096
     for route, (peak, key_index, index, request) in peaks.items():
@@ -51,9 +58,15 @@ def main(compiled, level=65):
         print("Minimum gas to forward for this input", limit)
     if level == 65:
         assert successes["wallet"][599999] == total
+    if output is not None:
+        with output.open("w", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=rows[0].keys(), lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
 
 
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
-    main(Path(sys.argv[1]), int(sys.argv[2]) if len(sys.argv) > 2 else 65)
+    main(Path(sys.argv[1]), int(sys.argv[2]) if len(sys.argv) > 2 else 65,
+         Path(sys.argv[3]) if len(sys.argv) > 3 else None)

@@ -7,8 +7,9 @@ from pathlib import Path
 from hint_rows import header, literal_header, previous_header, wide_rows
 
 
-def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False, v14=False, v15=False):
+def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False, v14=False, v15=False, v22=False):
     seeded = not (legacy or v10 or v12 or v13 or v14)
+    direct = seeded and not (v15 or v22)
     archived = legacy or v10 or v12
     rows, omega = {"44": (4, 80), "87": (8, 75)}[str(level)]
     lanes = (1 << (8 * rows)) // 255
@@ -68,38 +69,58 @@ def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False, v
     else:
         op(previous_header(level) if v13 else literal_header(level) if v14 else header(level))
         reject_if()
-    # Select a decoder once. For widths <32 the shift has no
-    # cross-byte carry and each width becomes a jump distance.
     op('80')
     push(0x60 * lanes)
     op('16')
-    address('wide')
+    address('ready' if direct else 'wide')
     op('57 6003 1b')
-    if seeded and not v15 and rows == 8:
-        # Short 87 rows fall through to the next row. Use the Verity
-        # table directly, and keep the shared wide-row decoder below.
-        # The count check bounds each width at 75. The 0x60 test
-        # ensures that the eight short widths fit in five bits each.
+    if direct:
+        generated = Path(__file__).resolve().parents[2] / "verity/generated"
+        fast = (generated / f"shortRows{level}.hex").read_text().splitlines()
+        assert len(fast) == rows
+        if rows == 8:
+            # The 87 image has room for a PUSH32 instead of NOT and DIV.
+            # Keep both the header and the per-row rejection branches.
+            push((1 << 256) // 255 - 1)
+            steps = bytes.fromhex((generated / "shortMask87.hex").read_text())
+            assert len(steps) == 31 * 8 and all(steps[i] == 0x5b for i in range(0, len(steps), 8))
+            for i, row in enumerate(fast):
+                op(row)  # x, empty mask, distance, bad
+                reject_if()
+                address(('inline', i))
+                op('03 56')
+                code.extend(steps)
+                dest(('inline', i))
+                op('59 52 50')
+        else:
+            # ML-DSA-44, like 65, shares the 31-step table with the wide path.
+            address('finish')
+            op('60ff 36 19 04')
+            for i, row in enumerate(fast):
+                address(('fast', i))
+                op(row)
+                reject_if()
+                op('85 03 56')
+                dest(('fast', i))
+                op('50 59 52')
+        op('59 5f f3')
+    elif seeded and not v15 and rows == 8:
+        # V16–22 inlined the table at depth six and branched on each bad row.
         steps = bytes.fromhex((Path(__file__).resolve().parents[2] /
                                "verity/generated/shortMask87.hex").read_text())
-        assert len(steps) == 31 * 8 and all(steps[i] == 0x5b for i in range(0, len(steps), 8))
-        op('60ff 36 19 04')  # HintDelta.maskLiteral
+        op('60ff 36 19 04')
         for i in range(8):
-            # [one, counts, widths, mask, x, acc, distance]
             op('82')
             push(24+i)
             op('1a 35 5f 83')
             push(24+i)
-            op('1a')
-            # Reject non-increasing adjacent indices in the active suffix.
-            op('82 80 6008 1c 81 81 03 86 01 18 18 84 16')
-            op('81 610100 03 1b')
+            op('1a 82 80 6008 1c 81 81 03 86 01 18 18 84 16 81 610100 03 1b')
             reject_if()
             address(('inline', i))
             op('03 56')
             code.extend(steps)
             dest(('inline', i))
-            op('59 52 50')  # MSIZE is 32*i. Drop the consumed x.
+            op('59 52 50')
         op('59 5f f3')
     else:
         address('row')
@@ -110,6 +131,8 @@ def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False, v
         dest('wide')
         address('long')
     dest('ready')
+    if direct:
+        address('long')
     # [one,counts,widths,target,mask] remain under each row in V15.
     # For 1 <= CALLDATASIZE <= 255, NOT(CALLDATASIZE) / 255 equals
     # floor(2**256/255) - 1. See HintDelta.maskLiteral.
@@ -197,7 +220,7 @@ def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False, v
     op('91 6003 1b 91' if seeded else '90 6003 1b 90')
     address('row')
     op('56')
-    if not (legacy or v10):
+    if not (direct or legacy or v10):
         dest('wide')
         address('long')
         address('ready')

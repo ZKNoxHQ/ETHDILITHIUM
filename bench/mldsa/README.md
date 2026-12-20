@@ -2,6 +2,19 @@
 
 All three parameter sets fuse hint decoding, response decoding, norm checks and the forward NTT into one stateless kernel per level. A separate matrix kernel computes the row product, inverse NTT and high bits. Both addresses are immutable. Keys and signatures keep their existing wire format. No per-key installation is required.
 
+## Measuring V23 on ML-DSA-44 and ML-DSA-87
+
+The [V23 report](../../verity/V23.md) separates cold call execution, transaction receipts and the minimum gas limit required at the proxy. The scripts use `referenceV22/src` from the ZIP or commit `6823afd` from a checkout. Run these commands at the repository root with the V20 dependencies.
+
+```bash
+bash bench/mldsa/replay4487_v23.sh out/v23
+python3 bench/mldsa/check4487_v23.py out/v23
+python3 bench/mldsa/segments87.py --v23 referenceV22 out/v23/profile.csv
+python3 bench/mldsa/proxy_budget23.py out/v23
+```
+
+The third command uses the extracted ZIP. In a Git checkout, omit the two arguments after `--v23` to use the Git baseline and the archived V23 profile. Use `bash verity/testV23.sh` to run the component, replay and Foundry checks together.
+
 ## Measuring V22 on ML-DSA-65
 
 The [V22 report](../../verity/V22.md) covers the direct Lean matrix backend and the response decoder. The replay compares the same signatures on V20 and V22 with the V20 SHAKE helper. Run from the repository root with `referenceV20/src` from the ZIP or the V20 commit in Git history.

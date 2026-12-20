@@ -293,8 +293,8 @@ if __name__ == "__main__":
     count = (level % 10 + 1) * 128
     print(f"OK: ML-DSA-{level} normalized dot checks ({count} splits, {count} key loads)")
     ids = {v: k for k, v in atoms.items()}
-    if level == 65:
-        # Both signed transforms share exactly the same inverse polynomial
+    if level in (44, 65):
+        # All three signed transforms share exactly the same inverse polynomial
         # on 64 arbitrary packed words, including every nonlinear recovery.
         _, reference, _ = evaluate(Path("src/ZKNOX_matrix87.sol"), 87)
         assert current == reference, "signed inverse differs from ML-DSA-87"
@@ -311,7 +311,7 @@ if __name__ == "__main__":
         assert new_terms == terms, (offset, "changed symbolic terms")
         assert (after - before) & MASK == expected_bias, (offset, "incorrect phase bias")
     if projected:
-        assert projected == (48 if level == 44 else 63), projected
+        assert projected == 63, projected
         print(f"OK: {64-projected} exact symbolic phase words after bias and {projected} matching projected linear forms")
     elif prior_compact:
         print("OK: all 64 symbolic inverse outputs are unchanged")

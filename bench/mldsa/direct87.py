@@ -42,9 +42,9 @@ def run(compiled=None):
     assert len(stores) == 256
     assert all(op not in (0x51, 0x56, 0x57, 0xf3) for pc, op in program.items() if pc < inverse)
     assert sum(op == 0x35 for pc, op in program.items() if pc < inverse) == 2048
-    # Two of the 64 intermediate words are carried directly on the stack.
-    assert sum(op == 0x51 for pc, op in program.items() if inverse <= pc < phase) == 126
-    assert sum(op == 0x52 for pc, op in program.items() if inverse <= pc < phase) == 126
+    # Three of the 64 intermediate words are carried directly on the stack.
+    assert sum(op == 0x51 for pc, op in program.items() if inverse <= pc < phase) == 125
+    assert sum(op == 0x52 for pc, op in program.items() if inverse <= pc < phase) == 125
     print("ML-DSA-87 Lean output matches matrix image and phase suffix", len(code), "bytes", digest)
     print("First 256 stores end at", stores[-1]+1, "inverse blocks at", inverse, "phase tail at", phase)
     if compiled:

@@ -1,0 +1,22 @@
+Matched all ABIs and storage layouts with V22 and V20
+ML-DSA-65 creation and runtime images matched V22 byte for byte
+44 previous creation gas 10432756 initcode bytes 25759 deployed bytes including kernels 49031
+44 current creation gas 10298340 initcode bytes 25385 deployed bytes including kernels 48397
+87 previous creation gas 11791440 initcode bytes 29289 deployed bytes including kernels 55519
+87 current creation gas 11700694 initcode bytes 29284 deployed bytes including kernels 55067
+Verified 335 paired calls and 1,024 digest pairs per level, plus 4,096 extra ML-DSA-87 signatures
+level,entry,n,ceiling,direct_mean,direct_max,proxy_mean,proxy_max,proxy_below_ceiling,forwarded_max,forwarded_below_ceiling
+44,wallet,1124,500000,465519.67,466388,475825.67,476694,1124,486326,1124
+44,fips,1124,500000,465966.67,466835,476307.67,477176,1124,486832,1124
+87,wallet,1124,800000,789850.85,791195,818226.85,819571,0,834995,0
+87,fips,1124,800000,790297.85,791642,818733.85,820078,0,835527,0
+ML-DSA-87 wallet proxy, keys 32 to 159
+Success at 799999 gas 0 / 4096
+Success at 839999 gas 4096 / 4096
+Highest cold execution 819667 key 135 sample 7
+Minimum gas to forward for this input 835093
+ML-DSA-87 fips proxy, keys 32 to 159
+Success at 799999 gas 0 / 4096
+Success at 839999 gas 4096 / 4096
+Highest cold execution 820174 key 135 sample 7
+Minimum gas to forward for this input 835624
