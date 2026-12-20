@@ -30,15 +30,15 @@ The repo contains a solidity verifier and a python signer.
 
 ## BENCHMARKS
 
-**All three NIST ML-DSA parameter sets average less than 825k execution gas on Ethereum, including ERC-1967 proxy overhead.**
+**All three NIST ML-DSA parameter sets average less than 820k execution gas on Ethereum, including ERC-1967 proxy overhead.**
 
-Results from the [mldsa-verity branch](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/mldsa-verity) (V18).
+Results from the [mldsa-verity branch](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/mldsa-verity) (V19).
 
 | Verifier | NIST category | Direct | ERC-1967 proxy | Total transaction¹ |
 |:---|:---:|---:|---:|---:|
-| ML-DSA-44 | 2 | 467,656 | **477,962** | 807,807 |
-| ML-DSA-65 | 3 | 570,806 | **586,669** | 1,364,881 |
-| ML-DSA-87 | 5 | 792,585 | **820,961** | 2,355,696 |
+| ML-DSA-44 | 2 | 467,468 | **477,774** | 807,619 |
+| ML-DSA-65 | 3 | 570,606 | **586,469** | 1,364,881 |
+| ML-DSA-87 | 5 | 790,309 | **818,685** | 2,355,696 |
 
 Direct and proxy figures show mean cold execution gas over 100 signed 32-byte digests per parameter set using `verify(bytes,bytes32,bytes)`. Solidity 0.8.30, via IR, Osaka, 1M optimizer runs.
 
@@ -46,7 +46,7 @@ Expanded public keys are supplied through calldata. No per-key storage or cache 
 
 ¹ Mean gas for a standalone transaction through the proxy, including intrinsic gas, calldata and the EIP-7623 floor.
 
-[Detailed benchmarks](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/8120c5720e82289d7ddfc09293fdb65915dc96ae/verity/V18.md) · [Reproduce results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/8120c5720e82289d7ddfc09293fdb65915dc96ae/bench/mldsa/README.md) · [Lean proofs](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/8120c5720e82289d7ddfc09293fdb65915dc96ae/formal/README.md)
+[Detailed benchmarks](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/bf888c189f78c5b09c7cffdba1bcda06f063e3de/verity/V19.md) · [Reproduce results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/bf888c189f78c5b09c7cffdba1bcda06f063e3de/bench/mldsa/README.md) · [Lean proofs](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/bf888c189f78c5b09c7cffdba1bcda06f063e3de/formal/README.md)
 
 ## EXAMPLE 
 An example of key generation, signature and verification in python is provided in the directory `pythonref/`.
