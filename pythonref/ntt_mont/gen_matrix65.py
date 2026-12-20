@@ -38,7 +38,7 @@ base = cols * 3080
 # EIP-170 limits the number of constants we can materialize with PUSH.
 # Keeping block 1 forces spills during block 0. At level 87 we reserve
 # stack slots for shared multiplication constants instead of live blocks.
-kept = 0 if level == "87" else 2
+kept = 2 if level == "44" else 0
 code = bytearray()
 h = 0
 fixed = {}
@@ -210,14 +210,20 @@ else:
     # The odd terminal difference can reuse the 6q lift. Keep this
     # constant close enough for both the initial sums and final pairs.
     reg("lift16", 16 * Q * lanes)
-    push(0)
-    op(0x19)
-    live("max")
+    if level == "65":
+        reg("max", U)
+    else:
+        push(0)
+        op(0x19)
+        live("max")
     reg("lift6", 6 * Q * lanes)
     reg("lo", 0xFFFFFFFF * lanes)
-    dup("lo")
-    op(0x19)
-    live("hi")
+    if level == "65":
+        reg("hi", U ^ (0xFFFFFFFF * lanes))
+    else:
+        dup("lo")
+        op(0x19)
+        live("hi")
     reg("Qshift", Q << 192)
 stack = []
 
@@ -316,21 +322,31 @@ for block in reversed(range(8)):
     offset = 24 + block * 256
     w, t = words[80 + 2 * block : 82 + 2 * block]
     tw = [(x >> (64 * i)) & (2**64 - 1) for x, n in ((w, 3), (t, 4)) for i in range(n)]
-    # First-stage lifts for 87 are (16,0,6,0)q in every block.
+    # First-stage lifts for 65 and 87 are (16,0,6,0)q in every block.
     # Their 22q total cancels in each difference of block sums.
     # Signed second differences are consumed in pairs.
-    # The other levels use four unsigned lifts and keep two blocks.
+    # Level 44 uses four unsigned lifts and keeps two blocks.
     assert 2048 * Q > 2**32 and 2050 * 106 * Q < 2**64 // Q
     if block >= kept:
         # Put the shared root below the modulus in block zero so the
         # retained sum can replace the root with a single SWAP3.
-        if not block:
-            reg("root", tw[0])
-        dup("max")
-        fixed["outer_max"] = fixed["max"]
-        live("max")
-        if block:
-            reg("root", tw[0])
+        if level == "65" and not block:
+            # Arrange [root,lo,max,Qshift,hi] for the last recovery.
+            dup("max")
+            swap(1)
+            push(tw[0])
+            swap(4)
+            swap(3)
+            fixed["outer_max"] = fixed["max"]
+            fixed.update(root=h-5, lo=h-4, max=h-3, Qshift=h-2, hi=h-1)
+        else:
+            if not block:
+                reg("root", tw[0])
+            dup("max")
+            fixed["outer_max"] = fixed["max"]
+            live("max")
+            if block:
+                reg("root", tw[0])
 
     def left(i):
         fetch(f"x{i}", offset + 64 * i)
@@ -373,8 +389,8 @@ for block in reversed(range(8)):
         # Fuse two weighted differences x,y with the next butterfly:
         # recover a*x + b*y and (a*c)*x + (-b*c)*y independently.
         # The dot prefix has already reduced every lane modulo Q, even
-        # on noncanonical key words. For levels 44 and 65 the second
-        # difference is positive. For 87, treat packed subtractions
+        # on noncanonical key words. For level 44 the second
+        # difference is positive. For 65 and 87, treat packed subtractions
         # as signed lane sums modulo 2**256. In each fused product,
         # 5Q < x < 98Q and -Q < y < 8Q. The carry can be negative.
         # Inverse87.signedPair proves recovery for all three pairs
@@ -397,7 +413,7 @@ for block in reversed(range(8)):
             dup("lo")
             op(band)
         def pair(i):
-            # At 87 keep the three sums and the last two originals
+            # At 65 and 87 keep the three sums and the last two originals
             # below both pairs of products.
             if kept:
                 left(i)
@@ -448,8 +464,8 @@ for block in reversed(range(8)):
             push(coeff(b))
             op(mul, add)
             recover()
-            # Only 44 and 65 need an 8q lift here, matching the
-            # two live blocks with 6q and 2q. At 87 both lifts apply
+            # Only 44 needs an 8q lift here, matching the
+            # two live blocks with 6q and 2q. At 65 and 87 both lifts apply
             # solely to differences so neither sum needs correction.
             if not i and kept:
                 dup("lift8")
@@ -461,7 +477,7 @@ for block in reversed(range(8)):
         pair(2)
         # Pair the two products of columns 3 and 7 before columns
         # 1 and 5. Each difference goes straight to memory, then
-        # ADD consumes the adjacent operands. At 87 SWAP3 alone
+        # ADD consumes the adjacent operands. At 65 and 87 SWAP3 alone
         # makes both pairs adjacent above the untouched summands.
         if kept:
             assert stack == ["s0", "s1", 3, 1, "s2", "s3", 7, 5]
@@ -469,6 +485,19 @@ for block in reversed(range(8)):
         else:
             assert stack == ["s0", "s1", "s2", "x3", "y3", 3, 1, 7, 5]
             schedule = ((3, (3,)), (1, ()))
+        def write_result(i):
+            # Reuse the dead dot registers and the original modulus.
+            # The local copy of max outlives the final recovery.
+            slots = {7: "outer_max", 3: "lift16", 5: "lift6", 1: "DOFFE", 6: "DME", 2: "DLN02"}
+            if block == 1:
+                slots = {2: "q", 0: "DBIAS", 4: "shift128"}
+            if level == "65" and block < 2 and i in slots:
+                slot = fixed[slots[i]]
+                swap(h-1-slot)
+                op(0x50)
+                fixed[f"kept{block}{i}"] = fixed.pop(slots[i])
+            else:
+                put(offset + 32*i)
         for n, moves in schedule:
             for depth in moves:
                 swap(depth)
@@ -493,9 +522,9 @@ for block in reversed(range(8)):
                     dup(3)
             op(sub)
             twiddle(tw[0])
-            put(offset + 32 * (n + 4))
+            write_result(n + 4)
             op(add)
-            put(offset + 32 * n)
+            write_result(n)
             del stack[-2:]
         if not kept:
             assert stack[-2:] == ["x3", "y3"]
@@ -520,14 +549,14 @@ for block in reversed(range(8)):
         push(coeff(-b * c))
         op(mul, add)
         recover()
-        put(offset + 32 * 6)
+        write_result(6)
         push(coeff(b))
         op(mul)
         swap(1)
         push(coeff(a))
         op(mul, add)
         recover()
-        put(offset + 32 * 2)
+        write_result(2)
         op(add)
         swap(2)
         op(add)
@@ -535,10 +564,10 @@ for block in reversed(range(8)):
             dup(1)
             dup(3)
             op(add)
-            put(offset)
+            write_result(0)
             op(sub, mul)
             recover()
-            put(offset + 32 * 4)
+            write_result(4)
         else:
             # [root, max, ss1, ss0] -> [root, max, difference, sum].
             # SWAP3 leaves [sum, max, difference, root] so MUL and
@@ -548,14 +577,23 @@ for block in reversed(range(8)):
             op(sub)
             swap(2)
             op(add)
-            swap(3)
-            op(mul)
-            recover()
+            if level == "65":
+                swap(6)
+                op(mul, band, 9, band)
+                for label in ("lo","Qshift","hi"):
+                    del fixed[label]
+            else:
+                swap(3)
+                op(mul)
+                recover()
             fixed["kept00"] = h - 2
             fixed["kept04"] = h - 1
         stack.clear()
         del fixed["root"]
-        fixed["max"] = fixed.pop("outer_max")
+        if "outer_max" in fixed:
+            fixed["max"] = fixed.pop("outer_max")
+        else:
+            del fixed["max"]
         assert h == len(fixed), (h, len(fixed))
         continue
     if block < kept:
@@ -650,8 +688,8 @@ for block in reversed(range(8)):
 
 # Exact signed products in the same order as the last octet of the
 # Solidity inverse. Each y goes to its own Q0.64 output slot.
-# This order needs just five swaps to assemble both blocks at level 65.
-columns = (4, 3, 1, 6, 0, 2, 5, 7)
+# This order needs just five swaps to assemble both blocks at level 44.
+columns = (4, 0, 5, 7, 3, 6, 1, 2) if level == "65" else (4, 3, 1, 6, 0, 2, 5, 7)
 a, b = 0x525C176120194411, 0x1FFBFFBFF7FE7FB0
 c, d = 0x7FA4B82EC240328, 0x3FFFFF7FDFF90
 e, f = 0x63421CC0ABF17B07, 0x3FFBFF7FE7FAFEF0
@@ -720,7 +758,21 @@ for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
     # top. Consume them directly without another SWAP1.
     y = f"kept1{col}"
     x = f"kept0{col}"
-    if not kept:
+    if level == "65":
+        slot = fixed.pop(x)
+        assert slot == h-1
+        if col == 2:
+            slot = fixed.pop(y)
+            assert slot == h-2
+            stack.extend((y, x))
+        else:
+            stack.append(x)
+            if y in fixed:
+                dup(y)
+                stack.append(y)
+            else:
+                fetch(y, offset(1))
+    elif not kept:
         if x in fixed:
             dup(x)
             stack.append(x)
@@ -1121,7 +1173,7 @@ def matrix_seed(code):
     # The first stored inverse block is a template for the following
     # five or six. Replace high address bytes and PUSH8 constants.
     start = HEADER + 62 * stride
-    if level == "87":
+    if level != "44":
         width, record = 327, 104
         addresses = (11, 17, 21, 27, 31, 35, 45, 113, 200, 205, 223, 228, 270, 302, 312, 324)
         roots = (2, 56, 67, 85, 96, 128, 139, 157, 168, 242, 253, 274, 285)
@@ -1133,7 +1185,7 @@ def matrix_seed(code):
     src = inverse_start + width
     packed.extend((src - start).to_bytes(2, "big"))
     packed.extend(code[start:src])
-    lanes = 6 if level == "87" else 5
+    lanes = 5 if level == "44" else 6
     for lane in range(6, 6-lanes, -1):
         block = code[src:src+width]
         check = code[inverse_start:inverse_start+width]
@@ -1144,8 +1196,12 @@ def matrix_seed(code):
             assert check[j-1] == 0x67
             check[j:j+8] = block[j:j+8]
             packed.extend(block[j:j+8])
-        assert check == block, lane
-        src += width
+        # The penultimate octet at level 65 stores columns 2, 0,
+        # and 4 in three dead dot registers. The suffix after its
+        # last root is literal, replacing 26 template bytes.
+        used = width - 26 if level == "65" and lane == 1 else width
+        assert check[:used] == block[:used], lane
+        src += used
     # Leave space for the expansion of all inverse blocks in front of
     # the seed. No write can overrun a future 104-byte record.
     # The final packing loop advances its memory operands by a fixed
@@ -1165,6 +1221,8 @@ def matrix_seed(code):
         check[:32] = (int.from_bytes(check[:32], "big") + delta).to_bytes(32, "big")
         assert check == code[cut+i*width:cut+(i+1)*width]
     reserve = 62 * stride + lanes * inverse_reserve + width * count
+    if level == "65":
+        reserve -= 26
     seed = code[:HEADER] + template + packed + code[src:cut] + code[-rest:]
     # The eight columns use the same low byte for every memory operand.
     # Three offsets per column account for variable-length instructions

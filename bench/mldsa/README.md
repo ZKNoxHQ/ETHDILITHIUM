@@ -2,7 +2,18 @@
 
 All three parameter sets fuse hint decoding, response decoding, norm checks and the forward NTT into one stateless kernel per level. A separate matrix kernel computes the row product, inverse NTT and high bits. Both addresses are immutable. Keys and signatures keep their existing wire format. No per-key installation is required.
 
-## Measuring this revision
+## Measuring V22 on ML-DSA-65
+
+The [V22 report](../../verity/V22.md) covers the direct Lean matrix backend and the response decoder. The replay compares the same signatures on V20 and V22 with the V20 SHAKE helper. Run from the repository root with `referenceV20/src` from the ZIP or the V20 commit in Git history.
+
+```bash
+bash bench/mldsa/replay65_v22.sh out/v22
+python3 bench/mldsa/check65_v22.py out/v22
+```
+
+Run `bash verity/testV22.sh` for the component checks and Forge tests as well.
+
+## Reproducing V20 at aa9870a
 
 The [V20 report](../../verity/V20.md) lists dependencies, gas totals and coverage. The paired replay compares all three levels with `bf888c1`, using identical inputs directly and through a minimal ERC-1967 proxy on Osaka. It checks all four ABIs and storage layouts, receipts, warm calls and forwarding limits. It uses `referenceV19/src` from the ZIP or the baseline Git commit. The optional positional arguments are a baseline checkout or Git ref and an output path.
 
@@ -21,7 +32,7 @@ The V20 replay with the latest helper also uses Anvil call traces for [stage att
 
 ### Specialized verification kernels
 
-[Direct87.lean](../../verity/Direct87.lean) assembles all three matrix runtimes. The [release notes](../../verity/V20.md) explain the phase link, the independent bytecode check and the cold gas figures.
+[Direct87.lean](../../verity/Direct87.lean) assembles all three matrix runtimes. The [V20 notes](../../verity/V20.md) and [V22 notes](../../verity/V22.md) explain the phase link, the independent bytecode check and the cold gas figures.
 
 - ML-DSA-44 decodes 18-bit fields and uses beta 78. ML-DSA-65 and 87 decode 20-bit fields with beta 196 and 120 respectively. A valid row produces a 3,080-byte compact transform. The original 44 decoder stays in the ETHDilithium path.
 - SampleInBall consumes 39, 49 or 60 draws. The challenge path retains full sponge refills. The hint parser consumes a 32-byte ignored prefix and returns 4, 6 or 8 masks.
@@ -33,10 +44,10 @@ The V20 replay with the latest helper also uses Anvil call traces for [stage att
 | Parameter set | Contract | Expanded key, bytes | Signature, bytes | Matrix runtime, bytes | Initcode with argument, bytes |
 |---|---|---:|---:|---:|---:|
 | ML-DSA-44 | [ZKNOX_dilithium](../../src/ZKNOX_dilithium.sol) | 21,216 | 2,420 | 23,176 | 25,759 |
-| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 23,650 | 27,327 |
+| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 22,818 | 26,877 |
 | ML-DSA-87 | [ZKNOX_dilithium87](../../src/ZKNOX_dilithium87.sol) | 67,680 | 4,627 | 24,576 | 29,289 |
 
-Pass the Keccak-f[1600] helper address as the only constructor argument. The V20 replay uses the new V20 SHAKE helper. Use `MLDSA65_PACKED=v19` to reuse V19. All three verifiers also accept V18, V17, V16, V15, V12, V11, V10, V9, V8, V7 and the original helper. Level 65 also supports V6. Each verifier deploys its matrix kernel followed by a fused kernel of 21,182, 21,469 or 24,065 bytes respectively. Both kernels are reconstructed from compressed templates. The ML-DSA-87 matrix runtime uses all 24,576 bytes allowed by EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
+Pass the Keccak-f[1600] helper address as the only constructor argument. V20 and V22 use the same SHAKE helper. Use `MLDSA65_PACKED=v19` to reuse V19. All three verifiers also accept V18, V17, V16, V15, V12, V11, V10, V9, V8, V7 and the original helper. Level 65 also supports V6. Each verifier deploys its matrix kernel followed by a fused kernel of 21,182, 21,266 or 24,065 bytes respectively. Both kernels are reconstructed from compressed templates. The ML-DSA-87 matrix runtime uses all 24,576 bytes allowed by EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
 
 Both verify overloads, setKey and the storage layout are unchanged. Deploy the new implementation through its constructor to populate the immutable addresses. Check any implementation codehash allowlist and test the wallet's own upgrade authorization. ETHDilithium retains its original response decoder. The gas comparison covers the three FIPS verifiers.
 

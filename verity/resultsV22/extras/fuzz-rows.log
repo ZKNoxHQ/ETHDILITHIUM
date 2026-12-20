@@ -1,0 +1,18 @@
+No files changed, compilation skipped
+
+Ran 1 test for test/dilithium65_kernels.t.sol:ArithmeticKernels65Test
+[PASS] testFuzz_allSixRows(bytes32,uint256[6]) (runs: 2048, μ: 1186916, ~: 1186895)
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 3.78s (3.78s CPU time)
+
+Ran 1 test suite in 3.79s (3.78s CPU time): 1 tests passed, 0 failed, 0 skipped (1 total tests)
+No files changed, compilation skipped
+
+Ran 1 test for test/dilithium4487_kernels.t.sol:ArithmeticKernels87Test
+[PASS] testFuzz_allRows(bytes32,uint256[8]) (runs: 2048, μ: 1849053, ~: 1849095)
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 7.73s (7.71s CPU time)
+
+Ran 1 test for test/dilithium4487_kernels.t.sol:ArithmeticKernels44Test
+[PASS] testFuzz_allRows(bytes32,uint256[4]) (runs: 2048, μ: 918672, ~: 918992)
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 7.73s (7.72s CPU time)
+
+Ran 2 test suites in 7.73s (15.45s CPU time): 2 tests passed, 0 failed, 0 skipped (2 total tests)

@@ -8,12 +8,15 @@ def bits(x):
     return [j for j in range(256) if x >> j & 1]
 
 
-def scatter(expression, swap, tail=False):
+def scatter(expression, swap, tail=False, short65=False):
     terms = re.findall(
         r'(mul(?:mod)?)\(and\(w, (0x\w+)\), (0x\w+)(?:, (0x\w+))?\), (0x\w+)',
         expression,
     )
     expected_ops = ['mulmod', 'mulmod'] if tail else ['mul', 'mul', 'mulmod', 'mulmod']
+    if short65:
+        assert tail
+        expected_ops = ['mul', 'mulmod']
     assert sorted(t[0] for t in terms) == expected_ops
     actual = {}
     for op, mask, multiplier, modulus, keep in terms:
@@ -46,7 +49,13 @@ def scatter(expression, swap, tail=False):
         assert len(actual) == 80
         for bit in range(80):
             j, k = divmod(bit, 8)
-            src = 8 * (11 - j if j % 2 == 0 else 9 - j) + k
+            if short65:
+                # The last ten bytes occupy [634,644). CALLDATALOAD(634)
+                # reads zeros beyond byte 643. The second copy is shifted
+                # 21 bytes down and therefore starts at byte position 10.
+                src = 8 * (31 - j if j in (0, 2, 6, 8) else 10 - j) + k
+            else:
+                src = 8 * (11 - j if j % 2 == 0 else 9 - j) + k
             assert actual[64 * (bit // 20) + bit % 20] == src
         return
     assert len(actual) == 240
@@ -70,12 +79,25 @@ def check(name, lower):
         swap, delta = [int(x, 16) for x in re.findall(r'0x[0-9a-f]+', lines[i])]
         assert delta == 65537 and not (swap & (swap << 16))
         scatter(lines[i + 1], swap)
-    i = next(i for i, line in enumerate(lines) if 'let w := add(' in line)
-    left = sum(255 << (8*j) for j in range(0, 9, 2))
-    right = left << 24
-    expected = f'let w := add(and(calldataload(612), {left:#x}), and(calldataload(614), {right:#x}))'
-    assert lines[i].strip() == expected
-    scatter(lines[i + 1], 0, tail=True)
+    if name == 'packed':
+        i = next(i for i, line in enumerate(lines) if 'let w := or(' in line)
+        gather = re.fullmatch(
+            r'let w := or\(calldataload\((\d+)\), shr\((\d+), calldataload\((\d+)\)\)\)',
+            lines[i].strip(),
+        )
+        assert gather
+        offset, shift, copy = map(int, gather.groups())
+        assert offset == copy == 634 and shift == 168
+        tail_bits = 8 * (644 - offset)
+        assert tail_bits <= shift <= 256 - tail_bits
+        scatter(lines[i + 1], 0, tail=True, short65=True)
+    else:
+        i = next(i for i, line in enumerate(lines) if 'let w := add(' in line)
+        left = sum(255 << (8*j) for j in range(0, 9, 2))
+        right = left << 24
+        expected = f'let w := add(and(calldataload(612), {left:#x}), and(calldataload(614), {right:#x}))'
+        assert lines[i].strip() == expected
+        scatter(lines[i + 1], 0, tail=True)
     # All four lanes use the same bounds. The tail has one field per
     # lane and retains the full mask, including its unused positions.
     lanes = sum(1 << (64 * j) for j in range(4))

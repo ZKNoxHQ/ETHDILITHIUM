@@ -121,6 +121,21 @@ verity_contract Response65 where
     return (bitOr (bitAnd a 0xfffff000000000000000000000000000fffff)
                   (bitAnd b 0xfffff000000000000000000000000000fffff0000000000000000))
 
+  -- At level 65, the response has 644 bytes. Its last ten bytes
+  -- loaded at 634 leave the low 176 bits clear. A second copy 168
+  -- bits lower therefore cannot overlap the first.
+  function gatherLast65 (word : Uint256) : Uint256 := do
+    return (bitOr word (shr 168 word))
+
+  -- Only the first scatter product needs end-around carry.
+  function scatterLast65 (w : Uint256, modulus : Uint256) : Uint256 := do
+    let a := fullMulMod (bitAnd w 0xff00ff000000ff000000000000000000000000000000ff000000ff0000000000)
+                        0x1000000000000001000000000000000000000010001000000000010000000 modulus
+    let b := mul (bitAnd w 0xff000000000000000000000000000000ffff0000ff00ff00)
+                 0x10000000100000000001000000000000000000000010001000
+    return (bitOr (bitAnd a 0xffff000000000000000f00000000000fffff)
+                  (bitAnd b 0xfffff00000000000f000000000000000ffff00000000000000000))
+
   -- The first field outside [197, 1048379] flips the next boundary bit.
   function normFlags (fields : Uint256, bias : Uint256, prior : Uint256) : Uint256 := do
     let high := 0xfff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b0fff3bfff3bfff3b

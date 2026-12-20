@@ -137,7 +137,7 @@ def audit_kernel(code, *, prefix=False):
                 from hint4487 import hint_code
                 args = (hints, str(level))
             sliced = code[hints:] in (hint_code(*args), hint_code(*args, v14=True))
-            if not sliced and level == 87:
+            if not sliced and level in (65, 87):
                 sliced = code[hints:] == hint_code(*args, v15=True)
             if not sliced:
                 assert any(code[hints:] == hint_code(*args, **{version: True})

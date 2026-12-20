@@ -2,11 +2,14 @@
 # Copyright (C) 2026 - ZKNOX
 """Private 93-byte entry for the six packed ML-DSA-65 hint masks."""
 
+from pathlib import Path
+
 from hint_rows import header, literal_header, previous_header, wide_rows
 
 
-def hint_code(origin, *, legacy=False, v10=False, v12=False, v13=False, v14=False):
+def hint_code(origin, *, legacy=False, v10=False, v12=False, v13=False, v14=False, v15=False):
     seeded = not (legacy or v10 or v12 or v13 or v14)
+    direct = seeded and not v15
     archived = legacy or v10 or v12
     code = bytearray()
     labels = {}
@@ -56,16 +59,36 @@ def hint_code(origin, *, legacy=False, v10=False, v12=False, v13=False, v14=Fals
     # Select a decoder once. For six widths <32 the shift has
     # no cross-byte carry and each width becomes a jump distance.
     op('80 65202020202020 16')
-    address('wide')
+    address('ready' if direct else 'wide')
     op('57 6003 1b')
-    address('row')
-    # Short rows fall through. Only a wide row pays for the join.
+    if direct:
+        # Keep a single copy of the insertion table for all rows, including
+        # the two overlapping chunks used for a wide row. Inline just the
+        # six checks and jump straight into the selected insertion step.
+        address('finish')
+        op('60ff 36 19 04')
+        fast = (Path(__file__).resolve().parents[2] /
+                'verity/generated/shortRows65.hex').read_text().splitlines()
+        assert len(fast) == 6
+        for i, row in enumerate(fast):
+            address(('fast', i))
+            op(row)
+            reject_if()
+            op('85 03 56')
+            dest(('fast', i))
+            op('50 59 52')
+        op('59 5f f3')
+    else:
+        address('row')
+    # Preserve the old row dispatch when replaying earlier implementations.
     if legacy or v10:
         address('ready')
         op('56')
         dest('wide')
         address('long')
     dest('ready')
+    if direct:
+        address('long')
     # [one,counts,widths,target,mask] remain under each row in V15.
     # For 1 <= CALLDATASIZE <= 255, NOT(CALLDATASIZE) / 255 equals
     # floor(2**256/255) - 1. See HintDelta.maskLiteral.
@@ -146,7 +169,7 @@ def hint_code(origin, *, legacy=False, v10=False, v12=False, v13=False, v14=Fals
     op('91 6003 1b 91' if seeded else '90 6003 1b 90')
     address('row')
     op('56')
-    if not (legacy or v10):
+    if not (direct or legacy or v10):
         dest('wide')
         address('long')
         address('ready')

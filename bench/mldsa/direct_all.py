@@ -53,9 +53,8 @@ def run(level, compiled=None):
     assert all(op not in (0x51, 0x56, 0x57, 0xf3) for pc, op in program.items() if pc < inverse)
     slots = level % 10 + 1
     assert sum(op == 0x35 for pc, op in program.items() if pc < inverse) == 256 * slots
-    # The 87 inverse retains two intermediate words on the stack. The
-    # two smaller inverses keep two complete blocks of eight words live.
-    transfers = 128 - (2 if level == 87 else 16)
+    # Count retained outputs for the three stack schedules.
+    transfers = 128 - {44: 16, 65: 11, 87: 2}[level]
     assert sum(op == 0x51 for pc, op in program.items() if inverse <= pc < phase) == transfers
     assert sum(op == 0x52 for pc, op in program.items() if inverse <= pc < phase) == transfers
     print(f"ML-DSA-{level} Lean output matches matrix image and phase boundaries", len(code), "bytes", digest)

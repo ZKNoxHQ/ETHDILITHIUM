@@ -1,0 +1,27 @@
+$ python3 formal/tests/cross.py
+Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)
+Python 3.12.16
+pyrevm 0.3.7
+Node.js v24.24.0
+Version: 0.8.30+commit.73712a01.Linux.g++
+@noble/post-quantum 0.5.4
+ML-DSA-44: 534 inputs, 231 accepted, 108 extra wallet calls. SHA256 fe769c349275f2bde5573b369d888a5792795f68cc1fc8373387972e4e7c8646
+ML-DSA-65: 549 inputs, 234 accepted, 108 extra wallet calls. SHA256 b5d09bd6b077b9d3a755ddb60763075364fbd13bb192cdffe2f740567d8c2e90
+ML-DSA-87: 549 inputs, 234 accepted, 108 extra wallet calls. SHA256 0f21784b0bdb77969f158490c9d07b069c8eac41d342f82d6ccd73d0800f3275
+100 complete
+200 complete
+300 complete
+400 complete
+500 complete
+604 complete
+704 complete
+804 complete
+904 complete
+1004 complete
+1103 complete
+1203 complete
+1303 complete
+1403 complete
+1503 complete
+1603 complete
+OK: 1632 inputs shared by Noble JS, Solidity EVM, Lean compact and Lean packed. All extended-key bytes agree. 312 oracle cases also match Python FIPS 204.

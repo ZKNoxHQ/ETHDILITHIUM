@@ -496,10 +496,10 @@ def phaseTail44 : List S := Id.run do
     .for_ [] (.call "lt" [.ident "rows",.ident "limit"]) [.assign "rows" (offset "rows" width)] body,
     .exprStmt (.call "mcopy" [.ident "limit",.ident "recordPtr",.lit rest])]
 
-/-- The first stored block (327 bytes on 87, 334 elsewhere) is the relocation template.
+/-- The first stored block (327 bytes on 65/87, 334 on 44) is the relocation template.
     Replace sixteen high address bytes and thirteen PUSH8 operands
     from one 104-byte record per additional block. The two live
-    blocks on 44 and 65 use the original separate reductions. -/
+    blocks on 44 use the original separate reductions. -/
 def inverseTail (stop : Nat) : List S := Id.run do
   let width := if stop == 0 then 327 else 334
   let addresses := if stop == 0 then
@@ -557,12 +557,25 @@ def challengeLift : Except String (List S × String) := do
         [.lit p, .call "add" [.call "mload" [.lit p], .hex bias]])]
   return (body,code)
 
+-- CALLDATALOAD at byte 634 of a 644-byte response zero-extends
+-- the final 80 bits on the right. The two copies cannot overlap.
+theorem duplicateTail65 (x : BitVec 80) :
+    let w := x ++ (0 : BitVec 176)
+    w ||| (w >>> 168) = x ++ (0 : BitVec 88) ++ x ++ (0 : BitVec 8) := by
+  bv_decide
+
+#print axioms duplicateTail65
+
 def packedWindow20 (lower i : Nat) : Except String S := do
   let tail := i == 21
   let read := fun j => YulExpr.call "calldataload" [.lit (30*i+j)]
-  let w ← if tail then inlineWord pairTail_model [.call "calldataload" [.lit 612], .call "calldataload" [.lit 614]]
+  let w ← if tail && lower == 197 then
+              inlineWord gatherLast65_model [.call "calldataload" [.lit 634]]
+           else if tail then inlineWord pairTail_model [.call "calldataload" [.lit 612], .call "calldataload" [.lit 614]]
            else inlineWord gatherDelta_model [read 0,read 2]
-  let group ← if tail then inlineWord tailPacked_model [.ident "w",.hex (2^244-1)]
+  let group ← if tail then
+                inlineWord (if lower == 197 then scatterLast65_model else tailPacked_model)
+                  [.ident "w",.hex (2^244-1)]
               else inlineWord scatterWindow_model [.ident "w"]
   let positions := (if tail then 1 else 1 + 2^20 + 2^44)*lanes
   let hi := (2^20-lower)*positions
@@ -682,22 +695,38 @@ def storeWords (pool : Frame) (stores : List S) : Except String String := do
 def packedBlock (pool : Frame) (stmt : S) : Except String String := do
   let .block (.let_ "w" w :: .let_ "fieldsZ" g :: rest) := stmt
     | throw "unexpected packed window"
-  -- Keep mid below the delta, consuming it in the final XOR.
-  let mut out ← match w with
-    | .call "xor" [mid,.call "mul" [.call "and" [.call "xor" [left,other],mask],k]] => do
+  -- On 65 preload the third term's mask while it is still within
+  -- DUP16. Its extra copy sits below w until the last product.
+  let saved := pool.regs.length == 15
+  let mut out ← match (w,g) with
+    | (.call "xor" [mid,.call "mul" [.call "and" [.call "xor" [left,other],mask],delta]],
+       .call "add" [a,.call "add" [b,.call "add" [c,d]]]) => do
       unless mid == other do throw "unexpected second gather load"
-      pure ((← zExpr pool 1 mid) ++ "80" ++ (← zExpr pool 3 left) ++ "18" ++
-        (← zExpr pool 3 mask) ++ "16" ++ (← zExpr pool 3 k) ++ "0218")
-    | .call "add" [_,_] => zExpr pool 1 w
+      let (otherTerm,lastTerm) := if saved then (b,c) else (c,b)
+      let .call "and" [.call "mul" [.call "and" [.ident "w",r],k],keep] := lastTerm
+        | throw "unexpected final scatter product"
+      let first ← if saved then zExpr pool 1 r else pure ""
+      let live := if saved then {pool with regs := 0 :: pool.regs} else pool
+      let gather := (← zExpr live 1 mid) ++ "80" ++ (← zExpr live 3 left) ++ "18" ++
+        (← zExpr live 3 mask) ++ "16" ++ (← zExpr live 3 delta) ++ "0218"
+      -- SWAP2 maps [r,w,sum] to [sum,w,r]. Without a preload,
+      -- SWAP1 maps [w,sum] to [sum,w] and we fetch r now.
+      let finish ← if saved then pure "91" else pure ("90" ++ (← zExpr pool 3 r))
+      pure (first ++ gather ++ (← zExpr live 2 a) ++ (← zExpr live 3 otherTerm) ++ "01" ++
+        (← zExpr live 3 d) ++ "01" ++ finish ++ "16" ++
+        (← zExpr pool 3 k) ++ "02" ++ (← zExpr pool 3 keep) ++ "1601")
+    | (.call "or" [word,.call "shr" [distance,copy]],_) => do
+      unless word == copy do throw "unexpected tail source"
+      pure ((← zExpr pool 1 word) ++ "80" ++ (← zExpr pool 3 distance) ++ "1c17")
+    | (.call "add" [_,_],_) => zExpr pool 1 w
     | _ => throw "unexpected gather expression"
-  -- ADD and OR are commutative. Swap the last product with the dead
-  -- input word only when a final truncated MUL can consume it directly.
   match g with
-  | .call "add" [a,.call "add" [.call "and" [.call "mul" [.call "and" [.ident "w",r],k],keep],
-                                  .call "add" [c,d]]] =>
-    out := out ++ (← zExpr pool 2 a) ++ (← zExpr pool 3 c) ++ "01" ++
-      (← zExpr pool 3 d) ++ "0190" ++ (← zExpr pool 3 r) ++ "16" ++
-      (← zExpr pool 3 k) ++ "02" ++ (← zExpr pool 3 keep) ++ "1601"
+  | .call "add" [_,_] => pure ()
+  | .call "or" [a,.call "and" [.call "mul" [.call "and" [.ident "w",r],k],keep]] =>
+    -- [w,a] becomes [a,w]. The second product truncates and can
+    -- consume the original word without another modulus.
+    out := out ++ (← zExpr pool 2 a) ++ "90" ++ (← zExpr pool 3 r) ++ "16" ++
+      (← zExpr pool 3 k) ++ "02" ++ (← zExpr pool 3 keep) ++ "1617"
   | .call "or" [_,_] =>
     -- Push the second modulus below the first masked product.
     -- [w,m,a] -> [a,m,w] lets the second product consume w in place.
@@ -718,10 +747,16 @@ def packedBlock (pool : Frame) (stmt : S) : Except String String := do
   -- modulo 2^256. This removes one SWAP from every window.
   return out ++ (← zConst pool 2 b) ++ "0180" ++ (← zConst pool 3 ((hi+b) % 2^256)) ++ "0316" ++ (if pool.first then "" else "17")
 
-def packedCode (blocks : List S) : Except String String := do
+def packedCode (blocks : List S) (level65 : Bool) : Except String String := do
   unless blocks.length == 22 do throw "incorrect packed input length"
   checkStores blocks
   let mut pool ← packedPool blocks
+  if level65 then
+    let some (.block [_ ,.let_ "fieldsZ" g,_,_,_,_]) := blocks.head? | throw "missing scatter block"
+    let .call "add" [_,.call "add" [_,.call "add" [third,_]]] := g | throw "missing third product"
+    let .call "and" [.call "mul" [.call "and" [.ident "w",.hex r],_],_] := third
+      | throw "missing mask"
+    pool := pool ++ [r]
   let mut out := ""
   for n in pool.reverse do out := out ++ (← push n)
   for (stmt,i) in blocks.zipIdx do
@@ -757,4 +792,4 @@ def main (args : List String) : IO Unit := do
   for (name,lower) in [("packed",197),("packed87",121)] do
     let packed ← unwrap ((List.range 22).mapM (packedWindow20 lower))
     emit dir name (packedYul packed)
-    IO.FS.writeFile (dir ++ "/" ++ name ++ ".hex") ((← unwrap (packedCode packed)) ++ "\n")
+    IO.FS.writeFile (dir ++ "/" ++ name ++ ".hex") ((← unwrap (packedCode packed (lower == 197))) ++ "\n")

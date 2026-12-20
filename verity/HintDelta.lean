@@ -36,6 +36,12 @@ verity_contract HintHeader where
   function paddingTail (word : Uint256, capacity : Uint256, used : Uint256) : Uint256 := do
     return (bitAnd word (bitNot (shl (sub capacity used) (bitNot 0))))
 
+  -- Check only the active suffix of an unaligned 32-byte window.
+  -- orderMask above replaces the complemented subtraction in ordered.
+  function badSuffix (x : Uint256, y : Uint256, mask : Uint256, distance : Uint256) : Uint256 := do
+    return (shl (sub 256 distance)
+      (bitAnd (bitXor (bitXor x y) (add (sub y x) mask)) mask))
+
 end MLDSA65
 
 namespace HintDelta
@@ -123,5 +129,36 @@ def generateShort87 : IO Unit := do
 
 #eval generateShort87
 
+
+-- ML-DSA-65 shares one insertion table between all six rows. Lower each
+-- short-row check directly. The linker resolves the rejection target and
+-- jumps into the common table at finish - distance.
+def shortRows65 : Except String (List S × String) := do
+  let mut code := ""
+  let mut source : List S := []
+  for i in [26:32] do
+    let bad ← inlineWord badSuffix_model [.ident "x",.ident "y",.ident "mask",.ident "distance"]
+    let .call "shl" [.call "sub" [.lit width,.ident "distance"],
+        .call "and" [.call "xor" [.call "xor" [.ident "x",.ident "y"],
+          .call "add" [.call "sub" [.ident "y",.ident "x"],.ident "mask"]],.ident "mask"]] := bad
+      | throw "unexpected suffix check"
+    let rowIx ← push i
+    -- [one, counts, distances, finish, mask, ret] -> [..., x, 0, distance, bad]
+    code := code ++ "84" ++ rowIx ++ "1a355f85" ++ rowIx ++
+      "1a828060081c81810387011818851681" ++ (← push width) ++ "031b\n"
+    source := source ++ [.funcDef ("checkRow" ++ toString (i-26)) ["counts","distances","mask"]
+      ["x","distance","bad"] [
+        .assign "x" (.call "calldataload" [.call "byte" [.lit i,.ident "counts"]]),
+        .assign "distance" (.call "byte" [.lit i,.ident "distances"]),
+        .let_ "y" (.call "shr" [.lit 8,.ident "x"]),
+        .assign "bad" bad]]
+  return (source,code)
+
+def generateShort65 : IO Unit := do
+  let (body,code) ← unwrap shortRows65
+  emit "generated" "shortRows65" body
+  IO.FS.writeFile "generated/shortRows65.hex" code
+
+#eval generateShort65
 
 end HintDelta

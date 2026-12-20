@@ -69,8 +69,10 @@ def program(inplace):
     # Test the original disjoint layout as well as constructor aliasing.
     # In the latter the seed tail extends beyond the emitted runtime.
     size = const("SIZE")
-    saved = 6 * (327 - 104) if level == 87 else 5 * (334 - 104)
+    saved = 6 * (327 - 104) if level != 44 else 5 * (334 - 104)
     saved += 26*59 if level == 44 else 0
+    if level == 65:
+        saved -= 26
     gap = (const("BLOCK_BYTES") + 63) & ~31
     assert const("BLOCK_BYTES") == 62 * stride + saved
     assert 61*stride + saved == size - const("SEED_SIZE") + 31*37 + 2 + 48
@@ -184,17 +186,19 @@ def verify_inverse(seed, expected, run):
     # by their value instead of assuming offsets in the output template.
     start = head + stride + 31*37
     prefix = int.from_bytes(seed[start:start+2], "big")
-    block, record, constants = (327 if level == 87 else 334), 104, 13
+    block, record, constants = (327 if level != 44 else 334), 104, 13
     assert prefix >= block
     src, dst = start + 2 + prefix, end + prefix
     assert seed[start+2:src] == expected[end:dst]
     fields = []
-    for lane in range(6, 0 if level == 87 else 1, -1):
+    for lane in range(6, 0 if level != 44 else 1, -1):
         words = [seed[src+i:src+i+8] for i in range(0, record, 8)]
         assert len(set(words)) == record // 8
         p = dst
         roots = addresses = 0
-        while p < dst+block:
+        short = level == 65 and lane == 1
+        used = block - 26 if short else block
+        while p < dst+used:
             op = expected[p]
             p += 1
             if op == 0x67:
@@ -206,7 +210,8 @@ def verify_inverse(seed, expected, run):
                 addresses += 1
             if 0x60 <= op <= 0x7f:
                 p += op-95
-        assert p == dst+block and roots == constants and addresses == 16
+        assert p == dst+used and roots == constants
+        assert addresses == (13 if short else 16)
         src, dst = src+record, p
     width, count, rest = (59, 26, 60) if level == 44 else (0, 0, 4)
     # The directory covers exactly 14 address bytes per column.

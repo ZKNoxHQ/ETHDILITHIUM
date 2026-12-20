@@ -54,7 +54,10 @@ const params = [
   [87, 'test/KAT/PQCsignKAT_Dilithium5.rsp', ml_dsa87, 4627, 67680, (pk) => encodePublicKey87(expandPublicKey87(pk))],
 ];
 
+const selected = process.argv[2] ? Number(process.argv[2]) : undefined;
+assert(selected === undefined || params.some(([level]) => level === selected));
 for (const [level, source, dsa, sigLength, keyLength, expand] of params) {
+  if (selected !== undefined && selected !== level) continue;
   const records = parseRsp(readFileSync(source, 'utf8'));
   assert.equal(records.length, 100);
   const wallet = [];

@@ -1,6 +1,12 @@
 # VERSION.md — changelog
 
-## [unreleased] — 2026-12-20 — Verity V20 et bytecode EVM pour les trois matrices
+## [unreleased] — 2026-12-20 — Verity V22 pour ML-DSA-65
+
+Le backend Lean émet directement le bytecode de la matrice. Il garde sur la pile les huit sorties du dernier bloc et trois du bloc précédent. Les six lignes économisent 1 368 gas par signature. Le décodage des cinq réponses économise 60 gas supplémentaires. Le contrôle des indices économise 91 gas si chaque ligne contient moins de 32 indices et 12 gas sinon. Les contrats des niveaux 44 et 87 et le SHAKE partagé restent identiques.
+
+Sur les 100 condensats signés de 32 octets, la moyenne à froid via ERC-1967 passe de 584 783,31 à 583 264,31 gas. Le coût de création de l’implémentation et des deux noyaux passe de 10 731 739 à 10 515 779 gas. Le [rapport V22](verity/V22.md) sépare l’exécution, les reçus de transaction et les messages de longueur variable.
+
+## [aa9870a] — 2026-12-20 — Verity V20 et bytecode EVM pour les trois matrices
 
 Le backend Lean assemble désormais les matrices des trois niveaux. La V20 change l’ordre des coefficients des niveaux 44 et 65, conserve davantage de résultats intermédiaires sur la pile et réduit les échanges de mots lors de l’absorption SHAKE. Les signatures, les clés étendues, les interfaces et le stockage restent compatibles.
 

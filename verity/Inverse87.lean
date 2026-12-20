@@ -70,7 +70,7 @@ theorem carryStep (x y a b carry : Nat)
   omega
 
 /-- The dot stage reduces even unrestricted input words modulo q.
-    For the six fused blocks of levels 44 and 65, these are the
+    For the six fused blocks of level 44, these are the
     three pairs entering fusedPair. The strict lower bounds exclude
     a borrow across packed lanes in each input subtraction. -/
 theorem storedPairs (q x₀ y₀ x₁ y₁ x₂ y₂ x₃ y₃ : Nat)
@@ -92,7 +92,7 @@ theorem storedPairs (q x₀ y₀ x₁ y₁ x₂ y₂ x₃ y₃ : Nat)
   dsimp
   omega
 
-/-- After two separate products in the live block 1 of levels 44/65,
+/-- After two separate products in the live block 1 of level 44,
     a 6q and a 2q lift give the same total 8q as a fused block.
     Keeping their difference above q is also necessary. -/
 theorem liveDifference (q a b c d : Nat)

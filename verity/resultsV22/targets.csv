@@ -1,0 +1,3 @@
+level,entry,n,ceiling,direct_mean,direct_max,proxy_mean,proxy_max,proxy_below_ceiling,forwarded_max,forwarded_below_ceiling
+65,wallet,1124,600000,567410.25,568358,583273.25,584221,1124,595441,1124
+65,fips,1124,600000,567857.25,568805,583765.25,584713,1124,595957,1124

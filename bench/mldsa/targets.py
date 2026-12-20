@@ -9,10 +9,10 @@ import sys
 from check_v8 import read, verity
 
 
-def check(root, out):
+def check(root, out, levels=(("44", 500000), ("65", 600000), ("87", 800000))):
     out.writerow(["level", "entry", "n", "ceiling", "direct_mean", "direct_max", "proxy_mean",
                   "proxy_max", "proxy_below_ceiling", "forwarded_max", "forwarded_below_ceiling"])
-    for level, limit in (("44", 500000), ("65", 600000), ("87", 800000)):
+    for level, limit in levels:
         folder = root / level
         primary = read(folder / "limit.csv", 400, ["input", "route"])
         extra = read(folder / "digests.csv", 1024, ["key", "sample"])

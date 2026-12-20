@@ -1,0 +1,22 @@
+Compiler run successful. Artifact(s) can be found in directory "compiled".
+Compiler run successful. Artifact(s) can be found in directory "compiled".
+ML-DSA-65 checked 100 original KATs and 100 signed digests. Wallet SHA-256 3c1c6a6c2175f23909943533019f90ea7058bf4e9b3def591a4b7d130029e134
+ML-DSA-65 checked 15 boundary pairs.
+ML-DSA-65 ABI and storage matched V20
+anvil/v1.7.1 Osaka local receipt cross-check
+anvil/v1.7.1 Osaka local receipt cross-check
+Validated 100 cold ERC-1967 calls per version using Osaka call traces
+65 previous creation gas 10731739 initcode bytes 27327 deployed bytes including kernels 50406
+65 current creation gas 10515779 initcode bytes 26877 deployed bytes including kernels 49371
+Verified V20 reference, 335 paired calls, 1024 paired digests and 4096 extra signatures
+level,entry,n,ceiling,direct_mean,direct_max,proxy_mean,proxy_max,proxy_below_ceiling,forwarded_max,forwarded_below_ceiling
+65,wallet,1124,600000,567410.25,568358,583273.25,584221,1124,595441,1124
+65,fips,1124,600000,567857.25,568805,583765.25,584713,1124,595957,1124
+ML-DSA-65 wallet proxy, keys 32 to 159
+Success at 599999 gas 4096 / 4096
+Highest cold execution 584476 key 141 sample 27
+Minimum gas to forward for this input 595700
+ML-DSA-65 fips proxy, keys 32 to 159
+Success at 599999 gas 4096 / 4096
+Highest cold execution 584968 key 141 sample 27
+Minimum gas to forward for this input 596216

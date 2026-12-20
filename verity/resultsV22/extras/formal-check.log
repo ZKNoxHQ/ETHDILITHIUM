@@ -1,0 +1,41 @@
+$ bash formal/check.sh
+Lean (version 4.19.0, x86_64-unknown-linux-gnu, commit 6caaee842e94, Release)
+Lake version 5.0.0-6caaee8 (Lean version 4.19.0)
+Python 3.12.16
+Build completed successfully.
+'MLDSA.serialized_fips' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.public_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.fips_call_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.wallet_call_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.verify_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.verifier_of_noble' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.expand_eq' depends on axioms: [propext, Quot.sound]
+'MLDSA.chunks_eq' depends on axioms: [propext, Quot.sound]
+'MLDSA.expanded_layout' depends on axioms: [propext, Quot.sound]
+'MLDSA.blob_decode' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.blob_canonical_read' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.sample_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.hints_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.packed_evm_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.Response.evm_mask_norm' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.Response.packed_zlane' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.ntt_residue_eq' depends on axioms: [propext, Quot.sound]
+'MLDSA.packedDot_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.hint_eq_with_error' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.Phase.packed_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.Phase.factored_packed_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.Phase.octet_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.Phase.error_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.compareWords_eq' depends on axioms: [propext, Quot.sound]
+'MLDSA.core_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'MLDSA.shake256_length' depends on axioms: [propext, Quot.sound]
+OK: checked the axiom dependencies of 26 theorems.
+OK: 778 Lean SHAKE128/256 results match Python hashlib.
+ML-DSA-44 expected 1 valid and 0 invalid
+ML-DSA-65 expected 1 valid and 0 invalid
+ML-DSA-87 expected 1 valid and 0 invalid
+1 checks complete
+2 checks complete
+3 checks complete
+OK: 3 decisions checked separately with both executable Lean models. No XOF exhaustion.
+OK: 3 detailed traces, serialized keys, signed sample, mu, w1, both phase endpoints, c2.

@@ -1487,37 +1487,37 @@ function _matrixImage65() pure returns (bytes memory image) {
                 let w :=
                     add(
                         sub(
-                            mload(add(templatePtr, 32)),
-                            mul(0x300000000000100000000000300000000000100000000000300000000000, i)
+                            mload(add(templatePtr, 31)),
+                            mul(0x3000000000001000000000003000000000001000000000003000000000, i)
                         ),
                         mul(0, and(i, 1))
                     )
-                mstore(add(dst, 32), w)
-                mstore(add(dst, 283), sub(w, 0x2ffffffffffff000000000002ffffffffffff00000000000300000000000))
+                mstore(add(dst, 31), w)
+                mstore(add(dst, 282), sub(w, 0x2ffffffffffff000000000002ffffffffffff000000000003000000000))
             }
             {
                 let w :=
                     add(
                         sub(
-                            mload(add(templatePtr, 63)),
-                            mul(0x10000000000030000000000000001000000000003000000000000010000000, i)
+                            mload(add(templatePtr, 62)),
+                            mul(0x100000000000300000000000000010000000000030000000000000100000, i)
                         ),
                         mul(0, and(i, 1))
                     )
-                mstore(add(dst, 63), w)
-                mstore(add(dst, 314), add(w, 0x0fffffffffffd0000000000000000fffffffffffd000000000000010000000))
+                mstore(add(dst, 62), w)
+                mstore(add(dst, 313), add(w, 0x0fffffffffffd0000000000000000fffffffffffd0000000000000100000))
             }
             {
                 let w :=
                     add(
                         sub(
-                            mload(add(templatePtr, 95)),
-                            mul(0x300000000000100000000000300000000000100000000000300000000000, i)
+                            mload(add(templatePtr, 94)),
+                            mul(0x3000000000001000000000003000000000001000000000003000000000, i)
                         ),
                         mul(0, and(i, 1))
                     )
-                mstore(add(dst, 95), w)
-                mstore(add(dst, 346), sub(w, 0x2ffffffffffff000000000002ffffffffffff00000000000300000000000))
+                mstore(add(dst, 94), w)
+                mstore(add(dst, 345), sub(w, 0x2ffffffffffff000000000002ffffffffffff000000000003000000000))
             }
             {
                 let w :=
@@ -1553,16 +1553,16 @@ function _matrixImage65() pure returns (bytes memory image) {
                 )
             }
             {
-                let w := add(sub(mload(add(templatePtr, 190)), mul(0x20, i)), mul(0, and(i, 1)))
+                let w := add(sub(mload(add(templatePtr, 189)), mul(0x00, i)), mul(0, and(i, 1)))
                 mstore(
-                    add(dst, 190),
-                    or(w, and(mload(sub(recordPtr, 3)), 0xffffff00000000000000000000000000ffffff00000000000000))
+                    add(dst, 189),
+                    or(w, and(mload(sub(recordPtr, 4)), 0xffffff00000000000000000000000000ffffff000000000000))
                 )
                 mstore(
-                    add(dst, 441),
+                    add(dst, 440),
                     or(
-                        sub(w, 0x20),
-                        and(mload(add(recordPtr, 6)), 0xffffff00000000000000000000000000ffffff00000000000000)
+                        add(w, 0x00),
+                        and(mload(add(recordPtr, 5)), 0xffffff00000000000000000000000000ffffff000000000000)
                     )
                 )
             }
@@ -1598,42 +1598,43 @@ function _matrixImage65() pure returns (bytes memory image) {
         recordPtr := add(recordPtr, prefix)
         for {
             let lane := 6
-        } gt(lane, 1) {
+        } gt(lane, 0) {
             lane := sub(lane, 1)
-            dst := add(dst, 334)
+            dst := add(dst, 327)
             recordPtr := add(recordPtr, 104)
         } {
-            mcopy(dst, sub(dst, 334), 334)
+            mcopy(dst, sub(dst, 327), 327)
             mstore8(add(dst, 11), lane)
             mstore8(add(dst, 17), lane)
-            mstore8(add(dst, 23), lane)
-            mstore8(add(dst, 33), lane)
-            mstore8(add(dst, 103), lane)
-            mstore8(add(dst, 109), lane)
-            mstore8(add(dst, 115), lane)
-            mstore8(add(dst, 125), lane)
-            mstore8(add(dst, 209), lane)
-            mstore8(add(dst, 214), lane)
-            mstore8(add(dst, 231), lane)
-            mstore8(add(dst, 236), lane)
-            mstore8(add(dst, 277), lane)
-            mstore8(add(dst, 309), lane)
-            mstore8(add(dst, 319), lane)
-            mstore8(add(dst, 331), lane)
+            mstore8(add(dst, 21), lane)
+            mstore8(add(dst, 27), lane)
+            mstore8(add(dst, 31), lane)
+            mstore8(add(dst, 35), lane)
+            mstore8(add(dst, 45), lane)
+            mstore8(add(dst, 113), lane)
+            mstore8(add(dst, 200), lane)
+            mstore8(add(dst, 205), lane)
+            mstore8(add(dst, 223), lane)
+            mstore8(add(dst, 228), lane)
+            mstore8(add(dst, 270), lane)
+            mstore8(add(dst, 302), lane)
+            mstore8(add(dst, 312), lane)
+            mstore8(add(dst, 324), lane)
             mcopy(add(dst, 2), recordPtr, 8)
-            mcopy(add(dst, 44), add(recordPtr, 8), 8)
-            mcopy(add(dst, 55), add(recordPtr, 16), 8)
-            mcopy(add(dst, 73), add(recordPtr, 24), 8)
-            mcopy(add(dst, 84), add(recordPtr, 32), 8)
-            mcopy(add(dst, 136), add(recordPtr, 40), 8)
-            mcopy(add(dst, 147), add(recordPtr, 48), 8)
-            mcopy(add(dst, 165), add(recordPtr, 56), 8)
-            mcopy(add(dst, 176), add(recordPtr, 64), 8)
-            mcopy(add(dst, 249), add(recordPtr, 72), 8)
-            mcopy(add(dst, 260), add(recordPtr, 80), 8)
-            mcopy(add(dst, 281), add(recordPtr, 88), 8)
-            mcopy(add(dst, 292), add(recordPtr, 96), 8)
+            mcopy(add(dst, 56), add(recordPtr, 8), 8)
+            mcopy(add(dst, 67), add(recordPtr, 16), 8)
+            mcopy(add(dst, 85), add(recordPtr, 24), 8)
+            mcopy(add(dst, 96), add(recordPtr, 32), 8)
+            mcopy(add(dst, 128), add(recordPtr, 40), 8)
+            mcopy(add(dst, 139), add(recordPtr, 48), 8)
+            mcopy(add(dst, 157), add(recordPtr, 56), 8)
+            mcopy(add(dst, 168), add(recordPtr, 64), 8)
+            mcopy(add(dst, 242), add(recordPtr, 72), 8)
+            mcopy(add(dst, 253), add(recordPtr, 80), 8)
+            mcopy(add(dst, 274), add(recordPtr, 88), 8)
+            mcopy(add(dst, 285), add(recordPtr, 96), 8)
         }
+        dst := sub(dst, 26)
         mcopy(dst, recordPtr, sub(add(add(image, 32), mload(image)), dst))
         // END VERITY IMAGE65
     }
