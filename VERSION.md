@@ -1,6 +1,12 @@
 # VERSION.md — changelog
 
-## [unreleased] — 2026-12-20 — Verity V10 pour ML-DSA-44, 65 et 87
+## [unreleased] — 2026-12-20 — Verity V11 pour ML-DSA-44, 65 et 87
+
+La V11 économise 61 083 gas au déploiement des trois implémentations, des six noyaux et d’un seul module SHAKE. Sur les 100 condensats signés par niveau, la vérification à froid via ERC-1967 économise en moyenne 346,89, 356,24 et 497,48 gas par rapport à `caf32c4`. Le proxy demande encore plus de 600 000 gas transmis pour le 65. Le 87 consomme encore plus de 800 000 gas.
+
+Le [rapport V11](verity/V11.md) détaille les mesures avec SHAKE V10 et V11, les rejets précoces, les coûts des messages longs et les vérifications de compatibilité. L’ABI, le stockage et le format des clés restent inchangés.
+
+## [V10] — 2026-12-20 — Verity V10 pour ML-DSA-44, 65 et 87
 
 La V10 économise 286 913 gas au déploiement des trois implémentations, des six noyaux et d’un seul module SHAKE. Sur les 100 condensats signés par niveau, la vérification à froid via ERC-1967 économise 84, 102 et 315 gas par rapport à `44f2d3e`. La limite de 600 000 gas transmis au proxy reste insuffisante pour ML-DSA-65. ML-DSA-87 reste au-dessus de 800 000 gas consommés.
 

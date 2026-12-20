@@ -60,7 +60,7 @@ export LEAN_PATH="$build/.lake/build/lib/lean:$build"
 } | tee axioms.log
 if grep -q sorryAx axioms.log; then exit 1; fi
 cd "$root"
-cp "$build"/generated/{challengeLift.hex,challengeLift.yul,headers44.yul,headers65.yul,headers87.yul,frames44.yul,frames65.yul,frames87.yul,packed.hex,packed.yul,forward.yul,refill.yul,image.yul,inflate.yul,sample.yul,draws.yul,draw.yul,draw.hex,phase.hex,phase.yul,windows.yul,tail.yul,rows.yul,counts.yul} verity/generated/
+cp "$build"/generated/{signature44.yul,signature65.yul,signature87.yul,challengeLift.hex,challengeLift.yul,headers44.yul,headers65.yul,headers87.yul,frames44.yul,frames65.yul,frames87.yul,packed.hex,packed.yul,forward.yul,refill.yul,image.yul,inflate.yul,sample.yul,draws.yul,draw.yul,draw.hex,phase.hex,phase.yul,windows.yul,tail.yul,rows.yul,counts.yul} verity/generated/
 for level in 44 87; do
     cp "$build/generated/"{packed,draw}"$level".{hex,yul} "$build/generated/"{draws,image}"$level.yul" verity/generated/
 done

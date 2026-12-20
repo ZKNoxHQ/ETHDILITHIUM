@@ -27,7 +27,6 @@ function _prepareChallenge{level}(uint256 slot, bytes memory challenge, address 
     view
     returns (uint256 size)
 {{
-    uint256[] memory cNtt;
     size = 128;
     bool ok;
     bool refill;
@@ -39,6 +38,11 @@ function _prepareChallenge{level}(uint256 slot, bytes memory challenge, address 
     if (!ok) revert HelperCallFailed();
     if (refill) {{
         size = 2048;
+        uint256[] memory cNtt;
+        assembly ("memory-safe") {{
+            cNtt := add(slot, 2016)
+            mstore(cNtt, 64)
+        }}
         _refillBall(challenge, {weight}, helper, cNtt);
     }}
 }}

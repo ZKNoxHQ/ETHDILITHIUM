@@ -24,7 +24,7 @@ theorem pairedInsert (base : BitVec 256) (a b : BitVec 24)
 
 #print axioms pairedInsert
 
-def imageFor (headSize strideBytes : Nat) (keys splits outputs roots stores : List Nat) :
+def imageFor (headSize strideBytes stop : Nat) (keys splits outputs roots stores : List Nat) :
     Except String (List S) := do
   let mut body : List S := []
   for off in stores do
@@ -57,18 +57,16 @@ def imageFor (headSize strideBytes : Nat) (keys splits outputs roots stores : Li
     .let_ "recordPtr" (offset "src" (headSize+strideBytes)),
     .for_ [.let_ "i" (.lit 0)] (.call "lt" [.ident "i",.lit 62])
       [.assign "i" (offset "i" 2),.assign "dst" (offset "dst" (2*strideBytes)),
-       .assign "recordPtr" (offset "recordPtr" 37)] body,
-    .exprStmt (.call "mcopy" [.ident "dst",.ident "recordPtr",
-      .call "sub" [.call "mload" [.ident "image"],.lit (headSize+62*strideBytes)]])]
+       .assign "recordPtr" (offset "recordPtr" 37)] body] ++ inverseTail stop
 
 
-def image44 := imageFor 109 230
+def image44 := imageFor 109 230 1
   [2, 15, 27, 39, 51, 66, 79, 91, 103, 115]
   [8, 21, 33, 45, 57, 72, 85, 97, 109, 121]
   [141, 172, 198, 227] [147, 163, 176, 192, 202, 218]
   [0, 32, 64, 96, 128, 146, 174, 198]
 
-def image87 := imageFor 111 300
+def image87 := imageFor 111 300 0
   [2, 15, 27, 39, 51, 63, 75, 87, 102, 115, 127, 139, 151, 163, 175, 187]
   [8, 21, 33, 45, 57, 69, 81, 93, 108, 121, 133, 145, 157, 169, 181, 193]
   [213, 243, 269, 297] [219, 235, 247, 263, 273, 289]

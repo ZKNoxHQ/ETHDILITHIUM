@@ -121,7 +121,7 @@ def audit_kernel(code, *, prefix=False):
             else:
                 from hint4487 import hint_code
                 args = (hints, str(level))
-            assert code[hints:] in (hint_code(*args), hint_code(*args, legacy=True))
+            assert code[hints:] in (hint_code(*args), hint_code(*args, v10=True), hint_code(*args, legacy=True))
             code = code[:hints]
             raw += 8
         packed_draws = code[raw+1:raw+5] == bytes.fromhex("36608014")
@@ -413,6 +413,16 @@ for label, index in [("setKey", 0), ("KAT0", 1), ("Wallet0" if all_levels else "
                 costs[2],
             )
 
+
+# Invalid cumulative count, before the first norm check.
+invalid_hint = signature[:-1] + b"\xff"
+for label, data, result in [
+    ("wallet", eip(pk, digest, invalid_hint), b"\xff"*4 + bytes(28)),
+    ("FIPS", fips(pk, digest, invalid_hint), bytes(32)),
+]:
+    for via_proxy in (False, True):
+        old, new = (cold_call(n, data, result, via_proxy)[1] for n in (20000, 20001))
+        print("Hint", label, "proxy" if via_proxy else "direct", old, new, "saved", old-new)
 
 # Supplement the common receipt corpus with all possible row-level early
 # exits of the fused decoder. Zero the final unsigned field of one row

@@ -66,7 +66,7 @@ def profile(rpc, deploy, compiled, level, mode, rows, version):
 
 
 def main(before, after, root, revision="--v9"):
-    baseline, current = {"--v9": ("v8", "v9"), "--v10": ("v9", "v10")}[revision]
+    baseline, current = {"--v9": ("v8", "v9"), "--v10": ("v9", "v10"), "--v11": ("v10", "v11")}[revision]
     mode = helper_mode() or "1"
     assert mode in ("1", baseline)
     with (root / "profile.csv").open("w") as stream:

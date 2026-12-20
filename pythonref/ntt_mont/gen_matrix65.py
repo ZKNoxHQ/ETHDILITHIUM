@@ -329,6 +329,7 @@ def butterfly(a, b, s, d, k=0, lift=0, diff_first=False, next_lift=0, dst=None):
 
 # Keep the last zero, one or two blocks on the stack. Below the
 # 16 reachable words, materialize constants with PUSH at the same gas.
+inverse_start = len(code)
 for block in reversed(range(8)):
     offset = 24 + block * 256
     w, t = words[80 + 2 * block : 82 + 2 * block]
@@ -519,12 +520,12 @@ for block in reversed(range(8)):
     difference(2, 6, 6, tw[0], lift=bool(block))
     write(6)
     sum_pair(2, 6, 2)
-    write(2)
-    sum_pair("s2", "s3", 4)
-    sum_pair(3, 7, 3)
-    write(3)
-    sum_pair("s1", "s0", 0)
     if block:
+        write(2)
+        sum_pair("s2", "s3", 4)
+        sum_pair(3, 7, 3)
+        write(3)
+        sum_pair("s1", "s0", 0)
         # Stack [max, root, column4, column0]. Store the sum first, then
         # consume the cached twiddle directly on the last difference.
         assert stack == [4, 0]
@@ -544,10 +545,27 @@ for block in reversed(range(8)):
         del fixed["root"]
         fixed["max"] = fixed.pop("outer_max")
     else:
-        difference(0, 4, 4, tw[0])
-        write(4)
-        sum_pair(0, 4, 0)
-        write(0)
+        # Save four outputs of the last stored block in live registers.
+        # The remaining sums produce columns 4, 0 and 3, in that order.
+        assert stack == [3, "s0", "s1", 7, "s3", "s2", 2]
+        swap(5)
+        swap(2)
+        op(add)
+        swap(3)
+        op(add)
+        swap(4)
+        op(add)
+        swap(3)
+        stack[:] = [3, 2, 4, 0]
+        difference(0, 4, "d", tw[0])
+        swap(2)
+        op(add)
+        # [lift80, 3, 2, 4, 0] -> [0, 3, 2, 4, lift80].
+        swap(4)
+        stack.clear()
+        for i, col in enumerate((0, 3, 2, 4)):
+            fixed[f"kept0{col}"] = fixed["lift80"] + i
+        fixed["lift80"] = h - 1
     assert not stack and h == len(fixed)
 
 # Exact signed products in the same order as the last octet of the
@@ -565,7 +583,7 @@ if level == "87":
     saved = (
         80 * Q * lanes, e, b, c, d, f, a, phase_bias,
         0x16D1F44F6FF35E0, (phase_zero - 80 * Q * lanes) & U, 0xFF00000200801C07,
-        0x200200400C02808, 0x200200400C02809, 0x668CF871024FB1E8,
+        0x200200400C02808,
     )
     for value in saved:
         if value == 80 * Q * lanes:
@@ -584,7 +602,13 @@ def factor_word(value):
         push(value)
 
 
-for col in columns:
+for col in ((0, 3, 2, 4, 1, 5, 6, 7) if saved else columns):
+    if saved and col in (3, 2):
+        # Delay the last two constant registers until the two deepest
+        # outputs are consumed. Each remaining output stays within DUP16.
+        value = 0x200200400C02809 if col == 3 else 0x668CF871024FB1E8
+        reg(value, value)
+        saved += (value,)
 
     def offset(i):
         return 24 + 32 * col + 256 * i
@@ -611,9 +635,17 @@ for col in columns:
     y = f"kept1{col}"
     x = f"kept0{col}"
     if not kept:
-        fetch(y, offset(1))
-        fetch(x, offset(0))
-    if col >= 4:
+        if x in fixed:
+            dup(x)
+            stack.append(x)
+            if col >= 4:
+                factor_word(80 * Q * lanes)
+                op(add)
+            fetch(y, offset(1))
+        else:
+            fetch(y, offset(1))
+            fetch(x, offset(0))
+    if col >= 4 and x not in fixed:
         assert stack[-1] == x
         factor_word(80 * Q * lanes)
         op(add)
@@ -927,7 +959,7 @@ print(f"uint256 constant {name}_PHASE_END = {phase_end};")
 def matrix_seed(code):
     # Byte-for-byte reconstruction of the image from the same four
     # position lists used by the Verity constructor. Keep the final
-    # two irregular groups and the rest of the schedule verbatim.
+    # two irregular groups verbatim, then fold the regular inverse blocks.
     # Identify the address and twiddle positions from the actual
     # instructions, independently of the offsets in the Lean emitter.
     stride = {"44": 230, "65": 254, "87": 300}[level]
@@ -971,7 +1003,30 @@ def matrix_seed(code):
         packed.append(0)
         packed.extend(b"".join(f[j:j+3] for j in range(3, 30, 6)))
         packed.extend(f[30:])
-    return code[:HEADER] + template + packed + code[HEADER+stride*62:], 62 * stride
+    # The first stored inverse block is a template for the following
+    # five or six. Only the high address bytes and seven PUSH8 constants
+    # change. Two of these constants also appear at a second position.
+    start = HEADER + 62 * stride
+    src = inverse_start + 314
+    packed.extend((src - start).to_bytes(2, "big"))
+    packed.extend(code[start:src])
+    lanes = 6 if level == "87" else 5
+    for lane in range(6, 6-lanes, -1):
+        block = code[src:src+314]
+        check = code[inverse_start:inverse_start+314]
+        for j in (11, 17, 45, 49, 55, 81, 87, 93, 195, 200, 219, 279, 284, 291, 299, 311):
+            assert check[j-1:j+1] == b"\x61\x07" and check[j+2] in (0x51, 0x52)
+            check[j] = lane
+        for j in (2, 25, 63, 101, 121, 143, 165):
+            assert check[j-1] == 0x67
+            check[j:j+8] = block[j:j+8]
+            packed.extend(block[j:j+8])
+        check[229:237], check[249:257] = check[165:173], check[121:129]
+        assert check == block, lane
+        src += 314
+    # Leave space for the expansion of all inverse blocks in front of
+    # the seed. None of the writes can overrun a future 56-byte record.
+    return code[:HEADER] + template + packed + code[src:], 62 * stride + lanes * (314 - 56)
 
 
 seed, block_bytes = matrix_seed(code)

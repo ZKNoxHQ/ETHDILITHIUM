@@ -124,4 +124,13 @@ if __name__ == "__main__":
         update(verifier, frame(rows, slots, width))
         update(packed, check_headers(rows * slots, suffix))
         files.extend([verifier, packed])
+    for suffix in ("", "65", "87"):
+        level = suffix or "44"
+        p = Path(f"src/ZKNOX_dilithium{suffix}.sol")
+        src = p.read_text()
+        block = src.index("// BEGIN VERITY SIGNATURE" + level)
+        left = src.index("function decode(", block)
+        right = src.index("// END VERITY SIGNATURE" + level, left)
+        body = Path(f"verity/generated/signature{level}.yul").read_text().rstrip()
+        p.write_text(src[:left] + body + "\n            " + src[right:])
     run(["forge", "fmt", *files], check=True)

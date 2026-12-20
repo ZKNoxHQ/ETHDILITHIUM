@@ -4,17 +4,17 @@ All three parameter sets fuse hint decoding, response decoding, norm checks and 
 
 ## Measuring this revision
 
-The [V10 report](../../verity/V10.md) lists dependencies, gas totals and coverage. The paired replay compares all three levels with `44f2d3e`, using identical inputs directly and through a minimal ERC-1967 proxy on Osaka. It checks all four ABIs and storage layouts, receipts, warm calls and forwarding limits. It uses `referenceV9/src` from the ZIP or the baseline Git commit. The optional positional arguments are a baseline checkout or Git ref and an output path.
+The [V11 report](../../verity/V11.md) lists dependencies, gas totals and coverage. The paired replay compares all three levels with `caf32c4`, using identical inputs directly and through a minimal ERC-1967 proxy on Osaka. It checks all four ABIs and storage layouts, receipts, warm calls and forwarding limits. It uses `referenceV10/src` from the ZIP or the baseline Git commit. The optional positional arguments are a baseline checkout or Git ref and an output path.
 
 ```bash
-base=44f2d3e8358fd598a1800b60e4533ce2e3cbb738
-if [ -d referenceV9/src ]; then base=referenceV9; fi
-MLDSA65_PACKED=1 bash bench/mldsa/replay_all.sh --v10 "$base" out/v10
-MLDSA65_PACKED=v9 bash bench/mldsa/replay_all.sh --v10 "$base" out/v10/reuse
-python bench/mldsa/check_v10.py out/v10 | cmp - verity/resultsV10/budgets.csv
+base=caf32c473b155d7d9caa764d6c0944e08eb3d89c
+if [ -d referenceV10/src ]; then base=referenceV10; fi
+MLDSA65_PACKED=1 bash bench/mldsa/replay_all.sh --v11 "$base" out/v11
+MLDSA65_PACKED=v10 bash bench/mldsa/replay_all.sh --v11 "$base" out/v11/reuse
+python bench/mldsa/check_v11.py out/v11 | cmp - verity/resultsV11/budgets.csv
 ```
 
-The V10 replay with the latest helper also uses Anvil call traces for [stage attribution](../../verity/resultsV10/profile.csv). Each verification starts cold. The host column includes memory expansion, account access and call overhead.
+The V11 replay with the latest helper also uses Anvil call traces for [stage attribution](../../verity/resultsV11/profile.csv). Each verification starts cold. The host column includes memory expansion, account access and call overhead.
 
 ### Specialized verification kernels
 
@@ -27,11 +27,11 @@ The V10 replay with the latest helper also uses Anvil call traces for [stage att
 
 | Parameter set | Contract | Expanded key, bytes | Signature, bytes | Matrix runtime, bytes | Initcode with argument, bytes |
 |---|---|---:|---:|---:|---:|
-| ML-DSA-44 | [ZKNOX_dilithium](../../src/ZKNOX_dilithium.sol) | 21,216 | 2,420 | 23,031 | 27,703 |
-| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 23,409 | 28,277 |
-| ML-DSA-87 | [ZKNOX_dilithium87](../../src/ZKNOX_dilithium87.sol) | 67,680 | 4,627 | 24,435 | 28,935 |
+| ML-DSA-44 | [ZKNOX_dilithium](../../src/ZKNOX_dilithium.sol) | 21,216 | 2,420 | 23,031 | 26,942 |
+| ML-DSA-65 | [ZKNOX_dilithium65](../../src/ZKNOX_dilithium65.sol) | 38,112 | 3,309 | 23,409 | 27,561 |
+| ML-DSA-87 | [ZKNOX_dilithium87](../../src/ZKNOX_dilithium87.sol) | 67,680 | 4,627 | 24,445 | 28,081 |
 
-Pass the Keccak-f[1600] helper address as the only constructor argument. The V10 replay defaults to the V10 SHAKE helper. Use `MLDSA65_PACKED=v9` to reuse V9. All three verifiers also accept V8, V7 and the original helper. Level 65 also supports V6. Each verifier deploys its matrix kernel followed by a fused kernel of 19,557, 19,976 or 20,279 bytes respectively. Both kernels are reconstructed from compressed templates. The ML-DSA-87 matrix runtime has 141 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
+Pass the Keccak-f[1600] helper address as the only constructor argument. The V11 replay defaults to the V11 SHAKE helper. Use `MLDSA65_PACKED=v10` to reuse V10. All three verifiers also accept V9, V8, V7 and the original helper. Level 65 also supports V6. Each verifier deploys its matrix kernel followed by a fused kernel of 19,539, 19,958 or 20,261 bytes respectively. Both kernels are reconstructed from compressed templates. The ML-DSA-87 matrix runtime has 131 bytes of headroom under EIP-170. Keep the size tests enabled when changing the generator or compiler profile.
 
 Both verify overloads, setKey and the storage layout are unchanged. Deploy the new implementation through its constructor to populate the immutable addresses. Check any implementation codehash allowlist and test the wallet's own upgrade authorization. ETHDilithium retains its original response decoder. The gas comparison covers the three FIPS verifiers.
 

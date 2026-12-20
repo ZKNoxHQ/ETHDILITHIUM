@@ -55,9 +55,7 @@ def Level.count (cfg : Level) (k : Nat) : Nat :=
 def sample (cfg : Level) : Except String (List S) := do
   let src := YulExpr.ident "samples"
   let p := YulExpr.ident "p"
-  let c := YulExpr.ident "cNtt"
   let pos := YulExpr.ident "pos"
-  let ptr ← inlineWord scratch_model [c]
   let bad ← inlineWord rejectMask_model [.ident "window",.ident "bounds"]
   let sel ← inlineWord suffix_model [.ident "rejected"]
   let moved ← inlineWord dropDraw_model [.ident "window",.ident "mask",.call "mload" [.ident "cursor"]]
@@ -68,7 +66,8 @@ def sample (cfg : Level) : Except String (List S) := do
     .for_ [] (.lit 1) [] [
       .let_ "rejected" bad, .if_ (.call "iszero" [.ident "rejected"]) [.leave],
       .exprStmt (.call "mstore" [.ident "cursor",.ident "window"]),
-      .let_ "mask" sel, .assign "cursor" (offset "cursor" 1), .assign "window" moved]]
+      -- This operand order avoids a SWAP in the via-IR rejection loop.
+      .let_ "mask" sel, .assign "cursor" (.call "add" [.lit 1,.ident "cursor"]), .assign "window" moved]]
   let mut batches : List S := []
   for k in List.range 2 do
     let n := cfg.count k
@@ -92,19 +91,19 @@ def sample (cfg : Level) : Except String (List S) := do
       .exprStmt (.call "mstore" [offset "cb" (64*k),physical]),
       .exprStmt (.call "mstore" [offset "cb" (64*k+32),signs])] ++ advance)]
   return [
-    .assign "cNtt" (.call "add" [.ident "slot",.lit 2016]),
-    .let_ "p" ptr,
+    -- Keep the 64-byte guard available until the refill decision.
+    -- The fallback alone needs a dynamic-array length at slot + 2016.
+    .let_ "p" (offset "slot" 1848),
     .assign "ok" (.call "staticcall" [.call "gas" [],.ident "helper",offset "challenge" 32,.lit cfg.input,p,.lit 136]),
     .assign "ok" (.call "and" [.ident "ok",.call "eq" [.call "returndatasize" [],.lit 136]]),
     filterDraws, .if_ (.ident "ok") ([
-      .let_ "cb" (offset "cNtt" 32),
+      .let_ "cb" (offset "slot" 2048),
       .comment "Even 128 rejected candidates cannot advance a 32-byte load past this guard.",
       .exprStmt (.call "calldatacopy" [offset "p" 136,.call "calldatasize" [],.lit 64]),
       .let_ "pos" (offset "p" 8),
       .let_ "signWord" (.call "mload" [p])] ++ batches ++ [
       -- pos is the filtered second window start. The last draw must precede p + 136.
-      .assign "refill" (.call "gt" [pos,offset "p" (136 - cfg.count 1)])]),
-    .exprStmt (.call "mstore" [c,.lit 64])]
+      .assign "refill" (.call "gt" [pos,offset "p" (136 - cfg.count 1)])])]
 
 def drawProgram (cfg : Level) : Except String (List S) := do
   let mut code := [YulStmt.exprStmt (.call "mstore" [.lit 0,.hex (2^192 + 8380416 * 2^128)])]

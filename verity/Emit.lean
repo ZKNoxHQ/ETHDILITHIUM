@@ -231,7 +231,8 @@ def sample (packed : Bool) : Except String (List S) := do
     .for_ [] (.lit 1) [] [
       .let_ "rejected" bad, .if_ (.call "iszero" [.ident "rejected"]) [.leave],
       .exprStmt (.call "mstore" [.ident "cursor",.ident "window"]),
-      .let_ "mask" sel, .assign "cursor" (offset "cursor" 1), .assign "window" moved]]
+      -- This operand order avoids a SWAP in the via-IR rejection loop.
+      .let_ "mask" sel, .assign "cursor" (.call "add" [.lit 1,.ident "cursor"]), .assign "window" moved]]
   let lane ← inlineWord atLane_model [cb,.ident "j"]
   let finalLane ← inlineWord atLane_model [cb,.call "xor" [.ident "j",.lit 3]]
   let finalSign ← inlineWord lastSign_model [.ident "signsLast"]
@@ -274,19 +275,19 @@ def sample (packed : Bool) : Except String (List S) := do
     batches := batches ++ [.block (batch ++ draws ++ advance)]
   if packed then
     return [
-      .assign "cNtt" (.call "add" [.ident "slot",.lit 2016]),
-      .let_ "p" ptr,
+      -- The record needs no dynamic-array header. Only the refill path
+      -- materializes the length word in the final 32 bytes of the guard.
+      .let_ "p" (offset "slot" 1848),
       .assign "ok" (.call "staticcall" [.call "gas" [],.ident "helper",offset "challenge" 32,.lit 48,p,.lit 136]),
       .assign "ok" (.call "and" [.ident "ok",.call "eq" [.call "returndatasize" [],.lit 136]]),
       filterDraws, .if_ (.ident "ok") ([
-        .let_ "cb" (offset "cNtt" 32),
+        .let_ "cb" (offset "slot" 2048),
         .comment "Keep a zero guard at the end of the first SHAKE rate block.",
         .exprStmt (.call "calldatacopy" [offset "p" 136,.call "calldatasize" [],.lit 64]),
         .let_ "pos" (offset "p" 8),
         .let_ "signWord" (.call "mload" [p])] ++ batches ++ [
         -- pos still points at draw 25, so draw 49 is in range iff pos + 24 ≤ p + 135.
-        .assign "refill" (.call "gt" [pos,offset "p" 111])]),
-      .exprStmt (.call "mstore" [c,.lit 64])]
+        .assign "refill" (.call "gt" [pos,offset "p" 111])])]
   return [
     .assign "cNtt" (.call "add" [.ident "slot",.lit 2016]),
     .comment "Cache the coefficient base across STATICCALL so each indexed draw needs only one addition.",
@@ -415,6 +416,36 @@ def insertImageRoots (roots stores : List Nat) (off k : Nat) (value : YulExpr) :
         word ← addRoots 34 (dist+16) 0xffffff word
   return word
 
+/-- The allocated expansion headroom includes 258 bytes per remaining
+    inverse block. Its 56-byte record is at least one full block ahead:
+    the template and all 31 paired records precede the inverse stream. -/
+theorem inverseSpace (g extra : Nat) (hg : 1 ≤ g) :
+    let gap := g * 258 + 31 * 37 + extra
+    314 ≤ gap ∧ gap + 56 - 314 = (g - 1) * 258 + 31 * 37 + extra := by
+  omega
+
+/-- Copy the literal prefix including the first 314-byte inverse block.
+    Later blocks replace sixteen high address bytes and nine PUSH8 words.
+    The two repeated words read the original 56-byte record again. -/
+def inverseTail (stop : Nat) : List S := Id.run do
+  let mut body : List S := [.exprStmt (.call "mcopy"
+    [.ident "dst",.call "sub" [.ident "dst",.lit 314],.lit 314])]
+  for atByte in [11,17,45,49,55,81,87,93,195,200,219,279,284,291,299,311] do
+    body := body ++ [.exprStmt (.call "mstore8" [offset "dst" atByte,.ident "lane"])]
+  for (out,src) in [(2,0),(25,8),(63,16),(101,24),(121,32),(143,40),(165,48),(229,48),(249,32)] do
+    body := body ++ [.exprStmt (.call "mcopy" [offset "dst" out,offset "recordPtr" src,.lit 8])]
+  return [
+    .let_ "prefix" (.call "shr" [.lit 240,.call "mload" [.ident "recordPtr"]]),
+    .assign "recordPtr" (offset "recordPtr" 2),
+    .exprStmt (.call "mcopy" [.ident "dst",.ident "recordPtr",.ident "prefix"]),
+    .assign "dst" (.call "add" [.ident "dst",.ident "prefix"]),
+    .assign "recordPtr" (.call "add" [.ident "recordPtr",.ident "prefix"]),
+    .for_ [.let_ "lane" (.lit 6)] (.call "gt" [.ident "lane",.lit stop])
+      [.assign "lane" (.call "sub" [.ident "lane",.lit 1]),
+       .assign "dst" (offset "dst" 314),.assign "recordPtr" (offset "recordPtr" 56)] body,
+    .exprStmt (.call "mcopy" [.ident "dst",.ident "recordPtr",
+      .call "sub" [.call "add" [offset "image" 32,.call "mload" [.ident "image"]],.ident "dst"]])]
+
 /-! Each two-byte immediate is fully contained in a store. Offsets 32
     and 62 overlap in two invariant bytes. The last three stores insert
     inverse roots from the paired 37-byte records following the template. -/
@@ -455,9 +486,7 @@ def imageConstructor : Except String (List S) := do
     .let_ "recordPtr" (offset "src" 363),
     .for_ [.let_ "i" (.lit 0)] (.call "lt" [.ident "i",.lit 62])
       [.assign "i" (offset "i" 2),.assign "dst" (offset "dst" 508),
-       .assign "recordPtr" (offset "recordPtr" 37)] body,
-    .exprStmt (.call "mcopy" [.ident "dst",.ident "recordPtr",
-      .call "sub" [.call "mload" [.ident "image"],.lit 15857]])]
+       .assign "recordPtr" (offset "recordPtr" 37)] body] ++ inverseTail 1
 
 
 /-! Packed front end for the level-65 and level-87 forward transforms. A 644-byte

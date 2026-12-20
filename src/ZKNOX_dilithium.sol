@@ -58,6 +58,7 @@ contract ZKNOX_dilithium is ISigVerifier {
     bytes32 private constant V8_CODEHASH44 = 0x6ddf2ced9f45c4a38cc8f93e8a7c3c013e94a45b62c2c3896c7f269bb692b7dd;
     bytes32 private constant V9_CODEHASH44 = 0xb1b189d5daa3c09b526ca35ff5d782eed073108138a0c6188a3ebb89f47b23f9;
     bytes32 private constant V10_CODEHASH44 = 0x3e87716e13b86e854910646d73f45764704a412f184c5ed1c6156da2b0cf140e;
+    bytes32 private constant V11_CODEHASH44 = 0x3887c9b449193b5816638742deb138713fa49577974539fbcc9277daf9bd7722;
     bytes32 private immutable selectedHash44;
 
     /// @notice the bound Keccak-f[1600] helper
@@ -73,10 +74,12 @@ contract ZKNOX_dilithium is ISigVerifier {
     error BadKeyLength();
 
     constructor(address helper) {
+        // Check the generated sizes against EIP-170 before constructing either image.
+        if (MATRIX44_SIZE > 24576 || FUSED44_SIZE > 24576) revert BadLength();
         bytes32 runtimeHash = helper.codehash;
         if (
             runtimeHash != F1600_CODEHASH && runtimeHash != ROTATED_CODEHASH44 && runtimeHash != V8_CODEHASH44
-                && runtimeHash != V9_CODEHASH44 && runtimeHash != V10_CODEHASH44
+                && runtimeHash != V9_CODEHASH44 && runtimeHash != V10_CODEHASH44 && runtimeHash != V11_CODEHASH44
         ) {
             revert BadHelper();
         }
@@ -210,40 +213,82 @@ contract ZKNOX_dilithium is ISigVerifier {
         view
         returns (bool)
     {
-        // Place the 4 hint masks at the end of mu || w1. Each row
-        // consumes its mask before the matrix call can overwrite it.
+        // Validate hints first. The response and challenge then share one
+        // copy in the unoccupied challenge slot and following key-row area.
+        // On success decode reserves the arena and returns the challenge.
+        // Until then it only uses temporary space above the free pointer.
         uint256 preimage;
-        uint256 masks;
         uint256 zs;
+        uint256 masks;
+        uint256 slot;
+        bytes memory challenge;
+        bool ok;
+        address fw = forward44;
         assembly ("memory-safe") {
+            if lt(signature.length, 2420) { revert(0, 0) }
             preimage := mload(0x40)
             zs := add(preimage, 832)
             masks := sub(zs, 128)
-            mstore(0x40, add(preimage, 21536))
-        }
-        // The checked slice also covers the entire response. The first
-        // word of the hint frame is an ignored prefix for right-aligned loads.
-        bool ok = _checkHintFrame44(signature[2304:2420], masks, forward44);
-        if (!ok) return false;
-        bytes calldata response;
-        assembly ("memory-safe") {
-            response.offset := add(signature.offset, 32)
-            response.length := 2304
-        }
-        if (!_responses44(response, zs, forward44)) return false;
-
-        // The extra 1016 bytes used by the full refill borrow space from
-        // the first key row, which is still empty at this point.
-        bytes memory challenge;
-        uint256 slot;
-        assembly ("memory-safe") {
-            slot := add(zs, 12320)
+            // BEGIN VERITY SIGNATURE44
+            function verifyMarker(success, p) {
+                if iszero(and(success, and(eq(returndatasize(), 32), eq(mload(p), 1)))) {
+                    mstore(0, 0x914d75c0) // HelperCallFailed()
+                    revert(28, 4)
+                }
+            }
+            function decode(first, src, kernel) -> ptr {
+                calldatacopy(sub(first, 128), add(src, 2304), 116)
+                {
+                    let p := sub(first, 128)
+                    let success := staticcall(gas(), kernel, p, 116, p, 128)
+                    if iszero(and(success, eq(returndatasize(), 128))) {
+                        verifyMarker(success, p)
+                        leave
+                    }
+                }
+                calldatacopy(add(first, 12352), src, 2336)
+                {
+                    let p := first
+                    let success := staticcall(gas(), kernel, add(first, 12378), 582, p, 3080)
+                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                        verifyMarker(success, p)
+                        leave
+                    }
+                }
+                {
+                    let p := add(first, 3080)
+                    let success := staticcall(gas(), kernel, add(first, 12954), 582, p, 3080)
+                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                        verifyMarker(success, p)
+                        leave
+                    }
+                }
+                {
+                    let p := add(first, 6160)
+                    let success := staticcall(gas(), kernel, add(first, 13530), 582, p, 3080)
+                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                        verifyMarker(success, p)
+                        leave
+                    }
+                }
+                {
+                    let p := add(first, 9240)
+                    let success := staticcall(gas(), kernel, add(first, 14106), 582, p, 3080)
+                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                        verifyMarker(success, p)
+                        leave
+                    }
+                }
+                mstore(64, add(first, 20704))
+                mstore(add(first, 12320), 32)
+                ptr := add(first, 12320)
+            }
+            // END VERITY SIGNATURE44
+            slot := decode(zs, signature.offset, fw)
             challenge := slot
-            mstore(challenge, 32)
-            calldatacopy(add(challenge, 32), signature.offset, 32)
         }
+        if (slot == 0) return false;
         uint256 size = _prepareChallenge44(slot, challenge, f1600Helper);
-        address fw = forward44;
         assembly ("memory-safe") {
             ok := staticcall(gas(), fw, add(slot, 2048), size, slot, 3080)
             ok := and(ok, eq(returndatasize(), 3080))
@@ -575,7 +620,46 @@ function _matrixImage44() pure returns (bytes memory image) {
                 )
             }
         }
-        mcopy(dst, recordPtr, sub(mload(image), 14369))
+        let prefix := shr(240, mload(recordPtr))
+        recordPtr := add(recordPtr, 2)
+        mcopy(dst, recordPtr, prefix)
+        dst := add(dst, prefix)
+        recordPtr := add(recordPtr, prefix)
+        for {
+            let lane := 6
+        } gt(lane, 1) {
+            lane := sub(lane, 1)
+            dst := add(dst, 314)
+            recordPtr := add(recordPtr, 56)
+        } {
+            mcopy(dst, sub(dst, 314), 314)
+            mstore8(add(dst, 11), lane)
+            mstore8(add(dst, 17), lane)
+            mstore8(add(dst, 45), lane)
+            mstore8(add(dst, 49), lane)
+            mstore8(add(dst, 55), lane)
+            mstore8(add(dst, 81), lane)
+            mstore8(add(dst, 87), lane)
+            mstore8(add(dst, 93), lane)
+            mstore8(add(dst, 195), lane)
+            mstore8(add(dst, 200), lane)
+            mstore8(add(dst, 219), lane)
+            mstore8(add(dst, 279), lane)
+            mstore8(add(dst, 284), lane)
+            mstore8(add(dst, 291), lane)
+            mstore8(add(dst, 299), lane)
+            mstore8(add(dst, 311), lane)
+            mcopy(add(dst, 2), recordPtr, 8)
+            mcopy(add(dst, 25), add(recordPtr, 8), 8)
+            mcopy(add(dst, 63), add(recordPtr, 16), 8)
+            mcopy(add(dst, 101), add(recordPtr, 24), 8)
+            mcopy(add(dst, 121), add(recordPtr, 32), 8)
+            mcopy(add(dst, 143), add(recordPtr, 40), 8)
+            mcopy(add(dst, 165), add(recordPtr, 48), 8)
+            mcopy(add(dst, 229), add(recordPtr, 48), 8)
+            mcopy(add(dst, 249), add(recordPtr, 32), 8)
+        }
+        mcopy(dst, recordPtr, sub(add(add(image, 32), mload(image)), dst))
     }
     if (keccak256(image) != MATRIX44_HASH) revert HelperCallFailed();
 }

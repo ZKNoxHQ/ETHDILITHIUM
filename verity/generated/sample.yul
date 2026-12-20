@@ -16,7 +16,7 @@ function filterDraws(start, bounds) -> cursor, window {
         }
         mstore(cursor, window)
         let mask := xor(rejected, sub(rejected, 1))
-        cursor := add(cursor, 1)
+        cursor := add(1, cursor)
         window := xor(window, and(xor(window, mload(cursor)), mask))
     }
 }

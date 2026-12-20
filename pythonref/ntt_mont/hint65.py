@@ -3,7 +3,7 @@
 """Private 93-byte entry for the six packed ML-DSA-65 hint masks."""
 
 
-def hint_code(origin, *, legacy=False):
+def hint_code(origin, *, legacy=False, v10=False):
     code = bytearray()
     labels = {}
     refs = []
@@ -51,10 +51,12 @@ def hint_code(origin, *, legacy=False):
     address('wide')
     op('57 6003 1b')
     address('row')
-    address('ready')
-    op('56')
-    dest('wide')
-    address('long')
+    # Short rows fall through. Only a wide row pays for the join.
+    if legacy or v10:
+        address('ready')
+        op('56')
+        dest('wide')
+        address('long')
     dest('ready')
     op('6001')
     # [mask,counts,widths,target,one] remain under each row.
@@ -121,6 +123,11 @@ def hint_code(origin, *, legacy=False):
     op('90 6003 1b 90')
     address('row')
     op('56')
+    if not (legacy or v10):
+        dest('wide')
+        address('long')
+        address('ready')
+        op('56')
     dest('bad')
     op('6001 5f 52 6020 5f f3')
     for key, p in refs:

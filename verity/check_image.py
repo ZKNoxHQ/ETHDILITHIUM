@@ -69,9 +69,10 @@ def program(inplace):
     # Test the original disjoint layout as well as constructor aliasing.
     # In the latter the seed tail extends beyond the emitted runtime.
     size = const("SIZE")
-    gap = (62*stride + 63) & ~31
-    assert const("BLOCK_BYTES") == 62 * stride
-    assert 61*stride == size - const("SEED_SIZE") + 31*37
+    saved = (6 if level == 87 else 5) * (314 - 56)
+    gap = (const("BLOCK_BYTES") + 63) & ~31
+    assert const("BLOCK_BYTES") == 62 * stride + saved
+    assert 61*stride + saved == size - const("SEED_SIZE") + 31*37 + 2
     image, seed = (97, 97 + gap) if inplace else (12347, 97)
     guard = seed + const("SEED_SIZE") + 32 if inplace else image + size + 32
     source = f"""{{
@@ -150,6 +151,44 @@ def verify_forward(seed, expected):
     print("OK: 224 PUSH27 words, four alternate tables and in-place guard words")
 
 
+def verify_inverse(seed, expected, run):
+    # Recover the PUSH8 positions independently. Identify repeated words
+    # by their value instead of assuming offsets in the output template.
+    start = head + stride + 31*37
+    prefix = int.from_bytes(seed[start:start+2], "big")
+    assert prefix >= 314
+    src, dst = start + 2 + prefix, end + prefix
+    assert seed[start+2:src] == expected[end:dst]
+    fields = []
+    for lane in range(6, 0 if level == 87 else 1, -1):
+        words = [seed[src+i:src+i+8] for i in range(0, 56, 8)]
+        assert len(set(words)) == 7
+        p = dst
+        roots = addresses = 0
+        while p < dst+314:
+            op = expected[p]
+            p += 1
+            if op == 0x67:
+                k = words.index(expected[p:p+8])
+                fields.append((src+8*k, p))
+                roots += 1
+            if op == 0x61:
+                assert expected[p] == lane and expected[p+2] in (0x51, 0x52)
+                addresses += 1
+            if 0x60 <= op <= 0x7f:
+                p += op-95
+        assert p == dst+314 and roots == 9 and addresses == 16
+        src, dst = src+56, p
+    assert seed[src:] == expected[dst:]
+    for value in (0, 0xffffffffffffffff, 0x5555555555555555, 0xaaaaaaaaaaaaaaaa):
+        changed, want = bytearray(seed), bytearray(expected)
+        for pos, off in fields:
+            v = (value ^ pos).to_bytes(8, "big")
+            changed[pos:pos+8] = want[off:off+8] = v
+        run(changed, want)
+    print(f"OK: {len(fields)} inverse PUSH8 words, four alternate tables and guard words")
+
+
 def main():
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
@@ -184,6 +223,7 @@ def main():
     run(seed, expected)
     print(f"OK: {len(const('SEED'))} packed bytes, {len(seed)} seed bytes, "
           f"{len(expected)} runtime bytes, 0x{keccak(expected).hex()}")
+    verify_inverse(seed, expected, run)
     # Locate every large immediate by parsing PUSH instructions instead
     # of borrowing the six field offsets from the constructor.
     p = head

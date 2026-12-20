@@ -64,4 +64,51 @@ def frames (rows step pad : Nat) : Except String (List S) := do
   for (level, rows, step, pad) in [(44,4,576,6), (65,5,640,4), (87,7,640,4)] do
     emit "generated" ("frames" ++ toString level) (← unwrap (frames rows step pad))
 
+-- The live response outputs are [0, rows * 3080). The whole encoded
+-- challenge and response is staged above them in the challenge slot and
+-- the yet unused key row. The hint masks end exactly at offset zero.
+theorem stageBounds (rows step c cap j : Nat) (hj : j < rows)
+    (hcap : rows * 3080 + 32 + c + rows * step ≤ cap) :
+    (j+1)*3080 ≤ rows * 3080 ∧
+    rows * 3080 + 32 + c + j*step + step ≤ cap := by
+  have b := Nat.mul_le_mul_right step (show j+1 ≤ rows by omega)
+  rw [Nat.succ_mul] at b
+  omega
+
+#print axioms stageBounds
+
+def checkedFrame (dst input : E) (size out : Nat) : Except String S := do
+  let valid ← inlineWord validOutput_model [.ident "success",
+    .call "eq" [.call "returndatasize" [],.lit out]]
+  return .block [
+    .let_ "p" dst,
+    .let_ "success" (.call "staticcall" [.call "gas" [], .ident "kernel",
+      input, .lit size, .ident "p", .lit out]),
+    .if_ (.call "iszero" [valid]) [
+      .exprStmt (.call "verifyMarker" [.ident "success",.ident "p"]), .leave]]
+
+def signature (rows step pad k c hint cap : Nat) : Except String (List S) := do
+  let base := rows * 3080
+  let len := c + rows * step
+  unless rows > 0 && pad ≤ c && 32 ≤ hint && base + 32 + len ≤ cap &&
+      base + 4096 ≤ cap && base + 3080 + (rows+1)*1056 ≤ cap do
+    throw "invalid challenge staging area"
+  let masks := YulExpr.call "sub" [.ident "first",.lit (k*32)]
+  let mut body := [
+    YulStmt.exprStmt (.call "calldatacopy" [masks,offset "src" (len-32),.lit hint]),
+    ← checkedFrame masks (.ident "p") hint (k*32),
+    .exprStmt (.call "calldatacopy" [offset "first" (base+32),.ident "src",.lit len])]
+  for j in List.range rows do
+    body := body ++ [← checkedFrame (offset "first" (j*3080))
+      (offset "first" (base + 32 + c - pad + j*step)) (step+pad) 3080]
+  return [.funcDef "decode" ["first","src","kernel"] ["ptr"] (body ++ [
+    .exprStmt (.call "mstore" [.lit 64, offset "first" cap]),
+    .exprStmt (.call "mstore" [offset "first" base, .lit c]),
+    .assign "ptr" (offset "first" base)])]
+
+#eval show IO Unit from do
+  for (level, rows, step, pad, k, c, hint, cap) in
+      [(44,4,576,6,4,32,116,20704), (65,5,640,4,6,48,93,24832), (87,7,640,4,8,64,115,33088)] do
+    emit "generated" ("signature" ++ toString level) (← unwrap (signature rows step pad k c hint cap))
+
 end EmitFrames

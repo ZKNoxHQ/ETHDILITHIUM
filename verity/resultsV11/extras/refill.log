@@ -1,0 +1,5 @@
+Compiler run successful. Artifact(s) can be found in directory "out".
+Compiler run successful. Artifact(s) can be found in directory "out".
+ML-DSA-44 crafted refills 189, V11 minus V10 gas with the same mock mean -299.37, range [-351, -291]
+ML-DSA-65 crafted refills 212, V11 minus V10 gas with the same mock mean -261.44, range [-326, -251]
+ML-DSA-87 crafted refills 196, V11 minus V10 gas with the same mock mean -251.29, range [-331, -238]

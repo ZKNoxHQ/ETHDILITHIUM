@@ -1,5 +1,4 @@
-cNtt := add(slot, 2016)
-let p := sub(cNtt, 168)
+let p := add(slot, 1848)
 ok := staticcall(gas(), helper, add(challenge, 32), 48, p, 136)
 ok := and(ok, eq(returndatasize(), 136))
 function filterDraws(start, bounds) -> cursor, window {
@@ -14,12 +13,12 @@ function filterDraws(start, bounds) -> cursor, window {
         }
         mstore(cursor, window)
         let mask := xor(rejected, sub(rejected, 1))
-        cursor := add(cursor, 1)
+        cursor := add(1, cursor)
         window := xor(window, and(xor(window, mload(cursor)), mask))
     }
 }
 if ok {
-    let cb := add(cNtt, 32)
+    let cb := add(slot, 2048)
     /* Keep a zero guard at the end of the first SHAKE rate block. */
     calldatacopy(add(p, 136), calldatasize(), 64)
     let pos := add(p, 8)
@@ -45,4 +44,3 @@ if ok {
     }
     refill := gt(pos, add(p, 111))
 }
-mstore(cNtt, 64)

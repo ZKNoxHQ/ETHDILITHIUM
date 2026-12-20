@@ -205,6 +205,17 @@ def first_scaled():
     return (a+b)//2, (a-b)//2, h, k, u0+h, v0+k, w0+h
 
 
+def slot(j, row):
+    # Row zero lives on the stack. Each column has already read its
+    # input at 32*(j+1) by the time it writes row one, so reuse that
+    # word. The last column uses the now-dead sign table at offset 0.
+    # Row one is read before middle(0) can overwrite the low words.
+    # The first column also keeps row one, leaving room for row two.
+    if row == 1 or (j == KEPT[0] and row == 2):
+        return (32 * (j + 1)) % 256
+    return 32 + 32*j + 256*row
+
+
 def first(j, fast, lifted):
     # First pass across the eight packed words at j, j+8, ..., j+56.
     scratch = 32 if fast == 3 else 0 if fast else 2048
@@ -232,12 +243,12 @@ def first(j, fast, lifted):
             dup(1)
             dup(3)
             op(sub)
-            save(scratch + 32 * j + 256 * (2 * i + 1))
+            save(slot(j, 2 * i + 1))
             op(add)
             if i == 0 and j in KEPT:
                 name(("kept", j))
             else:
-                save(scratch + 32 * j + 256 * 2 * i)
+                save(slot(j, 2 * i))
             return
         split(v, "sum", "diff", fast)
         save(scratch + 32 * j + 256 * (2 * i + 1))
@@ -628,7 +639,7 @@ def dot_roots(n, prepared=False, compact=False):
 def middle(j, fast, lifted=False):
     # Finish all eight reads before writing the first output. In the
     # descending schedule reads cover [256j,256(j+1)) (+32 for mode 3) and writes start
-    # at 512j (384j in mode 3), preserving [0,256j). Ascending reads
+    # at 512j (384j in mode 3). The compact row one uses slot(). Ascending reads
     # start at 2048+256j and writes end at 512(j+1) <= 2304+256j.
     scratch = 32 if fast == 3 else 0 if fast else 2048
     roots = [
@@ -642,7 +653,7 @@ def middle(j, fast, lifted=False):
         if fast == 3 and j == 0 and k in KEPT:
             dup(index(("kept", k)))
             return
-        push(scratch + j * 256 + k * 32)
+        push(slot(k, j) if fast == 3 else scratch + j * 256 + k * 32)
         op(read)
 
     def compensate(x):

@@ -78,7 +78,7 @@ def swap_halves(e):
 class Packed(Base):
     """Cache repeated constants below the state, relative to its stack base."""
     base = 0
-    values = (160, 223, M64, W256 ^ K32, PAIR << 2, M64 << 128, PAIR << 38,
+    values = (160, 223, 215, M64, PAIR << 2, M64 << 128, PAIR << 38,
               W256 ^ K16, K8, REP, REP ^ W256, W256 ^ (PAIR << 129), M64 << 192, M02)
 
     def initialize(self):
@@ -102,6 +102,7 @@ class Packed(Base):
 # that sentinel after the last round. The loop offset lives at [288,320).
 SCR = 80
 OFF_SLOT = 288
+RAW_MASK = 800
 order = 'geadcfb'
 perm = [list(reversed([d['lane'] for d in x['sublanes']])) for x in packed(order, 0)]
 
@@ -126,7 +127,8 @@ def pack_sponge(e, n=17, start=0):
             e.store(addr)
     if n < 17 and not start:
         # The final partial window sets the terminal bit in lane 16.
-        e.push(0x80 << 216)
+        e.push(1)
+        e.shl(223)
         e.xor()
     # The G word uses only the low and third lanes. The other
     # row-1 lanes live in F. Skip swaps on untouched stack words.
@@ -158,7 +160,7 @@ def half_swap(e):
     e.dup(1)
     e.shr(32)
     e.xor()
-    e.push(W256 ^ K32)
+    e.load(RAW_MASK)
     e.and_()
     e.mul((1 << 32) + 1)
     e.xor()
@@ -177,6 +179,10 @@ def build():
     e.push(800)
     e.op(0x03, -1)
     e.jumpi("SPONGE")
+    # Keep the byte mask outside the core and its offset slot. Both
+    # raw conversions reuse it without six out-of-reach PUSH28s.
+    e.push(W256 ^ K32)
+    e.store(RAW_MASK)
     for t, lanes in enumerate(perm):
         first = True
         for i, lane in enumerate(lanes):
@@ -194,6 +200,13 @@ def build():
     e.h = e.base
     # The fresh EVM frame provides offset zero. The core preserves the offset.
     e.label("SPONGE")
+    # Single-block inputs with room for the delimiter in the first
+    # thirteen lanes start from the zero state. Build the first seven
+    # words directly, skipping the initial zero pushes, swaps and XORs.
+    e.push(104)
+    e.op(0x36, 1)
+    e.op(0x10, -1)
+    e.jumpi("FRESH")
     for _ in range(7):
         e.push(0)
     # A full block records the next offset. A partial block consumes the
@@ -286,28 +299,20 @@ def build():
     e.push(SCR)
     e.op(0x01, -1)
     e.op(0x53, -2)
-    # Padded lengths select one of three packing suffixes. A complete
-    # last rate word uses the full packer with explicit terminal padding.
+    # Finish tiny tails directly. Longer tails append lanes 7..12
+    # only when needed, sharing that suffix with the fresh-state path.
     e.dup(1)
-    e.push(56)
+    e.push(24)
     e.op(0x11, -1)
-    e.jumpi("LAST7")
+    e.jumpi("LAST3")
     e.push(104)
     e.op(0x11, -1)
-    e.jumpi("PACK13")
+    e.jumpi("PACK7")
     e.load(SCR + 104)
     e.push(0x80)
     e.xor()
     e.store(SCR + 104)
     e.jump("FULL")
-    e.h = e.base + 8
-    e.label("LAST7")
-    e.dup(1)
-    e.push(24)
-    e.op(0x11, -1)
-    e.jumpi("LAST3")
-    e.op(0x50, -1)
-    e.jump("PACK7")
     e.h = e.base + 8
     e.label("LAST3")
     e.jumpi("PACK3")
@@ -316,12 +321,62 @@ def build():
     e.push(0x1f << 32)
     e.xor()
     e.swap(5)
-    e.push(0x80 << 216)
+    e.push(1)
+    e.shl(223)
     e.xor()
     e.jump("R0")
-    for n, start in ((13, 7), (7, 3), (3, 0)):
-        e.label(f"PACK{n}")
-        pack_sponge(e, n, start)
+    e.label("PACK7")
+    pack_sponge(e, 7, 3)
+    e.label("PACK3")
+    pack_sponge(e, 3, 0)
+    e.push(56)
+    e.push(136)
+    e.op(0x36, 1)
+    e.op(0x06, -1)
+    e.op(0x10, -1)
+    e.jumpi("R0")
+    e.jump("PACK13")
+    e.h = e.base
+    e.label("FRESH")
+    # Fresh memory is zero above the sentinel, including the rest of
+    # the partial rate block. OFF_SLOT is already zero.
+    e.op(0x36, 1)
+    e.push(0)
+    e.push(SCR)
+    e.op(0x37, -3)
+    e.push(0x1F)
+    e.op(0x36, 1)
+    e.push(SCR)
+    e.op(0x01, -1)
+    e.op(0x53, -2)
+    for addr in (SCR - 8, SCR + 24):
+        load_grev(e, addr)
+        e.store(addr)
+    for i, lanes in enumerate(perm):
+        first = True
+        for t, lane in enumerate(lanes):
+            if lane >= 7:
+                continue
+            if t == 3:
+                e.load(SCR + 8*lane)
+                e.shr(192)
+            else:
+                e.push(M64 << (192-64*t))
+                e.load(SCR + 8*(lane-t))
+                e.and_()
+            if not first:
+                e.or_()
+            first = False
+        assert not first
+    e.push(1)
+    e.shl(223)
+    e.or_()
+    e.push(56)
+    e.op(0x36, 1)
+    e.op(0x10, -1)
+    e.jumpi('R0')
+    e.label("PACK13")
+    pack_sponge(e, 13, 7)
     e.jump('R0')
     e.patch()
     return bytes(e.code), e.labels

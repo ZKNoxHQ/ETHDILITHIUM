@@ -10,14 +10,12 @@ import {HelperCallFailed} from "./ZKNOX_shake_fast.sol";
 /// Write two batches (24 and 15 draws) starting at slot + 2048.
 /// On SHAKE refill, return the full 2048-byte packed polynomial there.
 function _prepareChallenge44(uint256 slot, bytes memory challenge, address helper) view returns (uint256 size) {
-    uint256[] memory cNtt;
     size = 128;
     bool ok;
     bool refill;
     assembly ("memory-safe") {
         // BEGIN VERITY DRAWS44
-        cNtt := add(slot, 2016)
-        let p := sub(cNtt, 168)
+        let p := add(slot, 1848)
         ok := staticcall(gas(), helper, add(challenge, 32), 32, p, 136)
         ok := and(ok, eq(returndatasize(), 136))
         function filterDraws(start, bounds) -> cursor, window {
@@ -34,12 +32,12 @@ function _prepareChallenge44(uint256 slot, bytes memory challenge, address helpe
                 }
                 mstore(cursor, window)
                 let mask := xor(rejected, sub(rejected, 1))
-                cursor := add(cursor, 1)
+                cursor := add(1, cursor)
                 window := xor(window, and(xor(window, mload(cursor)), mask))
             }
         }
         if ok {
-            let cb := add(cNtt, 32)
+            let cb := add(slot, 2048)
             /* Even 128 rejected candidates cannot advance a 32-byte load past this guard. */
             calldatacopy(add(p, 136), calldatasize(), 64)
             let pos := add(p, 8)
@@ -97,12 +95,16 @@ function _prepareChallenge44(uint256 slot, bytes memory challenge, address helpe
             }
             refill := gt(pos, add(p, 121))
         }
-        mstore(cNtt, 64)
         // END VERITY DRAWS44
     }
     if (!ok) revert HelperCallFailed();
     if (refill) {
         size = 2048;
+        uint256[] memory cNtt;
+        assembly ("memory-safe") {
+            cNtt := add(slot, 2016)
+            mstore(cNtt, 64)
+        }
         _refillBall(challenge, 39, helper, cNtt);
     }
 }
@@ -111,14 +113,12 @@ function _prepareChallenge44(uint256 slot, bytes memory challenge, address helpe
 /// Write two batches (32 and 28 draws) starting at slot + 2048.
 /// On SHAKE refill, return the full 2048-byte packed polynomial there.
 function _prepareChallenge87(uint256 slot, bytes memory challenge, address helper) view returns (uint256 size) {
-    uint256[] memory cNtt;
     size = 128;
     bool ok;
     bool refill;
     assembly ("memory-safe") {
         // BEGIN VERITY DRAWS87
-        cNtt := add(slot, 2016)
-        let p := sub(cNtt, 168)
+        let p := add(slot, 1848)
         ok := staticcall(gas(), helper, add(challenge, 32), 64, p, 136)
         ok := and(ok, eq(returndatasize(), 136))
         function filterDraws(start, bounds) -> cursor, window {
@@ -135,12 +135,12 @@ function _prepareChallenge87(uint256 slot, bytes memory challenge, address helpe
                 }
                 mstore(cursor, window)
                 let mask := xor(rejected, sub(rejected, 1))
-                cursor := add(cursor, 1)
+                cursor := add(1, cursor)
                 window := xor(window, and(xor(window, mload(cursor)), mask))
             }
         }
         if ok {
-            let cb := add(cNtt, 32)
+            let cb := add(slot, 2048)
             /* Even 128 rejected candidates cannot advance a 32-byte load past this guard. */
             calldatacopy(add(p, 136), calldatasize(), 64)
             let pos := add(p, 8)
@@ -210,12 +210,16 @@ function _prepareChallenge87(uint256 slot, bytes memory challenge, address helpe
             }
             refill := gt(pos, add(p, 108))
         }
-        mstore(cNtt, 64)
         // END VERITY DRAWS87
     }
     if (!ok) revert HelperCallFailed();
     if (refill) {
         size = 2048;
+        uint256[] memory cNtt;
+        assembly ("memory-safe") {
+            cNtt := add(slot, 2016)
+            mstore(cNtt, 64)
+        }
         _refillBall(challenge, 60, helper, cNtt);
     }
 }
