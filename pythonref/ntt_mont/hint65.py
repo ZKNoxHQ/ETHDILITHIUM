@@ -2,10 +2,10 @@
 # Copyright (C) 2026 - ZKNOX
 """Private 93-byte entry for the six packed ML-DSA-65 hint masks."""
 
-from hint_rows import header, wide_rows
+from hint_rows import header, previous_header, wide_rows
 
 
-def hint_code(origin, *, legacy=False, v10=False, v12=False):
+def hint_code(origin, *, legacy=False, v10=False, v12=False, v13=False):
     archived = legacy or v10 or v12
     code = bytearray()
     labels = {}
@@ -50,7 +50,7 @@ def hint_code(origin, *, legacy=False, v10=False, v12=False):
         op('6101b8 03 5f 19 90 1b 19 6037 35 16 17')
         reject_if()
     else:
-        op(header(65))
+        op(previous_header(65) if v13 else header(65))
         reject_if()
     # Select a decoder once. For six widths <32 the shift has
     # no cross-byte carry and each width becomes a jump distance.

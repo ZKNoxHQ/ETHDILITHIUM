@@ -110,6 +110,7 @@ def audit_kernel(code, *, prefix=False):
         assert code[raw-9:raw+1] == bytes.fromhex("5760015f5260205ff35b")
         lanes = sum(1 << (64*i) for i in range(4))
         expected = bytearray()
+        sliced = False
         hint_length = {44: 116, 65: 93, 87: 115}[level]
         if code[raw+1:raw+5] == bytes([0x36, 0x60, hint_length, 0x14]):
             sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "pythonref/ntt_mont"))
@@ -121,7 +122,10 @@ def audit_kernel(code, *, prefix=False):
             else:
                 from hint4487 import hint_code
                 args = (hints, str(level))
-            assert code[hints:] in (hint_code(*args), hint_code(*args, v12=True), hint_code(*args, v10=True), hint_code(*args, legacy=True))
+            sliced = code[hints:] == hint_code(*args)
+            if not sliced:
+                assert any(code[hints:] == hint_code(*args, **{version: True})
+                           for version in ("v13", "v12", "v10", "legacy"))
             code = code[:hints]
             raw += 8
         packed_draws = code[raw+1:raw+5] == bytes.fromhex("36608014")
@@ -146,9 +150,12 @@ def audit_kernel(code, *, prefix=False):
             else:
                 draws = bytearray(literal(table) + bytes.fromhex("5f52"))
             compact = shifted or code[raw+21+len(draws):raw+25+len(draws)] == bytes.fromhex("60036008")
-            if compact:
-                draws.extend(literal(3))
-            draws.extend(literal(8))
+            if sliced and level != 87:
+                draws.extend(literal(8) + literal(5))
+            else:
+                if compact:
+                    draws.extend(literal(3))
+                draws.extend(literal(8))
 
             def dup(depth):
                 assert 1 <= depth <= 16
@@ -159,7 +166,13 @@ def audit_kernel(code, *, prefix=False):
                 if k and not compact:
                     draws.extend(bytes.fromhex("5050"))
                 draws.extend(literal(64*k) + b"\x35")
-                if shifted:
+                short = sliced and count < 32
+                if short:
+                    # Align all eight bits of the leading sample. A short
+                    # batch never uses the five discarded low bits.
+                    shift5 = literal(5) if level == 87 else dup(2 + k)
+                    draws.extend(shift5 + b"\x1c" + literal(base+2047) + b"\x52")
+                elif shifted:
                     # Pre-shift each sample word into the first free memory word.
                     draws.extend(dup(1) + dup(4+2*k) + b"\x1b" + literal(base+2048) + b"\x52")
                 draws.extend(literal(64*k+32) + b"\x35")
@@ -173,8 +186,16 @@ def audit_kernel(code, *, prefix=False):
                             sign, index = dup(depth+3), shift
                         elif i == 8:
                             sign, index = dup(2), dup(3)
+                    if sliced:
+                        depth = 3 + k
+                        if level != 87:
+                            sign = dup(4+k) if i == 5 else dup(2) if i == 8 else literal(i)
+                        elif i == 3:
+                            sign = dup(6+k)
                     draws.extend(dup(depth) + dup(2) + sign + b"\x1a")
-                    if shifted and i:
+                    if short:
+                        draws.extend(literal(base+2048-31+i) + b"\x51" + dup(depth+4+(level == 87)) + b"\x16")
+                    elif shifted and i:
                         # The unaligned load ends at byte i of the shifted word.
                         draws.extend(literal(base+2048-31+i) + b"\x51" + dup(depth+5) + b"\x16")
                     else:
@@ -231,6 +252,8 @@ def audit_kernel(code, *, prefix=False):
         if lift:
             live -= 3  # All three bias registers have been consumed.
             live += int(shifted)  # V12 keeps the byte-offset mask.
+            if sliced:
+                live -= 1 if level == 87 else 2  # Each short batch consumes its samples.
         peak = max(peak, height + 1, live + 3,
                    max(live, height - 1) + audit_kernel(code[shared+1:]))
         assert peak <= 1024

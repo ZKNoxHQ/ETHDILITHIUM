@@ -65,6 +65,9 @@ def evaluate(code, *, lifted=False):
         elif 0x90 <= op <= 0x9F:
             k = 0x8E - op
             stack[k], stack[-1] = stack[-1], stack[k]
+        elif op == 0x19:
+            # The fused prelude complements only literal masks.
+            stack.append(node("const", immediate(stack.pop()) ^ ((1 << 256) - 1)))
         elif op == 0x35:
             off = immediate(stack.pop()) - (32 if lifted else 0)
             x = node("calldata", off)

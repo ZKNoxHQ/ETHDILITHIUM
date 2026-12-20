@@ -57,4 +57,17 @@ theorem reverse32 (left right : Octet) (x : Word) :
 
 #print axioms equalToV8
 #print axioms reverse32
+-- The compact sponge uses three swaps within each 64-bit lane.
+-- Alternating groups are disjoint, so the products introduce no carry.
+theorem compactSwaps (x : Word) :
+    (let a := x &&& ~~~highBytes
+     a * 0x101 = a ^^^ (a <<< 8)) ∧
+    (let a := x &&& ~~~highHalves
+     a * 0x10001 = a ^^^ (a <<< 16)) ∧
+    (let a := x &&& 0xffffffff00000000ffffffff00000000ffffffff00000000ffffffff
+     a * 0x100000001 = a ^^^ (a <<< 32)) := by
+  simp only [highBytes, highHalves]
+  bv_decide
+
+#print axioms compactSwaps
 end MLDSA.ShakePacking

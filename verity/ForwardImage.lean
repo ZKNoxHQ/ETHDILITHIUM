@@ -36,13 +36,13 @@ theorem spread_lanes (a b c d : BitVec 23) (tail : BitVec 144) (trailer : BitVec
       0#1 ++ a ++ 0#41 ++ b ++ 0#41 ++ c ++ 0#41 ++ d ++ trailer := by
   bv_decide
 
--- Copy the 56 contiguous tables once to temporary scratch. Each
--- remaining literal record then expands by 138 - 3 = 135 bytes.
+-- Copy the 58 contiguous tables once to temporary scratch. Each
+-- remaining literal record then expands by 138 - 6 = 132 bytes.
 -- The two-byte length is consumed before copying a literal, and
--- the one-byte link is read before writing the 138-byte block.
+-- the four-byte link is read before writing the 138-byte block.
 theorem remaining_space (g : Nat) (hg : 1 ≤ g) :
-    let gap := g * 135 + 2
-    138 ≤ gap + 1 ∧ gap + 1 - 138 = (g-1)*135 := by
+    let gap := g * 132 + 2
+    138 ≤ gap + 4 ∧ gap + 4 - 138 = (g-1)*132 := by
   omega
 
 #print axioms spread_lanes
@@ -63,8 +63,8 @@ def stages : List S := Id.run do
     body := body ++ [.exprStmt (.call "mcopy"
       [offset "row" out,offset "fields" k,.lit (if k < 40 then 8 else 2)])]
   return [
-    .let_ "src" (offset "seed" 3392),
-    .let_ "fields" (offset "seed" 3170),
+    .let_ "src" (offset "seed" 3504),
+    .let_ "fields" (offset "seed" 3282),
     .for_ [.let_ "lane" (.lit 6)] (.call "gt" [.ident "lane",.lit 2])
       [.assign "lane" (.call "sub" [.ident "lane",.lit 1]),.assign "fields" (offset "fields" 54)] body]
 
@@ -75,8 +75,9 @@ def forward : Except String (List S) := do
     .exprStmt (.call "mcopy" [.ident "dst",.ident "src",.ident "n"]),
     .assign "dst" (.call "add" [.ident "dst",.ident "n"]),
     .assign "src" (.call "add" [.ident "src",.ident "n"]),
-    .let_ "link" (.call "or" [.call "shl" [.lit 224,.hex 0x5200817a],
-      .call "shl" [.lit 240,.call "byte" [.lit 0,.call "mload" [.ident "src"]]]])]
+    -- Each following PUSH27 store overwrites the low 28 bytes of
+    -- this word. The literal tail supplies the final load's padding.
+    .let_ "link" (.call "mload" [.ident "src"])]
   for ((out,delta),i) in ([(0,32),(36,24),(72,8),(106,0)] : List (Nat × Nat)).zipIdx do
     let input := YulExpr.call "mload" [offset "table" (14*i)]
     if i == 3 then
@@ -88,12 +89,12 @@ def forward : Except String (List S) := do
     body := body ++ [.exprStmt (.call "mstore" [offset "dst" out,value])]
   return [
     .let_ "table" (offset "packed" 32),
-    .exprStmt (.call "mcopy" [.ident "table",offset "seed" 32,.lit 3136])] ++ stages ++ [
+    .exprStmt (.call "mcopy" [.ident "table",offset "seed" 32,.lit 3248])] ++ stages ++ [
     -- Two u16 range pairs describe runs of 18-byte draw sequences.
     -- Each step increments both indices. Destinations advance by -8
     -- inside a word or +56 at its boundary. Restore the 14 bytes
     -- overwritten by the last unaligned MSTORE in each run.
-    .for_ [.let_ "descriptor" (offset "seed" 3384)]
+    .for_ [.let_ "descriptor" (offset "seed" 3496)]
       (.call "lt" [.ident "descriptor",.ident "src"])
       [.assign "descriptor" (offset "descriptor" 4)] [
         .let_ "cursor" (.call "add" [.ident "src",.call "shr" [.lit 240,.call "mload" [.ident "descriptor"]]]),
@@ -107,10 +108,10 @@ def forward : Except String (List S) := do
             .exprStmt (.call "mstore" [.ident "cursor",.ident "w"])],
         .exprStmt (.call "mstore" [.ident "limit",.ident "saved"])],
     .let_ "dst" (offset "image" 32),
-    .for_ [.let_ "base" (.hex 0x0206610bd0)] (.call "gt" [.ident "base",.hex 0x0206610150])
+    .for_ [.let_ "base" (.hex 0x0206610bd0)] (.call "gt" [.ident "base",.hex 0x02066100f0])
       [.assign "base" (.call "sub" [.ident "base",.lit 48])]
       (body ++ [.assign "table" (offset "table" 56),
-                .assign "src" (offset "src" 1),.assign "dst" (offset "dst" 138)])]
+                .assign "src" (offset "src" 4),.assign "dst" (offset "dst" 138)])]
 
 #eval show IO Unit from do
   emit "generated" "forward" (← unwrap forward)

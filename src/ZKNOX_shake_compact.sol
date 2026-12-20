@@ -32,13 +32,14 @@ function _reverseLaneCompact(uint256 w) pure returns (uint256 v) {
 function _reverseFourCompact(uint256 w) pure returns (uint256 v) {
     if (w == 0) return 0;
     assembly ("memory-safe") {
-        // A single mask suffices at each step.
+        // Replicate the masked differences in the adjacent fields.
+        // The shifted and unshifted copies have no set bits in common.
         let a := and(xor(shr(8, w), w), 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff)
-        w := xor(w, xor(a, shl(8, a)))
+        w := xor(w, mul(a, 0x101))
         a := and(xor(shr(16, w), w), 0xffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff)
-        w := xor(w, xor(a, shl(16, a)))
+        w := xor(w, mul(a, 0x10001))
         a := and(xor(shr(32, w), w), 0xffffffff00000000ffffffff00000000ffffffff00000000ffffffff)
-        v := xor(w, xor(a, shl(32, a)))
+        v := xor(w, mul(a, 0x100000001))
     }
 }
 

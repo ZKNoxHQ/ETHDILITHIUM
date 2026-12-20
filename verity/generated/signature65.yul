@@ -13,7 +13,7 @@ function decode(first, src, kernel) -> ptr {
     {
         let p := sub(first, 192)
         let success := staticcall(gas(), kernel, p, 93, p, 192)
-        if iszero(and(success, eq(returndatasize(), 192))) {
+        if xor(mul(success, returndatasize()), 192) {
             verifyMarker(success)
             leave
         }
@@ -22,7 +22,7 @@ function decode(first, src, kernel) -> ptr {
     {
         let p := first
         let success := staticcall(gas(), kernel, add(first, 15476), 644, p, 3080)
-        if iszero(and(success, eq(returndatasize(), 3080))) {
+        if xor(mul(success, returndatasize()), 3080) {
             verifyMarker(success)
             leave
         }
@@ -30,7 +30,7 @@ function decode(first, src, kernel) -> ptr {
     {
         let p := add(first, 3080)
         let success := staticcall(gas(), kernel, add(first, 16116), 644, p, 3080)
-        if iszero(and(success, eq(returndatasize(), 3080))) {
+        if xor(mul(success, returndatasize()), 3080) {
             verifyMarker(success)
             leave
         }
@@ -38,7 +38,7 @@ function decode(first, src, kernel) -> ptr {
     {
         let p := add(first, 6160)
         let success := staticcall(gas(), kernel, add(first, 16756), 644, p, 3080)
-        if iszero(and(success, eq(returndatasize(), 3080))) {
+        if xor(mul(success, returndatasize()), 3080) {
             verifyMarker(success)
             leave
         }
@@ -46,7 +46,7 @@ function decode(first, src, kernel) -> ptr {
     {
         let p := add(first, 9240)
         let success := staticcall(gas(), kernel, add(first, 17396), 644, p, 3080)
-        if iszero(and(success, eq(returndatasize(), 3080))) {
+        if xor(mul(success, returndatasize()), 3080) {
             verifyMarker(success)
             leave
         }
@@ -54,7 +54,7 @@ function decode(first, src, kernel) -> ptr {
     {
         let p := add(first, 12320)
         let success := staticcall(gas(), kernel, add(first, 18036), 644, p, 3080)
-        if iszero(and(success, eq(returndatasize(), 3080))) {
+        if xor(mul(success, returndatasize()), 3080) {
             verifyMarker(success)
             leave
         }

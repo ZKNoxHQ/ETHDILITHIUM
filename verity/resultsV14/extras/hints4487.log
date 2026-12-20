@@ -1,0 +1,8 @@
+ML-DSA-44: 39886 Solidity and fused comparisons against scalar, 6846 valid, 33040 rejected, harness 1134 bytes
+  previous: 100 hint fields, execution gas mean 3423.84, min 3240, max 3888
+  packed: 100 hint fields, execution gas mean 3423.84, min 3240, max 3888
+  fused (raw): 100 hint fields, execution gas mean 2005.17, min 1710, max 2746
+ML-DSA-87: 59990 Solidity and fused comparisons against scalar, 7755 valid, 52235 rejected, harness 1102 bytes
+  previous: 100 hint fields, execution gas mean 4821.27, min 4518, max 5263
+  packed: 100 hint fields, execution gas mean 4821.27, min 4518, max 5263
+  fused (raw): 100 hint fields, execution gas mean 2458.34, min 2100, max 2765

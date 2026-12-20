@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MIT
 """Check exact success and revert bytes on both ML-DSA verify overloads.
 
-Run from the project root after replay_all.sh --v13 has populated out/inputs.
+Run from the project root after replay_all.sh --v14 has populated out/inputs.
     python3 bench/mldsa/abi_words.py
-The V12 ABI archive and the SHAKE fixtures are part of the source ZIP.
+The V13 ABI archive and the SHAKE fixtures are part of the source ZIP.
 """
 import json
 from pathlib import Path
@@ -18,7 +18,7 @@ from warm65 import address, packed_image, payloads, unhex
 
 
 LEVELS = {44: "ZKNOX_dilithium", 65: "ZKNOX_dilithium65", 87: "ZKNOX_dilithium87"}
-ARCHIVE = Path("verity/resultsV12")
+ARCHIVE = Path("verity/resultsV13")
 CALLER, WRAPPER, HELPER = map(address, (12347, 12348, 12345))
 
 
@@ -126,7 +126,7 @@ if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without -O so assertions are enabled")
     if not Path("out/inputs").is_dir():
-        raise SystemExit("Run bench/mldsa/replay_all.sh --v13 from the project root first")
+        raise SystemExit("Run bench/mldsa/replay_all.sh --v14 from the project root first")
     contracts = compile_verifiers()
     counts = [check(level, name, contracts[f"src/{name}.sol"][name]) for level, name in LEVELS.items()]
     assert counts == [109, 173, 285], counts

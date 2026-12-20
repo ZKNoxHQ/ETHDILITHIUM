@@ -14,6 +14,9 @@ verity_contract Frames where
   function validOutput (success : Uint256, lengthMatch : Uint256) : Uint256 := do
     return (bitAnd success lengthMatch)
 
+  function lengthError (success : Uint256, actual : Uint256, expected : Uint256) : Uint256 := do
+    return (bitXor (mul success actual) expected)
+
 end MLDSA65
 
 namespace EmitFrames
@@ -90,14 +93,24 @@ def marker : Except String S := do
     .exprStmt (.call "mstore" [.lit 0,.hex 0x914d75c0]),
     .exprStmt (.call "revert" [.lit 28,.lit 4])]
 
+-- EVM STATICCALL returns exactly zero or one. All full frame sizes
+-- are positive. A revert with a perfectly sized payload must fail.
+theorem lengthErrorZero (success actual expected : BitVec 256)
+    (hs : success = 0 ∨ success = 1) (he : expected ≠ 0) :
+    (success * actual ^^^ expected) = 0 ↔ success = 1 ∧ actual = expected := by
+  rcases hs with rfl | rfl <;> simp
+  exact he
+
+#print axioms lengthErrorZero
+
 def checkedFrame (dst input : E) (size out : Nat) : Except String S := do
-  let valid ← inlineWord validOutput_model [.ident "success",
-    .call "eq" [.call "returndatasize" [],.lit out]]
+  let mismatch ← inlineWord lengthError_model [.ident "success",
+    .call "returndatasize" [],.lit out]
   return .block [
     .let_ "p" dst,
     .let_ "success" (.call "staticcall" [.call "gas" [], .ident "kernel",
       input, .lit size, .ident "p", .lit out]),
-    .if_ (.call "iszero" [valid]) [
+    .if_ mismatch [
       .exprStmt (.call "verifyMarker" [.ident "success"]), .leave]]
 
 def signature (rows step pad k c hint cap : Nat) : Except String (List S) := do

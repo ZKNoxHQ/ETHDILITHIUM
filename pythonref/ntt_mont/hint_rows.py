@@ -48,3 +48,14 @@ def wide_rows(op, dest, address, *, two_chunks=False):
     # Drop the dead calldata word, n, one and end. The caller drops the
     # spare mask as it would the dead calldata word of a direct short row.
     op('50 92 50 50 50 17 91 56')
+
+
+def previous_header(level):
+    """Reconstruct the archived V13 stack order for upgrade tests."""
+    row_flags = "80" * {44: 4, 65: 6, 87: 8}[int(level)]
+    push = f"{95 + len(row_flags) // 2:02x}" + row_flags
+    new = "81601f1a818317" + push + "16"
+    old = "808217" + push + "1682601f1a90"
+    value = header(level)
+    assert value.count(new) == 1
+    return value.replace(new, old)

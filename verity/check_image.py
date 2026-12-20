@@ -14,7 +14,7 @@ import pyrevm
 
 ROOT = Path(__file__).resolve().parents[1]
 level = int(sys.argv[1]) if __name__ == "__main__" and len(sys.argv)>1 else 65
-head, stride = {44: (109,230), 65: (109,254), 87: (111,300)}[level]
+head, stride = {44: (111,228), 65: (111,252), 87: (111,300)}[level]
 end = head + 62*stride
 suffix = "" if level == 65 else str(level)
 SOL = (ROOT / f"src/ZKNOX_matrix{level}.sol").read_text()
@@ -102,16 +102,16 @@ def verify_forward(seed, expected):
     body = (ROOT / "verity/generated/forward.yul").read_text()
     source = f"""{{
         let packed := 97
-        mstore(packed,3154)
-        let image := add(packed,3218)
-        let seed := add(image, 4200)
+        mstore(packed,3266)
+        let image := add(packed,3330)
+        let seed := add(image, 4184)
         mstore(sub(image,32),not(0))
         mstore(image,{size})
         mstore(seed,calldatasize())
         calldatacopy(add(seed,32),0,calldatasize())
         mstore(add(image,{size+32}),not(0))
     """ + body + f"""
-        if iszero(eq(mload(packed),3154)) {{ revert(0,0) }}
+        if iszero(eq(mload(packed),3266)) {{ revert(0,0) }}
         return(sub(image,32),{size+96})
     }}"""
     with TemporaryDirectory() as work:
@@ -134,21 +134,21 @@ def verify_forward(seed, expected):
     # each descriptor boundary even if the following bytes are live.
     changed = bytearray(seed)
     previous = 0
-    for pos in (3352, 3356):
+    for pos in (3464, 3468):
         start, stop = unpack_from(">HH", seed, pos)
-        assert previous <= start < start+18 < stop <= len(seed)-3360-32
+        assert previous <= start < start+18 < stop <= len(seed)-3472-32
         assert (stop-start) % 18 == 0
-        changed[3360+start+18:3360+stop] = bytes([0xff]) * (stop-start-18)
+        changed[3472+start+18:3472+stop] = bytes([0xff]) * (stop-start-18)
         previous = stop
     run(changed, expected)
     for value in (0x000000, 0x7fffff, 0x555555, 0x2aaaaa):
         changed, want = bytearray(seed), bytearray(expected)
-        src, dst = 3360, 0
-        for group in range(56):
+        src, dst = 3472, 0
+        for group in range(58):
             length = int.from_bytes(seed[src:src+2], "big")
             if group in (8, 16, 24, 32):
-                record = 3136 + (group//8 - 1)*54
-                assert int.from_bytes(seed[record:record+2], "big") + 3360 == src+2
+                record = 3248 + (group//8 - 1)*54
+                assert int.from_bytes(seed[record:record+2], "big") + 3472 == src+2
                 assert length >= 243
                 for pos, byte in enumerate(expected[dst:dst+243]):
                     if seed[src+2+pos] != byte:
@@ -156,7 +156,7 @@ def verify_forward(seed, expected):
                         changed[src+2+pos] = 0xff
             src += 2 + length
             dst += length
-            assert src + 4200 - dst == (56-group)*135 + 2
+            assert src + 4184 - dst == (58-group)*132 + 2
             for index, off in enumerate((0, 36, 72, 106)):
                 for lane, field in enumerate((0, 8, 3, 11)):
                     v = ((value ^ (16*group + 4*index + lane)) & 0x7fffff).to_bytes(3, "big")
@@ -164,11 +164,19 @@ def verify_forward(seed, expected):
                     q = dst + off + 8*lane
                     assert seed[p:p+3] == expected[q:q+3]
                     changed[p:p+3] = want[q:q+3] = v
-            src += 1
+            # The two unaligned stores must retain just their top four
+            # bytes. Exercise every byte of the link independently of
+            # the real opcode pattern and of the following record.
+            link = ((value << 8) ^ (group * 0x01010101)).to_bytes(4, "big")
+            changed[src:src+4] = link
+            for off in (32, 68):
+                assert seed[src:src+4] == expected[dst+off:dst+off+4]
+                want[dst+off:dst+off+4] = link
+            src += 4
             dst += 138
-        assert src + 4200 == dst
+        assert src + 4184 == dst
         run(changed, want)
-    print("OK: 224 PUSH27 words, four alternate tables and in-place guard words")
+    print("OK: 232 PUSH27 words, 116 links, four alternate tables and in-place guard words")
 
 
 def verify_inverse(seed, expected, run):
@@ -231,11 +239,11 @@ def main():
         return bytes.fromhex(re.search(rf'FUSED{level}_{name}\s*=\s*hex"([a-f0-9]+)"', fused)[1])
 
     packed = forward("PACKED")
-    assert len(packed) >= 3154
+    assert len(packed) >= 3266
     raw = inflate(packed)
     want = forward("CODE")
     pin = re.search(rf'FUSED{level}_SEED_HASH\s*=\s*0x([a-f0-9]+)', fused)[1]
-    assert len(raw) + 56 * 79 - 224 == len(want) and keccak(raw).hex() == pin
+    assert len(raw) + 58 * 76 - 224 == len(want) and keccak(raw).hex() == pin
     verify_forward(raw, want)
     print(f"OK: {len(packed)} packed bytes, {len(raw)} seed bytes, {len(want)} fused runtime bytes")
     expected = const("CODE")

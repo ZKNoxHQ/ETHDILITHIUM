@@ -246,7 +246,7 @@ namespace MLDSA65
 open Verity hiding pure bind
 open Verity.EVM.Uint256
 
-/-! Constructor only. The first 62 quartet programs are 254 bytes each.
+/-! Constructor only. The first 62 quartet programs are 252 bytes each.
     Group i evaluates quartet 63-i. Key loads alternate between the two
     halves of a 32-byte key word. Each program has six 24-bit constants. -/
 verity_contract Image65 where

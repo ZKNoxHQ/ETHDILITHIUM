@@ -357,7 +357,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                 {
                     let p := sub(first, 256)
                     let success := staticcall(gas(), kernel, p, 115, p, 256)
-                    if iszero(and(success, eq(returndatasize(), 256))) {
+                    if xor(mul(success, returndatasize()), 256) {
                         verifyMarker(success)
                         leave
                     }
@@ -366,7 +366,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                 {
                     let p := first
                     let success := staticcall(gas(), kernel, add(first, 21652), 644, p, 3080)
-                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                    if xor(mul(success, returndatasize()), 3080) {
                         verifyMarker(success)
                         leave
                     }
@@ -374,7 +374,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                 {
                     let p := add(first, 3080)
                     let success := staticcall(gas(), kernel, add(first, 22292), 644, p, 3080)
-                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                    if xor(mul(success, returndatasize()), 3080) {
                         verifyMarker(success)
                         leave
                     }
@@ -382,7 +382,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                 {
                     let p := add(first, 6160)
                     let success := staticcall(gas(), kernel, add(first, 22932), 644, p, 3080)
-                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                    if xor(mul(success, returndatasize()), 3080) {
                         verifyMarker(success)
                         leave
                     }
@@ -390,7 +390,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                 {
                     let p := add(first, 9240)
                     let success := staticcall(gas(), kernel, add(first, 23572), 644, p, 3080)
-                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                    if xor(mul(success, returndatasize()), 3080) {
                         verifyMarker(success)
                         leave
                     }
@@ -398,7 +398,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                 {
                     let p := add(first, 12320)
                     let success := staticcall(gas(), kernel, add(first, 24212), 644, p, 3080)
-                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                    if xor(mul(success, returndatasize()), 3080) {
                         verifyMarker(success)
                         leave
                     }
@@ -406,7 +406,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                 {
                     let p := add(first, 15400)
                     let success := staticcall(gas(), kernel, add(first, 24852), 644, p, 3080)
-                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                    if xor(mul(success, returndatasize()), 3080) {
                         verifyMarker(success)
                         leave
                     }
@@ -414,7 +414,7 @@ contract ZKNOX_dilithium87 is ISigVerifier {
                 {
                     let p := add(first, 18480)
                     let success := staticcall(gas(), kernel, add(first, 25492), 644, p, 3080)
-                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                    if xor(mul(success, returndatasize()), 3080) {
                         verifyMarker(success)
                         leave
                     }
@@ -627,7 +627,7 @@ function _matrixCore87(
 
 /// @dev The first header in the copied key row is available for UseHint.
 /// Read mask i before writing row i. Later masks are outside this write.
-/// Keep the first t1 length header and refresh only the coefficients.
+/// The t1 header is outside the coefficient lanes used by the matrix.
 function _matrixRowsAt87(bytes calldata key, uint256 zs, uint256 hintMasks, address matrix, uint256 preimage) view {
     bool ok;
     assembly ("memory-safe") {
@@ -635,7 +635,7 @@ function _matrixRowsAt87(bytes calldata key, uint256 zs, uint256 hintMasks, addr
         let base := add(zs, 24640)
         mstore(base, mload(add(hintMasks, 0)))
         calldatacopy(add(base, 32), add(k, 32), 7360)
-        calldatacopy(add(base, 7392), add(k, 59136), 1056)
+        calldatacopy(add(base, 7424), add(k, 59168), 1024)
         ok := staticcall(gas(), matrix, zs, 33088, add(preimage, 64), 128)
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 32)))

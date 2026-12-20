@@ -160,7 +160,7 @@ def group(n):
     dup(4)
     push(p1, width)
     op(mul)
-    dup("shift128") if level == "87" else push(128)
+    dup("shift128")
     op(shr, mod)
     push(32 * n + 16, 2 if n >= 2 else 0)
     op(store)
@@ -171,7 +171,7 @@ def group(n):
     op(store)
     push(p3, width)
     op(mul)
-    dup("shift128") if level == "87" else push(128)
+    dup("shift128")
     op(shr)
     op(mod)
     push(32 * n, 2 if n >= 2 else 0)
@@ -179,8 +179,8 @@ def group(n):
 
 
 assert const("DOFFO") == const("DOFFE") << 32
-if level == "87":
-    reg("shift128", 128)
+# Keep the two shifts per group in one register at every level.
+reg("shift128", 128)
 reg("DBIAS", const("DBIAS"))
 reg("K0", K0)
 reg("q", Q)
@@ -190,7 +190,7 @@ HEADER = len(code)
 for n in reversed(range(64)):
     group(n)
     if level == "65" and n >= 2:
-        assert HEADER == 109 and len(code) == HEADER + 254 * (64-n)
+        assert HEADER == 111 and len(code) == HEADER + 252 * (64-n)
     assert h == len(fixed)
 # The 64 packed results now live in bytes [24,2072). Transform each block of
 # eight, then each column. Registers from the first stage can stay buried.
@@ -995,7 +995,7 @@ def matrix_seed(code):
     # two irregular groups verbatim, then fold the regular inverse blocks.
     # Identify the address and twiddle positions from the actual
     # instructions, independently of the offsets in the Lean emitter.
-    stride = {"44": 230, "65": 254, "87": 300}[level]
+    stride = {"44": 228, "65": 252, "87": 300}[level]
     template = bytearray(code[HEADER:HEADER+stride])
     loads, outputs, roots = [], [], []
     pc = 0

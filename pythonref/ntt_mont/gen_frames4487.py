@@ -76,7 +76,7 @@ function _matrixCore{level}(
 
 /// @dev The first header in the copied key row is available for UseHint.
 /// Read mask i before writing row i. Later masks are outside this write.
-/// Keep the first t1 length header and refresh only the coefficients.
+/// The t1 header is outside the coefficient lanes used by the matrix.
 function _matrixRowsAt{level}(
     bytes calldata key, uint256 zs, uint256 hintMasks, address matrix, uint256 preimage
 ) view {{
@@ -89,9 +89,10 @@ function _matrixRowsAt{level}(
         call = f"staticcall(gas(), matrix, zs, {slots*(SPLIT+POLY)}, add(preimage, {64+width*i}), {width})"
         if i:
             call = f"and(ok, {call})"
-        # Matrix calls return into a separate arena, so the first t1
-        # header (always 32 words) remains live across every row.
-        skip = 32 if i else 0
+        # The 44 host compiles smaller with a contiguous first t1 copy.
+        # All other copies start at the coefficients. The kernel masks
+        # the preceding bytes out of every packed product.
+        skip = 0 if level == "44" and i == 0 else 32
         text += f"""        mstore(base, mload(add(hintMasks, {32*i})))
         calldatacopy(add(base, 32), add(k, {step*i+32}), {step-32})
         calldatacopy(add(base, {step+skip}), add(k, {step*rows+POLY*i+skip}), {POLY-skip})

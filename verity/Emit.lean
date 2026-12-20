@@ -363,14 +363,38 @@ theorem drawSlice (prev : BitVec 256) (x : BitVec 8) (carry : BitVec 3) :
       0x7f8#256) = x.zeroExtend 256 <<< 3 := by
   bv_decide
 
-/-- Pre-shift the entire sample word at 2080, directly after the 64
-    coefficient words. A load at 2049+i ends at byte i of that word.
-    Only byte zero can lose high bits, so keep its explicit shift. -/
+/-- At offset 2079 the first draw is in the top two bytes after SHR 5.
+The preceding 30 bytes in the unaligned MLOAD can have any contents. -/
+theorem firstShortSlice (above : BitVec 256) (x : BitVec 8) (rest : BitVec 248) :
+    (((above <<< 16) ||| (((x ++ rest) >>> 5) >>> 240)) &&& 0x7f8#256) =
+      x.zeroExtend 256 <<< 3 := by
+  bv_decide
+
+/-- Until draw 252 the final coefficient lane has not been used.
+Writing the high byte of the shifted sample word at 2079 is safe. -/
+theorem drawScratch :
+    (List.range 252).all (fun j => decide (32 + 8 * (Nat.xor j 3) + 8 ≤ 2079)) = true := by
+  decide +kernel
+
+#print axioms firstShortSlice
+#print axioms drawScratch
+
+/-- For a short batch, MSTORE(2079, SHR(5, samples)) keeps all eight
+    bits of byte zero and discards five unused low bits. A full batch
+    instead uses MSTORE(2080, SHL(3, samples)) and shifts byte zero
+    separately. Both layouts use MLOAD(2049 + i) for later draws. -/
 def drawCodeFor (first second : Nat) (code : List S) : Except String String := do
   let .exprStmt (.call "mstore" [.lit 0,.hex table]) :: batches := code
     | throw "missing sign table"
   unless (table >>> 136) <<< 136 == table do throw "unexpected sign table"
-  let mut out := (← push (table >>> 136)) ++ "60881b5f526107f860036008"
+  -- Each short batch has at least one unused trailing byte. Shift right
+  -- five and start one byte earlier to preserve the first offset too.
+  -- Byte 2079 belongs to coefficient 252. Neither batch can have
+  -- initialized that coefficient before the final four draws.
+  let full := first == 32
+  unless second < 32 do throw "expected a short final batch"
+  let mut out := (← push (table >>> 136)) ++ "60881b5f526107f8" ++
+    (if full then "60036008" else "60086005")
   unless batches.length == 2 do throw "expected two batches"
   for (batch,k) in batches.zipIdx do
     let .block (.let_ "samples" (.call "calldataload" [.lit xs]) ::
@@ -378,12 +402,14 @@ def drawCodeFor (first second : Nat) (code : List S) : Except String String := d
       | throw "missing draw headers"
     unless draws.length == (if k == 0 then first else second) && draws.length ≤ 32 do
       throw "unexpected draw count"
-    -- Stack holds mask, shift, width and both input words per batch.
-    let width := if k == 0 then "82" else "84"
-    let shift := if k == 0 then "86" else "88"
-    let mask := if k == 0 then "87" else "89"
-    let byThree := if k == 0 then "83" else "85"
-    out := out ++ (← push xs) ++ "3580" ++ byThree ++ "1b61082052" ++ (← push bs) ++ "35"
+    -- Retain the sample word only for a full first batch. All shorter
+    -- batches read byte zero with the same mask as the later bytes.
+    let width := if k == 0 then "82" else "83"
+    let mask := if full then (if k == 0 then "87" else "88")
+                else (if k == 0 then "86" else "87")
+    let store := if full then (if k == 0 then "80831b61082052" else "60051c61081f52")
+                 else (if k == 0 then "811c61081f52" else "821c61081f52")
+    out := out ++ (← push xs) ++ "35" ++ store ++ (← push bs) ++ "35"
     for draw in draws do
       let .block [.let_ "pj" (.call "add" [.lit base, .call "shl" [.lit 3,
                        .call "byte" [.lit i,.ident "samples"]]]),
@@ -391,11 +417,12 @@ def drawCodeFor (first second : Nat) (code : List S) : Except String String := d
                   .exprStmt (.call "mcopy" [.ident "pj",.call "byte" [.lit j,.ident "signs"],.lit 8])] := draw
         | throw "unexpected draw"
       unless i == j && i < draws.length && dst + 8 ≤ 2080 do throw "invalid draw window"
-      let signIndex ← if j == 3 then pure (if k == 0 then "85" else "87")
+      let signIndex ← if full && j == 3 then pure (if k == 0 then "85" else "86")
+                      else if !full && j == 5 then pure (if k == 0 then "83" else "84")
                       else if j == 8 then pure "81" else push j
       out := out ++ width ++ "81" ++ signIndex ++ "1a"
-      if i == 0 then
-        out := out ++ "835f1a" ++ shift ++ "1b"
+      if full && k == 0 && i == 0 then
+        out := out ++ "835f1a861b"
       else
         out := out ++ (← push (2049+i)) ++ "51" ++ mask ++ "16"
       if base != 0 then out := out ++ (← push base) ++ "01"
@@ -549,9 +576,9 @@ def inverseTail (stop : Nat) : List S := Id.run do
 def imageConstructor : Except String (List S) := do
   let keys := [2,15,27,39,51,63,78,91,103,115,127,139]
   let splits := [8,21,33,45,57,69,84,97,109,121,133,145]
-  let outputs := [165,196,222,251]
-  let roots := [171,187,200,216,226,242]
-  let stores := [0,32,62,94,126,158,190,222]
+  let outputs := [165,195,221,249]
+  let roots := [171,187,199,215,225,241]
+  let stores := [0,32,62,94,126,158,190,220]
   let mut body : List S := []
   for off in stores do
     -- Offset 63 belongs to the store at 62. The store at 32 writes
@@ -572,17 +599,17 @@ def imageConstructor : Except String (List S) := do
     let mut pair := [YulStmt.let_ "w" even]
     for k in [0,1] do
       let word ← insertImageRoots roots stores off k (if k == 0 then .ident "w" else odd)
-      pair := pair ++ [.exprStmt (.call "mstore" [offset "dst" (off+254*k),word])]
+      pair := pair ++ [.exprStmt (.call "mstore" [offset "dst" (off+252*k),word])]
     body := body ++ [.block pair]
   return [
     .let_ "dst" (offset "image" 32),
     .let_ "src" (offset "seed" 32)] ++ columnAddresses false ++ [
-    .exprStmt (.call "mcopy" [.ident "dst",.ident "src",.lit 109]),
-    .assign "dst" (offset "dst" 109),
-    .let_ "templatePtr" (offset "src" 109),
+    .exprStmt (.call "mcopy" [.ident "dst",.ident "src",.lit 111]),
+    .assign "dst" (offset "dst" 111),
+    .let_ "templatePtr" (offset "src" 111),
     .let_ "recordPtr" (offset "src" 363),
     .for_ [.let_ "i" (.lit 0)] (.call "lt" [.ident "i",.lit 62])
-      [.assign "i" (offset "i" 2),.assign "dst" (offset "dst" 508),
+      [.assign "i" (offset "i" 2),.assign "dst" (offset "dst" 504),
        .assign "recordPtr" (offset "recordPtr" 37)] body] ++ inverseTail 1 ++ phaseTail false
 
 

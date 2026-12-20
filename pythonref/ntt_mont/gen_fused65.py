@@ -78,19 +78,19 @@ def link(packed, ntt, level="65"):
 
 
 def forward_seed(code):
-    """Fold 56 full groups of four PUSH27 immediates in the forward NTT.
+    """Fold 58 full groups of four PUSH27 immediates in the forward NTT.
 
-    Collect all four 14-byte payloads per group at the front. The 56
-    literal records (u16 length, literal, DUP opcode) can then share
+    Collect all four 14-byte payloads per group at the front. The 58
+    literal records (u16 length, literal, four-byte link) can then share
     long MCOPY matches. Each 138-byte block of output is generated
-    by the constructor. The final eight groups use mixed-width offsets
+    by the constructor. The final six groups use mixed-width offsets
     and PUSH sizes and stay in the literal tail.
     """
     pos = 0
     data = bytearray()
     roots = bytearray()
     blocks = []
-    for i in range(56):
+    for i in range(58):
         off = (63 - i) * 48
         p = code.index(b"\x02\x06\x61" + (off + 32).to_bytes(2, "big") + b"\x52", pos) - 27
         assert p > pos and code[p - 1] == 0x7a
@@ -101,7 +101,7 @@ def forward_seed(code):
             assert p - pos >= 243
             blocks.append(len(data))
         data.extend(code[pos:p])
-        data.append(link[1])
+        data.extend(link)
         for a, b in [(0, 32), (36, 24), (72, 8), (106, 0)]:
             k = code[p + a:p + a + 27]
             assert code[p + a - 1] == 0x7a and k[3:8] == k[11:16] == k[19:24] == bytes(5)
@@ -111,15 +111,16 @@ def forward_seed(code):
             roots.extend(k[:3] + k[16:19] + bytes(2) + k[8:11] + k[24:27])
         assert code[p + 68:p + 72] == link
         pos = p + 138
-    assert len(roots) == 56 * 56
+    assert pos + 28 <= len(code)  # Final link MLOAD has 28 bytes of lookahead.
+    assert len(roots) == 58 * 56
     data.extend(code[pos:])
-    assert len(roots) + len(data) == len(code) - 56 * 79
+    assert len(roots) + len(data) == len(code) - 58 * 76
     # Keep one template per regular draw run. Fill the space the
     # constructor overwrites from the root prefix, so the existing
     # MCOPY encoder can reference it without new literal bytes.
     # The two ranges are offsets in the original literal stream.
     runs = bytearray()
-    for prefix in (0x82, 0x84):
+    for prefix in (0x82, 0x83):
         anchor = bytes([prefix, 0x81, 0x60, 9, 0x1a, 0x61, 8, 10])
         start = data.index(anchor)
         word = int.from_bytes(data[start:start+18], "big")

@@ -132,7 +132,7 @@ def evaluate(path, level):
     end = int(re.search(rf"MATRIX{level}_PHASE_END\s*=\s*(\d+);", source)[1])
     assert 0 < end < len(code)
     # The first product uses the final key polynomial, group 63.
-    cached_shift = level == 87 and code[:2] == b"\x60\x80"
+    cached_shift = code[:2] == b"\x60\x80"
     start = 110 + 2 * cached_shift
     assert code[start] == 0x61 and code[start + 3] == 0x35
     first = int.from_bytes(code[start + 1:start + 3], "big")

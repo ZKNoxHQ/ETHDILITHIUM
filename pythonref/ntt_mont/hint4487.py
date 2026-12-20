@@ -2,10 +2,10 @@
 # Copyright (C) 2026 - ZKNOX
 """Private fused entries for the packed ML-DSA-44/87 hint masks."""
 
-from hint_rows import header, wide_rows
+from hint_rows import header, previous_header, wide_rows
 
 
-def hint_code(origin, level, *, legacy=False, v10=False, v12=False):
+def hint_code(origin, level, *, legacy=False, v10=False, v12=False, v13=False):
     archived = legacy or v10 or v12
     rows, omega = {"44": (4, 80), "87": (8, 75)}[str(level)]
     lanes = (1 << (8 * rows)) // 255
@@ -63,7 +63,7 @@ def hint_code(origin, level, *, legacy=False, v10=False, v12=False):
         op('35 16 17')
         reject_if()
     else:
-        op(header(level))
+        op(previous_header(level) if v13 else header(level))
         reject_if()
     # Select a decoder once. For widths <32 the shift has no
     # cross-byte carry and each width becomes a jump distance.

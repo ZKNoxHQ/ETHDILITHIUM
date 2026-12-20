@@ -353,7 +353,7 @@ contract ZKNOX_dilithium65 is ISigVerifier {
                 {
                     let p := sub(first, 192)
                     let success := staticcall(gas(), kernel, p, 93, p, 192)
-                    if iszero(and(success, eq(returndatasize(), 192))) {
+                    if xor(mul(success, returndatasize()), 192) {
                         verifyMarker(success)
                         leave
                     }
@@ -362,7 +362,7 @@ contract ZKNOX_dilithium65 is ISigVerifier {
                 {
                     let p := first
                     let success := staticcall(gas(), kernel, add(first, 15476), 644, p, 3080)
-                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                    if xor(mul(success, returndatasize()), 3080) {
                         verifyMarker(success)
                         leave
                     }
@@ -370,7 +370,7 @@ contract ZKNOX_dilithium65 is ISigVerifier {
                 {
                     let p := add(first, 3080)
                     let success := staticcall(gas(), kernel, add(first, 16116), 644, p, 3080)
-                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                    if xor(mul(success, returndatasize()), 3080) {
                         verifyMarker(success)
                         leave
                     }
@@ -378,7 +378,7 @@ contract ZKNOX_dilithium65 is ISigVerifier {
                 {
                     let p := add(first, 6160)
                     let success := staticcall(gas(), kernel, add(first, 16756), 644, p, 3080)
-                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                    if xor(mul(success, returndatasize()), 3080) {
                         verifyMarker(success)
                         leave
                     }
@@ -386,7 +386,7 @@ contract ZKNOX_dilithium65 is ISigVerifier {
                 {
                     let p := add(first, 9240)
                     let success := staticcall(gas(), kernel, add(first, 17396), 644, p, 3080)
-                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                    if xor(mul(success, returndatasize()), 3080) {
                         verifyMarker(success)
                         leave
                     }
@@ -394,7 +394,7 @@ contract ZKNOX_dilithium65 is ISigVerifier {
                 {
                     let p := add(first, 12320)
                     let success := staticcall(gas(), kernel, add(first, 18036), 644, p, 3080)
-                    if iszero(and(success, eq(returndatasize(), 3080))) {
+                    if xor(mul(success, returndatasize()), 3080) {
                         verifyMarker(success)
                         leave
                     }
@@ -1154,8 +1154,8 @@ function _matrixRowsAt65(bytes calldata key, uint256 zs, uint256 hintMasks, addr
         let base := add(zs, 18480)
         mstore(base, mload(add(hintMasks, 0)))
         calldatacopy(add(base, 32), add(k, 32), 5248)
-        // Keep the first t1 length header and refresh only the coefficients.
-        calldatacopy(add(base, 5280), add(k, 31680), 1056)
+        // The matrix only uses the coefficients of t1. Skip its header on every row.
+        calldatacopy(add(base, 5312), add(k, 31712), 1024)
         ok := staticcall(gas(), matrix, zs, 24816, add(preimage, 64), 128)
         ok := and(ok, eq(returndatasize(), 128))
         mstore(base, mload(add(hintMasks, 32)))
@@ -1232,15 +1232,15 @@ function _matrixImage65() pure returns (bytes memory image) {
                 mstore8(sub(ptr, 2), low)
             }
         }
-        mcopy(dst, src, 109)
-        dst := add(dst, 109)
-        let templatePtr := add(src, 109)
+        mcopy(dst, src, 111)
+        dst := add(dst, 111)
+        let templatePtr := add(src, 111)
         let recordPtr := add(src, 363)
         for {
             let i := 0
         } lt(i, 62) {
             i := add(i, 2)
-            dst := add(dst, 508)
+            dst := add(dst, 504)
             recordPtr := add(recordPtr, 37)
         } {
             {
@@ -1250,7 +1250,7 @@ function _matrixImage65() pure returns (bytes memory image) {
                         mul(0, and(i, 1))
                     )
                 mstore(dst, w)
-                mstore(add(dst, 254), add(w, 0x0fffffffffffd00000000000000fffffffffffd0000000000010000000))
+                mstore(add(dst, 252), add(w, 0x0fffffffffffd00000000000000fffffffffffd0000000000010000000))
             }
             {
                 let w :=
@@ -1262,7 +1262,7 @@ function _matrixImage65() pure returns (bytes memory image) {
                         mul(0, and(i, 1))
                     )
                 mstore(add(dst, 32), w)
-                mstore(add(dst, 286), sub(w, 0x2ffffffffffff000000000002ffffffffffff00000000000300000000000))
+                mstore(add(dst, 284), sub(w, 0x2ffffffffffff000000000002ffffffffffff00000000000300000000000))
             }
             {
                 let w :=
@@ -1274,7 +1274,7 @@ function _matrixImage65() pure returns (bytes memory image) {
                         mul(0, and(i, 1))
                     )
                 mstore(add(dst, 62), w)
-                mstore(add(dst, 316), add(w, 0x0fffffffffffd000000000000000000fffffffffffd00000000000001000))
+                mstore(add(dst, 314), add(w, 0x0fffffffffffd000000000000000000fffffffffffd00000000000001000))
             }
             {
                 let w :=
@@ -1286,7 +1286,7 @@ function _matrixImage65() pure returns (bytes memory image) {
                         mul(0, and(i, 1))
                     )
                 mstore(add(dst, 94), w)
-                mstore(add(dst, 348), sub(w, 0x2ffffffffffff000000000002ffffffffffff0000000000030000000))
+                mstore(add(dst, 346), sub(w, 0x2ffffffffffff000000000002ffffffffffff0000000000030000000))
             }
             {
                 let w :=
@@ -1298,7 +1298,7 @@ function _matrixImage65() pure returns (bytes memory image) {
                         mul(0, and(i, 1))
                     )
                 mstore(add(dst, 126), w)
-                mstore(add(dst, 380), add(w, 0x0fffffffffffd000000000000fffffffffffd00000000000000000000000))
+                mstore(add(dst, 378), add(w, 0x0fffffffffffd000000000000fffffffffffd00000000000000000000000))
             }
             {
                 let w :=
@@ -1308,7 +1308,7 @@ function _matrixImage65() pure returns (bytes memory image) {
                     )
                 mstore(add(dst, 158), or(w, and(mload(sub(recordPtr, 13)), 0xffffff00000000000000000000000000ffffff)))
                 mstore(
-                    add(dst, 412),
+                    add(dst, 410),
                     or(
                         sub(w, 0x200000000000000000000000000000000000000000000000),
                         and(mload(sub(recordPtr, 4)), 0xffffff00000000000000000000000000ffffff)
@@ -1318,18 +1318,21 @@ function _matrixImage65() pure returns (bytes memory image) {
             {
                 let w :=
                     add(
-                        sub(mload(add(templatePtr, 190)), mul(0x20000000000000000000000000000000000000000000000000, i)),
+                        sub(
+                            mload(add(templatePtr, 190)),
+                            mul(0x2000000000000000000000000000000000000000000000000000, i)
+                        ),
                         mul(0, and(i, 1))
                     )
                 mstore(
                     add(dst, 190),
-                    or(w, and(mload(sub(recordPtr, 7)), 0xffffff00000000000000000000000000ffffff000000))
+                    or(w, and(mload(sub(recordPtr, 6)), 0xffffff00000000000000000000000000ffffff00000000))
                 )
                 mstore(
-                    add(dst, 444),
+                    add(dst, 442),
                     or(
-                        sub(w, 0x20000000000000000000000000000000000000000000000000),
-                        and(mload(add(recordPtr, 2)), 0xffffff00000000000000000000000000ffffff000000)
+                        sub(w, 0x2000000000000000000000000000000000000000000000000000),
+                        and(mload(add(recordPtr, 3)), 0xffffff00000000000000000000000000ffffff00000000)
                     )
                 )
             }
@@ -1337,23 +1340,23 @@ function _matrixImage65() pure returns (bytes memory image) {
                 let w :=
                     add(
                         sub(
-                            mload(add(templatePtr, 222)),
-                            mul(0x20000000000000000000000000000000000000000000000000000000002000, i)
+                            mload(add(templatePtr, 220)),
+                            mul(0x200000000000000000000000000000000000000000000000000000002000, i)
                         ),
                         mul(0, and(i, 1))
                     )
                 mstore(
-                    add(dst, 222),
-                    or(w, and(mload(add(recordPtr, 2)), 0xffffff00000000000000000000000000ffffff000000000000000000))
+                    add(dst, 220),
+                    or(w, and(mload(add(recordPtr, 1)), 0xffffff00000000000000000000000000ffffff0000000000000000))
                 )
                 mstore(
-                    add(dst, 476),
+                    add(dst, 472),
                     or(
                         or(
-                            sub(w, 0x20000000000000000000000000000000000000000000000000000000002000),
-                            and(mload(add(recordPtr, 27)), 0xffffff00000000000000000000000000000000000000000000000000)
+                            sub(w, 0x200000000000000000000000000000000000000000000000000000002000),
+                            and(mload(add(recordPtr, 26)), 0xffffff000000000000000000000000000000000000000000000000)
                         ),
-                        and(mload(add(recordPtr, 14)), 0xffffff000000000000000000)
+                        and(mload(add(recordPtr, 13)), 0xffffff0000000000000000)
                     )
                 )
             }
@@ -1471,30 +1474,30 @@ function _inflate65(bytes memory packed, uint256 size, bytes32 expected) pure re
     if (!ok || keccak256(image) != expected) revert HelperCallFailed();
 }
 
-/// @dev After checking the seed digest, save its 3136-byte table in
-/// the consumed packed input. Each of the 56 literal records expands
-/// by 138 - 3 = 135 bytes. The gap of 4200 + 3136 + 216 + 8 closes
+/// @dev After checking the seed digest, save its 3248-byte table in
+/// the consumed packed input. Each of the 58 literal records expands
+/// by 138 - 6 = 132 bytes. The gap of 4184 + 3248 + 216 + 8 closes
 /// at the tail after the four forward records and two draw ranges.
-/// The extra 24 bytes before the image keep the seed word-aligned.
+/// The extra 8 bytes before the image keep the seed word-aligned.
 /// Check the complete runtime before and after deployment.
 function _forwardFused(bytes memory packed, bytes32 seedHash, uint256 size, bytes32 digest)
     pure
     returns (bytes memory image)
 {
     assembly ("memory-safe") {
-        image := add(mload(0x40), 24)
+        image := add(mload(0x40), 8)
         mstore(image, size)
-        mstore(0x40, add(image, 4200))
+        mstore(0x40, add(image, 4184))
     }
-    bytes memory seed = _inflate65(packed, size - 4200, seedHash);
-    // Allow a full word load at offset 3122 from the temporary table.
-    if (packed.length < 3154) revert HelperCallFailed();
+    bytes memory seed = _inflate65(packed, size - 4184, seedHash);
+    // Allow a full word load at offset 3234 from the temporary table.
+    if (packed.length < 3266) revert HelperCallFailed();
     assembly ("memory-safe") {
         // BEGIN VERITY FORWARD65
         let table := add(packed, 32)
-        mcopy(table, add(seed, 32), 3136)
-        let src := add(seed, 3392)
-        let fields := add(seed, 3170)
+        mcopy(table, add(seed, 32), 3248)
+        let src := add(seed, 3504)
+        let fields := add(seed, 3282)
         for {
             let lane := 6
         } gt(lane, 2) {
@@ -1528,7 +1531,7 @@ function _forwardFused(bytes memory packed, bytes32 seedHash, uint256 size, byte
             mcopy(add(row, 207), add(fields, 50), 2)
         }
         for {
-            let descriptor := add(seed, 3384)
+            let descriptor := add(seed, 3496)
         } lt(descriptor, src) {
             descriptor := add(descriptor, 4)
         } {
@@ -1550,7 +1553,7 @@ function _forwardFused(bytes memory packed, bytes32 seedHash, uint256 size, byte
         let dst := add(image, 32)
         for {
             let base := 0x0206610bd0
-        } gt(base, 0x0206610150) {
+        } gt(base, 0x02066100f0) {
             base := sub(base, 48)
         } {
             let n := shr(240, mload(src))
@@ -1558,7 +1561,7 @@ function _forwardFused(bytes memory packed, bytes32 seedHash, uint256 size, byte
             mcopy(dst, src, n)
             dst := add(dst, n)
             src := add(src, n)
-            let link := or(shl(224, 0x5200817a), shl(240, byte(0, mload(src))))
+            let link := mload(src)
             mstore(
                 dst,
                 or(
@@ -1603,7 +1606,7 @@ function _forwardFused(bytes memory packed, bytes32 seedHash, uint256 size, byte
                 )
             )
             table := add(table, 56)
-            src := add(src, 1)
+            src := add(src, 4)
             dst := add(dst, 138)
         }
         // END VERITY FORWARD65

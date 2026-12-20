@@ -49,13 +49,14 @@ def header (rows omega : Nat) : Except String (List S × String) := do
     .let_ "pad" (.call "shl" [.ident "bits",load 32])]
   -- [mask, counts, widths] stay below the two pending checks. Reuse
   -- the final cumulative count for the capacity and padding tests.
+  -- Extract used below the invalid-lane value to avoid a SWAP1.
   let .call "sub" [.ident "counts",.call "shr" [.lit 8,.ident "counts"]] := d
     | throw "unexpected width expression"
   let .call "and" [.call "or" [.ident "counts",.ident "widths"],.hex flags] := invalid
     | throw "unexpected count check"
   let mut code := (← push ((2^256-1)/255-1)) ++ (← push (32+omega)) ++ "35" ++
-    (← push (256-8*rows)) ++ "1c8060081c8103808217" ++ (← push flags) ++ "16" ++
-    "82601f1a90" ++ (← push omega) ++ "8211179060031b602035811b"
+    (← push (256-8*rows)) ++ "1c8060081c810381601f1a818317" ++ (← push flags) ++ "16" ++
+    (← push omega) ++ "8211179060031b602035811b"
   if omega > 64 then
     let shift := YulExpr.call "mul" [.call "sub" [.ident "bits",.lit 256],
       .call "gt" [.ident "bits",.lit 255]]

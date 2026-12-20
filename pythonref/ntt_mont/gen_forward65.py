@@ -31,14 +31,17 @@ def const(k):
 # Mode 3 keeps sums from scratch row zero until middle(0).
 # Exchange selected sums with the four most frequently used phase
 # constants. Keep all sums in DUP16 range until their last use.
-# The first column also keeps its difference for middle(1). Its
-# high-mask slot stays reachable at both uses of input 6.
-KEPT = (6, 4, 2, 1, 0, 5, 3, 7)
-ROTATE = {6: "high", 4: "low", 2: "scale", 1: "high", 0: "all", 5: "low", 3: "scale", 7: "high"}
+# Keep two differences for middle(1). Column 2 can reach deeper
+# than column 6, so move it into the initial high-mask slot and
+# let column 6 replace the scale register two columns later.
+KEPT = (2, 4, 6, 1, 0, 5, 3, 7)
+DIFFERENCES = (2, 6)
+ROTATE = {2: "high", 4: "low", 6: "scale", 1: "high", 0: "all", 5: "low", 3: "scale", 7: "high"}
 Q = 8380417
 M = const("DOT_M32")
 ALL = (1 << 256) - 1
 add, mul, sub, mod, mulm, band, bor, bxor, shl = 1, 2, 3, 6, 9, 0x16, 0x17, 0x18, 0x1B
+bnot = 0x19
 load, pop, read, store, ret = 0x35, 0x50, 0x51, 0x52, 0xF3
 code = bytearray()
 stack = []
@@ -47,9 +50,9 @@ regs = {}
 
 def op(*items):
     for x in items:
-        assert x in (add, mul, sub, mod, mulm, band, bor, bxor, shl, load, pop, read, store, ret)
+        assert x in (add, mul, sub, mod, mulm, band, bor, bxor, bnot, shl, load, pop, read, store, ret)
         code.append(x)
-        n = 1 if x in (load, read, pop) else 3 if x == mulm else 2
+        n = 1 if x in (load, read, pop, bnot) else 3 if x == mulm else 2
         assert len(stack) >= n
         del stack[-n:]
         if x not in (store, ret, pop):
@@ -216,8 +219,8 @@ def slot(j, row):
     # input at 32*(j+1) by the time it writes row one, so reuse that
     # word. The last column uses the now-dead sign table at offset 0.
     # Row one is read before middle(0) can overwrite the low words.
-    # The first column also keeps row one, leaving room for row two.
-    if row == 1 or (j == KEPT[0] and row == 2):
+    # The two columns keeping row one can reuse its slot for row two.
+    if row == 1 or (j in DIFFERENCES and row == 2):
         return (32 * (j + 1)) % 256
     return 32 + 32*j + 256*row
 
@@ -239,7 +242,7 @@ def first(j, fast, lifted):
 
     def write(v, i):
         if fast == 3 and index(v) == 2:
-            if i == 0 and j == KEPT[0]:
+            if i == 0 and j in DIFFERENCES:
                 pair()
                 name(("kept", j), ("difference", j))
                 return
@@ -661,7 +664,7 @@ def middle(j, fast, lifted=False):
     def x(k):
         if odd_first:
             k ^= 1
-        if fast == 3 and j == 1 and k == KEPT[0]:
+        if fast == 3 and j == 1 and k in DIFFERENCES:
             dup(index(("difference", k)))
             return
         if fast == 3 and j == 0 and k in KEPT:
@@ -892,13 +895,24 @@ def build(fast, *, lifted=False):
     if fast:
         # Keep the masks near the top. Deeply nested phases fall
         # back to immediate constants when DUP16 cannot reach them.
-        reg("q", Q)
-        reg("all", ALL)
-        reg("low", M)
         if fast == 3:
-            reg("high", ALL ^ M)
+            # Replace two large immediates by the complements of
+            # zero and the shorter low mask.
+            push(0)
+            op(bnot)
+            name("all")
+            regs["all"] = ALL
+            reg("q", Q)
+            reg("low", M)
+            dup("low")
+            op(bnot)
+            name("high")
+            regs["high"] = ALL ^ M
             reg("scale", Q << 192)
         else:
+            reg("q", Q)
+            reg("all", ALL)
+            reg("low", M)
             reg("scale", Q << 192)
             reg("high", ALL ^ M)
     else:
@@ -914,7 +928,7 @@ def build(fast, *, lifted=False):
         first(j, fast, lifted)
         if fast == 3 and j in KEPT:
             slot = ("kept", j)
-            if j == KEPT[0]:
+            if j in DIFFERENCES:
                 live.append(slot)
                 slot = ("difference", j)
             if j in ROTATE:
