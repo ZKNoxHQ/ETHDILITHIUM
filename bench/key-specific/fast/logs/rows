@@ -1,0 +1,3 @@
+DFX inverse 10391
+Precomposed D prefix 16094 combined K31 28438
+2048 rows identical for fused K31, precomposed K31, D, K31 and V20. Gas for D prefix, inverse and K31 18151 10834 30492

@@ -1,0 +1,2 @@
+evm version 1.17.12-unstable-b3564aed-20261220
+Bogota { count: 0, bytes: 41604, receipt: 2677656 } 2677656

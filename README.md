@@ -48,6 +48,23 @@ Expanded public keys are supplied through calldata. No per-key storage or cache 
 
 [V23 benchmarks](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/742604e45d4e9a39e958f25e248a9d227130c10e/verity/V23.md) · [V22 benchmarks](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/6823afd8ba4dd491bc32a40e3add1b7988ed9784/verity/V22.md) · [Reproduce results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/742604e45d4e9a39e958f25e248a9d227130c10e/bench/mldsa/README.md) · [Lean proofs](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/742604e45d4e9a39e958f25e248a9d227130c10e/formal/README.md)
 
+### Key-specific ML-DSA-65 (DFX)
+
+DFX compiles the public key into six row contracts. With the shared verifiers already deployed, the key pays for itself on the **31st transaction on Osaka** and the **82nd on Bogota** compared with the V22 verifier above. Both paths use the same 100 signed digests and a cold ERC-1967 proxy. DFX passes an empty key argument, reducing calldata from 41,604 to 3,492 bytes.
+
+| Gas per key or call | Osaka | Bogota (Hegotá benchmark) |
+|:---|---:|---:|
+| Deploy six contracts per key | 23,642,276 | 170,675,014 |
+| DFX cold execution | 517,423 | 521,123 |
+| V22 full transaction | 1,364,881 | 2,677,656 |
+| DFX full transaction | 592,228 | 589,928 |
+| Saved per transaction | 772,653 | 2,087,728 |
+| **Transactions per key to break even** | **31** | **82** |
+
+Break-even is the ceiling of the extra setup gas divided by the saving per standalone transaction. The calculation uses unrounded mean receipts, including the calldata floor, at a constant gas price. It excludes proxy deployment and the key pointer write. If both alternatives start from scratch with one key, including their respective shared contracts gives **31 and 81 transactions**. Against KF, which already stores the key in three data contracts, the extra cost of specialized code takes **860 and 6,091 transactions** to recover with shared contracts in place.
+
+This experimental implementation uses the Bogota rules in Geth `b3564aed` for the Hegotá comparison. These figures depend on that fork configuration. Existing DF keys can be reused. [Implementation and replay instructions](bench/key-specific/README.md) · [Break-even calculation](bench/key-specific/crossover.py) · [Measured results](bench/key-specific/fast/logs/crossover.txt)
+
 ## EXAMPLE 
 An example of key generation, signature and verification in python is provided in the directory `pythonref/`.
 It is also possible to verify a signature on-chain on Sepolia Testnet. See [here](pythonref/README.md#example) for more details.

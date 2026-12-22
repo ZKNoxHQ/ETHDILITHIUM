@@ -1,0 +1,8 @@
+Osaka  DFX setup 23,642,275.56  receipt 592,227.87
+  V22  receipt 1,364,881.20  extra 23,642,275.56  saved/tx 772,653.33  crossover 31
+  V22 incl. fresh shared contracts  receipt 1,364,881.20  extra 23,222,384.56  saved/tx 772,653.33  crossover 31
+  KF  receipt 606,310.71  extra 12,104,773.00  saved/tx 14,082.84  crossover 860
+Bogota  DFX setup 170,675,013.56  receipt 589,927.87
+  V22  receipt 2,677,656.00  extra 170,675,013.56  saved/tx 2,087,728.13  crossover 82
+  V22 incl. fresh shared contracts  receipt 2,677,656.00  extra 167,576,132.56  saved/tx 2,087,728.13  crossover 81
+  KF  receipt 604,210.71  extra 86,988,559.00  saved/tx 14,282.84  crossover 6,091

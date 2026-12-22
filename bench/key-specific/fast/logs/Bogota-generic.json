@@ -1,0 +1,508 @@
+{
+  "deploy": [
+    26756192,
+    76670895
+  ],
+  "samples": [
+    {
+      "count": 0,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 1,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 2,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 3,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 4,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 5,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 6,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 7,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 8,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 9,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 10,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 11,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 12,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 13,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 14,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 15,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 16,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 17,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 18,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 19,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 20,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 21,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 22,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 23,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 24,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 25,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 26,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 27,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 28,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 29,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 30,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 31,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 32,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 33,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 34,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 35,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 36,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 37,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 38,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 39,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 40,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 41,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 42,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 43,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 44,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 45,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 46,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 47,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 48,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 49,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 50,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 51,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 52,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 53,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 54,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 55,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 56,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 57,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 58,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 59,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 60,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 61,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 62,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 63,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 64,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 65,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 66,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 67,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 68,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 69,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 70,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 71,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 72,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 73,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 74,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 75,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 76,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 77,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 78,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 79,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 80,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 81,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 82,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 83,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 84,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 85,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 86,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 87,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 88,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 89,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 90,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 91,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 92,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 93,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 94,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 95,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 96,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 97,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 98,
+      "bytes": 41604,
+      "receipt": 2677656
+    },
+    {
+      "count": 99,
+      "bytes": 41604,
+      "receipt": 2677656
+    }
+  ]
+}
