@@ -1,0 +1,19 @@
+evm version 1.17.12-unstable-b3564aed-20261220
+Bogota 87 deployment V20, SHAKE, V23, DFX [ 26756192, 26588135, 85432540, 66177838 ]
+{
+  count: 0,
+  install: 272898230,
+  rows: [
+    34056535, 34056739,
+    34056835, 34056511,
+    34056763, 34056607,
+    34056991, 34501249
+  ],
+  generic: { exec: 819407, intrinsic: 948592, receipt: 4653976, bytes: 72484 },
+  dfx: { exec: 687481, intrinsic: 89692, receipt: 777173, bytes: 4804 }
+}
+verified 20
+verified 40
+verified 60
+verified 80
+verified 100

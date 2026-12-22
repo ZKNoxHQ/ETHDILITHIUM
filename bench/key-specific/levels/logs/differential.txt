@@ -1,0 +1,6 @@
+44 hint frames 600 rejected 346
+44 1024 invalid and 512 valid boundary responses
+44 64 packed transforms and 512 specialized rows match V23
+87 hint frames 600 rejected 350
+87 1024 invalid and 512 valid boundary responses
+87 64 packed transforms and 512 specialized rows match V23

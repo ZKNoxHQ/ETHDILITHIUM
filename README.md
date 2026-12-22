@@ -48,22 +48,35 @@ Expanded public keys are supplied through calldata. No per-key storage or cache 
 
 [V23 benchmarks](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/742604e45d4e9a39e958f25e248a9d227130c10e/verity/V23.md) · [V22 benchmarks](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/6823afd8ba4dd491bc32a40e3add1b7988ed9784/verity/V22.md) · [Reproduce results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/742604e45d4e9a39e958f25e248a9d227130c10e/bench/mldsa/README.md) · [Lean proofs](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/742604e45d4e9a39e958f25e248a9d227130c10e/formal/README.md)
 
-### Key-specific ML-DSA-65 (DFX)
+### Key-specific ML-DSA-44, 65 and 87 (DFX)
 
-DFX compiles the public key into six row contracts. With the shared verifiers already deployed, the key pays for itself on the **31st transaction on Osaka** and the **82nd on Bogota** compared with the V22 verifier above. Both paths use the same 100 signed digests and a cold ERC-1967 proxy. DFX passes an empty key argument, reducing calldata from 41,604 to 3,492 bytes.
+DFX compiles a public key into one contract per matrix row. The same account can then verify signatures by passing an empty key argument. Calldata falls from 23,812 to 2,596 bytes for 44, from 41,604 to 3,492 for 65 and from 72,484 to 4,804 for 87.
 
-| Gas per key or call | Osaka | Bogota (Hegotá benchmark) |
-|:---|---:|---:|
-| Deploy six contracts per key | 23,642,276 | 170,675,014 |
-| DFX cold execution | 517,423 | 521,123 |
-| V22 full transaction | 1,364,881 | 2,677,656 |
-| DFX full transaction | 592,228 | 589,928 |
-| Saved per transaction | 772,653 | 2,087,728 |
-| **Transactions per key to break even** | **31** | **82** |
+The tables compare 100 signed 32-byte digests per level through a cold ERC-1967 proxy. Generic verification uses V23 for 44 and 87 and V22 for 65. Transaction gas includes intrinsic costs, calldata and the applicable floor. The Hegotá benchmark uses the Bogota profile in Geth `b3564aed` with software SHAKE.
 
-Break-even is the ceiling of the extra setup gas divided by the saving per standalone transaction. The calculation uses unrounded mean receipts, including the calldata floor, at a constant gas price. It excludes proxy deployment and the key pointer write. If both alternatives start from scratch with one key, including their respective shared contracts gives **31 and 81 transactions**. Against KF, which already stores the key in three data contracts, the extra cost of specialized code takes **860 and 6,091 transactions** to recover with shared contracts in place.
+| Level | Fork | Generic execution | DFX execution | Generic tx | DFX tx | Gas saved per tx |
+|:---|:---|---:|---:|---:|---:|---:|
+| 44 | Osaka | 475,850 | **439,260** | 805,695 | 499,833 | 305,862 |
+| 65 | Osaka | 583,264 | **517,423** | 1,364,881 | 592,228 | 772,653 |
+| 87 | Osaka | 818,235 | **682,909** | 2,355,696 | 778,696 | 1,577,000 |
+| 44 | Bogota | 477,450 | **442,660** | 1,538,968 | 497,233 | 1,041,735 |
+| 65 | Bogota | 584,864 | **521,123** | 2,677,656 | 589,928 | 2,087,728 |
+| 87 | Bogota | 819,835 | **687,909** | 4,653,976 | 777,696 | 3,876,280 |
 
-This experimental implementation uses the Bogota rules in Geth `b3564aed` for the Hegotá comparison. These figures depend on that fork configuration. Existing DF keys can be reused. [Implementation and replay instructions](bench/key-specific/README.md) · [Break-even calculation](bench/key-specific/crossover.py) · [Measured results](bench/key-specific/fast/logs/crossover.txt)
+| Level | Fork | Contracts per key | Gas per key | Gas including shared deployment | Break-even with shared contracts in place |
+|:---|:---|---:|---:|---:|---:|
+| 44 | Osaka | 4 | 14,106,374 | 27,227,219 | **47 tx** |
+| 65 | Osaka | 6 | 23,642,276 | 37,346,346 | **31 tx** |
+| 87 | Osaka | 8 | 37,772,494 | 50,545,331 | **24 tx** |
+| 44 | Bogota | 4 | 101,724,364 | 197,186,125 | **98 tx** |
+| 65 | Bogota | 6 | 170,675,014 | 271,003,220 | **82 tx** |
+| 87 | Bogota | 8 | 272,898,836 | 365,664,809 | **71 tx** |
+
+Break-even is the ceiling of the key installation cost divided by the saving per standalone transaction. The calculation uses unrounded means and a constant gas price. Deployment totals include the implementation, its kernels and one SHAKE helper. All three levels can share that helper. Proxy creation and writing the root pointer are excluded.
+
+For 65, the existing DF key programs can be reused. Against KF, which already stores the key in three data contracts, DFX takes 860 transactions on Osaka and 6,091 on Bogota to recover the extra key cost.
+
+[44 and 87 implementation and replay](bench/key-specific/levels/README.md) · [44 and 87 measurements](bench/key-specific/levels/logs/summary.csv) · [65 implementation and replay](bench/key-specific/README.md) · [65 break-even](bench/key-specific/fast/logs/crossover.txt)
 
 ## EXAMPLE 
 An example of key generation, signature and verification in python is provided in the directory `pythonref/`.

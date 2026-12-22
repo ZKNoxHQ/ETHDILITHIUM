@@ -75,13 +75,18 @@ const shared=batch(genesis,[[null,'0x'+file('test/f1600_65_init.hex')],[null,ini
 const target=addr(12340)
 shared.post[target]={balance:'0x0',nonce:'0x1',code:proxyCode,storage:{[slot]:e.zeroPadValue(create(1),32)}}
 const samples=[]
+const meter='5a5f5260205ff3'
+shared.post[addr(12341)]={...shared.post[target],code:'0x'+meter}
+shared.post[addr(12342)]={...shared.post[target],code:proxyCode.slice(0,-2)+meter}
 for(let j=0;j<wallet.length;j+=5){
  const inputs=wallet.slice(j,j+5).map(({hash,sig,count})=>[target,abi.encodeFunctionData('verify',[vectors[count].blob,hash,sig])])
  const {receipts}=batch(shared.post,inputs,2)
+ const probes=batch(shared.post,inputs.flatMap(([,data])=>[[addr(12341),data],[addr(12342),data]]),2).receipts
  receipts.forEach(({gas,out},i)=>{
   assert.equal(out,inputs[i][1].slice(0,10)+'00'.repeat(28))
-  samples.push({count:j+i,bytes:e.getBytes(inputs[i][1]).length,receipt:gas})
+  samples.push({count:j+i,bytes:e.getBytes(inputs[i][1]).length,receipt:gas,exec:Number(probes[2*i].out)-Number(probes[2*i+1].out)})
  })
 }
+console.log('Cold execution',samples.reduce((a,b)=>a+b.exec,0)/samples.length)
 console.log(fork,samples[0],samples.reduce((a,b)=>a+b.receipt,0)/samples.length)
 write('fast/logs/'+fork+'-generic.json',JSON.stringify({deploy:shared.receipts.map(x=>x.gas),samples},null,2))

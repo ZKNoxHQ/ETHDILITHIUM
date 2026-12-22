@@ -1,5 +1,7 @@
 # Key-specific ML-DSA-65
 
+For the other parameter sets see [DFX44 and DFX87](levels/README.md).
+
 DFX reuses the DF row programs and registers their root in slot zero. It embeds the forward and inverse kernels in the implementation and keeps a separate terminal kernel and SHAKE helper. The runtime occupies 24,417 of the 24,576 bytes allowed by EIP-170. Production sources under the repository root are unchanged.
 
 Run `python3 bench/key-specific/crossover.py` from the repository root to verify the crossover counts from the committed receipts without rebuilding. [Gas results](fast/logs/crossover.txt) · [Precomposition](METHOD.md) · [Detailed profile in French](DETAILS.fr.md)
