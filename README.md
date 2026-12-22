@@ -48,6 +48,27 @@ Expanded public keys are supplied through calldata. No per-key storage or cache 
 
 [V23 benchmarks](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/742604e45d4e9a39e958f25e248a9d227130c10e/verity/V23.md) · [V22 benchmarks](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/6823afd8ba4dd491bc32a40e3add1b7988ed9784/verity/V22.md) · [Reproduce results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/742604e45d4e9a39e958f25e248a9d227130c10e/bench/mldsa/README.md) · [Lean proofs](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/742604e45d4e9a39e958f25e248a9d227130c10e/formal/README.md)
 
+### Key-specific ML-DSA-65 (DFX)
+
+The experimental [key-specific branch](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/perf/mldsa65-key-specific) compiles each public key into six contracts, one per matrix row. The verifier uses the registered key and accepts an empty key argument. This reduces calldata from 41,604 to 3,492 bytes per verification.
+
+With both shared verifiers deployed, DFX recovers its key deployment cost after **31 transactions on Osaka** or **82 on Bogota** compared with V22. Both implementations verified the same 100 signed 32-byte digests through a cold ERC-1967 proxy.
+
+| Mean gas cost | Osaka | Bogota (Hegotá benchmark) |
+|:---|---:|---:|
+| Deploy six contracts per key | 23,642,276 | 170,675,014 |
+| DFX cold execution | 517,423 | 521,123 |
+| V22 full transaction | 1,364,881 | 2,677,656 |
+| DFX full transaction | 592,228 | 589,928 |
+| Saved per transaction | 772,653 | 2,087,728 |
+| **Transactions per key to break even** | **31** | **82** |
+
+Divide the extra setup gas by the gas saved per standalone transaction and round up. The calculation uses unrounded mean receipts including the calldata floor, assumes a constant gas price and excludes proxy deployment and the key pointer write. The Hegotá benchmark uses the Bogota rules in Geth `b3564aed`.
+
+If both implementations start from scratch with one key, including shared deployment costs gives **31 transactions on Osaka and 81 on Bogota**. Against KF, which already stores the key in three data contracts, DFX recovers the additional per-key cost after **860 and 6,091 transactions**, respectively, with shared contracts in place.
+
+[Implementation and replay instructions](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/30c064d8ecabde71b96c3dcbe555fef24c8b8c01/bench/key-specific/README.md) · [Break-even calculation](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/30c064d8ecabde71b96c3dcbe555fef24c8b8c01/bench/key-specific/crossover.py) · [Measured results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/30c064d8ecabde71b96c3dcbe555fef24c8b8c01/bench/key-specific/fast/logs/crossover.txt)
+
 ## EXAMPLE 
 An example of key generation, signature and verification in python is provided in the directory `pythonref/`.
 It is also possible to verify a signature on-chain on Sepolia Testnet. See [here](pythonref/README.md#example) for more details.
