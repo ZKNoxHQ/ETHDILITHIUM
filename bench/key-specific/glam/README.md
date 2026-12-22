@@ -150,4 +150,4 @@ cargo build --release --manifest-path glam/ksbench/Cargo.toml
 bash glam/run.sh
 ```
 
-`run.sh` writes one log per configuration in `glam/logs` and [results.py](results.py) prints the tables above and `logs/summary.csv`.
+`run.sh` writes one log per configuration in `glam/logs`. [results.py](results.py) prints the tables above, `logs/summary.csv` and the key-specific tables of the root README, which it computes from the committed generic receipts.

@@ -120,3 +120,57 @@ for layout, shared_runs, row_runs in (
     shared = max(max(deploys(r)) for r in shared_runs)
     row = max(max(deploys(r)) for r in row_runs)
     print(f'| Bogota | {layout} | {shared:,} | {row:,} |')
+
+# Key-specific tables of the root README: the layout of this branch for each
+# fork (Osaka: DFX65, X44, X87; Bogota: G) against the generic verifier, with
+# the committed generic receipts and the committed DFX per-key costs (X keeps
+# the DFX rows). G per-key costs are the harness means above.
+import json
+from math import ceil
+KS = Path(__file__).resolve().parents[1]
+levels = {(r['level'], r['fork']): r for r in csv.DictReader(open(KS / 'levels/logs/summary.csv'))}
+
+
+def generic(level, fork):
+    if level == 65:
+        s = json.loads((KS / f'fast/logs/{fork}-generic.json').read_text())['samples']
+        assert len(s) == 100
+        return sum(x['exec'] for x in s) / 100, sum(x['receipt'] for x in s) / 100
+    r = levels[(str(level), fork)]
+    return float(r['generic_exec']), float(r['generic_tx'])
+
+
+def dfx_key(level, fork):
+    if level == 65:
+        rows = list(csv.DictReader(open(KS / f'fast/logs/{fork}.csv')))
+        assert len(rows) == 100
+        return sum(float(r['Dinstall']) for r in rows) / 100
+    return float(levels[(str(level), fork)]['key'])
+
+
+table1, table2 = [], []
+for fork in ('Osaka', 'Bogota'):
+    for level in (44, 65, 87):
+        layout = 'G' if fork == 'Bogota' else ('DFX' if level == 65 else 'X')
+        run = {'G': f'g{level}-bogota', 'X': f'x{level}-osaka', 'DFX': f'dfx{level}-osaka'}[layout]
+        v = parse(run)[1]['valid']
+        g_exec, g_tx = generic(level, fork)
+        if layout == 'G':
+            creations = deploys(f'rows{level}g-bogota')
+            key, contracts = sum(creations) / 100, len(creations) // 100
+        else:
+            key, contracts = dfx_key(level, fork), {44: 4, 65: 6, 87: 8}[level]
+        shared = sum(deploys(run))
+        saved = g_tx - v['receipt']
+        table1.append(f'| {level} | {fork} | {layout} | {g_exec:,.0f} | **{v["mean"]:,.0f}** | {g_tx:,.0f} | {v["receipt"]:,.0f} | {saved:,.0f} |')
+        table2.append(f'| {level} | {fork} | {layout} | {contracts} | {key:,.0f} | {key + shared:,.0f} | **{ceil(key / saved)} tx** |')
+print()
+print('Root README')
+print()
+print('| Level | Fork | Layout | Generic execution | Key-specific execution | Generic tx | Key-specific tx | Gas saved per tx |')
+print('|:---|:---|:---|---:|---:|---:|---:|---:|')
+print('\n'.join(table1))
+print()
+print('| Level | Fork | Layout | Contracts per key | Gas per key | Gas including shared deployment | Break-even with shared contracts in place |')
+print('|:---|:---|:---|---:|---:|---:|---:|')
+print('\n'.join(table2))

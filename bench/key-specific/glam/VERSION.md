@@ -1,5 +1,13 @@
 # glam changelog
 
+## 1.0.2 (2026-12-22)
+
+Documented
+
+* Root README: the key-specific section reports the layout of this branch for each fork (DFX65, X44 and X87 on Osaka, G in the Bogota profile) against the generic verifier. Break-even with shared contracts in place: 46, 31 and 24 transactions on Osaka, 96, 81 and 70 in the Bogota profile.
+* `bench/key-specific/README.md` and `levels/README.md` point to glam.
+* `results.py` prints the root README tables from the committed generic receipts and DFX key costs.
+
 ## 1.0.1 (2026-12-22)
 
 Documented
