@@ -1097,3 +1097,47 @@ matriciels : 1 242, 244 et 60 octets. ETHDilithium garde l'ancien décodeur du
 44, inchangé depuis `7cf3811` et sorti du harnais oracle, qui teste le
 décodeur du 44 NIST.
 
+## ADR-019 — Clé en format de transport devant les vérifieurs, choisi à chaque transaction
+
+**Contexte**
+
+Glamsterdam, dont Hegotá hérite les prix, porte le plancher du calldata à 64 gas par octet (EIP-7976) et le dépôt de code à 1 530 gas par octet (EIP-8037). Rejouées sous ces règles, les 300 transactions de vérification des vérifieurs V23 paient toutes le plancher : 1 538 968, 2 677 656 et 4 653 976 gas aux niveaux 44, 65 et 87, environ le double des reçus d'aujourd'hui. La clé étendue occupe 89 à 93 % du calldata, et le plancher laisse au moins 48 gas d'exécution par octet déjà payés.
+
+La clé étendue dépense 32 bits par coefficient de 23 bits et transporte la matrice que FIPS 204 tire de 32 octets. ADR-007 avait retiré le stockage de la clé des vérifieurs, et les clés compilées dans le code sont traitées sur la branche `keyspecific2`.
+
+**Décision**
+
+Un contrat frontal sans état, `ZKNOX_mldsa_wire`, devant les trois vérifieurs. Il reconstruit la clé étendue en mémoire à partir d'une clé de transport, appelle le vérifieur du niveau et rend deux mots : la valeur magique d'`ISigVerifier.verify` et keccak256 de la clé étendue.
+
+- La clé de transport est `mode | masque | [rho] | tr | t1 | A`. Le mode donne le niveau et la forme de t1. Le masque dit, pour chaque polynôme de la matrice, s'il est fourni en entier ou commencé par RejNTTPoly.
+- Un polynôme fourni est 32 mots de huit champs de 23 bits. Un polynôme commencé par RejNTTPoly porte un octet b ≥ 1, puis les mots que les b premiers blocs SHAKE128 ne remplissent pas. Un bloc sans rejet remplit sept mots et retire 161 octets, pour 22 458 gas d'exécution. Le cinquième bloc d'un polynôme n'a plus que quatre mots à remplir : l'encodeur s'arrête à quatre blocs par polynôme et commence par les polynômes dont les quatre premiers blocs ne rejettent rien.
+- t1 voyage sous la forme à 10 bits de la clé FIPS et est transformé en chaîne (416 octets de moins par polynôme, 23 300 à 23 500 gas), ou déjà transformé, en champs de 23 bits.
+- Le transport se choisit à chaque transaction. L'engagement du compte porte sur la clé étendue, que tous les transports redonnent.
+- Un seul déploiement sert les trois niveaux. SHAKE128 passe par l'entrée brute du helper Keccak-f[1600] de chaque vérifieur, lu par `f1600Helper()`. Un appel qui échoue ou ne rend pas 800 octets arrête la vérification.
+- La transformée de t1 est le texte de `nttFwMontPackedDotTb` dont `pythonref/ntt_mont/gen_wire_ntt.py` réécrit les deux bouts : elle lit quatre coefficients de 10 bits dans le calldata par multiplication et écrit les mots de la clé étendue. Elle garde les 2 560 premiers octets de la table.
+- La longueur d'une clé dépend de ce que ses blocs acceptent. Le frontal contrôle que la clé finit exactement avec son dernier polynôme. Les bits réservés du mode, un bit de masque au-delà de k·l et un compte de zéro bloc sont refusés.
+
+Retirés depuis la première version de cet ADR (zip 1.0.0, jamais poussé) :
+- le polynôme dérivé en entier, remplacé par le compte de blocs ;
+- la clé de 20 octets qui désignait un compte dont le code contenait la clé, et les formes à mots étendus qui l'accompagnaient. Le frontal n'utilise plus EXTCODECOPY.
+
+Écartés :
+- lire une clé à 23 bits dans les noyaux des vérifieurs : nouveau format de clé, donc nouveaux engagements dans les comptes, trois codehash à changer et les noyaux émis par le backend Lean à reprendre ;
+- tirer toute la matrice de rho et ne transporter que la clé FIPS : 80 à 280 permutations à 21 742 gas, bien au-delà de ce que le plancher laisse libre ;
+- les blobs : l'EVM ne lit pas un blob, et le précompilé d'évaluation coûte 50 000 gas par élément de champ ;
+- l'opcode KECCAK256 comme générateur de la matrice : ce ne serait plus la clé de FIPS 204 ;
+- la permutation recopiée dans le frontal : quelques centaines de gas par bloc pour 17 ko de code en plus ;
+- une fonction Yul par mot de 23 bits : solc ne l'insère pas en ligne, environ 7 300 gas de plus au niveau 65 ;
+- un frontal par niveau : trois dépôts de code au lieu d'un.
+
+**Conséquences**
+
+- Sur 100 clés par niveau sous les règles de Glamsterdam, le meilleur transport est `t10b4` au 44, `t10b16` au 65 et `t10b37` au 87 : 982 073, 1 617 237 et 2 751 384 gas, soit 36,2 %, 39,6 % et 40,9 % de moins que V23, et 4,0 %, 4,2 % et 3,5 % de moins que la première version. Sous les règles d'aujourd'hui : 11,0 % de moins au 65 (`t23b0`), 14,7 % au 87 (`t10b0`), et V23 reste le moins cher au 44.
+- Les niveaux 44 et 65 sont à quelques centaines de gas du plancher : 161 et 445 gas au-dessus en moyenne, 679 et 1 138 au plus. Le niveau 87 est au plancher pour ses 100 clés.
+- Le frontal ajoute de l'exécution : 76 500, 134 532 et 238 647 gas pour `t23b0` par rapport à V23 en direct. Un reçu au plancher ne la montre pas. Une transaction qui exécute davantage par ailleurs doit dériver moins de blocs : par un proxy ERC-1967, un bloc de moins aux niveaux 65 et 87. Au-delà d'environ 0,71, 1,48 et 2,78 millions de gas de charge utile, la clé étendue de V23 redevient le calldata le moins cher.
+- Face à une clé compilée dans le code (branche `keyspecific2`, chiffres du README de main à `37b6312`, par un proxy ERC-1967) : sous les règles de Glamsterdam la clé de transport ramène la transaction générique à 990 417, 1 627 032 et 2 761 624 gas, contre 466 621, 547 637 et 724 691 pour la clé compilée. Le dépôt par clé, 80 à 212 millions de gas, se rembourse en 154, 127 et 105 transactions, contre 75, 65 et 55 face à la clé étendue.
+- Un compte a deux intégrations. Il compare le second mot de retour à son engagement sur la clé étendue, et le transport reste libre. Ou il prend le frontal comme `ISigVerifier` et engage la clé de transport qu'il passe, sans changement de son code : le transport est alors fixé jusqu'au prochain `setKey`.
+- Le frontal ne contrôle pas que les champs fournis sont sous q. Comme les vérifieurs, il ne fait confiance à une clé qu'à hauteur de l'engagement de l'appelant.
+- Les vérifieurs V23 ne changent pas : mêmes codehash, même ABI, même clé étendue. Le frontal pèse 14 834 octets.
+- Dans une transaction à frames d'EIP-8141, un vérifieur de contrat s'exécute en contexte pur : un seul contrat, aucun appel hors précompilés. Ni les vérifieurs V23 ni le frontal n'y tournent tels quels, et le mempool public n'admet que les vérifieurs du protocole.
+- Le frontal n'a pas de modèle Lean. Ses garanties sont différentielles : outillage JS, expanseur Python indépendant, flux SHAKE128 fabriqués, campagne de 61 mutations.

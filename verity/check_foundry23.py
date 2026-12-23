@@ -37,8 +37,16 @@ if __name__ == "__main__":
     reference = cases(root / "resultsV22/extras/forge.log")
     assert len(reference) == 313
     paths = [Path(p) for p in sys.argv[1:]]
+    known = {suite for suite, _ in reference}
     for log in paths or [archived / "forge.log", archived / "forge-lite.log"]:
         actual = cases(log)
+        # Suites added after V23 are counted apart. A suite of the reference
+        # must still hold exactly its cases.
+        added = Counter({case: n for case, n in actual.items() if case[0] not in known})
+        actual -= added
+        if added:
+            print(f"{log.name}: {len(added)} more cases in {len({suite for suite, _ in added})} suites "
+                  "added after V23")
         assert reference == actual, (log, reference - actual, actual - reference)
         assert "SHAKE256 lengths 1404 x 14 helpers, raw states 64" in log.read_text()
     if not paths:

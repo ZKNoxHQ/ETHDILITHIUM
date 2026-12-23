@@ -55,6 +55,8 @@ Mean cold execution gas for 100 signed 32-byte digests with `verify(bytes,bytes3
 
 See [the reproduction commands](bench/mldsa/README.md) for paired execution and receipt measurements. `make bench` measures a Solidity caller and individual test inputs.
 
+Under the Glamsterdam gas schedule a standalone verification pays the calldata floor: 1,538,968, 2,677,656 and 4,653,976 gas at levels 44, 65 and 87. The [V25 report](verity/V25.md) measures whole transactions and a front end, [ZKNOX_mldsa_wire](src/ZKNOX_mldsa_wire.sol), that carries the key in fewer bytes: 982,073, 1,617,237 and 2,751,384 gas.
+
 |NTT kernel (256 coefficients) | Gas cost|
 |-|-|
 |nttFw / nttInv, one coefficient per word, mulmod|181,666 / 215,127|

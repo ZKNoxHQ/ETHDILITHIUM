@@ -1,0 +1,4 @@
+case,gas,floor,standard_side
+"frame transfer, leanSPHINCS verifier (6,772-byte signature)",344552,344552,154709
+"type-2 call of an EIP-8051 precompile, ML-DSA-65 (5293 bytes)",353752,353752,116688
+"type-2 call of an EIP-8051 precompile, ML-DSA-87 (7251 bytes)",479064,479064,158016

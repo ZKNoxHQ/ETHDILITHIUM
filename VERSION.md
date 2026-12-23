@@ -1,6 +1,20 @@
 # VERSION.md — changelog
 
-## [unreleased] — 2026-12-20 — Verity V23 pour ML-DSA-44 et ML-DSA-87
+## [unreleased] — 2026-12-23 — Transaction complète sous les règles d'Hegotá et clé en format de transport (V25)
+
+Sous le barème de gas de Glamsterdam, dont Hegotá hérite, une transaction qui vérifie une signature avec les vérifieurs V23 coûte 1 538 968 gas au niveau 44, 2 677 656 au 65 et 4 653 976 au 87, environ le double d'aujourd'hui. Les 300 transactions mesurées paient le plancher de calldata d'EIP-7976 : le gas d'exécution ne paraît plus dans le reçu.
+
+`src/ZKNOX_mldsa_wire.sol` est un contrat frontal sans état, déployé une fois pour les trois niveaux. Il reçoit la clé dans un format de transport, reconstruit la clé étendue en mémoire, appelle le vérifieur et rend le verdict avec keccak256 de la clé étendue. L'engagement qu'un compte détient déjà sur sa clé étendue reste valable. La clé de transport porte des champs de 23 bits et le t1 à 10 bits de la clé FIPS, transformé en chaîne. Elle laisse à RejNTTPoly autant de blocs SHAKE128 de la matrice que la transaction peut en payer sous son plancher.
+
+Sur 100 clés par niveau, le meilleur transport dérive 4, 16 et 37 blocs et donne 982 073, 1 617 237 et 2 751 384 gas, soit 36,2 %, 39,6 % et 40,9 % de moins que V23. Sous les règles d'aujourd'hui le transport gagne 11,0 % au niveau 65 et 14,7 % au 87, et rien au 44.
+
+Cette entrée décrit la deuxième version de V25 (zip 2.1.0), qui remplace la première, jamais poussée. La matrice se dérive maintenant bloc par bloc, là où la première version dérivait des polynômes entiers. Le frontal lit ses champs dans le calldata et sa transformée de t1 est générée par `pythonref/ntt_mont/gen_wire_ntt.py`. Les reçus baissent de 4,0 %, 4,2 % et 3,5 % par rapport à la première version. Le pointeur vers une clé stockée dans le code d'un compte et les formes à mots étendus sont retirés : les clés lues dans le code relèvent de la branche `keyspecific2`.
+
+Par un proxy ERC-1967, la clé de transport donne 990 417, 1 627 032 et 2 761 624 gas sous les règles de Glamsterdam. Face aux chiffres key-specific du README de main à `37b6312`, le dépôt d'une clé compilée dans le code se rembourse alors en 154, 127 et 105 transactions, contre 75, 65 et 55 face à la clé étendue.
+
+Aucun contrat de V23 ne change. `bench/mldsa/tx` rejoue les transactions dans revm 43 et contrôle chaque reçu contre les formules des EIP. `test/mldsa_wire.t.sol` ajoute 54 tests, et `verity/check_foundry23.py` compte à part les suites ajoutées après V23. Le [rapport V25](verity/V25.md) donne les mesures, le modèle des transactions à frames d'EIP-8141 et les limites. Les numéros V24 et ADR-018 restent ceux de l'étude du plancher d'exécution du niveau 65.
+
+## [742604e] — 2026-12-20 — Verity V23 pour ML-DSA-44 et ML-DSA-87
 
 Le backend Lean réutilise les registres de pile pendant la transformée inverse. Le décodage des réponses et les contrôles des indices courts passent par des séquences EVM spécialisées. Les contrats du niveau 65 restent inchangés.
 

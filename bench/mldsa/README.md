@@ -2,6 +2,10 @@
 
 All three parameter sets fuse hint decoding, response decoding, norm checks and the forward NTT into one stateless kernel per level. A separate matrix kernel computes the row product, inverse NTT and high bits. Both addresses are immutable. Keys and signatures keep their existing wire format. No per-key installation is required.
 
+## Measuring whole transactions (V25)
+
+The [V25 report](../../verity/V25.md) covers the receipt of a complete transaction under the Osaka and Glamsterdam gas rules, the wire format of the key and the EIP-8141 model. [tx/README.md](tx/README.md) describes the harness and its commands. Run `bash verity/testV25.sh` from the repository root.
+
 ## Measuring V23 on ML-DSA-44 and ML-DSA-87
 
 The [V23 report](../../verity/V23.md) separates cold call execution, transaction receipts and the minimum gas limit required at the proxy. The scripts use `referenceV22/src` from the ZIP or commit `6823afd` from a checkout. Run these commands at the repository root with the V20 dependencies.
