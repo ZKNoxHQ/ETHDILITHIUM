@@ -34,7 +34,7 @@ Consequences. 1,767.74 and 1,243.68 gas saved per verification, 694 and 635 byte
 
 ## ADR-KSG-004: Osaka 65 unchanged
 
-Status: accepted (2026-12-22).
+Status: accepted (2026-12-22), superseded on 2026-12-23. ADR-KST-006 of [tail](../tail/DECISIONS.md) reaches eight accounts with the last row in fragments. ADR-KSQ-001 of [slab](../slab/DECISIONS.md) reaches seven with a key of four slab contracts.
 
 Context. The shared DFX65 code (64,766 bytes) needs three accounts and its rows and directory (109,838 bytes) need five, so the floor is eight accounts against nine today.
 

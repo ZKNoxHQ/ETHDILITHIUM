@@ -37,6 +37,12 @@ adds ten bits on the first round and subtracts six on each of the 23
 remaining rounds. The net rotation of -128 bits preserves the layout.
 Use python3 pythonref/gen_f1600_65.py to reproduce test/f1600_65.hex.
 Add --init to reproduce the compressed deployment image test/f1600_65_init.hex.
+
+build(base) with base > 0 emits the variant linked into single-contract
+runtimes (bench/key-specific/tail): a SHAKE256 input starts at calldata
+offset `base`, behind a route marker word, and the raw permutation has its
+own entry (label RAW) instead of the 800-byte size test. That variant is
+not compared with the Lean sponge object; base 0 is unchanged.
 """
 import sys
 
@@ -44,6 +50,12 @@ from gen_f1600_170 import (
     Emitter as Base, K8, K16, K32, M02, M64, PAIR, RC, REP,
     W256, packed,
 )
+
+
+# Calldata offset of a SHAKE256 input. Set by build() for the marker variant.
+CD = 0
+# Label fixups of the last build(), for relocation by a linker.
+FIXUPS = []
 
 
 def load_grev(e, addr):
@@ -65,6 +77,7 @@ def load_grev(e, addr):
 def read_grev(e, offset):
     # For complete fixed length blocks, read both shifted windows
     # directly from calldata. The byte outside either end is masked.
+    offset += CD
     if offset == 0:
         e.push(0)
         e.op(0x35, 0)
@@ -380,7 +393,7 @@ def fresh(e, n, direct=False):
             # The last two message bytes and the delimiter form lane 12
             # in A. Replication by 0x10001 exposes the two middle bytes
             # in reversed order at bits 160..175.
-            e.push(96)
+            e.push(96 + CD)
             e.op(0x35, 0)
             e.shr(240)
             e.mul(0x10001 << 152)
@@ -400,6 +413,20 @@ def fresh(e, n, direct=False):
             first = False
         if first:
             e.push(0)
+
+
+def copy_input(e):
+    """CALLDATACOPY of a whole short input to the scratch block."""
+    if CD:
+        e.push(CD)
+        e.op(0x36, 1)
+        e.op(0x03, -1)
+        e.push(CD)
+    else:
+        e.op(0x36, 1)
+        e.push(0)
+    e.push(SCR)
+    e.op(0x37, -3)
 
 
 def link_sponge(emitter, obj):
@@ -444,7 +471,16 @@ def link_sponge(emitter, obj):
     return bytes(linked)
 
 
-def build():
+def build(base=0):
+    global CD
+    CD = base
+    try:
+        return _build()
+    finally:
+        CD = 0
+
+
+def _build():
     e = Packed()
     e.initialize()
     # The unaligned theta load at 48 sees the sentinel as bit 127.
@@ -455,12 +491,14 @@ def build():
     e.op(0x53, -2)
     # The common ML-DSA-65 path hashes a 48-byte
     # challenge, a 98-byte transcript and an 832-byte commitment.
-    e.push(98)
+    if CD:
+        e.labels["INIT_END"] = len(e.code)
+    e.push(98 + CD)
     e.op(0x36, 1)
     e.op(0x14, -1)
     e.jumpi("SHORT98")
     # x = calldatasize - 832 has only bit 8 allowed.
-    e.push(832)
+    e.push(832 + CD)
     e.op(0x36, 1)
     e.op(0x03, -1)
     e.push(W256 ^ 256)
@@ -468,22 +506,29 @@ def build():
     e.op(0x15, 0)
     e.jumpi("FIRST")
     for size, name in ((48, "SHORT48"), (64, "FRESH64"), (32, "FRESH32")):
-        e.push(size)
+        e.push(size + CD)
         e.op(0x36, 1)
         e.op(0x14, -1)
         e.jumpi(name)
     # Single-block inputs with room for the delimiter in the first
     # thirteen lanes start from the zero state. Build the first seven
     # words directly, skipping the initial zero pushes, swaps and XORs.
-    e.push(104)
+    e.push(104 + CD)
     e.op(0x36, 1)
     e.op(0x10, -1)
     e.jumpi("FRESH")
-    # An 800-byte message selects the raw permutation of 25 clean lanes.
-    e.op(0x36, 1)
-    e.push(800)
-    e.op(0x03, -1)
-    e.jumpi("SPONGE")
+    if CD:
+        # Marked inputs are always hashed. The raw permutation of 25 clean
+        # lanes, unmarked, enters at RAW after the same register prefix.
+        e.jump("SPONGE")
+        e.h = e.base
+        e.label("RAW")
+    else:
+        # An 800-byte message selects the raw permutation of 25 clean lanes.
+        e.op(0x36, 1)
+        e.push(800)
+        e.op(0x03, -1)
+        e.jumpi("SPONGE")
     # Reserve G's stack slot for the mask while converting the
     # other words. Convert G last, then put it back in its own slot.
     e.push_label("RAW_RETURN")
@@ -510,12 +555,13 @@ def build():
 
     e.h = e.base - 1
     e.label("SPONGE")
-    e.push(136)
+    e.push(136 + CD)
     e.op(0x36, 1)
     e.op(0x10, -1)
     e.jumpi("MEDIUM")
     e.push_label("CONTINUE")
-    e.push(136)
+    # The loop offset is a calldata offset.
+    e.push(136 + CD)
     e.store(OFF_SLOT)
     e.jump("COPY_FIRST")
     e.h = e.base - 1
@@ -523,13 +569,10 @@ def build():
     e.push_label("OUTPUT")
     # At lengths 104..135 the delimiter and final bit fit in the
     # last rate window. They may occupy the same byte.
-    e.op(0x36, 1)
-    e.push(0)
-    e.push(SCR)
-    e.op(0x37, -3)
+    copy_input(e)
     e.push(0x1F)
     e.op(0x36, 1)
-    e.push(SCR)
+    e.push(SCR - CD)
     e.op(0x01, -1)
     e.op(0x53, -2)
     e.load(SCR + 104)
@@ -705,7 +748,12 @@ def build():
     pack_sponge(e, 3, 0)
     e.push(56)
     e.push(136)
-    e.op(0x36, 1)
+    if CD:
+        e.push(CD)
+        e.op(0x36, 1)
+        e.op(0x03, -1)
+    else:
+        e.op(0x36, 1)
     e.op(0x06, -1)
     e.op(0x10, -1)
     e.jumpi("R0")
@@ -715,16 +763,13 @@ def build():
     e.push_label("OUTPUT")
     # Fresh memory is zero above the sentinel, including the rest of
     # the partial rate block. OFF_SLOT is already zero.
-    e.op(0x36, 1)
-    e.push(0)
-    e.push(SCR)
-    e.op(0x37, -3)
+    copy_input(e)
     e.push(0x1F)
     e.op(0x36, 1)
-    e.push(SCR)
+    e.push(SCR - CD)
     e.op(0x01, -1)
     e.op(0x53, -2)
-    e.push(56)
+    e.push(56 + CD)
     e.op(0x36, 1)
     e.op(0x10, -1)
     e.jumpi("FRESH7")
@@ -747,7 +792,7 @@ def build():
     e.h = e.base
     e.label("COPY_FIRST")
     e.push(136)
-    e.push(0)
+    e.push(CD)
     e.push(SCR)
     e.op(0x37, -3)
     e.label("FIRST_FULL")
@@ -872,9 +917,12 @@ def build():
     e.jump("R0")
     e.patch()
     pos, = (pos for pos, name in e.fixups if name == "TAIL16")
-    origin = e.labels["TAIL16"] - 832
-    assert origin + 1088 == e.labels["BLOCK6"]
+    origin = e.labels["TAIL16"] - 832 - CD
+    assert origin + 1088 + CD == e.labels["BLOCK6"]
     e.code[pos:pos+2] = origin.to_bytes(2, "big")
+    FIXUPS[:] = e.fixups
+    if CD:
+        return bytes(e.code), e.labels
     return link_sponge(e, directory/"sponge65.obj"), e.labels
 
 

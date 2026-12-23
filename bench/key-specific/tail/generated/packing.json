@@ -1,0 +1,115 @@
+{
+ "X65": {
+  "template": "row65.json",
+  "per": 1,
+  "contracts": 5,
+  "rows": 6,
+  "prologue": "612e83361161413157",
+  "fragments": [
+   {
+    "contract": 1,
+    "template": "row65_34_64.json",
+    "size": 7841
+   },
+   {
+    "contract": 2,
+    "template": "row65_4_34.json",
+    "size": 7841
+   },
+   {
+    "contract": 3,
+    "template": "row65_0_4.json",
+    "size": 1096
+   }
+  ],
+  "rows_end": 16680,
+  "root_size": 16872
+ },
+ "X44": {
+  "template": "row44.json",
+  "per": 1,
+  "contracts": 3,
+  "rows": 4,
+  "prologue": "612000361161390a57",
+  "fragments": [
+   {
+    "contract": 1,
+    "template": "row44_21_64.json",
+    "size": 9815
+   },
+   {
+    "contract": 2,
+    "template": "row44_0_21.json",
+    "size": 4790
+   }
+  ],
+  "rows_end": 14593,
+  "root_size": 14721
+ },
+ "X87": {
+  "template": "row87.json",
+  "per": 1,
+  "contracts": 7,
+  "rows": 8,
+  "prologue": "6140003611614f0a57",
+  "fragments": [
+   {
+    "contract": 1,
+    "template": "row87_51_64.json",
+    "size": 4119
+   },
+   {
+    "contract": 2,
+    "template": "row87_38_51.json",
+    "size": 4119
+   },
+   {
+    "contract": 3,
+    "template": "row87_25_38.json",
+    "size": 4119
+   },
+   {
+    "contract": 4,
+    "template": "row87_12_25.json",
+    "size": 4119
+   },
+   {
+    "contract": 5,
+    "template": "row87_0_12.json",
+    "size": 3794
+   }
+  ],
+  "rows_end": 20225,
+  "root_size": 20481
+ },
+ "G65": {
+  "template": "row65g.json",
+  "per": 3,
+  "contracts": 2,
+  "rows": 6,
+  "prologue": "613320360361412902600d0156",
+  "fragments": [],
+  "rows_end": 50056,
+  "root_size": 50152
+ },
+ "G44": {
+  "template": "row44g.json",
+  "per": 4,
+  "contracts": 1,
+  "rows": 4,
+  "prologue": "612000360361390b02600d0156",
+  "fragments": [],
+  "rows_end": 58425,
+  "root_size": 58489
+ },
+ "G87": {
+  "template": "row87.json",
+  "per": 3,
+  "contracts": 3,
+  "rows": 8,
+  "prologue": "6140003603614f0202600d0156",
+  "fragments": [],
+  "rows_end": 60691,
+  "root_size": 60819
+ }
+}

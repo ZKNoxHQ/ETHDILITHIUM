@@ -2,7 +2,7 @@
 
 [DFX44.sol](DFX44.sol) and [DFX87.sol](DFX87.sol) are experimental verifiers for an account that has already registered a key. The public ABI matches V23. As with DFX65, pass empty bytes as the first argument of both `verify` overloads. The account selects a trusted root through storage slot zero. Registration is external and `setKey` reverts. A generic caller that supplies the expanded key must change how it calls the verifier.
 
-Layouts that touch fewer accounts per verification, X on Osaka and G in the Bogota profile, are in [glam](../glam/README.md).
+Layouts that touch fewer accounts per verification, X on Osaka and G in the Bogota profile, are in [glam](../glam/README.md). [tail](../tail/README.md) continues them: 4,308 to 9,324 gas less per verification and 7.6 to 10.5 percent less per key.
 
 ## Cold verification
 

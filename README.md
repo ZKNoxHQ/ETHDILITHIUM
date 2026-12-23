@@ -80,6 +80,27 @@ Break-even is the ceiling of the key installation cost divided by the saving per
 
 For DFX65, the existing DF key programs can be reused. Against KF, which already stores the key in three data contracts, DFX takes 860 transactions on Osaka and 6,091 on Bogota to recover the extra key cost.
 
+#### Tail layouts (proposed)
+
+[`bench/key-specific/tail`](bench/key-specific/tail/README.md) continues X and G. The code after the challenge transform runs in the host frame, the G terminal works in place, SHAKE256 inputs carry a marker word, the row constants are shorter and, on Osaka, the last row is cut in fragments behind the other rows. Arithmetic and ABI are unchanged. Keys are compiled again.
+
+For 65, [`bench/key-specific/slab`](bench/key-specific/slab/README.md) compiles the key another way inside the same layouts (DFQ65X2, DFQ65G2). A slab evaluates 16 quartets of coefficients for the six rows together and loads its inputs once: four key contracts on Osaka, two in the Bogota profile, 13 percent less key code than the DFX rows. Its terminal and its row arithmetic differ from DFX.
+
+| Level | Fork | Layout | Key-specific execution | Tail layout | Execution | Saved | Gas per key | Tail gas per key | Break-even |
+|:---|:---|:---|---:|:---|---:|---:|---:|---:|---:|
+| 44 | Osaka | X | 437,492 | DFX44X2 | **433,184** | 4,308 | 14,106,377 | 12,631,504 | 46 → **41 tx** |
+| 65 | Osaka | DFX | 517,423 | DFX65X2 | **511,797** | 5,626 | 23,642,277 | 21,665,873 | 31 → **28 tx** |
+| 65 | Osaka | DFX | 517,423 | DFQ65X2 | **502,674** | 14,749 | 23,642,277 | 20,493,389 | 31 → **27 tx** |
+| 87 | Osaka | X | 681,665 | DFX87X2 | **675,545** | 6,120 | 37,772,506 | 34,888,239 | 24 → **23 tx** |
+| 44 | Bogota | G | 427,629 | DFX44G2 | **423,193** | 4,436 | 100,990,006 | 90,476,158 | 96 → **86 tx** |
+| 65 | Bogota | G | 505,567 | DFX65G2 | **499,026** | 6,541 | 169,706,765 | 155,074,164 | 81 → **74 tx** |
+| 65 | Bogota | G | 505,567 | DFQ65G2 | **494,054** | 11,513 | 169,706,765 | 147,250,061 | 81 → **70 tx** |
+| 87 | Bogota | G | 671,477 | DFX87G2 | **662,153** | 9,324 | 271,988,942 | 250,569,990 | 70 → **65 tx** |
+
+Same 100 keys and digests, same revm harness as G and X. Both gas-per-key columns are harness means; the Osaka figures of the table above are the committed one-key figures, a few gas lower. Not replayed with Geth. The linked runtimes have no audit and no Lean proof.
+
+[Tail layouts](bench/key-specific/tail/README.md) · [measurements](bench/key-specific/tail/logs/summary.csv) · [decisions](bench/key-specific/tail/DECISIONS.md) · [65 slabs](bench/key-specific/slab/README.md) · [slab measurements](bench/key-specific/slab/logs/summary.csv) · [slab decisions](bench/key-specific/slab/DECISIONS.md)
+
 [G and X layouts](bench/key-specific/glam/README.md) · [G and X measurements](bench/key-specific/glam/logs/summary.csv) · [44 and 87 implementation and replay](bench/key-specific/levels/README.md) · [44 and 87 measurements](bench/key-specific/levels/logs/summary.csv) · [65 implementation and replay](bench/key-specific/README.md) · [65 break-even](bench/key-specific/fast/logs/crossover.txt)
 
 ## EXAMPLE 

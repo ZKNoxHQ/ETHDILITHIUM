@@ -1,0 +1,1059 @@
+object "DFQ65X2_430" {
+    code {
+        {
+            /// @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..."
+            mstore(64, 288)
+            if callvalue() { revert(0, 0) }
+            let programSize := datasize("DFQ65X2_430")
+            let argSize := sub(codesize(), programSize)
+            let memoryDataOffset := allocate_memory(argSize)
+            codecopy(memoryDataOffset, programSize, argSize)
+            if slt(sub(add(memoryDataOffset, argSize), memoryDataOffset), 32)
+            {
+                revert(/** @src -1:-1:-1 */ 0, 0)
+            }
+            /// @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..."
+            let value := mload(memoryDataOffset)
+            if iszero(eq(value, and(value, sub(shl(160, 1), 1))))
+            {
+                revert(/** @src -1:-1:-1 */ 0, 0)
+            }
+            /// @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..."
+            constructor_DFQ65X2(value)
+            let _1 := mload(64)
+            let _2 := datasize("DFQ65X2_430_deployed")
+            codecopy(_1, dataoffset("DFQ65X2_430_deployed"), _2)
+            setimmutable(_1, "36", mload(128))
+            setimmutable(_1, "82", mload(160))
+            setimmutable(_1, "85", mload(192))
+            setimmutable(_1, "87", mload(224))
+            setimmutable(_1, "89", mload(256))
+            return(_1, _2)
+        }
+        function panic_error_0x41()
+        {
+            mstore(0, shl(224, 0x4e487b71))
+            mstore(4, 0x41)
+            revert(0, 0x24)
+        }
+        function allocate_memory_2122() -> memPtr
+        {
+            memPtr := mload(64)
+            let newFreePtr := add(memPtr, 4000)
+            if or(gt(newFreePtr, sub(shl(64, 1), 1)), lt(newFreePtr, memPtr)) { panic_error_0x41() }
+            mstore(64, newFreePtr)
+        }
+        function allocate_memory(size) -> memPtr
+        {
+            memPtr := mload(64)
+            let newFreePtr := add(memPtr, and(add(size, 31), not(31)))
+            if or(gt(newFreePtr, sub(shl(64, 1), 1)), lt(newFreePtr, memPtr)) { panic_error_0x41() }
+            mstore(64, newFreePtr)
+        }
+        /// @ast-id 223 @src 8:3710:5308  "constructor(address helper) {..."
+        function constructor_DFQ65X2(var_helper)
+        {
+            /// @src 8:3843:3864  "K_MATRIX_SIZE > 24576"
+            let expr := 0
+            /// @src 8:3843:3911  "K_MATRIX_SIZE > 24576 || K_JOIN_SIZE > 24576 || K_FRONT_SIZE > 24576"
+            let expr_1 := /** @src 8:3843:3864  "K_MATRIX_SIZE > 24576" */ 0
+            /// @src 8:3843:3911  "K_MATRIX_SIZE > 24576 || K_JOIN_SIZE > 24576 || K_FRONT_SIZE > 24576"
+            expr_1 := /** @src 8:3843:3864  "K_MATRIX_SIZE > 24576" */ 0
+            /// @src 8:3839:3931  "if (K_MATRIX_SIZE > 24576 || K_JOIN_SIZE > 24576 || K_FRONT_SIZE > 24576) revert BadLength()"
+            expr := /** @src 8:3843:3864  "K_MATRIX_SIZE > 24576" */ 0
+            /// @src 8:3963:3978  "helper.codehash"
+            let expr_2 := extcodehash(var_helper)
+            /// @src 8:4005:4070  "runtimeHash != F1600_CODEHASH && runtimeHash != PACKED_CODEHASH65"
+            let expr_3 := /** @src 8:4005:4034  "runtimeHash != F1600_CODEHASH" */ iszero(eq(expr_2, /** @src 8:1621:1687  "0xc81c32521076a8d972e911488f29316721043e88b33e02914caae8432b89c20b" */ 0xc81c32521076a8d972e911488f29316721043e88b33e02914caae8432b89c20b))
+            /// @src 8:4005:4070  "runtimeHash != F1600_CODEHASH && runtimeHash != PACKED_CODEHASH65"
+            if expr_3
+            {
+                expr_3 := /** @src 8:4038:4070  "runtimeHash != PACKED_CODEHASH65" */ iszero(eq(expr_2, /** @src 8:1934:2000  "0xd5ff9291ffbbe66c45ff6f7efc67c0f83a74a9f4d7d50c83d8b2583d7eda62c0" */ 0xd5ff9291ffbbe66c45ff6f7efc67c0f83a74a9f4d7d50c83d8b2583d7eda62c0))
+            }
+            /// @src 8:4005:4107  "runtimeHash != F1600_CODEHASH && runtimeHash != PACKED_CODEHASH65 && runtimeHash != ROTATED_CODEHASH65"
+            let expr_4 := expr_3
+            if expr_3
+            {
+                expr_4 := /** @src 8:4074:4107  "runtimeHash != ROTATED_CODEHASH65" */ iszero(eq(expr_2, /** @src 8:2052:2118  "0x06761ae3e9735f6f5975a80c0660d47b5c924fc0a92d922c2d23d0c8c048050b" */ 0x06761ae3e9735f6f5975a80c0660d47b5c924fc0a92d922c2d23d0c8c048050b))
+            }
+            /// @src 8:4005:4155  "runtimeHash != F1600_CODEHASH && runtimeHash != PACKED_CODEHASH65 && runtimeHash != ROTATED_CODEHASH65..."
+            let expr_5 := expr_4
+            if expr_4
+            {
+                expr_5 := /** @src 8:4127:4155  "runtimeHash != V8_CODEHASH65" */ iszero(eq(expr_2, /** @src 8:2165:2231  "0x6ddf2ced9f45c4a38cc8f93e8a7c3c013e94a45b62c2c3896c7f269bb692b7dd" */ 0x6ddf2ced9f45c4a38cc8f93e8a7c3c013e94a45b62c2c3896c7f269bb692b7dd))
+            }
+            /// @src 8:4005:4187  "runtimeHash != F1600_CODEHASH && runtimeHash != PACKED_CODEHASH65 && runtimeHash != ROTATED_CODEHASH65..."
+            let expr_6 := expr_5
+            if expr_5
+            {
+                expr_6 := /** @src 8:4159:4187  "runtimeHash != V9_CODEHASH65" */ iszero(eq(expr_2, /** @src 8:2278:2344  "0xb1b189d5daa3c09b526ca35ff5d782eed073108138a0c6188a3ebb89f47b23f9" */ 0xb1b189d5daa3c09b526ca35ff5d782eed073108138a0c6188a3ebb89f47b23f9))
+            }
+            /// @src 8:4005:4220  "runtimeHash != F1600_CODEHASH && runtimeHash != PACKED_CODEHASH65 && runtimeHash != ROTATED_CODEHASH65..."
+            let expr_7 := expr_6
+            if expr_6
+            {
+                expr_7 := /** @src 8:4191:4220  "runtimeHash != V10_CODEHASH65" */ iszero(eq(expr_2, /** @src 8:2392:2458  "0x3e87716e13b86e854910646d73f45764704a412f184c5ed1c6156da2b0cf140e" */ 0x3e87716e13b86e854910646d73f45764704a412f184c5ed1c6156da2b0cf140e))
+            }
+            /// @src 8:4005:4269  "runtimeHash != F1600_CODEHASH && runtimeHash != PACKED_CODEHASH65 && runtimeHash != ROTATED_CODEHASH65..."
+            let expr_8 := expr_7
+            if expr_7
+            {
+                expr_8 := /** @src 8:4240:4269  "runtimeHash != V11_CODEHASH65" */ iszero(eq(expr_2, /** @src 8:2506:2572  "0x3887c9b449193b5816638742deb138713fa49577974539fbcc9277daf9bd7722" */ 0x3887c9b449193b5816638742deb138713fa49577974539fbcc9277daf9bd7722))
+            }
+            /// @src 8:4005:4302  "runtimeHash != F1600_CODEHASH && runtimeHash != PACKED_CODEHASH65 && runtimeHash != ROTATED_CODEHASH65..."
+            let expr_9 := expr_8
+            if expr_8
+            {
+                expr_9 := /** @src 8:4273:4302  "runtimeHash != V12_CODEHASH65" */ iszero(eq(expr_2, /** @src 8:2620:2686  "0x0ed45f823cd9a23087461dca35288173381ed0b62915045407264162a732ed72" */ 0x0ed45f823cd9a23087461dca35288173381ed0b62915045407264162a732ed72))
+            }
+            /// @src 8:4005:4335  "runtimeHash != F1600_CODEHASH && runtimeHash != PACKED_CODEHASH65 && runtimeHash != ROTATED_CODEHASH65..."
+            let expr_10 := expr_9
+            if expr_9
+            {
+                expr_10 := /** @src 8:4306:4335  "runtimeHash != V15_CODEHASH65" */ iszero(eq(expr_2, /** @src 8:2734:2800  "0x03440886b64c40b07f7984f9a69ffefaf038104d2007f2480f372b38a58d9e3c" */ 0x03440886b64c40b07f7984f9a69ffefaf038104d2007f2480f372b38a58d9e3c))
+            }
+            /// @src 8:4005:4384  "runtimeHash != F1600_CODEHASH && runtimeHash != PACKED_CODEHASH65 && runtimeHash != ROTATED_CODEHASH65..."
+            let expr_11 := expr_10
+            if expr_10
+            {
+                expr_11 := /** @src 8:4355:4384  "runtimeHash != V16_CODEHASH65" */ iszero(eq(expr_2, /** @src 8:2848:2914  "0x63eabb9d6c6b4fa3fc89423c512c0e856547e02b2837863e8dd81a6a84c88832" */ 0x63eabb9d6c6b4fa3fc89423c512c0e856547e02b2837863e8dd81a6a84c88832))
+            }
+            /// @src 8:4005:4417  "runtimeHash != F1600_CODEHASH && runtimeHash != PACKED_CODEHASH65 && runtimeHash != ROTATED_CODEHASH65..."
+            let expr_12 := expr_11
+            if expr_11
+            {
+                expr_12 := /** @src 8:4388:4417  "runtimeHash != V17_CODEHASH65" */ iszero(eq(expr_2, /** @src 8:2962:3028  "0x550a3625f89d1b760cdf66220ad55b3a6b2d575a4a6f7d8d547c30edf8baa977" */ 0x550a3625f89d1b760cdf66220ad55b3a6b2d575a4a6f7d8d547c30edf8baa977))
+            }
+            /// @src 8:4005:4450  "runtimeHash != F1600_CODEHASH && runtimeHash != PACKED_CODEHASH65 && runtimeHash != ROTATED_CODEHASH65..."
+            let expr_13 := expr_12
+            if expr_12
+            {
+                expr_13 := /** @src 8:4421:4450  "runtimeHash != V18_CODEHASH65" */ iszero(eq(expr_2, /** @src 8:3076:3142  "0x30fabad0f5439e268ef2af338d92c011f1f06d8ee57fd3de9e61e4f937b75d54" */ 0x30fabad0f5439e268ef2af338d92c011f1f06d8ee57fd3de9e61e4f937b75d54))
+            }
+            /// @src 8:4005:4499  "runtimeHash != F1600_CODEHASH && runtimeHash != PACKED_CODEHASH65 && runtimeHash != ROTATED_CODEHASH65..."
+            let expr_14 := expr_13
+            if expr_13
+            {
+                expr_14 := /** @src 8:4470:4499  "runtimeHash != V19_CODEHASH65" */ iszero(eq(expr_2, /** @src 8:3190:3256  "0xc69faed3ed8e270143efe806daf014dc27b24c5387db460c945a5af7511cb946" */ 0xc69faed3ed8e270143efe806daf014dc27b24c5387db460c945a5af7511cb946))
+            }
+            /// @src 8:4005:4532  "runtimeHash != F1600_CODEHASH && runtimeHash != PACKED_CODEHASH65 && runtimeHash != ROTATED_CODEHASH65..."
+            let expr_15 := expr_14
+            if expr_14
+            {
+                expr_15 := /** @src 8:4503:4532  "runtimeHash != V20_CODEHASH65" */ iszero(eq(expr_2, /** @src 8:3304:3370  "0xae0a741ae4e522baeb93134dfa0378854516e1b9e06f049761997f800becac11" */ 0xae0a741ae4e522baeb93134dfa0378854516e1b9e06f049761997f800becac11))
+            }
+            /// @src 8:4005:4617  "runtimeHash != F1600_CODEHASH && runtimeHash != PACKED_CODEHASH65 && runtimeHash != ROTATED_CODEHASH65..."
+            let expr_16 := expr_15
+            if expr_15
+            {
+                expr_16 := /** @src 8:4536:4617  "runtimeHash != 0x884bab6dfcac095c4da5dbe61200523fe64c215d97253910900f2b456452fe51" */ iszero(eq(expr_2, /** @src 8:4551:4617  "0x884bab6dfcac095c4da5dbe61200523fe64c215d97253910900f2b456452fe51" */ 0x884bab6dfcac095c4da5dbe61200523fe64c215d97253910900f2b456452fe51))
+            }
+            /// @src 8:3988:4671  "if (..."
+            if expr_16
+            {
+                /// @src 8:4649:4660  "BadHelper()"
+                mstore(/** @src -1:-1:-1 */ 0, /** @src 8:4649:4660  "BadHelper()" */ shl(225, 0x24d95c4d))
+                revert(/** @src -1:-1:-1 */ 0, /** @src 8:4649:4660  "BadHelper()" */ 4)
+            }
+            /// @src 8:4680:4708  "selectedHash65 = runtimeHash"
+            mstore(160, expr_2)
+            /// @src 8:4718:4738  "f1600Helper = helper"
+            mstore(192, var_helper)
+            /// @src 8:4926:4979  "assembly {..."
+            let var_arena := mload(0x40)
+            /// @src 8:4988:5012  "matrix65 = address(this)"
+            mstore(224, /** @src 8:5007:5011  "this" */ address())
+            /// @src 8:5022:5054  "assembly { mstore(0x40, arena) }"
+            mstore(/** @src 8:4926:4979  "assembly {..." */ 0x40, /** @src 8:5022:5054  "assembly { mstore(0x40, arena) }" */ var_arena)
+            /// @src 8:5063:5126  "terminal65 = _createKernel65K(_buildTerminal65K(), K_JOIN_HASH)"
+            mstore(128, /** @src 8:5076:5126  "_createKernel65K(_buildTerminal65K(), K_JOIN_HASH)" */ fun_createKernel65K(/** @src 8:5093:5112  "_buildTerminal65K()" */ fun_buildTerminal65K()))
+            /// @src 8:5136:5188  "assembly {..."
+            mstore(/** @src 8:4926:4979  "assembly {..." */ 0x40, /** @src 8:5136:5188  "assembly {..." */ var_arena)
+            /// @src 8:5276:5301  "forward65 = address(this)"
+            mstore(256, /** @src 8:5007:5011  "this" */ address())
+        }
+        /// @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..."
+        function copy_literal_to_memory_1198b61925e40af82b092c6bc8c155d7a0db2e4d580d490daf802ebd9b141937() -> memPtr
+        {
+            let memPtr_1 := allocate_memory_2122()
+            mstore(memPtr_1, 3958)
+            memPtr := memPtr_1
+            mstore(add(memPtr_1, 0x20), 0x6100003561080035611000356118003561200035627fe00161280035817a0000)
+            mstore(add(memPtr_1, 64), 0x00000000000000000000000000000000000000000000000000838982020660c4)
+            mstore(add(memPtr_1, 96), 0x1b848983020660931b17848883020660621b17848783020660311b1784868302)
+            mstore(add(memPtr_1, 128), 0x0617610040528202066100a052817a0000000000000000000000000000000000)
+            mstore(add(memPtr_1, 160), 0x00000000000000000000838982020660c41b848983020660931b178488830206)
+            mstore(add(memPtr_1, 192), 0x60621b17848783020660311b178486830206176100605282020661009652817a)
+            mstore(add(memPtr_1, 224), 0x0000000000000000000000000000000000000000000000000000008389820206)
+            mstore(add(memPtr_1, 256), 0x60c41b848983020660931b17848883020660621b17848783020660311b178486)
+            mstore(add(memPtr_1, 288), 0x8302061761008052820206610020527a00000000000000000000000000000000)
+            mstore(add(memPtr_1, 320), 0x0000000000000000000000828882020660c41b838883020660931b1783878302)
+            mstore(add(memPtr_1, 352), 0x0660621b17838683020660311b178385830206176100c0520206610016526133)
+            mstore(add(memPtr_1, 384), 0x006020f35f64c331282700007df91e3101472d50ee47a88e00002bf0884b0932)
+            mstore(add(memPtr_1, 416), 0x77ee8a29b11f0000745a5c4edeba2a225e5d3e2e0000615c0134d6cf0375515b)
+            mstore(add(memPtr_1, 448), 0x5c35000062006626918c0bc414642c4d00001e2ef74fd5c624f764590aae0000)
+            mstore(add(memPtr_1, 480), 0x72ea3a594e751ca8a1670cd300000ca66b300a3b598b467e8af600002ec4af22)
+            mstore(add(memPtr_1, 512), 0xe09961b3c1209c7f00002409825e53842580771b6ecf00004a0e985cff681d57)
+            mstore(add(memPtr_1, 544), 0xfc4529be000062e339218c7d3386dc3d27fb0000683bfe52c15e560ed17e4260)
+            mstore(add(memPtr_1, 576), 0x00002d07a15db4324b84e11026190000463e052d1ea328fcec342f8e0000243e)
+            mstore(add(memPtr_1, 608), 0x5e222bcf2a9468435a49000009207b4d966272cba804e70e00004f11dd6b3b1d)
+            mstore(add(memPtr_1, 640), 0x404b4030d8f600000748b132499f77f40106c5b400002064f814a4e4332b984b)
+            mstore(add(memPtr_1, 672), 0x2dff00000e27fa43716b6b2c44179c7d000031f01f3b050e37b4105f54c00000)
+            mstore(add(memPtr_1, 704), 0x63c8123c6e967f93653da0c600005bdfd744daf335015a1c2fc800002f0a1c50)
+            mstore(add(memPtr_1, 736), 0x1bc869c76c6e5b83000076a31e0cee9b7ae8462160f8000062351c2fc4394622)
+            mstore(add(memPtr_1, 768), 0x3453d3bf000077bdad72f166728e2f2aeb1500000d59595349614006bc63a369)
+            mstore(add(memPtr_1, 800), 0x00006754db4fb8353d5b71438605000042edc72c96a06fe2e42dab7f00004824)
+            mstore(add(memPtr_1, 832), 0x073027cc0e04ea0480f50000622c485e4a6e4a4a4356678f0000487dcd20005d)
+            mstore(add(memPtr_1, 864), 0x06ae7f1637d3000075a18d2195934a49270ebfaa00005f54615fdfa4632ad316)
+            mstore(add(memPtr_1, 896), 0x8377000076fad47105f76c09b732149000004b33aa2b3ab131689746efd10000)
+            mstore(add(memPtr_1, 928), 0x6924590eda0a2889b370382a0000544d2c54a5504a10f5320160000029870d2b)
+            mstore(add(memPtr_1, 960), 0x916a40240572870100006dd9e43d305a06fbfc1f30750000010bd2544e9710e8)
+            mstore(add(memPtr_1, 992), 0xec3c072c000067533f42afa759e8ea33cd720000304f58091ff661f2dd31eca7)
+            mstore(add(memPtr_1, 1024), 0x000051eae609085177040818ce97000069960e76c00b6efa15015751000013ef)
+            mstore(add(memPtr_1, 1056), 0xb676d7b06f9b115ec4bd00000f0af534237c7da0072ea6d4000033fe2a11db0a)
+            mstore(add(memPtr_1, 1088), 0x6e52d03f878900001d80084bbc85604dda32cce800001f56da6e04f706a33a32)
+            mstore(add(memPtr_1, 1120), 0xea4c00005fa38465c56a57cf3d55d68d0000573e833a2d1a1b2ee7752fcb0000)
+            mstore(add(memPtr_1, 1152), 0x596a191a1a9749e2e501cf5e00006f53e345b2e72cfca758981d000014d0ca65)
+            mstore(add(memPtr_1, 1184), 0xa2a028454e5f6a3700001ea298194ab8573d516f8bff000019bb341a3d615bf4)
+            mstore(add(memPtr_1, 1216), 0xaa5811b0000032b16b66954901ad570e4ee20000022dae743caf52ffef27abcd)
+            mstore(add(memPtr_1, 1248), 0x0000258d0b16354802aca00cb53000004fab0a0ba352313a093d30220000087a)
+            mstore(add(memPtr_1, 1280), 0x3e69aab93671677a26b7000035daca6d25a76acf5102f99700006cd0e608c1fc)
+            mstore(add(memPtr_1, 1312), 0x5c6b9d674c1200004c91c412ba5a280db31b53a2000010828e771e0525bfb225)
+            mstore(add(memPtr_1, 1344), 0x6e9900006089e87e11f37569e872653b000050be7f4cd7036d1d527617360000)
+            mstore(add(memPtr_1, 1376), 0x7e2d6501ce0e1d731c71b4f90000502a373308fe59b4b95c872a000068edd808)
+            mstore(add(memPtr_1, 1408), 0xc382381b8e1dae1900007a4cef31842e2c4611554b0a00007d7ba2771c7f4ddf)
+            mstore(add(memPtr_1, 1440), 0x3c303fb500001ee99a4e5bd32dfa205bfc77000035f9cc2e1cc87aaf2b3ba01e)
+            mstore(add(memPtr_1, 1472), 0x0000470548082b555800aa63ad1e00002ef9ad51c3390b4b9f04764f000053c7)
+            mstore(add(memPtr_1, 1504), 0x4177b4ac2cd0800ce3a6000073eda60ab10a02e828561649000029b57b49b447)
+            mstore(add(memPtr_1, 1536), 0x7532c5023d470000337d5d752ef71f3b1c1aa8cb00002e9f84362bba7da6ac33)
+            mstore(add(memPtr_1, 1568), 0x1a0500002187a958e0d349bb650f35050000212c07010298245c99494c310000)
+            mstore(add(memPtr_1, 1600), 0x09965126ff2e5847e07424c700003396007edd694f66f774b5b2000009865519)
+            mstore(add(memPtr_1, 1632), 0x37e955ad321f3749000013ffb2629a352d4a181643c4000056ee0266a8182703)
+            mstore(add(memPtr_1, 1664), 0xdd558f4300000b6bf81d45cc46372746c44800002eb2905bb91e3f92e74b238f)
+            mstore(add(memPtr_1, 1696), 0x00004651f57309dd3679e82af11200005fe9c92426e33d1e2842e71900002ad1)
+            mstore(add(memPtr_1, 1728), 0xb40cd6240167e25891b200000fb6e860285533a87c27e4e100001ef79c7d44c1)
+            mstore(add(memPtr_1, 1760), 0x3c80bb1f285f00006c34eb1fb7ac0a4021602110000064dc93029b4027d80d32)
+            mstore(add(memPtr_1, 1792), 0x8dda000042610c0081c214251b494711000070cac139aaef16109050513d0000)
+            mstore(add(memPtr_1, 1824), 0x2166967f5e3f29c3823399da00002b2d9f463512447a6e5e1dac000054ae3a4f)
+            mstore(add(memPtr_1, 1856), 0x04365f6bc446f0ad0000045d7e64d95952ad264557b600001b731830dbcb37bb)
+            mstore(add(memPtr_1, 1888), 0xd01559f300000b61311b06a825f6cf4dd7ae0000655dfa3ee1804d4460697fd6)
+            mstore(add(memPtr_1, 1920), 0x00002cd3515f70cf7130c52ee9ff00002e78d340fe8149e334197e7f00003f15)
+            mstore(add(memPtr_1, 1952), 0xe4206f323cfc120bfce4000040a7ed29993b48e1176d987f00003685c170e173)
+            mstore(add(memPtr_1, 1984), 0x406e1311c4aa00006cb8f05646c634890e7465f500001bd9640efe8e4aa2d663)
+            mstore(add(memPtr_1, 2016), 0x389400000949c20913531f5187608f4b00004272030ff45732c74f11d2d30000)
+            mstore(add(memPtr_1, 2048), 0x3b07f676ccae5e189e2a2550000078fc476febaa23db4b50fa0c00006b96d879)
+            mstore(add(memPtr_1, 2080), 0xc91946570d4496c9000046963666df685601b77e01740000040dcb0616e83385)
+            mstore(add(memPtr_1, 2112), 0xf56c0dba00004985291900993c5c6b7248aa00006fb5fd1f82e057ea2675cd1f)
+            mstore(add(memPtr_1, 2144), 0x000040227e5b0e8e3d809769017a00004534a5605d2121f2dc2e88c000000ab2)
+            mstore(add(memPtr_1, 2176), 0xe224d17303900b3259350000108408471a6677c9242ea5a500006148d063e2ae)
+            mstore(add(memPtr_1, 2208), 0x08babe391726000067562838c59b1461a665aa020000269d021bfd53090dc221)
+            mstore(add(memPtr_1, 2240), 0x0190000048c3275ef5ec28700d55281400004f34686c27c6033d0704b81f0000)
+            mstore(add(memPtr_1, 2272), 0x49cc2020ea1563babd04fe3e00001dfc5313b83b79aa145d0247000056873477)
+            mstore(add(memPtr_1, 2304), 0xa75276ef510f420600004f7cc9345bd32770b30d2d5f000039712f0838af2a2b)
+            mstore(add(memPtr_1, 2336), 0x76066e550000204ad64b842e695a751b23600000481e2b6097b55509cd6d9687)
+            mstore(add(memPtr_1, 2368), 0x00000511ff3aa5e737c0526bd5b9000039b11b1f484c4c10fa0b3062000078de)
+            mstore(add(memPtr_1, 2400), 0xbd453a1a748d9361e7b6000011506464bf5f535da441bedd00000c1adb61acd8)
+            mstore(add(memPtr_1, 2432), 0x14463e2a9ea70000159ca61b20a235762d317ac800004cd81c1e33295ac01b78)
+            mstore(add(memPtr_1, 2464), 0xedaa00004106c017454801317006bdd30000253cba283f611c2c162a25140000)
+            mstore(add(memPtr_1, 2496), 0x0589f9689ab975bac155ef71000014128e57a0a074923e254d33000008979763)
+            mstore(add(memPtr_1, 2528), 0xc1c03b311f4240d5000061af2a0af8927098a47ddd0500006e42b41c1e412a19)
+            mstore(add(memPtr_1, 2560), 0xc21a54f5000027368d74e76f3508bb29629300007987ff5d9ebc01184c2db812)
+            mstore(add(memPtr_1, 2592), 0x000047a17b3e913f3042264b364e000037aa412241456432955d6f0f000006ec)
+            mstore(add(memPtr_1, 2624), 0x47414ec215f4d80f06c100006942643469ca08af341f9cfc00002365e977f2c5)
+            mstore(add(memPtr_1, 2656), 0x73a94b4ef7de0000551d3c4b7637010eee02446600001dfa7907ed3c3f38990c)
+            mstore(add(memPtr_1, 2688), 0x1b7a00006d7fe30b6acc4907d93cb76a00004fb9b46eef574a658a6113030000)
+            mstore(add(memPtr_1, 2720), 0x111a8674753540964a55da1b0000316be510f0aa59e1df286c4000005136ab39)
+            mstore(add(memPtr_1, 2752), 0xc8301a14ad21973900003b8e061f56854399524ecaca000037159d4617d10386)
+            mstore(add(memPtr_1, 2784), 0x8366f1bf00003be5b460897c382c6942f4f2000017481a581b53400cd6579a1f)
+            mstore(add(memPtr_1, 2816), 0x00000b4536311c48654ec841d706000036e27e27c4ae5d6e5b2359eb00002670)
+            mstore(add(memPtr_1, 2848), 0x334ec3b9034d9c1f8947000044334a5a78676d482130dd7f00006ea36d674549)
+            mstore(add(memPtr_1, 2880), 0x2b6542038227000004e08f25679a414abe2bf71400004808bc189ab85912951b)
+            mstore(add(memPtr_1, 2912), 0xdd4a00004b771973c252702a720f0b97000009aa375089ce55804a38a3230000)
+            mstore(add(memPtr_1, 2944), 0x7260af0c1daf3e686d1c53fd0000383e032f56334c09cd3820300000726c116e)
+            mstore(add(memPtr_1, 2976), 0xc7d95d9ba00d29800000294b6e3811884004af3623fa0000376e381118282e72)
+            mstore(add(memPtr_1, 3008), 0xdc04725700002c9a4b47ce7959fdd75ada0400005c77cb692e4464a98e08b9a7)
+            mstore(add(memPtr_1, 3040), 0x00007981c071e43119b3af3936a5000000972f16b1bd0f07f862f5b20000292f)
+            mstore(add(memPtr_1, 3072), 0x480dfbd01675a57ad4e0000041e67369dbe617fa981675050000554b8d09b08b)
+            mstore(add(memPtr_1, 3104), 0x1b5f56353ce1000045f93616041b19da6339393c00002294cc762f762fc7894b)
+            mstore(add(memPtr_1, 3136), 0x5af6000067aa3b44d95f2f8f722ee96400007df0cb28cbab020d721588390000)
+            mstore(add(memPtr_1, 3168), 0x6a9d4a3b06a20245896ff36f00002f67b357145665ff1225b08a000022225b56)
+            mstore(add(memPtr_1, 3200), 0x80305fc5ed5d181800005256e121a0ab0cafb06343e10000601035295fd112e8)
+            mstore(add(memPtr_1, 3232), 0xd519b37f00002b36915e3f5608c5d8637065000035593f4edad43e63f274b06c)
+            mstore(add(memPtr_1, 3264), 0x00001dc87b00f05e69e8ea22f06500000bd4c331052d344ad004aecc000020e9)
+            mstore(add(memPtr_1, 3296), 0x847eefa379947209c15f00006e54bd7e8af215b2713c25d900004fc19f7a0871)
+            mstore(add(memPtr_1, 3328), 0x6f5f031a16f3000024e37b01550f5361031fe1d600001cc62b05d79028897a2d)
+            mstore(add(memPtr_1, 3360), 0x9fe900003657d4675aca762be80f497e00001d22536c0aef4089fa34444a0000)
+            mstore(add(memPtr_1, 3392), 0x715f0a18853772c78d0eb25000003ae6d113d5125f174b1175f400004090965b)
+            mstore(add(memPtr_1, 3424), 0x33b2132f8a62184500000caa3b4f10286b2ed76d49d800007dfa1124ac4f3736)
+            mstore(add(memPtr_1, 3456), 0x971ee7f10000348b2030cfd96f1e912f2173000061427d57744d12bfde4bc4ec)
+            mstore(add(memPtr_1, 3488), 0x00001552d636be805b27916e2f9d00003b888e286bb437a64316aa0600004da2)
+            mstore(add(memPtr_1, 3520), 0x214921815362ce2cad7000004d98a010a76552b0703228fe000011071761494d)
+            mstore(add(memPtr_1, 3552), 0x3a6e0a7a8fb300000f00306f389c3b20682659e1000012401a1e96b45a860309)
+            mstore(add(memPtr_1, 3584), 0x543600002678b05fd90e725482569ca900005b8af70867d2334ad5248b320000)
+            mstore(add(memPtr_1, 3616), 0x5af6212006f31b7c567b43f1000022c63a77782f4e87226ed4e40000060f021b)
+            mstore(add(memPtr_1, 3648), 0xf950193f6618ca9300001e6a5e64da1f24599d28f48000002e7b2563e6b159a1)
+            mstore(add(memPtr_1, 3680), 0x594f2c0b00002ceb7c1b05e2134ab24ec587000059ae61308d5e633cb97a15b8)
+            mstore(add(memPtr_1, 3712), 0x00002fbaf61c5c83799491438f2800006793054f52a329a28a73359c00000ec3)
+            mstore(add(memPtr_1, 3744), 0xa663837e30f1575b7b2e00001e38a666d34904d6a01399f400005edecb2f0a32)
+            mstore(add(memPtr_1, 3776), 0x093d26673b5a00004da8ea190cb83557dd296f86000034ffa750d5cf5ee1c643)
+            mstore(add(memPtr_1, 3808), 0x0000000001cb9b7f5495247e0b49ff1900004c87a17e0edb5b2cb87839f90000)
+            mstore(add(memPtr_1, 3840), 0x56569e008b6c15b0727a66f100005b162801d12666145d210d3c00005e4a770e)
+            mstore(add(memPtr_1, 3872), 0x593a22052d146c3a0000791f2a2ebd08703336191b11000056fac27186c73462)
+            mstore(add(memPtr_1, 3904), 0x65314b7a0000513ba05122f968c0587d119500007f4b053eca2c6c9eb6696917)
+            mstore(add(memPtr_1, 3936), 0x0000058cd210ca146d873b2d55dc00003e9d264115d569a8dd6bcf7b00003c4b)
+            mstore(add(memPtr_1, 3968), shl(224, 0x056f15ed))
+        }
+        /// @src 8:27713:28921  "assembly (\"memory-safe\") {..."
+        function usr$root(usr$dst, usr$rec)
+        {
+            mstore(usr$dst, or(mload(usr$dst), and(mul(shr(144, mload(usr$rec)), 0x01000000000000000000000000010000000000), 0xffffff0000000000ffffff0000000000ffffff0000000000ffffff0000000000)))
+        }
+        /// @ast-id 611 @src 8:27563:28991  "function _buildTerminal65K() pure returns (bytes memory image) {..."
+        function fun_buildTerminal65K() -> var_image_mpos
+        {
+            /// @src 8:27632:27668  "image = _imageBuffer65K(K_JOIN_SIZE)"
+            var_image_mpos := /** @src 8:27640:27668  "_imageBuffer65K(K_JOIN_SIZE)" */ fun_imageBuffer65K()
+            /// @src 8:27694:27707  "K_JOIN_PACKED"
+            let expr_mpos := /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ copy_literal_to_memory_1198b61925e40af82b092c6bc8c155d7a0db2e4d580d490daf802ebd9b141937()
+            /// @src 8:27713:28921  "assembly (\"memory-safe\") {..."
+            let usr$dst := add(var_image_mpos, 32)
+            let usr$dst_1 := usr$dst
+            let usr$src := add(expr_mpos, 32)
+            let usr$rec := add(expr_mpos, 388)
+            let usr$n := 64
+            for { } usr$n { }
+            {
+                let usr$dst_2 := usr$dst
+                usr$n := add(usr$n, not(0))
+                mcopy(usr$dst, usr$src, 350)
+                mstore(usr$dst, add(mload(usr$dst), mul(usr$n, 220855883148720058626172497826009951289742641539783474300954086884769792)))
+                let usr$cursor := add(usr$dst, 30)
+                let usr$bump := mul(usr$n, 3763135791036748581888)
+                let usr$k := 0
+                for { } 1 { usr$k := add(usr$k, 1) }
+                {
+                    let usr$cursor_1 := usr$cursor
+                    if iszero(lt(usr$k, 3)) { break }
+                    usr$root(usr$cursor, usr$rec)
+                    usr$rec := add(usr$rec, 14)
+                    usr$cursor := add(usr$cursor, 81)
+                    let usr$ptr := add(usr$cursor_1, 47)
+                    mstore(usr$ptr, add(mload(usr$ptr), usr$bump))
+                }
+                usr$root(add(usr$cursor, not(0)), usr$rec)
+                usr$rec := add(usr$rec, 14)
+                usr$dst := add(usr$dst, 350)
+                let usr$end := add(usr$dst_2, 318)
+                mstore(usr$end, add(mload(usr$end), mul(usr$n, 14699749183737351168)))
+            }
+            mcopy(usr$dst, add(expr_mpos, 382), 6)
+            /// @src 8:28926:28988  "if (keccak256(image) != K_JOIN_HASH) revert HelperCallFailed()"
+            if /** @src 8:28930:28961  "keccak256(image) != K_JOIN_HASH" */ iszero(eq(/** @src 8:28930:28946  "keccak256(image)" */ keccak256(/** @src 1:592:8513  "hex\"6100003561080035611000356118003561200035627fe00161280035817a000000000000000000000000000000000000000000000000000000838982020660c41b848983020660931b17848883020660621b17848783020660311b17848683020617610040528202066100a052817a000000000000000000000000000000000000000000000000000000838982020660c41b848983020660931b17848883020660621b17848783020660311b178486830206176100605282020661009652817a000000000000000000000000000000000000000000000000000000838982020660c41b848983020660931b17848883020660621b17848783020660311b1784868302061761008052820206610020527a000000000000000000000000000000000000000000000000000000828882020660c41b838883020660931b17838783020660621b17838683020660311b178385830206176100c0520206610016526133006020f35f64c331282700007df91e3101472d50ee47a88e00002bf0884b093277ee8a29b11f0000745a5c4edeba2a225e5d3e2e0000615c0134d6cf0375515b5c35000062006626918c0bc414642c4d00001e2ef74fd5c624f764590aae000072ea3a594e751ca8a1670cd300000ca66b300a3b598b467e8af600002ec4af22e09961b3c1209c7f00002409825e53842580771b6ecf00004a0e985cff681d57fc4529be000062e339218c7d3386dc3d27fb0000683bfe52c15e560ed17e426000002d07a15db4324b84e11026190000463e052d1ea328fcec342f8e0000243e5e222bcf2a9468435a49000009207b4d966272cba804e70e00004f11dd6b3b1d404b4030d8f600000748b132499f77f40106c5b400002064f814a4e4332b984b2dff00000e27fa43716b6b2c44179c7d000031f01f3b050e37b4105f54c0000063c8123c6e967f93653da0c600005bdfd744daf335015a1c2fc800002f0a1c501bc869c76c6e5b83000076a31e0cee9b7ae8462160f8000062351c2fc43946223453d3bf000077bdad72f166728e2f2aeb1500000d59595349614006bc63a36900006754db4fb8353d5b71438605000042edc72c96a06fe2e42dab7f00004824073027cc0e04ea0480f50000622c485e4a6e4a4a4356678f0000487dcd20005d06ae7f1637d3000075a18d2195934a49270ebfaa00005f54615fdfa4632ad3168377000076fad47105f76c09b732149000004b33aa2b3ab131689746efd100006924590eda0a2889b370382a0000544d2c54a5504a10f5320160000029870d2b916a40240572870100006dd9e43d305a06fbfc1f30750000010bd2544e9710e8ec3c072c000067533f42afa759e8ea33cd720000304f58091ff661f2dd31eca7000051eae609085177040818ce97000069960e76c00b6efa15015751000013efb676d7b06f9b115ec4bd00000f0af534237c7da0072ea6d4000033fe2a11db0a6e52d03f878900001d80084bbc85604dda32cce800001f56da6e04f706a33a32ea4c00005fa38465c56a57cf3d55d68d0000573e833a2d1a1b2ee7752fcb0000596a191a1a9749e2e501cf5e00006f53e345b2e72cfca758981d000014d0ca65a2a028454e5f6a3700001ea298194ab8573d516f8bff000019bb341a3d615bf4aa5811b0000032b16b66954901ad570e4ee20000022dae743caf52ffef27abcd0000258d0b16354802aca00cb53000004fab0a0ba352313a093d30220000087a3e69aab93671677a26b7000035daca6d25a76acf5102f99700006cd0e608c1fc5c6b9d674c1200004c91c412ba5a280db31b53a2000010828e771e0525bfb2256e9900006089e87e11f37569e872653b000050be7f4cd7036d1d5276173600007e2d6501ce0e1d731c71b4f90000502a373308fe59b4b95c872a000068edd808c382381b8e1dae1900007a4cef31842e2c4611554b0a00007d7ba2771c7f4ddf3c303fb500001ee99a4e5bd32dfa205bfc77000035f9cc2e1cc87aaf2b3ba01e0000470548082b555800aa63ad1e00002ef9ad51c3390b4b9f04764f000053c74177b4ac2cd0800ce3a6000073eda60ab10a02e828561649000029b57b49b4477532c5023d470000337d5d752ef71f3b1c1aa8cb00002e9f84362bba7da6ac331a0500002187a958e0d349bb650f35050000212c07010298245c99494c31000009965126ff2e5847e07424c700003396007edd694f66f774b5b200000986551937e955ad321f3749000013ffb2629a352d4a181643c4000056ee0266a8182703dd558f4300000b6bf81d45cc46372746c44800002eb2905bb91e3f92e74b238f00004651f57309dd3679e82af11200005fe9c92426e33d1e2842e71900002ad1b40cd6240167e25891b200000fb6e860285533a87c27e4e100001ef79c7d44c13c80bb1f285f00006c34eb1fb7ac0a4021602110000064dc93029b4027d80d328dda000042610c0081c214251b494711000070cac139aaef16109050513d00002166967f5e3f29c3823399da00002b2d9f463512447a6e5e1dac000054ae3a4f04365f6bc446f0ad0000045d7e64d95952ad264557b600001b731830dbcb37bbd01559f300000b61311b06a825f6cf4dd7ae0000655dfa3ee1804d4460697fd600002cd3515f70cf7130c52ee9ff00002e78d340fe8149e334197e7f00003f15e4206f323cfc120bfce4000040a7ed29993b48e1176d987f00003685c170e173406e1311c4aa00006cb8f05646c634890e7465f500001bd9640efe8e4aa2d663389400000949c20913531f5187608f4b00004272030ff45732c74f11d2d300003b07f676ccae5e189e2a2550000078fc476febaa23db4b50fa0c00006b96d879c91946570d4496c9000046963666df685601b77e01740000040dcb0616e83385f56c0dba00004985291900993c5c6b7248aa00006fb5fd1f82e057ea2675cd1f000040227e5b0e8e3d809769017a00004534a5605d2121f2dc2e88c000000ab2e224d17303900b3259350000108408471a6677c9242ea5a500006148d063e2ae08babe391726000067562838c59b1461a665aa020000269d021bfd53090dc2210190000048c3275ef5ec28700d55281400004f34686c27c6033d0704b81f000049cc2020ea1563babd04fe3e00001dfc5313b83b79aa145d0247000056873477a75276ef510f420600004f7cc9345bd32770b30d2d5f000039712f0838af2a2b76066e550000204ad64b842e695a751b23600000481e2b6097b55509cd6d968700000511ff3aa5e737c0526bd5b9000039b11b1f484c4c10fa0b3062000078debd453a1a748d9361e7b6000011506464bf5f535da441bedd00000c1adb61acd814463e2a9ea70000159ca61b20a235762d317ac800004cd81c1e33295ac01b78edaa00004106c017454801317006bdd30000253cba283f611c2c162a251400000589f9689ab975bac155ef71000014128e57a0a074923e254d33000008979763c1c03b311f4240d5000061af2a0af8927098a47ddd0500006e42b41c1e412a19c21a54f5000027368d74e76f3508bb29629300007987ff5d9ebc01184c2db812000047a17b3e913f3042264b364e000037aa412241456432955d6f0f000006ec47414ec215f4d80f06c100006942643469ca08af341f9cfc00002365e977f2c573a94b4ef7de0000551d3c4b7637010eee02446600001dfa7907ed3c3f38990c1b7a00006d7fe30b6acc4907d93cb76a00004fb9b46eef574a658a6113030000111a8674753540964a55da1b0000316be510f0aa59e1df286c4000005136ab39c8301a14ad21973900003b8e061f56854399524ecaca000037159d4617d103868366f1bf00003be5b460897c382c6942f4f2000017481a581b53400cd6579a1f00000b4536311c48654ec841d706000036e27e27c4ae5d6e5b2359eb00002670334ec3b9034d9c1f8947000044334a5a78676d482130dd7f00006ea36d6745492b6542038227000004e08f25679a414abe2bf71400004808bc189ab85912951bdd4a00004b771973c252702a720f0b97000009aa375089ce55804a38a32300007260af0c1daf3e686d1c53fd0000383e032f56334c09cd3820300000726c116ec7d95d9ba00d29800000294b6e3811884004af3623fa0000376e381118282e72dc04725700002c9a4b47ce7959fdd75ada0400005c77cb692e4464a98e08b9a700007981c071e43119b3af3936a5000000972f16b1bd0f07f862f5b20000292f480dfbd01675a57ad4e0000041e67369dbe617fa981675050000554b8d09b08b1b5f56353ce1000045f93616041b19da6339393c00002294cc762f762fc7894b5af6000067aa3b44d95f2f8f722ee96400007df0cb28cbab020d7215883900006a9d4a3b06a20245896ff36f00002f67b357145665ff1225b08a000022225b5680305fc5ed5d181800005256e121a0ab0cafb06343e10000601035295fd112e8d519b37f00002b36915e3f5608c5d8637065000035593f4edad43e63f274b06c00001dc87b00f05e69e8ea22f06500000bd4c331052d344ad004aecc000020e9847eefa379947209c15f00006e54bd7e8af215b2713c25d900004fc19f7a08716f5f031a16f3000024e37b01550f5361031fe1d600001cc62b05d79028897a2d9fe900003657d4675aca762be80f497e00001d22536c0aef4089fa34444a0000715f0a18853772c78d0eb25000003ae6d113d5125f174b1175f400004090965b33b2132f8a62184500000caa3b4f10286b2ed76d49d800007dfa1124ac4f3736971ee7f10000348b2030cfd96f1e912f2173000061427d57744d12bfde4bc4ec00001552d636be805b27916e2f9d00003b888e286bb437a64316aa0600004da2214921815362ce2cad7000004d98a010a76552b0703228fe000011071761494d3a6e0a7a8fb300000f00306f389c3b20682659e1000012401a1e96b45a860309543600002678b05fd90e725482569ca900005b8af70867d2334ad5248b3200005af6212006f31b7c567b43f1000022c63a77782f4e87226ed4e40000060f021bf950193f6618ca9300001e6a5e64da1f24599d28f48000002e7b2563e6b159a1594f2c0b00002ceb7c1b05e2134ab24ec587000059ae61308d5e633cb97a15b800002fbaf61c5c83799491438f2800006793054f52a329a28a73359c00000ec3a663837e30f1575b7b2e00001e38a666d34904d6a01399f400005edecb2f0a32093d26673b5a00004da8ea190cb83557dd296f86000034ffa750d5cf5ee1c6430000000001cb9b7f5495247e0b49ff1900004c87a17e0edb5b2cb87839f9000056569e008b6c15b0727a66f100005b162801d12666145d210d3c00005e4a770e593a22052d146c3a0000791f2a2ebd08703336191b11000056fac27186c7346265314b7a0000513ba05122f968c0587d119500007f4b053eca2c6c9eb66969170000058cd210ca146d873b2d55dc00003e9d264115d569a8dd6bcf7b00003c4b056f15ed000000000000000000000000000000000000\"" */ usr$dst_1, mload(/** @src 8:28930:28946  "keccak256(image)" */ var_image_mpos)), /** @src 1:489:555  "0xc9b7286bc12768fa1af44bd05e8bb00b68a0043b14a2fa5a328d9404201782e6" */ 0xc9b7286bc12768fa1af44bd05e8bb00b68a0043b14a2fa5a328d9404201782e6))
+            /// @src 8:28926:28988  "if (keccak256(image) != K_JOIN_HASH) revert HelperCallFailed()"
+            {
+                /// @src 8:28970:28988  "HelperCallFailed()"
+                mstore(/** @src 8:27713:28921  "assembly (\"memory-safe\") {..." */ 0, /** @src 8:28970:28988  "HelperCallFailed()" */ shl(230, 0x024535d7))
+                revert(/** @src 8:27713:28921  "assembly (\"memory-safe\") {..." */ 0, /** @src 8:28970:28988  "HelperCallFailed()" */ 4)
+            }
+        }
+        /// @ast-id 516 @src 8:20574:20971  "function _createKernel65K(bytes memory code, bytes32 expected) returns (address target) {..."
+        function fun_createKernel65K(var_code_mpos) -> var_target
+        {
+            /// @src 8:20683:20694  "code.length"
+            let expr := /** @src 1:592:8513  "hex\"6100003561080035611000356118003561200035627fe00161280035817a000000000000000000000000000000000000000000000000000000838982020660c41b848983020660931b17848883020660621b17848783020660311b17848683020617610040528202066100a052817a000000000000000000000000000000000000000000000000000000838982020660c41b848983020660931b17848883020660621b17848783020660311b178486830206176100605282020661009652817a000000000000000000000000000000000000000000000000000000838982020660c41b848983020660931b17848883020660621b17848783020660311b1784868302061761008052820206610020527a000000000000000000000000000000000000000000000000000000828882020660c41b838883020660931b17838783020660621b17838683020660311b178385830206176100c0520206610016526133006020f35f64c331282700007df91e3101472d50ee47a88e00002bf0884b093277ee8a29b11f0000745a5c4edeba2a225e5d3e2e0000615c0134d6cf0375515b5c35000062006626918c0bc414642c4d00001e2ef74fd5c624f764590aae000072ea3a594e751ca8a1670cd300000ca66b300a3b598b467e8af600002ec4af22e09961b3c1209c7f00002409825e53842580771b6ecf00004a0e985cff681d57fc4529be000062e339218c7d3386dc3d27fb0000683bfe52c15e560ed17e426000002d07a15db4324b84e11026190000463e052d1ea328fcec342f8e0000243e5e222bcf2a9468435a49000009207b4d966272cba804e70e00004f11dd6b3b1d404b4030d8f600000748b132499f77f40106c5b400002064f814a4e4332b984b2dff00000e27fa43716b6b2c44179c7d000031f01f3b050e37b4105f54c0000063c8123c6e967f93653da0c600005bdfd744daf335015a1c2fc800002f0a1c501bc869c76c6e5b83000076a31e0cee9b7ae8462160f8000062351c2fc43946223453d3bf000077bdad72f166728e2f2aeb1500000d59595349614006bc63a36900006754db4fb8353d5b71438605000042edc72c96a06fe2e42dab7f00004824073027cc0e04ea0480f50000622c485e4a6e4a4a4356678f0000487dcd20005d06ae7f1637d3000075a18d2195934a49270ebfaa00005f54615fdfa4632ad3168377000076fad47105f76c09b732149000004b33aa2b3ab131689746efd100006924590eda0a2889b370382a0000544d2c54a5504a10f5320160000029870d2b916a40240572870100006dd9e43d305a06fbfc1f30750000010bd2544e9710e8ec3c072c000067533f42afa759e8ea33cd720000304f58091ff661f2dd31eca7000051eae609085177040818ce97000069960e76c00b6efa15015751000013efb676d7b06f9b115ec4bd00000f0af534237c7da0072ea6d4000033fe2a11db0a6e52d03f878900001d80084bbc85604dda32cce800001f56da6e04f706a33a32ea4c00005fa38465c56a57cf3d55d68d0000573e833a2d1a1b2ee7752fcb0000596a191a1a9749e2e501cf5e00006f53e345b2e72cfca758981d000014d0ca65a2a028454e5f6a3700001ea298194ab8573d516f8bff000019bb341a3d615bf4aa5811b0000032b16b66954901ad570e4ee20000022dae743caf52ffef27abcd0000258d0b16354802aca00cb53000004fab0a0ba352313a093d30220000087a3e69aab93671677a26b7000035daca6d25a76acf5102f99700006cd0e608c1fc5c6b9d674c1200004c91c412ba5a280db31b53a2000010828e771e0525bfb2256e9900006089e87e11f37569e872653b000050be7f4cd7036d1d5276173600007e2d6501ce0e1d731c71b4f90000502a373308fe59b4b95c872a000068edd808c382381b8e1dae1900007a4cef31842e2c4611554b0a00007d7ba2771c7f4ddf3c303fb500001ee99a4e5bd32dfa205bfc77000035f9cc2e1cc87aaf2b3ba01e0000470548082b555800aa63ad1e00002ef9ad51c3390b4b9f04764f000053c74177b4ac2cd0800ce3a6000073eda60ab10a02e828561649000029b57b49b4477532c5023d470000337d5d752ef71f3b1c1aa8cb00002e9f84362bba7da6ac331a0500002187a958e0d349bb650f35050000212c07010298245c99494c31000009965126ff2e5847e07424c700003396007edd694f66f774b5b200000986551937e955ad321f3749000013ffb2629a352d4a181643c4000056ee0266a8182703dd558f4300000b6bf81d45cc46372746c44800002eb2905bb91e3f92e74b238f00004651f57309dd3679e82af11200005fe9c92426e33d1e2842e71900002ad1b40cd6240167e25891b200000fb6e860285533a87c27e4e100001ef79c7d44c13c80bb1f285f00006c34eb1fb7ac0a4021602110000064dc93029b4027d80d328dda000042610c0081c214251b494711000070cac139aaef16109050513d00002166967f5e3f29c3823399da00002b2d9f463512447a6e5e1dac000054ae3a4f04365f6bc446f0ad0000045d7e64d95952ad264557b600001b731830dbcb37bbd01559f300000b61311b06a825f6cf4dd7ae0000655dfa3ee1804d4460697fd600002cd3515f70cf7130c52ee9ff00002e78d340fe8149e334197e7f00003f15e4206f323cfc120bfce4000040a7ed29993b48e1176d987f00003685c170e173406e1311c4aa00006cb8f05646c634890e7465f500001bd9640efe8e4aa2d663389400000949c20913531f5187608f4b00004272030ff45732c74f11d2d300003b07f676ccae5e189e2a2550000078fc476febaa23db4b50fa0c00006b96d879c91946570d4496c9000046963666df685601b77e01740000040dcb0616e83385f56c0dba00004985291900993c5c6b7248aa00006fb5fd1f82e057ea2675cd1f000040227e5b0e8e3d809769017a00004534a5605d2121f2dc2e88c000000ab2e224d17303900b3259350000108408471a6677c9242ea5a500006148d063e2ae08babe391726000067562838c59b1461a665aa020000269d021bfd53090dc2210190000048c3275ef5ec28700d55281400004f34686c27c6033d0704b81f000049cc2020ea1563babd04fe3e00001dfc5313b83b79aa145d0247000056873477a75276ef510f420600004f7cc9345bd32770b30d2d5f000039712f0838af2a2b76066e550000204ad64b842e695a751b23600000481e2b6097b55509cd6d968700000511ff3aa5e737c0526bd5b9000039b11b1f484c4c10fa0b3062000078debd453a1a748d9361e7b6000011506464bf5f535da441bedd00000c1adb61acd814463e2a9ea70000159ca61b20a235762d317ac800004cd81c1e33295ac01b78edaa00004106c017454801317006bdd30000253cba283f611c2c162a251400000589f9689ab975bac155ef71000014128e57a0a074923e254d33000008979763c1c03b311f4240d5000061af2a0af8927098a47ddd0500006e42b41c1e412a19c21a54f5000027368d74e76f3508bb29629300007987ff5d9ebc01184c2db812000047a17b3e913f3042264b364e000037aa412241456432955d6f0f000006ec47414ec215f4d80f06c100006942643469ca08af341f9cfc00002365e977f2c573a94b4ef7de0000551d3c4b7637010eee02446600001dfa7907ed3c3f38990c1b7a00006d7fe30b6acc4907d93cb76a00004fb9b46eef574a658a6113030000111a8674753540964a55da1b0000316be510f0aa59e1df286c4000005136ab39c8301a14ad21973900003b8e061f56854399524ecaca000037159d4617d103868366f1bf00003be5b460897c382c6942f4f2000017481a581b53400cd6579a1f00000b4536311c48654ec841d706000036e27e27c4ae5d6e5b2359eb00002670334ec3b9034d9c1f8947000044334a5a78676d482130dd7f00006ea36d6745492b6542038227000004e08f25679a414abe2bf71400004808bc189ab85912951bdd4a00004b771973c252702a720f0b97000009aa375089ce55804a38a32300007260af0c1daf3e686d1c53fd0000383e032f56334c09cd3820300000726c116ec7d95d9ba00d29800000294b6e3811884004af3623fa0000376e381118282e72dc04725700002c9a4b47ce7959fdd75ada0400005c77cb692e4464a98e08b9a700007981c071e43119b3af3936a5000000972f16b1bd0f07f862f5b20000292f480dfbd01675a57ad4e0000041e67369dbe617fa981675050000554b8d09b08b1b5f56353ce1000045f93616041b19da6339393c00002294cc762f762fc7894b5af6000067aa3b44d95f2f8f722ee96400007df0cb28cbab020d7215883900006a9d4a3b06a20245896ff36f00002f67b357145665ff1225b08a000022225b5680305fc5ed5d181800005256e121a0ab0cafb06343e10000601035295fd112e8d519b37f00002b36915e3f5608c5d8637065000035593f4edad43e63f274b06c00001dc87b00f05e69e8ea22f06500000bd4c331052d344ad004aecc000020e9847eefa379947209c15f00006e54bd7e8af215b2713c25d900004fc19f7a08716f5f031a16f3000024e37b01550f5361031fe1d600001cc62b05d79028897a2d9fe900003657d4675aca762be80f497e00001d22536c0aef4089fa34444a0000715f0a18853772c78d0eb25000003ae6d113d5125f174b1175f400004090965b33b2132f8a62184500000caa3b4f10286b2ed76d49d800007dfa1124ac4f3736971ee7f10000348b2030cfd96f1e912f2173000061427d57744d12bfde4bc4ec00001552d636be805b27916e2f9d00003b888e286bb437a64316aa0600004da2214921815362ce2cad7000004d98a010a76552b0703228fe000011071761494d3a6e0a7a8fb300000f00306f389c3b20682659e1000012401a1e96b45a860309543600002678b05fd90e725482569ca900005b8af70867d2334ad5248b3200005af6212006f31b7c567b43f1000022c63a77782f4e87226ed4e40000060f021bf950193f6618ca9300001e6a5e64da1f24599d28f48000002e7b2563e6b159a1594f2c0b00002ceb7c1b05e2134ab24ec587000059ae61308d5e633cb97a15b800002fbaf61c5c83799491438f2800006793054f52a329a28a73359c00000ec3a663837e30f1575b7b2e00001e38a666d34904d6a01399f400005edecb2f0a32093d26673b5a00004da8ea190cb83557dd296f86000034ffa750d5cf5ee1c6430000000001cb9b7f5495247e0b49ff1900004c87a17e0edb5b2cb87839f9000056569e008b6c15b0727a66f100005b162801d12666145d210d3c00005e4a770e593a22052d146c3a0000791f2a2ebd08703336191b11000056fac27186c7346265314b7a0000513ba05122f968c0587d119500007f4b053eca2c6c9eb66969170000058cd210ca146d873b2d55dc00003e9d264115d569a8dd6bcf7b00003c4b056f15ed000000000000000000000000000000000000\"" */ mload(/** @src 8:20683:20694  "code.length" */ var_code_mpos)
+            /// @src 8:20700:20881  "assembly (\"memory-safe\") {..."
+            mstore(var_code_mpos, or(0x61000080600a5f395ff3, shl(56, expr)))
+            var_target := create(0, add(var_code_mpos, 22), add(expr, 10))
+            mstore(var_code_mpos, expr)
+            /// @src 8:20890:20941  "target == address(0) || target.codehash != expected"
+            let expr_1 := /** @src 8:20890:20910  "target == address(0)" */ iszero(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ and(/** @src 8:20890:20910  "target == address(0)" */ var_target, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ sub(shl(160, 1), 1)))
+            /// @src 8:20890:20941  "target == address(0) || target.codehash != expected"
+            if iszero(expr_1)
+            {
+                expr_1 := /** @src 8:20914:20941  "target.codehash != expected" */ iszero(eq(/** @src 8:20914:20929  "target.codehash" */ extcodehash(var_target), /** @src 1:489:555  "0xc9b7286bc12768fa1af44bd05e8bb00b68a0043b14a2fa5a328d9404201782e6" */ 0xc9b7286bc12768fa1af44bd05e8bb00b68a0043b14a2fa5a328d9404201782e6))
+            }
+            /// @src 8:20886:20968  "if (target == address(0) || target.codehash != expected) revert HelperCallFailed()"
+            if expr_1
+            {
+                /// @src 8:20950:20968  "HelperCallFailed()"
+                mstore(/** @src 8:20700:20881  "assembly (\"memory-safe\") {..." */ 0, /** @src 8:28970:28988  "HelperCallFailed()" */ shl(230, 0x024535d7))
+                /// @src 8:20950:20968  "HelperCallFailed()"
+                revert(/** @src 8:20700:20881  "assembly (\"memory-safe\") {..." */ 0, /** @src 8:20950:20968  "HelperCallFailed()" */ 4)
+            }
+        }
+        /// @ast-id 550 @src 8:25616:25848  "function _imageBuffer65K(uint256 size) pure returns (bytes memory image) {..."
+        function fun_imageBuffer65K() -> var_image_mpos
+        {
+            /// @src 8:25695:25846  "assembly (\"memory-safe\") {..."
+            var_image_mpos := mload(0x40)
+            mstore(var_image_mpos, /** @src 1:451:456  "22406" */ 0x5786)
+            /// @src 8:25695:25846  "assembly (\"memory-safe\") {..."
+            mstore(0x40, add(var_image_mpos, 22464))
+        }
+    }
+    /// @use-src 6:"src/ZKNOX_shake_compact.sol", 7:"src/ZKNOX_shake_fast.sol", 8:"tail/DFQ65X2.sol"
+    object "DFQ65X2_430_deployed" {
+        code {
+if eq(address(), loadimmutable("89")) {
+  verbatim_0i_0o(hex"5f3560e01c63face65011461040c5761543556")
+  verbatim_0i_0o(hex"5b3661028418612b1f5777fff0000000ff000000ff0000000000000000fffff000f0ff7ffff3affff3afff3afff3affff3afff3afff3affff3afff3afff3affff3afff3b7fffe760ffe76ffe76ffe760ffe76ffe76ffe760ffe76ffe76ffe760ffe76ffe76790fff000000000ff000000000000000ffffff000000000000ffff7b010000000000100000000000100000000000000000000001000000007bff0000ff0000ff0000ff0000ff000000ff000000ff0000ff00000f007d0100000000000000000000001000000000000000000000010000000000007d0fffff00ffff000fff00000000000f00000fff000fffff000000000000007df00000ff0000000000ffff00fffff000fff00000000000000000000000007e0ff000000ff000f0fff000000000000000f0000000000000000000000000007e0fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f01000100000000000000000010000000000000000001000000000001000100007ffff000fffff000000f000000000000ffffff00000000000000000000000000007a0fffff00000000000fffff00000000000fffff00000000000fffff7b040700080000000004070008000000000407000800000000040700088e600235805f35188c1662010001021886818a1677010000000000000000000000100000000000000000000000098e16816afff00000ff00000fff0f00168e0289160187828c168d0974fff00fff00000000ffff000000fffff0ffffff00001601911685028416018060141c831682036020528083168203595280602c1c8316820359528e01808e03168f60203580601e35188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f0316178f603e3580603c35188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084167c03ff87e80100000003ff87e80100000003ff87e80100000003ff87e8019303595280602c1c8416830359528f01808f0316178f605c3580605a35188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f0316178f607a3580607835188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f0316178f60983580609635188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f0316178f60b6358060b435188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f0316178f60d4358060d235188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c84167a87e001000000000087e001000000000087e001000000000087e001930359528f01808f0316178f60f2358060f035188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f0316178f610110358061010e35188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f0316178f61012e358061012c35188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c84167fc706397163ade60df3b00b13dfbf6ecb4cda4e10229172acf1094a6e0087e0010359528f01808f0316178f61014c358061014a35188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c84167fc706397163ade60df3b00b13dfbf6ecb4cda4e10229172acf1094a6e0087e0010359528084168303595280602c1c8416830359528f01808f0316178f61016a358061016835188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f0316178f610188358061018635188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f0316178f6101a635806101a435188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f0316178f6101c435806101c235188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f0316178f6101e235806101e035188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f0316178f61020035806101fe35188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f0316178f61021e358061021c35188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f0316178f61023c358061023a35188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f0316178f61025a358061025835188d1662010001021887818b1677010000000000000000000000100000000000000000000000098f16816afff00000ff00000fff0f00168f028a160188828d168e0974fff00fff00000000ffff000000fffff0ffffff00001601911686028516018060141c8416830359528084168303595280602c1c8416830359528f01808f03161761027a358060a81c1786817fff00ff000000ff000000000000000000000000000000ff000000ff0000000000167e010000000000000010000000000000000000000100010000000000100000000971ffff000000000000000f00000000000fffff169077ff000000000000000000000000000000ffff0000ff00ff00167810000000100000000001000000000000000000000010001000027a0fffff00000000000f000000000000000ffff00000000000000000161780830359527fffffffffffffff3affffffffffffff3affffffffffffff3affffffffffffff3b01807a0ffe7600000000000ffe7600000000000ffe7600000000000ffe760316177f800000800008000080000080000800008000008000080000800000800008000016612b16575b7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7bffffffff00000000ffffffff00000000ffffffff00000000ffffffff7fffffffff00000000ffffffff00000000ffffffff00000000ffffffff000000007a7fe0010000000000000000000000000000000000000000000000006020518480610420516792e0bb0900ca208702851684098516828101920361022051826106205180830366100200601404410292016772f78cfd503a13e5028483820389168809891684810194039201871686098716848101940383610120516107205180820391016103205161052051808203910180830367a3e89edfe6bbef2f028285036540100380c02902818193680105b47d13dbfcd77f0201956703fffff7fdff8fe80201936801421cc0abf17b06e002039167040080180501103a0201888385038d168c098d168881019803610520529661042052878782018c168b098c168681019603610720529461062052018816870988168082036103205201602052038416830984168181019103936040518680610440516792e0bb0900ca208702871686098316828101920361024051826106405180830366100200601404410292016772f78cfd503a13e502848382038b168a09871684810194039201891688098516848101940383610140516107405180820391016103405161054051808203910180830367a3e89edfe6bbef2f028285036540100380c02902818193680105b47d13dbfcd77f0201956703fffff7fdff8fe80201936801421cc0abf17b06e002039167040080180501103a0201888385038f168e098b168881019803610540529661044052878782018e168d098a168681019603610740529461064052018a1689098616808203610340520160405203861685098216818101910360c0516108ed02886104c051610d450280830392016102c051826106c051808303670ee1dd5992a9f75902920167ab95710516638eba02848382038d168c098916848101940392018b168a0987168481019403836101c0516107c05180820391016103c0516105c0518082039101808303678352147e7b75e0840282850367023bceef44332e440281819368016c006a428fcf6ec20201956733ffb8862217799a020193679aa3beba671c524c0203916738775664aa7dd6220201888385037fffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000167a7fe001000000000000000000000000000000000000000000000000098d1688810198036105c052966104c052878782017fffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000168f098c1686810196036107c052946106c052018c168b0988168082036103c0520160c05203881687098416818101910360a0516108ed028a6104a051610d450280830392016102a051826106a051808303670ee1dd5992a9f75902920167ab95710516638eba02848382038f168e098b16848101940392018d168c0989168481019403836101a0516107a05180820391016103a0516105a0518082039101808303678352147e7b75e0840282850367023bceef44332e440281819368016c006a428fcf6ec20201956733ffb8862217799a020193679aa3beba671c524c0203916738775664aa7dd6220201888385037fffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000167a7fe001000000000000000000000000000000000000000000000000098f1688810198036105a052966104a052878782017fffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000167a7fe001000000000000000000000000000000000000000000000000098e1686810196036107a052946106a052018e168d098a168082036103a052016102a052038a168909861680820360a0520197610100516108ed028b61050051610d45028083039201610300518261070051808303670ee1dd5992a9f75902920167ab95710516638eba028483820388168f098c168481019403920186168d098a168481019403836102005161080051808203910161040051610600518082039101808303678352147e7b75e0840282850367023bceef44332e440281819368016c006a428fcf6ec20201956733ffb8862217799a020193679aa3beba671c524c0203916738775664aa7dd6220201888385038c167a7fe001000000000000000000000000000000000000000000000000097bffffffff00000000ffffffff00000000ffffffff00000000ffffffff168881019803610600529661050052878782018b167a7fe001000000000000000000000000000000000000000000000000098f1686810196036108005294610700520187168e098b1680820361040052015f520383168a09871681810191036060516108ed028d61046051610d45028083039201610260518261066051808303670ee1dd5992a9f75902920167ab95710516638eba02848382038a167a7fe001000000000000000000000000000000000000000000000000098e168481019403920188168f098c168481019403836101605161076051808203910161036051610560518082039101808303678352147e7b75e0840282850367023bceef44332e440281819368016c006a428fcf6ec20201956733ffb8862217799a020193679aa3beba671c524c0203916738775664aa7dd6220201888385038e167a7fe001000000000000000000000000000000000000000000000000097bffffffff00000000ffffffff00000000ffffffff00000000ffffffff168881019803610560529661046052878782018d167a7fe001000000000000000000000000000000000000000000000000097bffffffff00000000ffffffff00000000ffffffff00000000ffffffff1686810196036107605294610660520189167a7fe001000000000000000000000000000000000000000000000000098d168082036103605201610260520385168c098916808203606052019960e0516108ed028e6104e051610d450280830392016102e051826106e051808303670ee1dd5992a9f75902920167ab95710516638eba02848382038b1688098f1684810194039201891686098d168481019403836101e0516107e05180820391016103e0516105e0518082039101808303678352147e7b75e0840282850367023bceef44332e440281819368016c006a428fcf6ec20201956733ffb8862217799a020193679aa3beba671c524c0203916738775664aa7dd6220201888385038f168c097bffffffff00000000ffffffff00000000ffffffff00000000ffffffff1688810198036105e052966104e052878782018e168b097bffffffff00000000ffffffff00000000ffffffff00000000ffffffff1686810196036107e052946106e052018a1687098e168082036103e052016102e05203861683098a1680820360e05201986080516108ed028f61048051610d45028083039201610280518261068051808303670ee1dd5992a9f75902920167ab95710516638eba02848382038c1689098716848101940392018a16870985168481019403836101805161078051808203910161038051610580518082039101808303678352147e7b75e0840282850367023bceef44332e440281819368016c006a428fcf6ec20201956733ffb8862217799a020193679aa3beba671c524c0203916738775664aa7dd6220201888385037fffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000168d098b168881019803610580529661048052878782018f168c098a168681019603610780529461068052018b1688098616808203610380520161028052038716840982168082036080520194610740517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6107c05167e504113a466f273e028316850983168082039101610780517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff610800518181672e7c48b534bbc489028467f5bafcd3bef61609020187168909871685810161048702950360d30292675352d20dddd3591c029067bb5724526650ef7102018516870985168083036102bf0292016102a502610720517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6107a051671afbeec5b990d8c5028716890987168082039101610760517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6107e05181816744a8dbad99af1092028467acad2df2222ca6e702018b168d098b16858101611fa902950360ef029267f5bafcd3bef616090290672e7c48b534bbc489020189168b098916828101610ff20292036116a8029381810161080052036107e052938082036107c052016107a052818101610780520361076052818103610740520161072052610620517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6106a0516731f99e038da762bf028316850983168181019103610660517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6106e0518181674e6b302f356cfcd602846725693e04aeafa28d02018716890987168581016119890295036100150292679eee044334c4aac30290674a020def77c2119602018516870985168281016118ed02920361119a02610640517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6106c0516731f99e038da762bf028716890987168082039101610680517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff610700518181674a020def77c211960284679eee044334c4aac302018b168d098b1685810161053002950361027102926725693e04aeafa28d0290674e6b302f356cfcd6020189168b098916828101610322029203610f3e029381810361070052016106e052938181036106c052016106a052818101610680520361066052808203610640520161062052610520517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6105a051675f70bd707aa3c7fe028316850983168181019103610560517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6105e051818167481564c907784c06028467e3936f149e49691f020187168909871685810161160e0295036106c802926796d193372aa43abb029067d780446217fd3b200201851687098516828101610cf7029203610d1602610540517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6105c051675f70bd707aa3c7fe028716890987168082039101610580517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff61060051818167d780446217fd3b2002846796d193372aa43abb02018b168d098b1685810161018402950361037d029267e3936f149e49691f029067481564c907784c06020189168b0989168281016103910292036099029381810361060052016105e052938181036105c052016105a052808203610580520161056052808203610540520161052052610420517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6104a05167d67c3f62e0394893028316850983168181019103610460517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6104e051818167c791e8eb16f3e6cd028467c21d0fbfb5cdf4130201871689098716858101610bc3029503610deb029267adad5bfba43114fe029067724c502f733c70370201851687098516828101610c2202920361052f02610440517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6104c05167d67c3f62e0394893028716890987168082039101610480517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff61050051818167724c502f733c7037028467adad5bfba43114fe02018b168d098b168581016101d1029503610168029267c21d0fbfb5cdf413029067c791e8eb16f3e6cd020189168b09891682810161044c0292036105a5029381810161050052036104e052938181016104c052036104a052808203610480520161046052808203610440520161042052610320517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6103a0516722164d4f272f2d7f028316850983168181019103610360517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6103e051818167da96c1fb51505d76028467d183b74acb443b7a02018716890987168581016118f70295036101d102926744a8dbad99af10920290679eee044334c4aac30201851687098516828101610833029203610a5702610340517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6103c0516722164d4f272f2d7f028716890987168082039101610380517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff610400518181679eee044334c4aac302846744a8dbad99af109202018b168d098b16858101610270029503610175029267d183b74acb443b7a029067da96c1fb51505d76020189168b098916828101610117029203610c22029381810361040052016103e052938181036103c052016103a0528181036103805201610360528082036103405201610320526020517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6102a051677fde288a66487d54028316850983168181019103610260517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff6102e051818167f5bafcd3bef616090284674a020def77c2119602018716890987168581016105110295036113a20292674e6b302f356cfcd60290675352d20dddd3591c020185168709851682810161129e0292036105d1026040517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff60c051677fde288a66487d54028716890987168082039101610280517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff5f518181675352d20dddd3591c0284674e6b302f356cfcd602018b168d098b168581016102b9029503601d0292674a020def77c21196029067f5bafcd3bef61609020189168b0989168281016111a702920360cd029381810161030052036102e052938181036102c052016102a0528082036102805201610260528181036102405201610220528e7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff60a0516701ba56922fded3570283168509831681810191036060517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff60e05181816796d193372aa43abb028467c791e8eb16f3e6cd02018716890987168581016115140295036118a90292678db3afd08cc38fcc029067e3936f149e49691f0201851687098516828101610f3e029203610523028c7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8c6701ba56922fded3570287168909871680820391016080517fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8b818167e3936f149e49691f0284678db3afd08cc38fcc02018b168d098b16858101601502950361010d029267c791e8eb16f3e6cd02906796d193372aa43abb020189168b09891682810161052b0292036104c3029381810161020052036101e052938181036101c052016101a0528082036101805201610160528082036101405201610120528b7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8f67e111febd8b655e420283168509831681810191038e7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8e818167c21d0fbfb5cdf413028467b7ea9b36f887b3fd02018716890987168581016102a5029503610ff9029267d780446217fd3b200290675252a4045bceeb05020185168709851682810160d3029203611137028d7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8d67e111febd8b655e420287168909871680820391018b7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8c8181675252a4045bceeb05028467d780446217fd3b2002018b168d098b168581016116a8029503610424029267b7ea9b36f887b3fd029067c21d0fbfb5cdf413020189168b09891682810160ef02920361021d0293818101610100520360e0529380820360c0520160a0528082036080520160605290818103604052016020526108006020f35b60015f5260205ff35b36605d14613036573660a014612b3c576108006020602037612ee2565b670100000000007fe060881b5f526107f860086005602035811c61081f5260403582815f1a61080151861682816106805e5e828160011a61080251861682816106b85e5e828160021a61080351861682816106b05e5e828160031a61080451861682816106a85e5e828160041a61080551861682816106a05e5e8281831a61080651861682816106d85e5e828160061a61080751861682816106d05e5e828160071a61080851861682816106c85e5e8281811a61080951861682816106c05e5e828160091a61080a51861682816106f85e5e8281600a1a61080b51861682816106f05e5e8281600b1a61080c51861682816106e85e5e8281600c1a61080d51861682816106e05e5e8281600d1a61080e51861682816107185e5e8281600e1a61080f51861682816107105e5e8281600f1a61081051861682816107085e5e828160101a61081151861682816107005e5e828160111a61081251861682816107385e5e828160121a61081351861682816107305e5e828160131a61081451861682816107285e5e828160141a61081551861682816107205e5e828160151a61081651861682816107585e5e828160161a61081751861682816107505e5e828160171a61081851861682816107485e5e606035821c61081f5260803583815f1a61080151871682816107405e5e838160011a61080251871682816107785e5e838160021a61080351871682816107705e5e838160031a61080451871682816107685e5e838160041a61080551871682816107605e5e8381841a61080651871682816107985e5e838160061a61080751871682816107905e5e838160071a61080851871682816107885e5e8381811a61080951871682816107805e5e838160091a61080a51871682816107b85e5e8381600a1a61080b51871682816107b05e5e8381600b1a61080c51871682816107a85e5e8381600c1a61080d51871682816107a05e5e8381600d1a61080e51871682816107d85e5e8381600e1a61080f51871682816107d05e5e8381600f1a61081051871682816107c85e5e838160101a61081151871682816107c05e5e838160111a61081251871682816107f85e5e838160121a61081351871682816107f05e5e838160131a61081451871682816107e85e5e838160141a61081551871682816107e05e5e838160151a61081651871660200182816108185e5e838160161a61081751871660200182816108105e5e838160171a61081851871660200182816108085e5e838160181a61081951871660200182816108005e5e5b7b037f200700000000037f200700000000037f200700000000037f2007602051810160205260405181016040526060518101606052608051810160805260a051810160a05260c051810160c05260e051810160e0526101005101610100527c03ff00080000000003ff00080000000003ff00080000000003ff000800610120518101610120526101405181016101405261016051810161016052610180518101610180526101a05181016101a0526101c05181016101c0526101e05181016101e05261020051810161020052610220518101610220526102405181016102405261026051810161026052610280518101610280526102a05181016102a0526102c05181016102c0526102e05181016102e0526103005101610300527fc70639716326060cf3b00b13df378eca4cda4e10220992abf1094a6e00000000610420518101610420526104405101610440526112f9565b600160573560d01c8060081c810381601f1a818317658080808080801660378211179060031b602035811b906101b8035f19901b19603735161717613375578065202020202020166131995760031b61332960ff3619046130b684601a1a355f85601a1a828060081c81810387011818851681610100031b613375578503565b5059526130e284601b1a355f85601b1a828060081c81810387011818851681610100031b613375578503565b50595261310e84601c1a355f85601c1a828060081c81810387011818851681610100031b613375578503565b50595261313a84601d1a355f85601d1a828060081c81810387011818851681610100031b613375578503565b50595261316684601e1a355f85601e1a828060081c81810387011818851681610100031b613375578503565b50595261319284601f1a355f85601f1a828060081c81810387011818851681610100031b613375578503565b505952595ff35b61332c60ff3619046131b083601a1a5f86601a1a85565b5059526131c283601b1a5f86601b1a85565b5059526131d483601c1a5f86601c1a85565b5059526131e683601d1a5f86601d1a85565b5059526131f883601e1a5f86601e1a85565b50595261320a83601f1a5f86601f1a85565b505952595ff35b3591828060081c81810387011818851681610100031b6133755761332903565b878260011a1b175b878260021a1b175b878260031a1b175b878260041a1b175b878260051a1b175b878260061a1b175b878260071a1b175b878260081a1b175b878260091a1b175b8782600a1a1b175b8782600b1a1b175b8782600c1a1b175b8782600d1a1b175b8782600e1a1b175b8782600f1a1b175b878260101a1b175b878260111a1b175b878260121a1b175b878260131a1b175b878260141a1b175b878260151a1b175b878260161a1b175b878260171a1b175b878260181a1b175b878260191a1b175b8782601a1a1b175b8782601b1a1b175b8782601c1a1b175b8782601d1a1b175b8782601e1a1b175b8782601f1a1b175b91565b6020831061336b57889290918561334560f85f86613211565b5090501791601e900390601e9003856133628260031b5f85613211565b50925050501791565b9160031b91613211565b60015f5260205ff3")
+  verbatim_0i_0o(hex"5b613300610d20613000610d20610860515afa153d61330018176135a457610ca0610d40610cc0610d20610920515afa153d610ca018176135a457610ca0611a00610cc06119e0610940515afa153d610ca018176135a457610ca06126c0610cc06126a0610960515afa153d610ca018176135a457610ca0613380610cc0613360610980515afa153d610ca018176135a457610c60516108185261341f6135b1565b60805f610a205e610c805161081852610200610f60610d405e610200611c20611a005e6102006128e06126c05e6102006135a06133805e61345e6135b1565b60805f610aa05e610ca05161081852610200611180610d405e610200611e40611a005e610200612b006126c05e6102006137c06133805e61349d6135b1565b60805f610b205e610cc051610818526102006113a0610d405e610200612060611a005e610200612d206126c05e6102006139e06133805e6134dc6135b1565b60805f610ba05e610ce051610818526102006115c0610d405e610200612280611a005e610200612f406126c05e610200613c006133805e61351b6135b1565b60805f610c205e610d0051610818526102006117e0610d405e6102006124a0611a005e6102006131606126c05e610200613e206133805e61355a6135b1565b60805f610ca05e60305f6103406109e0610880515afa153d608818176135a4576108a0515f51186108c0516010511817613599576108e0515f5260205ff35b610900515f5260205ff35b63914d75c05f526004601cfd5b5f5f5f5f5f5f5f7b07fe00100000000007fe00100000000007fe00100000000007fe00107fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7b02ff40060000000002ff40060000000002ff40060000000002ff40067bffffffff00000000ffffffff00000000ffffffff00000000ffffffff7fffffffff00000000ffffffff00000000ffffffff00000000ffffffff000000007a7fe001000000000000000000000000000000000000000000000000846712613e2ac835bfde6134805188016134c05161350051880161354051613560516134a0518581019503876134e051868101960389836718f93e1d94e907160282676d30cf5974be84b602018d168c098d1692676d8e7ec4942788b8029067ac4894cca1feee7602018b168a098b16613520518581019503898486038b836735be5529cdc926ad02826797adb23d33e887b902018f168e098f1692679ec5761ffd130cc802906791f62a66ad56904802018d168c098d16928a8f830382038b028e168d098e166107f8520161077852888d8303820389028c168b098c166107b85201610738520185838503828403888267345e05188a185d02028267629a6dd640b4889f02018c168b098c166107d8526766f49657acbe88470290677c1da06fe0b7561302018916880989166107585201910180820161071852030283168209831661079852846793c9492ab81bb97d6133805188016133c05161340051880161344051613460516133a0518581019503876133e05186810196038983673b2236174164328802826772c29bc16b234dfc02018d168c098d169267dc919eae8864c41f0290678ed3c7d44d83c05402018b168a098b16613420518581019503898486038b836787560c7471035ff40282673473145c30e3887f02018f168e098f169267bfceb02c6dbb1deb0290675f07050332c2b24602018d168c098d16928a8f830382038b028e168d098e166106f8520161067852888d8303820389028c168b098c166106b85201610638520185838503828403888267b50984f72ac0c9db028267d360fc98641fdf2e02018c168b098c166106d85267aea405a420fcfefc0290673327b7879275963f020189168809891661065852019101808201610618520302831682098316610698528467ae1024ad0af96c446127c051880161280051612840518801612880516128a0516127e05185810195038761282051868101960389836799ca1d53c0b58de1028267c73aef2d55770b1602018d168c098d1692676b1c5e4157996baa029067de894a9592cf90bd02018b168a098b16612860518581019503898486038b836738a103cfb1e4e1d3028267a6e2053388d7d6e302018f168e098f169267e3a10e7c5cfa4dd8029067f3f5b58575f279b102018d168c098d16928a8f830382038b028e168d098e166105f8520161057852888d8303820389028c168b098c166105b8520161053852018583850382840388826745c31a3b088db55b028267a9fd5200857d664d02018c168b098c166105d852676ba99d9010c91a230290670d42eaa02233548f020189168809891661055852019101808201610518520302831682098316610598528467beeff47f3fe703406126c051880161270051612740518801612780516127a0516126e05185810195038761272051868101960389836789c598528971bf5b0282671102b08a1d263d5402018d168c098d169267be23655d10796c390290679cf7569bb840e0c602018b168a098b16612760518581019503898486038b8367588163a7e73284d10282679e7b5b99efc4c55002018f168e098f1692677ac50a4d092db95a029067c0b603ff93dd001702018d168c098d16928a8f830382038b028e168d098e166104f8520161047852888d8303820389028c168b098c166104b852016104385201858385038284038882676d83f4220097e9f8028267ec5e8fcb35addd0a02018c168b098c166104d85267eb54f967aff936ec02906728cf337b40692bc90201891688098916610458520191018082016104185203028316820983166104985284678cfe3a74a0b34b90611b00518801611b4051611b80518801611bc051611be051611b2051858101950387611b605186810196038983678ed3c7d44d83c054028267dc919eae8864c41f02018d168c098d1692676d30cf5974be84b602906718f93e1d94e9071602018b168a098b16611ba0518581019503898486038b836740314fd39244f2160282675f07050332c2b24602018f168e098f169267ca41aad63236e95402906797adb23d33e887b902018d168c098d16928a8f830382038b028e168d098e166103f8520161037852888d8303820389028c168b098c166103b85201610338520185838503828403888267ccd848786d8a79c2028267aea405a420fcfefc02018c168b098c166103d85267629a6dd640b4889f029067cba1fae775e7b2ff0201891688098916610358520191018082016103185203028316820983166103985284671eb51b09581ffd4e611a00518801611a4051611a80518801611ac051611ae051611a2051858101950387611a605186810196038983676d8e7ec4942788b802826753b76b335e01218b02018d168c098d16926778a9f38b8efcb00d0290673473145c30e3887f02018b168a098b16611aa0518581019503898486038b836791f62a66ad5690480282679ec5761ffd130cc802018f168e098f1692673b223617416432880290678d3d643e94dcc20502018d168c098d16928a8f830382038b028e168d098e166102f8520161027852888d8303820389028c168b098c166102b852016102385201858385038284038882677c1da06fe0b75613028267990b69a8534187ba02018c168b098c166102d85267b50984f72ac0c9db029067d360fc98641fdf2e020189168809891661025852019101808201610218520302831682098316610298528467eef89a48a0f3b3aa610e40518801610e8051610ec0518801610f0051610f2051610e6051858101950387610ea0518681019603898367e3a10e7c5cfa4dd80282670c0a4a7a8a0d965002018d168c098d16926789c598528971bf5b029067eefd4f75e2d9d2ad02018b168a098b16610ee0518581019503898486038b836794e3a1bea866a457028267de894a9592cf90bd02018f168e098f1692679e7b5b99efc4c550029067588163a7e73284d102018d168c098d16928a8f830382038b028e168d098e166101f8520161017852888d8303820389028c168b098c166101b852016101385201858385038284038882676ba99d9010c91a230282670d42eaa02233548f02018c168b098c166101d8526713a17034ca5232f70290676d83f4220097e9f802018916880989169f500191018082019f5003028316820983169c50849067254dc526ae2142f39392610d40518801610d8051610dc0518801610e0051610e2051610d6051858101950388610da05186810196038a8367be23655d10796c390282676308a96447bf2f3b02018a168b098c169267c73aef2d55770b1602906799ca1d53c0b58de10201881689098a16610de05185810195038a8486038c8367c0b603ff93dd00170282677ac50a4d092db95a02018c168d098e169267c75efc304e1b2e2e029067a6e2053388d7d6e302018a168b098c16928b8f830382038f028b168c098d169f50019e50898d830382038d0289168a098b169c50019e50018683850382840389826728cf337b40692bc902826714ab06985006d915020189168a098b169f5067a9fd5200857d664d029067ba3ce5c4f7725aa602018616870988169e50019101818103910195021609168b80820391016103985161059851610498517ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe000000006106985161029851858103950161079851858501818401838a0381830380820167668cf871024fb1e802880191670200200400c0280902820161029852670200200400c02808020161069852019203888101980396018181017f86635e06a0d5185080859ea9cc040ba799a9a75b4ecc021507d6dc92000000000167ff00000200801c07026098520367016d1f44f6ff35e0020161049852038181019103808303671ffbffbff7fe7fb00282850167525c176120194411027ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe0000000001936603fffff7fdff9002810191673ffbff7fe7fafef00201936707fa4b82ec2403280283038082016101985203610798526763421cc0abf17b0702018082016103985203610598528980820391016103185161051851610418517ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe000000006106185161021851858103950161071851858501818401838a0381830380820167668cf871024fb1e802880191670200200400c0280902820161021852670200200400c02808020161061852019203888101980396018181017f86635e0648eb17a080859ea9741a0af799a9a75af6e2016507d6dc91a815ff500167ff00000200801c07026018520367016d1f44f6ff35e0020161041852038181019103808303671ffbffbff7fe7fb00282850167525c176120194411027ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe0000000001936603fffff7fdff9002810191673ffbff7fe7fafef00201936707fa4b82ec2403280283038082016101185203610718526763421cc0abf17b0702018082016103185203610518526101b85180820391016103b8516105b8516104b8517ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe000000006106b8516102b85185810395016107b851858501818401838a0381830380820167668cf871024fb1e802880191670200200400c028090282016102b852670200200400c0280802016106b852019203888101980396018181017f86635e06a0d5185080859ea9cc040ba799a9a75b4ecc021507d6dc92000000000167ff00000200801c070260b8520367016d1f44f6ff35e002016104b852038181019103808303671ffbffbff7fe7fb00282850167525c176120194411027ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe0000000001936603fffff7fdff9002810191673ffbff7fe7fafef00201936707fa4b82ec2403280283038082016101b852036107b8526763421cc0abf17b0702018082016103b852036105b8526101f85180820391016103f8516105f8516104f8517ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe000000006106f8516102f85185810395016107f851858501818401838a0381830380820167668cf871024fb1e802880191670200200400c028090282016102f852670200200400c0280802016106f852019203888101980396018181017f86635e06a0d5185080859ea9cc040ba799a9a75b4ecc021507d6dc92000000000167ff00000200801c070260f8520367016d1f44f6ff35e002016104f852038181019103808303671ffbffbff7fe7fb00282850167525c176120194411027ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe0000000001936603fffff7fdff9002810191673ffbff7fe7fafef00201936707fa4b82ec2403280283038082016101f852036107f8526763421cc0abf17b0702018082016103f852036105f8526101785180820391016103785161057851610478517ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe000000006106785161027851858103950161077851858501818401838a0381830380820167668cf871024fb1e802880191670200200400c0280902820161027852670200200400c02808020161067852019203888101980396018181017f86635e06a0d5185080859ea9cc040ba799a9a75b4ecc021507d6dc92000000000167ff00000200801c07026078520367016d1f44f6ff35e0020161047852038181019103808303671ffbffbff7fe7fb00282850167525c176120194411027ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe0000000001936603fffff7fdff9002810191673ffbff7fe7fafef00201936707fa4b82ec2403280283038082016101785203610778526763421cc0abf17b0702018082016103785203610578526101d85180820391016103d8516105d8516104d8517ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe000000006106d8516102d85185810395016107d851858501818401838a0381830380820167668cf871024fb1e802880191670200200400c028090282016102d852670200200400c0280802016106d852019203888101980396018181017f86635e06a0d5185080859ea9cc040ba799a9a75b4ecc021507d6dc92000000000167ff00000200801c070260d8520367016d1f44f6ff35e002016104d852038181019103808303671ffbffbff7fe7fb00282850167525c176120194411027ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe0000000001936603fffff7fdff9002810191673ffbff7fe7fafef00201936707fa4b82ec2403280283038082016101d852036107d8526763421cc0abf17b0702018082016103d852036105d8526101385180820391016103385161053851610438517ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe000000006106385161023851858103950161073851858501818401838a0381830380820167668cf871024fb1e802880191670200200400c0280902820161023852670200200400c02808020161063852019203888101980396018181017f86635e06a0d5185080859ea9cc040ba799a9a75b4ecc021507d6dc92000000000167ff00000200801c07026038520367016d1f44f6ff35e0020161043852038181019103808303671ffbffbff7fe7fb00282850167525c176120194411027ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe0000000001936603fffff7fdff9002810191673ffbff7fe7fafef00201936707fa4b82ec2403280283038082016101385203610738526763421cc0abf17b07020180820161033852036105385281810391016103585161055851610458517ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe000000006106585161025851858103950161075851858501818401838a0381830380820167668cf871024fb1e802880191670200200400c0280902820161025852670200200400c02808020161065852019203888101980396018181017f86635e06a0d5185080859ea9cc040ba799a9a75b4ecc021507d6dc92000000000167ff00000200801c07026058520367016d1f44f6ff35e0020161045852038181019103808303671ffbffbff7fe7fb00282850167525c176120194411027ffffffffe00000000fffffffe00000000fffffffe00000000fffffffe0000000001936603fffff7fdff9002810191673ffbff7fe7fafef00201936707fa4b82ec2403280283038082016101585203610758526763421cc0abf17b07020181810391017ff800000000000000f800000000000000f800000000000000f8000000000000007ef800000000000000f800000000000000f800000000000000f800000000000078100000000000000000100000000000010000000000000000017ef000f000f000f000f000f000f000f000f000f000f000f000f000f000f000f0610818518081607f1c186faaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa166f8000000000000000000000000000000102188081603e1c1877cccccccccccccccc0000000000000000cccccccccccccccc166740000000000000010218808160281c187aff00ff0000000000ff00ff0000000000ff00ff0000000000ff00ff16650100000000010218808160141c187d0f0f00000f0f00000f0f00000f0f00000f0f00000f0f00000f0f00000f0f166210000102187f0808080808080808080808080808080808080808080808080808080808080808609851861660b6517df800000000000000f800000000000000f800000000000000f80000000000160160d4517bf800000000000000f800000000000000f800000000000000f80000001660f25179f800000000000000f800000000000000f800000000000000f8001601016101975186166101b5517cf800000000000000f800000000000000f800000000000000f80000000016016101d3517af800000000000000f800000000000000f800000000000000f80000166101f15178f800000000000000f800000000000000f800000000000000f8160101018260031b821618810160185187166036517df800000000000000f800000000000000f800000000000000f8000000000016016054517bf800000000000000f800000000000000f800000000000000f80000001660725179f800000000000000f800000000000000f800000000000000f800160101610117518716610135517cf800000000000000f800000000000000f800000000000000f8000000001601610153517af800000000000000f800000000000000f800000000000000f80000166101715178f800000000000000f800000000000000f800000000000000f8160101018360011c83161882018060081c851686025f528160081c8516860260085284168502601052831684026018526102985186166102b6517df800000000000000f800000000000000f800000000000000f8000000000016016102d4517bf800000000000000f800000000000000f800000000000000f8000000166102f25179f800000000000000f800000000000000f800000000000000f8001601016103975186166103b5517cf800000000000000f800000000000000f800000000000000f80000000016016103d3517af800000000000000f800000000000000f800000000000000f80000166103f15178f800000000000000f800000000000000f800000000000000f8160101018283018216188101610218518716610236517df800000000000000f800000000000000f800000000000000f800000000001601610254517bf800000000000000f800000000000000f800000000000000f8000000166102725179f800000000000000f800000000000000f800000000000000f800160101610317518716610335517cf800000000000000f800000000000000f800000000000000f80000000016018960281c7af800000000000000f800000000000000f800000000000000f80000166103715178f800000000000000f800000000000000f800000000000000f8160101018360031c83161882018060081c851686026020528160081c8516860260285284168502603052831684026038526104985186166104b6517df800000000000000f800000000000000f800000000000000f8000000000016016104d4517bf800000000000000f800000000000000f800000000000000f8000000166104f25179f800000000000000f800000000000000f800000000000000f8001601016105975186166105b5517cf800000000000000f800000000000000f800000000000000f80000000016016105d3517af800000000000000f800000000000000f800000000000000f80000166105f15178f800000000000000f800000000000000f800000000000000f8160101018260021b8216188101610418518716610436517df800000000000000f800000000000000f800000000000000f800000000001601610454517bf800000000000000f800000000000000f800000000000000f8000000166104725179f800000000000000f800000000000000f800000000000000f800160101610517518716610535517cf800000000000000f800000000000000f800000000000000f80000000016018a60281c7af800000000000000f800000000000000f800000000000000f80000166105715178f800000000000000f800000000000000f800000000000000f8160101018360021c83161882018060081c851686026040528160081c8516860260485284168502605052831684026058526106985186166106b6517df800000000000000f800000000000000f800000000000000f8000000000016016106d4517bf800000000000000f800000000000000f800000000000000f8000000166106f25179f800000000000000f800000000000000f800000000000000f8001601016107975186166107b5517cf800000000000000f800000000000000f800000000000000f80000000016016107d3517af800000000000000f800000000000000f800000000000000f80000166107f15178f800000000000000f800000000000000f800000000000000f8160101018282161881019160041c8116610618518716610636517df800000000000000f800000000000000f800000000000000f800000000001601610654517bf800000000000000f800000000000000f800000000000000f8000000166106725179f800000000000000f800000000000000f800000000000000f800160101610717518716610735517cf800000000000000f800000000000000f800000000000000f8000000001601610753517af800000000000000f800000000000000f800000000000000f80000166107715178f800000000000000f800000000000000f800000000000000f81601010118018060081c831684026060528160081c831684026068528216830260705216026078529656")
+  verbatim_0i_0o(hex"5b63c0ffee0750")
+ }
+
+            {
+                /// @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..."
+                mstore(64, memoryguard(0x80))
+                if iszero(lt(calldatasize(), 4))
+                {
+                    switch shr(224, calldataload(0))
+                    case 0x024ad318 {
+                        if callvalue() { revert(0, 0) }
+                        if slt(add(calldatasize(), 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc), 96) { revert(0, 0) }
+                        let offset := calldataload(4)
+                        if gt(offset, 0xffffffffffffffff) { revert(0, 0) }
+                        let value0, value1 := abi_decode_bytes_calldata(add(4, offset), calldatasize())
+                        let offset_1 := calldataload(68)
+                        if gt(offset_1, 0xffffffffffffffff) { revert(0, 0) }
+                        let value3, value4 := abi_decode_bytes_calldata(add(4, offset_1), calldatasize())
+                        /// @src 8:7829:8103  "assembly (\"memory-safe\") {..."
+                        if xor(value4, 3309)
+                        {
+                            mstore(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0, /** @src 8:7829:8103  "assembly (\"memory-safe\") {..." */ 0xffffffff)
+                            mstore(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 32, 0)
+                            /// @src 8:7829:8103  "assembly (\"memory-safe\") {..."
+                            return(28, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 32)
+                        }
+                        /// @src 8:8122:8124  "pk"
+                        fun_validate(value0, value1)
+                        /// @src 8:8324:8693  "assembly (\"memory-safe\") {..."
+                        mstore(15776, 98)
+                        mstore(15872, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0)
+                        /// @src 8:8324:8693  "assembly (\"memory-safe\") {..."
+                        mstore(15874, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ calldataload(36))
+                        /// @src 8:8324:8693  "assembly (\"memory-safe\") {..."
+                        mstore(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 64, /** @src 8:8324:8693  "assembly (\"memory-safe\") {..." */ 15906)
+                        mstore(2272, /** @src 8:8163:8191  "ISigVerifier.verify.selector" */ 0x024ad31800000000000000000000000000000000000000000000000000000000)
+                        /// @src 8:8324:8693  "assembly (\"memory-safe\") {..."
+                        mstore(2304, 0xffffffff00000000000000000000000000000000000000000000000000000000)
+                        /// @src 8:8839:9008  "assembly (\"memory-safe\") {..."
+                        mstore(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0, /** @src 8:8839:9008  "assembly (\"memory-safe\") {..." */ shl(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 224, /** @src 8:8839:9008  "assembly (\"memory-safe\") {..." */ xor(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0xffffffff, /** @src 8:8839:9008  "assembly (\"memory-safe\") {..." */ mul(iszero(iszero(/** @ast-id 429 */ /** @ast-id 429 */ fun_verifyTranscript65(/** @src 8:8719:8765  "_verifyTranscript65(pk, transcript, signature)" */ value3))), /** @src 8:8839:9008  "assembly (\"memory-safe\") {..." */ 0xfdb52ce7))))
+                        return(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0, 32)
+                    }
+                    case 0x067874cf {
+                        if callvalue() { revert(0, 0) }
+                        if slt(add(calldatasize(), 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc), 128) { revert(0, 0) }
+                        let offset_2 := calldataload(4)
+                        if gt(offset_2, 0xffffffffffffffff) { revert(0, 0) }
+                        let value0_1, value1_1 := abi_decode_bytes_calldata(add(4, offset_2), calldatasize())
+                        let offset_3 := calldataload(36)
+                        if gt(offset_3, 0xffffffffffffffff) { revert(0, 0) }
+                        let value2, value3_1 := abi_decode_bytes_calldata(add(4, offset_3), calldatasize())
+                        let offset_4 := calldataload(68)
+                        if gt(offset_4, 0xffffffffffffffff) { revert(0, 0) }
+                        let value4_1, value5 := abi_decode_bytes_calldata(add(4, offset_4), calldatasize())
+                        let offset_5 := calldataload(100)
+                        if gt(offset_5, 0xffffffffffffffff) { revert(0, 0) }
+                        let value6, value7 := abi_decode_bytes_calldata(add(4, offset_5), calldatasize())
+                        /// @src 8:6052:6230  "assembly (\"memory-safe\") {..."
+                        if xor(value5, 3309)
+                        {
+                            mstore(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0, 0x4be6321b)
+                            /// @src 8:6052:6230  "assembly (\"memory-safe\") {..."
+                            revert(28, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 4)
+                        }
+                        /// @src 8:6249:6251  "pk"
+                        fun_validate(value0_1, value1_1)
+                        /// @src 8:6453:7149  "assembly (\"memory-safe\") {..."
+                        if gt(value7, 255)
+                        {
+                            mstore(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0, 0xccd79ec5)
+                            /// @src 8:6453:7149  "assembly (\"memory-safe\") {..."
+                            revert(28, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 4)
+                        }
+                        /// @src 8:6453:7149  "assembly (\"memory-safe\") {..."
+                        mstore(15872, shl(240, value7))
+                        calldatacopy(15874, value6, value7)
+                        calldatacopy(add(15874, value7), value2, value3_1)
+                        let _1 := add(value7, value3_1)
+                        mstore(15776, add(66, _1))
+                        mstore(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 64, /** @src 8:6453:7149  "assembly (\"memory-safe\") {..." */ add(_1, 15874))
+                        mstore(2272, 1)
+                        mstore(2304, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0)
+                        /// @src 8:7231:7341  "assembly (\"memory-safe\") {..."
+                        mstore(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0, /** @src 8:7231:7341  "assembly (\"memory-safe\") {..." */ iszero(iszero(/** @ast-id 429 */ /** @ast-id 429 */ fun_verifyTranscript65(/** @src 8:7175:7221  "_verifyTranscript65(pk, transcript, signature)" */ value4_1))))
+                        /// @src 8:7231:7341  "assembly (\"memory-safe\") {..."
+                        return(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0, 32)
+                    }
+                    case 0x218ebfa3 {
+                        if callvalue() { revert(0, 0) }
+                        if slt(add(calldatasize(), 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc), 32) { revert(0, 0) }
+                        let offset_6 := calldataload(4)
+                        if gt(offset_6, 0xffffffffffffffff) { revert(0, 0) }
+                        let value0_2, value1_2 := abi_decode_bytes_calldata(add(4, offset_6), calldatasize())
+                        /// @src 8:5400:5414  "BadKeyLength()"
+                        mstore(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0, /** @src 8:5400:5414  "BadKeyLength()" */ 0x75c73d00000000000000000000000000000000000000000000000000000000)
+                        revert(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0, 4)
+                    }
+                    case 0xac7e2e2d {
+                        if callvalue() { revert(0, 0) }
+                        if slt(add(calldatasize(), 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc), 0) { revert(0, 0) }
+                        let memPos := mload(64)
+                        mstore(memPos, and(/** @src 8:3471:3507  "address public immutable f1600Helper" */ loadimmutable("85"), /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0xffffffffffffffffffffffffffffffffffffffff))
+                        return(memPos, 32)
+                    }
+                }
+                revert(0, 0)
+            }
+            function abi_decode_bytes_calldata(offset, end) -> arrayPos, length
+            {
+                if iszero(slt(add(offset, 0x1f), end)) { revert(0, 0) }
+                length := calldataload(offset)
+                if gt(length, 0xffffffffffffffff) { revert(0, 0) }
+                arrayPos := add(offset, 0x20)
+                if gt(add(add(offset, length), 0x20), end) { revert(0, 0) }
+            }
+            /// @ast-id 354 @src 8:9020:9202  "function _validate(bytes calldata pk) private view {..."
+            function fun_validate(var_pk_offset, var_pk_length)
+            {
+                /// @src 8:9085:9105  "f1600Helper.codehash"
+                let expr := extcodehash(/** @src 8:9085:9096  "f1600Helper" */ loadimmutable("85"))
+                /// @src 8:9081:9143  "if (f1600Helper.codehash != selectedHash65) revert BadHelper()"
+                if /** @src 8:9085:9123  "f1600Helper.codehash != selectedHash65" */ iszero(eq(expr, /** @src 8:9109:9123  "selectedHash65" */ loadimmutable("82")))
+                /// @src 8:9081:9143  "if (f1600Helper.codehash != selectedHash65) revert BadHelper()"
+                {
+                    /// @src 8:9132:9143  "BadHelper()"
+                    mstore(0, 0x49b2b89a00000000000000000000000000000000000000000000000000000000)
+                    revert(0, 4)
+                }
+                /// @src 8:9153:9195  "if (pk.length != 0) revert BadPubKeyBlob()"
+                if /** @src 8:9157:9171  "pk.length != 0" */ iszero(iszero(var_pk_length))
+                /// @src 8:9153:9195  "if (pk.length != 0) revert BadPubKeyBlob()"
+                {
+                    /// @src 8:9180:9195  "BadPubKeyBlob()"
+                    mstore(/** @src 8:9170:9171  "0" */ 0x00, /** @src 8:9180:9195  "BadPubKeyBlob()" */ 0x222dc00300000000000000000000000000000000000000000000000000000000)
+                    revert(/** @src 8:9170:9171  "0" */ 0x00, /** @src 8:9180:9195  "BadPubKeyBlob()" */ 4)
+                }
+            }
+            /// @src 8:9950:13452  "assembly (\"memory-safe\") {..."
+            function usr$verifyMarker(usr$status)
+            {
+                if eq(usr$status, 32)
+                {
+                    returndatacopy(0, 0, 32)
+                    if eq(mload(0), 1) { leave }
+                }
+                mstore(0, 0x914d75c0)
+                revert(28, 4)
+            }
+            function usr$decode(usr$src, usr$kernel) -> usr$ptr
+            {
+                calldatacopy(3168, add(usr$src, 3216), 93)
+                mstore(3168, 0xface650100000000000000000000000000000000000000000000000000000000)
+                let usr$success := staticcall(gas(), usr$kernel, 3168, 93, 3168, 192)
+                let usr$status := mul(usr$success, returndatasize())
+                if xor(usr$status, 192)
+                {
+                    usr$verifyMarker(usr$status)
+                    leave
+                }
+                calldatacopy(9024, usr$src, 3248)
+                mstore(9040, 0xface6501)
+                let usr$success_1 := staticcall(gas(), usr$kernel, 9068, 644, 3360, 2048)
+                let usr$status_1 := mul(usr$success_1, returndatasize())
+                if xor(usr$status_1, 2048)
+                {
+                    usr$verifyMarker(usr$status_1)
+                    leave
+                }
+                mstore(9680, 0xface6501)
+                let usr$success_2 := staticcall(gas(), usr$kernel, 9708, 644, 5408, 2048)
+                let usr$status_2 := mul(usr$success_2, returndatasize())
+                if xor(usr$status_2, 2048)
+                {
+                    usr$verifyMarker(usr$status_2)
+                    leave
+                }
+                mstore(10320, 0xface6501)
+                let usr$success_3 := staticcall(gas(), usr$kernel, 10348, 644, 7456, 2048)
+                let usr$status_3 := mul(usr$success_3, returndatasize())
+                if xor(usr$status_3, 2048)
+                {
+                    usr$verifyMarker(usr$status_3)
+                    leave
+                }
+                mstore(10960, 0xface6501)
+                let usr$success_4 := staticcall(gas(), usr$kernel, 10988, 644, 9504, 2048)
+                let usr$status_4 := mul(usr$success_4, returndatasize())
+                if xor(usr$status_4, 2048)
+                {
+                    usr$verifyMarker(usr$status_4)
+                    leave
+                }
+                mstore(11600, 0xface6501)
+                let usr$success_5 := staticcall(gas(), usr$kernel, 11628, 644, 11552, 2048)
+                let usr$status_5 := mul(usr$success_5, returndatasize())
+                if xor(usr$status_5, 2048)
+                {
+                    usr$verifyMarker(usr$status_5)
+                    leave
+                }
+                mstore(64, 22096)
+                calldatacopy(13632, usr$src, 48)
+                mstore(13600, 48)
+                usr$ptr := 13600
+            }
+            /// @ast-id 429 @src 8:9277:15233  "function _verifyTranscript65(bytes calldata pk, bytes memory transcript, bytes calldata signature)..."
+            function fun_verifyTranscript65(var_signature_offset) -> var
+            {
+                /// @src 8:9863:9870  "bool ok"
+                let var_ok := /** @src -1:-1:-1 */ 0
+                /// @src 8:9897:9908  "f1600Helper"
+                let _1 := loadimmutable("85")
+                /// @src 8:9931:9940  "forward65"
+                let _2 := loadimmutable("89")
+                /// @src 8:9950:13452  "assembly (\"memory-safe\") {..."
+                let var_slot := usr$decode(var_signature_offset, _2)
+                /// @src 8:13461:13488  "if (slot == 0) return false"
+                if /** @src 8:13465:13474  "slot == 0" */ iszero(var_slot)
+                /// @src 8:13461:13488  "if (slot == 0) return false"
+                {
+                    /// @src 8:13476:13488  "return false"
+                    var := /** @src -1:-1:-1 */ 0
+                    /// @src 8:13476:13488  "return false"
+                    leave
+                }
+                /// @src 8:13583:13780  "assembly (\"memory-safe\") {..."
+                let usr$root := sload(/** @src -1:-1:-1 */ 0)
+                /// @src 8:13583:13780  "assembly (\"memory-safe\") {..."
+                mstore(2336, usr$root)
+                extcodecopy(usr$root, 2368, 23766, 160)
+                mcopy(15808, 2464, 64)
+                /// @src 8:13939:13956  "transcript.length"
+                let expr := /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ mload(/** @src 8:8324:8693  "assembly (\"memory-safe\") {..." */ 15776)
+                /// @src 8:13935:14446  "if (transcript.length == 800) {..."
+                switch /** @src 8:13939:13963  "transcript.length == 800" */ eq(expr, /** @src 8:13960:13963  "800" */ 0x0320)
+                case /** @src 8:13935:14446  "if (transcript.length == 800) {..." */ 0 {
+                    /// @src 8:14136:14436  "assembly (\"memory-safe\") {..."
+                    var_ok := staticcall(gas(), _1, /** @src 8:13583:13780  "assembly (\"memory-safe\") {..." */ 15808, /** @src 8:14136:14436  "assembly (\"memory-safe\") {..." */ expr, /** @src 8:9950:13452  "assembly (\"memory-safe\") {..." */ 2528, /** @src 8:13583:13780  "assembly (\"memory-safe\") {..." */ 64)
+                    /// @src 8:14136:14436  "assembly (\"memory-safe\") {..."
+                    if iszero(and(var_ok, eq(returndatasize(), 136)))
+                    {
+                        mstore(/** @src -1:-1:-1 */ 0, /** @src 8:14136:14436  "assembly (\"memory-safe\") {..." */ 0x914d75c0)
+                        revert(28, 4)
+                    }
+                }
+                default /// @src 8:13935:14446  "if (transcript.length == 800) {..."
+                {
+                    /// @src 6:3959:3980  "uint256[25] memory st"
+                    let zero_array_uint256_mpos := /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ allocate_and_zero_memory_array_array_uint256()
+                    /// @src 6:4012:4018  "helper"
+                    fun_absorbCompact(zero_array_uint256_mpos, /** @src 8:8324:8693  "assembly (\"memory-safe\") {..." */ 15776, /** @src 6:4012:4018  "helper" */ _1)
+                    /// @ast-id 2384 @src 6:4199:4822  "function _squeezePrefixCompact(uint256[25] memory st, uint256 outPtr, uint256 off) pure {..."
+                    let /// @ast-id 2384
+                    var_off := /** @src 8:13583:13780  "assembly (\"memory-safe\") {..." */ 32
+                    /// @src 6:4313:4814  "for (;; off = (off - 1) & ~uint256(31)) {..."
+                    for { }
+                    /** @src 6:4334:4335  "1" */ 0x01
+                    /// @src 6:4313:4814  "for (;; off = (off - 1) & ~uint256(31)) {..."
+                    {
+                        /// @src 6:4321:4351  "off = (off - 1) & ~uint256(31)"
+                        var_off := /** @src 6:4327:4351  "(off - 1) & ~uint256(31)" */ and(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ add(/** @src 6:4328:4335  "off - 1" */ var_off, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ not(0)), /** @src 6:4339:4351  "~uint256(31)" */ 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0)
+                    }
+                    /// @src 6:4321:4351  "off = (off - 1) & ~uint256(31)"
+                    {
+                        /// @src 6:4390:4662  "assembly (\"memory-safe\") {..."
+                        let usr$s := add(zero_array_uint256_mpos, shl(2, var_off))
+                        /// @src 6:4715:4771  "assembly (\"memory-safe\") { mstore(add(outPtr, off), w) }"
+                        mstore(add(/** @src 8:9950:13452  "assembly (\"memory-safe\") {..." */ 2528, /** @src 6:4715:4771  "assembly (\"memory-safe\") { mstore(add(outPtr, off), w) }" */ var_off), /** @src 6:4679:4701  "_reverseFourCompact(w)" */ fun_reverseFourCompact(/** @src 6:4390:4662  "assembly (\"memory-safe\") {..." */ or(or(shl(192, mload(usr$s)), shl(128, mload(add(usr$s, /** @src 8:13583:13780  "assembly (\"memory-safe\") {..." */ 32)))), /** @src 6:4390:4662  "assembly (\"memory-safe\") {..." */ or(shl(64, mload(add(usr$s, 64))), mload(add(usr$s, 96))))))
+                        /// @src 6:4784:4803  "if (off == 0) break"
+                        if /** @src 6:4788:4796  "off == 0" */ iszero(var_off)
+                        /// @src 6:4784:4803  "if (off == 0) break"
+                        {
+                            /// @src 6:4798:4803  "break"
+                            break
+                        }
+                    }
+                }
+                /// @src 8:14470:14515  "_prepareChallenge65K(slot, challenge, helper)"
+                let var_size := /** @src -1:-1:-1 */ 0
+                /// @src 8:15499:15509  "size = 128"
+                var_size := /** @src 8:15506:15509  "128" */ 0x80
+                /// @src 8:15528:15539  "bool refill"
+                let var_refill := /** @src -1:-1:-1 */ 0
+                /// @src 8:15528:15539  "bool refill"
+                var_refill := /** @src -1:-1:-1 */ 0
+                /// @src 8:15758:20084  "assembly (\"memory-safe\") {..."
+                let usr$p := add(var_slot, 1848)
+                let var_ok_1 := staticcall(gas(), _1, add(var_slot, /** @src 8:13583:13780  "assembly (\"memory-safe\") {..." */ 32), /** @src 8:15758:20084  "assembly (\"memory-safe\") {..." */ 48, usr$p, 136)
+                let var_ok_2 := and(var_ok_1, eq(returndatasize(), 136))
+                if var_ok_2
+                {
+                    calldatacopy(add(var_slot, 1984), calldatasize(), /** @src 8:13583:13780  "assembly (\"memory-safe\") {..." */ 64)
+                    /// @src 8:15758:20084  "assembly (\"memory-safe\") {..."
+                    let usr$signWord := mload(usr$p)
+                    let usr$samples, usr$next := usr$filterDraws(add(var_slot, 1856))
+                    mstore(add(var_slot, 2048), add(xor(usr$samples, 0x0303030303030303030303030303030303030303030303030000000000000000), 0x0404040404040404040404040404040404040404040404040000000000000000))
+                    mstore(add(var_slot, 2080), and(or(or(mul(byte(/** @src -1:-1:-1 */ 0, /** @src 8:15758:20084  "assembly (\"memory-safe\") {..." */ usr$signWord), 0x0804020100804020100000000000000000000000000000000000000000000000), mul(byte(1, usr$signWord), 0x080402010080402010000000000000000000000000000000)), mul(byte(2, usr$signWord), 0x08040201008040201000000000000000)), 0x0808080808080808080808080808080808080808080808080000000000000000))
+                    let usr$samples_1, usr$next_1 := usr$filterDraws_3063(add(usr$next, 24))
+                    mstore(add(var_slot, 2112), add(xor(usr$samples_1, 0x0303030303030303030303030303030303030303030303030300000000000000), 0x0404040404040404040404040404040404040404040000000000000000000000))
+                    mstore(add(var_slot, 2144), or(and(or(or(mul(byte(3, usr$signWord), 0x0804020100804020100000000000000000000000000000000000000000000000), mul(byte(4, usr$signWord), 0x080402010080402010000000000000000000000000000000)), mul(byte(5, usr$signWord), 0x08040201008040201000000000000000)), 0x0808080808080808080808080808080808080808080808080000000000000000), and(shr(141, usr$signWord), 0x0800000000000000)))
+                    var_refill := gt(usr$next_1, add(var_slot, 1959))
+                }
+                /// @src 8:20141:20260  "assembly (\"memory-safe\") {..."
+                if iszero(var_ok_2)
+                {
+                    mstore(/** @src -1:-1:-1 */ 0, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0x914d75c0)
+                    /// @src 8:20141:20260  "assembly (\"memory-safe\") {..."
+                    revert(28, 4)
+                }
+                /// @src 8:20265:20496  "if (refill) {..."
+                if var_refill
+                {
+                    /// @src 8:20287:20298  "size = 2048"
+                    var_size := /** @src 8:20294:20298  "2048" */ 0x0800
+                    /// @src 8:20339:20440  "assembly (\"memory-safe\") {..."
+                    let var_cNtt_mpos := add(var_slot, 2016)
+                    mstore(var_cNtt_mpos, /** @src 8:13583:13780  "assembly (\"memory-safe\") {..." */ 64)
+                    /// @src 8:20449:20489  "_refillBall(challenge, 49, helper, cNtt)"
+                    fun_refillBall(var_slot, _1, var_cNtt_mpos)
+                }
+                /// @src 8:14525:14842  "assembly (\"memory-safe\") {..."
+                let _3 := add(var_slot, 2016)
+                mstore(_3, 0xface650100000000000000000000000000000000000000000000000000000000)
+                let var_ok_3 := staticcall(gas(), _2, _3, add(var_size, /** @src 8:13583:13780  "assembly (\"memory-safe\") {..." */ 32), /** @src 8:14525:14842  "assembly (\"memory-safe\") {..." */ var_slot, 2048)
+                if iszero(and(var_ok_3, eq(returndatasize(), 2048)))
+                {
+                    mstore(/** @src -1:-1:-1 */ 0, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0x914d75c0)
+                    /// @src 8:14525:14842  "assembly (\"memory-safe\") {..."
+                    revert(28, 4)
+                }
+                /// @src 8:14894:15227  "assembly (\"memory-safe\") {..."
+                mstore(2144, /** @src 8:14874:14884  "terminal65" */ loadimmutable("36"))
+                /// @src 8:14894:15227  "assembly (\"memory-safe\") {..."
+                mstore(2176, _1)
+                mstore(2208, calldataload(var_signature_offset))
+                mstore(2240, calldataload(add(var_signature_offset, 16)))
+                verbatim_0i_0o(hex"61337e56")
+ invalid()
+            }
+            /// @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..."
+            function allocate_and_zero_memory_array_array_uint256() -> memPtr
+            {
+                let size := /** @src -1:-1:-1 */ 0
+                /// @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..."
+                if gt(25, 0xffffffffffffffff)
+                {
+                    mstore(/** @src -1:-1:-1 */ 0, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 35408467139433450592217433187231851964531694900788300625387963629091585785856)
+                    mstore(4, 0x41)
+                    revert(/** @src -1:-1:-1 */ 0, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0x24)
+                }
+                size := shl(5, 25)
+                let memPtr_1 := mload(64)
+                let newFreePtr := add(memPtr_1, and(add(size, 31), 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0))
+                if or(gt(newFreePtr, 0xffffffffffffffff), lt(newFreePtr, memPtr_1))
+                {
+                    mstore(/** @src -1:-1:-1 */ 0, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 35408467139433450592217433187231851964531694900788300625387963629091585785856)
+                    mstore(4, 0x41)
+                    revert(/** @src -1:-1:-1 */ 0, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0x24)
+                }
+                mstore(64, newFreePtr)
+                memPtr := memPtr_1
+                let size_1 := /** @src -1:-1:-1 */ 0
+                /// @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..."
+                if gt(25, 0xffffffffffffffff)
+                {
+                    mstore(/** @src -1:-1:-1 */ 0, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 35408467139433450592217433187231851964531694900788300625387963629091585785856)
+                    mstore(4, 0x41)
+                    revert(/** @src -1:-1:-1 */ 0, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0x24)
+                }
+                size_1 := size
+                calldatacopy(memPtr_1, calldatasize(), size)
+            }
+            /// @src 8:15758:20084  "assembly (\"memory-safe\") {..."
+            function usr$filterDraws(usr$start) -> usr$window, usr$cursor
+            {
+                usr$cursor := usr$start
+                usr$window := mload(usr$start)
+                for { } 1 { }
+                {
+                    let usr$rejected := and(0x8080808080808080808080808080808080808080808080808080808080808080, and(usr$window, sub(0xcfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6ffffffffffffffff, usr$window)))
+                    if iszero(usr$rejected) { leave }
+                    mstore(usr$cursor, usr$window)
+                    usr$cursor := add(1, usr$cursor)
+                    usr$window := xor(usr$window, and(xor(usr$window, mload(usr$cursor)), xor(usr$rejected, add(usr$rejected, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ not(0)))))
+                    /// @src 8:15758:20084  "assembly (\"memory-safe\") {..."
+                    let usr$rejected_1 := and(0x8080808080808080808080808080808080808080808080808080808080808080, and(usr$window, sub(0xcfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6ffffffffffffffff, usr$window)))
+                    if iszero(usr$rejected_1) { leave }
+                    mstore(usr$cursor, usr$window)
+                    usr$cursor := add(1, usr$cursor)
+                    usr$window := xor(usr$window, and(xor(usr$window, mload(usr$cursor)), xor(usr$rejected_1, add(usr$rejected_1, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ not(0)))))
+                }
+            }
+            /// @src 8:15758:20084  "assembly (\"memory-safe\") {..."
+            function usr$filterDraws_3063(usr$start) -> usr$window, usr$cursor
+            {
+                usr$cursor := usr$start
+                usr$window := mload(usr$start)
+                for { } 1 { }
+                {
+                    let usr$rejected := and(0x8080808080808080808080808080808080808080808080808080808080808080, and(usr$window, sub(0xe7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeffffffffffffffff, usr$window)))
+                    if iszero(usr$rejected) { leave }
+                    mstore(usr$cursor, usr$window)
+                    usr$cursor := add(1, usr$cursor)
+                    usr$window := xor(usr$window, and(xor(usr$window, mload(usr$cursor)), xor(usr$rejected, add(usr$rejected, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ not(0)))))
+                    /// @src 8:15758:20084  "assembly (\"memory-safe\") {..."
+                    let usr$rejected_1 := and(0x8080808080808080808080808080808080808080808080808080808080808080, and(usr$window, sub(0xe7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeffffffffffffffff, usr$window)))
+                    if iszero(usr$rejected_1) { leave }
+                    mstore(usr$cursor, usr$window)
+                    usr$cursor := add(1, usr$cursor)
+                    usr$window := xor(usr$window, and(xor(usr$window, mload(usr$cursor)), xor(usr$rejected_1, add(usr$rejected_1, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ not(0)))))
+                }
+            }
+            /// @ast-id 2440 @src 6:4972:5948  "function _absorbCompact(uint256[25] memory st, bytes memory input, address helper) view {..."
+            function fun_absorbCompact(var_st_mpos, var_input_mpos, var_helper)
+            {
+                /// @src 6:5214:5225  "uint256 ptr"
+                let var_ptr := /** @src -1:-1:-1 */ 0
+                /// @src 6:5231:5257  "uint256 len = input.length"
+                let var_len := /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ mload(/** @src 6:5245:5257  "input.length" */ var_input_mpos)
+                /// @src 6:5263:5325  "assembly (\"memory-safe\") {..."
+                var_ptr := add(var_input_mpos, 32)
+                /// @src 6:5350:5940  "while (true) {..."
+                for { }
+                /** @src 6:5357:5361  "true" */ 0x01
+                /// @src 6:5350:5940  "while (true) {..."
+                { }
+                {
+                    /// @src 6:5381:5390  "len < 136"
+                    let expr := lt(var_len, /** @src 6:5387:5390  "136" */ 0x88)
+                    /// @src 6:5377:5766  "if (len < 136) {..."
+                    if expr
+                    {
+                        /// @src 6:5410:5752  "assembly (\"memory-safe\") {..."
+                        let usr$dst := mload(0x40)
+                        calldatacopy(usr$dst, calldatasize(), /** @src 6:5387:5390  "136" */ 0x88)
+                        /// @src 6:5410:5752  "assembly (\"memory-safe\") {..."
+                        mcopy(usr$dst, var_ptr, var_len)
+                        mstore8(add(usr$dst, var_len), 0x1f)
+                        let _1 := add(usr$dst, 104)
+                        mstore(_1, xor(mload(_1), 0x80))
+                        var_ptr := usr$dst
+                    }
+                    /// @src 6:5805:5808  "len"
+                    fun_xorBlockCompact(var_st_mpos, var_ptr, var_len)
+                    /// @src 6:5840:5846  "helper"
+                    fun_f1600Fast170(var_st_mpos, var_helper)
+                    /// @src 6:5861:5881  "if (len < 136) break"
+                    if expr
+                    {
+                        /// @src 6:5876:5881  "break"
+                        break
+                    }
+                    /// @src 6:5895:5905  "ptr += 136"
+                    var_ptr := /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ add(/** @src 6:5895:5905  "ptr += 136" */ var_ptr, /** @src 6:5387:5390  "136" */ 0x88)
+                    /// @src 6:5919:5929  "len -= 136"
+                    var_len := /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ add(/** @src 6:5919:5929  "len -= 136" */ var_len, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff78)
+                }
+            }
+            /// @ast-id 2812 @src 6:16309:18167  "function _refillBall(bytes memory seed, uint256 weight, address helper, uint256[] memory poly) view {..."
+            function fun_refillBall(var_seed_mpos, var_helper, var_poly_mpos)
+            {
+                /// @src 6:16419:16452  "weight > 64 || seed.length == 800"
+                let expr := /** @src 6:16419:16430  "weight > 64" */ 0
+                /// @src 6:16419:16452  "weight > 64 || seed.length == 800"
+                expr := /** @src 6:16434:16452  "seed.length == 800" */ eq(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ mload(/** @src 6:16434:16445  "seed.length" */ var_seed_mpos), /** @src 6:16449:16452  "800" */ 0x0320)
+                /// @src 6:16415:16479  "if (weight > 64 || seed.length == 800) revert BatchUnsupported()"
+                if expr
+                {
+                    /// @src 6:16461:16479  "BatchUnsupported()"
+                    mstore(/** @src 6:16419:16430  "weight > 64" */ 0, /** @src 6:16461:16479  "BatchUnsupported()" */ 0x73f346d400000000000000000000000000000000000000000000000000000000)
+                    revert(/** @src 6:16419:16430  "weight > 64" */ 0, /** @src 6:16461:16479  "BatchUnsupported()" */ 4)
+                }
+                /// @src 6:16485:16506  "uint256[25] memory st"
+                let zero_array_uint256_memory_ptr_mpos := /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ allocate_and_zero_memory_array_array_uint256()
+                /// @src 6:16537:16543  "helper"
+                fun_absorbCompact(zero_array_uint256_memory_ptr_mpos, var_seed_mpos, var_helper)
+                /// @src 6:16550:16559  "uint256 i"
+                let var_i := /** @src 6:16419:16430  "weight > 64" */ 0
+                /// @src 6:16565:16578  "uint256 signs"
+                let var_signs := /** @src 6:16419:16430  "weight > 64" */ 0
+                /// @src 6:16584:16595  "uint256 pos"
+                let var_pos := /** @src 6:16419:16430  "weight > 64" */ 0
+                /// @src 6:16632:16977  "assembly (\"memory-safe\") {..."
+                let var_rate := add(var_poly_mpos, 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff58)
+                let var_ok := staticcall(gas(), var_helper, add(var_seed_mpos, 32), mload(var_seed_mpos), var_rate, 136)
+                let var_ok_1 := and(var_ok, eq(returndatasize(), 136))
+                calldatacopy(add(var_poly_mpos, 32), calldatasize(), 2048)
+                var_i := 207
+                let var_signs_1 := mload(add(var_poly_mpos, 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff40))
+                var_pos := add(var_poly_mpos, 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff60)
+                /// @src 6:17034:17153  "assembly (\"memory-safe\") {..."
+                if iszero(var_ok_1)
+                {
+                    mstore(/** @src 6:16419:16430  "weight > 64" */ 0, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0x914d75c0)
+                    /// @src 6:17034:17153  "assembly (\"memory-safe\") {..."
+                    revert(28, 4)
+                }
+                /// @src 6:17158:17197  "signs = _reverseLaneCompact(signs) << 3"
+                var_signs := /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ and(shl(/** @src 6:17196:17197  "3" */ 0x03, /** @src 6:1476:1498  "_reverseFourCompact(w)" */ fun_reverseFourCompact(var_signs_1)), /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0x07fffffffffffffff8)
+                /// @src 6:17203:18165  "while (true) {..."
+                for { }
+                /** @src 6:16419:16452  "weight > 64 || seed.length == 800" */ 1
+                /// @src 6:17203:18165  "while (true) {..."
+                { }
+                {
+                    /// @src 6:17226:18035  "assembly (\"memory-safe\") {..."
+                    let usr$endRate := add(/** @src 6:16632:16977  "assembly (\"memory-safe\") {..." */ var_poly_mpos, /** @src 6:17226:18035  "assembly (\"memory-safe\") {..." */ 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0)
+                    mstore(/** @src 6:16419:16430  "weight > 64" */ 0, /** @src 6:17226:18035  "assembly (\"memory-safe\") {..." */ 0x0100000000007fe00000000000000000000000000000000000)
+                    for { }
+                    lt(var_pos, usr$endRate)
+                    {
+                        var_pos := add(var_pos, /** @src 6:16419:16452  "weight > 64 || seed.length == 800" */ 1)
+                    }
+                    /// @src 6:17226:18035  "assembly (\"memory-safe\") {..."
+                    {
+                        let usr$j := byte(/** @src 6:16419:16430  "weight > 64" */ 0, /** @src 6:17226:18035  "assembly (\"memory-safe\") {..." */ mload(var_pos))
+                        if iszero(gt(usr$j, var_i))
+                        {
+                            let usr$pj := add(add(var_poly_mpos, shl(/** @src 6:17196:17197  "3" */ 0x03, /** @src 6:17226:18035  "assembly (\"memory-safe\") {..." */ xor(usr$j, /** @src 6:17196:17197  "3" */ 0x03))), /** @src 6:16632:16977  "assembly (\"memory-safe\") {..." */ 32)
+                            /// @src 6:17226:18035  "assembly (\"memory-safe\") {..."
+                            mcopy(add(add(var_poly_mpos, shl(/** @src 6:17196:17197  "3" */ 0x03, /** @src 6:17226:18035  "assembly (\"memory-safe\") {..." */ xor(var_i, /** @src 6:17196:17197  "3" */ 0x03))), /** @src 6:16632:16977  "assembly (\"memory-safe\") {..." */ 32), /** @src 6:17226:18035  "assembly (\"memory-safe\") {..." */ usr$pj, /** @src 6:16632:16977  "assembly (\"memory-safe\") {..." */ 8)
+                            /// @src 6:17226:18035  "assembly (\"memory-safe\") {..."
+                            mcopy(usr$pj, and(var_signs, /** @src 6:16632:16977  "assembly (\"memory-safe\") {..." */ 8), 8)
+                            /// @src 6:17226:18035  "assembly (\"memory-safe\") {..."
+                            var_signs := shr(/** @src 6:16419:16452  "weight > 64 || seed.length == 800" */ 1, /** @src 6:17226:18035  "assembly (\"memory-safe\") {..." */ var_signs)
+                            var_i := add(var_i, /** @src 6:16419:16452  "weight > 64 || seed.length == 800" */ 1)
+                            /// @src 6:17226:18035  "assembly (\"memory-safe\") {..."
+                            if eq(var_i, /** @src 6:16632:16977  "assembly (\"memory-safe\") {..." */ 256)
+                            /// @src 6:17226:18035  "assembly (\"memory-safe\") {..."
+                            { var_pos := usr$endRate }
+                        }
+                    }
+                    /// @src 6:18044:18065  "if (i == 256) return;"
+                    if /** @src 6:18048:18056  "i == 256" */ eq(var_i, /** @src 6:16632:16977  "assembly (\"memory-safe\") {..." */ 256)
+                    /// @src 6:18044:18065  "if (i == 256) return;"
+                    {
+                        /// @src 6:18058:18065  "return;"
+                        leave
+                    }
+                    /// @src 6:18091:18097  "helper"
+                    fun_f1600Fast170(zero_array_uint256_memory_ptr_mpos, var_helper)
+                    /// @ast-id 2384 @src 6:4199:4822  "function _squeezePrefixCompact(uint256[25] memory st, uint256 outPtr, uint256 off) pure {..."
+                    let /// @ast-id 2384
+                    var_off := /** @src 6:3661:3664  "104" */ 0x68
+                    /// @src 6:4313:4814  "for (;; off = (off - 1) & ~uint256(31)) {..."
+                    for { }
+                    /** @src 6:16419:16452  "weight > 64 || seed.length == 800" */ 1
+                    /// @src 6:4313:4814  "for (;; off = (off - 1) & ~uint256(31)) {..."
+                    {
+                        /// @src 6:4321:4351  "off = (off - 1) & ~uint256(31)"
+                        var_off := /** @src 6:4327:4351  "(off - 1) & ~uint256(31)" */ and(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ add(/** @src 6:4328:4335  "off - 1" */ var_off, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ not(0)), /** @src 6:17226:18035  "assembly (\"memory-safe\") {..." */ 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0)
+                    }
+                    /// @src 6:4321:4351  "off = (off - 1) & ~uint256(31)"
+                    {
+                        /// @src 6:4390:4662  "assembly (\"memory-safe\") {..."
+                        let usr$s := add(zero_array_uint256_memory_ptr_mpos, shl(2, var_off))
+                        /// @src 6:4715:4771  "assembly (\"memory-safe\") { mstore(add(outPtr, off), w) }"
+                        mstore(add(add(/** @src 6:16632:16977  "assembly (\"memory-safe\") {..." */ var_poly_mpos, /** @src 6:4715:4771  "assembly (\"memory-safe\") { mstore(add(outPtr, off), w) }" */ var_off), /** @src 6:16632:16977  "assembly (\"memory-safe\") {..." */ 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff58), /** @src 6:4679:4701  "_reverseFourCompact(w)" */ fun_reverseFourCompact(/** @src 6:4390:4662  "assembly (\"memory-safe\") {..." */ or(or(shl(192, mload(usr$s)), shl(128, mload(add(usr$s, /** @src 6:16632:16977  "assembly (\"memory-safe\") {..." */ 32)))), /** @src 6:4390:4662  "assembly (\"memory-safe\") {..." */ or(shl(/** @src 6:16428:16430  "64" */ 0x40, /** @src 6:4390:4662  "assembly (\"memory-safe\") {..." */ mload(add(usr$s, /** @src 6:16428:16430  "64" */ 0x40))), /** @src 6:4390:4662  "assembly (\"memory-safe\") {..." */ mload(add(usr$s, 96))))))
+                        /// @src 6:4784:4803  "if (off == 0) break"
+                        if /** @src 6:4788:4796  "off == 0" */ iszero(var_off)
+                        /// @src 6:4784:4803  "if (off == 0) break"
+                        {
+                            /// @src 6:4798:4803  "break"
+                            break
+                        }
+                    }
+                    /// @src 6:18148:18158  "pos = rate"
+                    var_pos := var_rate
+                }
+            }
+            /// @ast-id 2292 @src 6:2337:3419  "function _xorBlockCompact(uint256[25] memory st, uint256 ptr, uint256 remaining) pure {..."
+            function fun_xorBlockCompact(var_st_2235_mpos, var_ptr, var_remaining)
+            {
+                /// @src 6:2469:2478  "uint256 k"
+                let var_k := /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0
+                /// @src 6:2469:2478  "uint256 k"
+                var_k := /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0
+                /// @src 6:2464:3306  "for (uint256 k;; k += 32) {..."
+                for { }
+                /** @src 6:2469:2478  "uint256 k" */ 1
+                {
+                    /// @src 6:2481:2488  "k += 32"
+                    var_k := /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ add(/** @src 6:2481:2488  "k += 32" */ var_k, /** @src 6:2486:2488  "32" */ 0x20)
+                }
+                /// @src 6:2481:2488  "k += 32"
+                {
+                    /// @src 6:2573:2595  "_reverseFourCompact(w)"
+                    let expr := fun_reverseFourCompact(/** @src 6:2504:2556  "assembly (\"memory-safe\") { w := mload(add(ptr, k)) }" */ mload(add(var_ptr, var_k)))
+                    /// @src 6:2609:2994  "assembly (\"memory-safe\") {..."
+                    let usr$p := add(var_st_2235_mpos, shl(2, var_k))
+                    mstore(usr$p, xor(mload(usr$p), shr(192, expr)))
+                    let _1 := add(usr$p, /** @src 6:2486:2488  "32" */ 0x20)
+                    /// @src 6:2609:2994  "assembly (\"memory-safe\") {..."
+                    mstore(_1, xor(mload(_1), and(shr(128, expr), 18446744073709551615)))
+                    let _2 := add(usr$p, 64)
+                    mstore(_2, xor(mload(_2), and(shr(64, expr), 18446744073709551615)))
+                    let _3 := add(usr$p, 96)
+                    mstore(_3, xor(mload(_3), and(expr, 18446744073709551615)))
+                    /// @src 6:3007:3025  "if (k == 96) break"
+                    if /** @src 6:3011:3018  "k == 96" */ eq(var_k, /** @src 6:2609:2994  "assembly (\"memory-safe\") {..." */ 96)
+                    /// @src 6:3007:3025  "if (k == 96) break"
+                    {
+                        /// @src 6:3020:3025  "break"
+                        break
+                    }
+                    /// @src 6:3187:3296  "if (k + 32 > remaining) {..."
+                    if /** @src 6:3191:3209  "k + 32 > remaining" */ gt(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ add(/** @src 6:3191:3197  "k + 32" */ var_k, /** @src 6:2486:2488  "32" */ 0x20), /** @src 6:3191:3209  "k + 32 > remaining" */ var_remaining)
+                    /// @src 6:3187:3296  "if (k + 32 > remaining) {..."
+                    {
+                        /// @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..."
+                        let addr := add(var_st_2235_mpos, 512)
+                        mstore(addr, /** @src 6:3229:3257  "st[16] ^= 0x8000000000000000" */ xor(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ mload(addr), /** @src 6:3239:3257  "0x8000000000000000" */ 0x8000000000000000))
+                        /// @src 6:3275:3282  "return;"
+                        leave
+                    }
+                }
+                /// @src 6:1469:1508  "return _reverseFourCompact(w) & _SC_M64"
+                let var_v := /** @src 6:1476:1508  "_reverseFourCompact(w) & _SC_M64" */ and(/** @src 6:1476:1498  "_reverseFourCompact(w)" */ fun_reverseFourCompact(/** @src 6:3315:3369  "assembly (\"memory-safe\") { w := mload(add(ptr, 104)) }" */ mload(add(var_ptr, 104))), /** @src 6:2609:2994  "assembly (\"memory-safe\") {..." */ 18446744073709551615)
+                /// @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..."
+                let addr_1 := add(var_st_2235_mpos, 512)
+                mstore(addr_1, /** @src 6:3378:3410  "st[16] ^= _reverseLaneCompact(w)" */ xor(/** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ mload(addr_1), /** @src 6:3378:3410  "st[16] ^= _reverseLaneCompact(w)" */ var_v))
+            }
+            /// @ast-id 2857 @src 7:1684:2086  "function f1600Fast170(uint256[25] memory st, address helper) view {..."
+            function fun_f1600Fast170(var_st_2838_mpos, var_helper)
+            {
+                /// @src 7:1769:1908  "assembly (\"memory-safe\") {..."
+                let var_ok := staticcall(gas(), var_helper, var_st_2838_mpos, 800, var_st_2838_mpos, 800)
+                /// @src 7:1965:2084  "assembly (\"memory-safe\") {..."
+                if iszero(/** @src 7:1769:1908  "assembly (\"memory-safe\") {..." */ and(var_ok, eq(returndatasize(), 800)))
+                /// @src 7:1965:2084  "assembly (\"memory-safe\") {..."
+                {
+                    mstore(/** @src -1:-1:-1 */ 0, /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0x914d75c0)
+                    /// @src 7:1965:2084  "assembly (\"memory-safe\") {..."
+                    revert(28, 4)
+                }
+            }
+            /// @ast-id 2230 @src 6:1571:2259  "function _reverseFourCompact(uint256 w) pure returns (uint256 v) {..."
+            function fun_reverseFourCompact(var_w) -> var_v
+            {
+                /// @src 6:1625:1634  "uint256 v"
+                var_v := /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0
+                /// @src 6:1642:1662  "if (w == 0) return 0"
+                if /** @src 6:1646:1652  "w == 0" */ iszero(var_w)
+                /// @src 6:1642:1662  "if (w == 0) return 0"
+                {
+                    /// @src 6:1654:1662  "return 0"
+                    var_v := /** @src 8:1323:15235  "contract DFQ65X2 is ISigVerifier {..." */ 0
+                    /// @src 6:1654:1662  "return 0"
+                    leave
+                }
+                /// @src 6:1668:2257  "assembly (\"memory-safe\") {..."
+                let var_w_1 := xor(var_w, mul(and(xor(shr(8, var_w), var_w), 0xff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00ff), 0x101))
+                let var_w_2 := xor(var_w_1, mul(and(xor(shr(16, var_w_1), var_w_1), 0xffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff), 0x10001))
+                var_v := xor(var_w_2, mul(and(xor(shr(32, var_w_2), var_w_2), 0xffffffff00000000ffffffff00000000ffffffff00000000ffffffff), 0x100000001))
+            }
+        }
+        data ".metadata" hex"a2646970667358221220b9fbe09f118d838ec9e053c9e96b4694412c1925c28bf5858a497ac7a33931ea64736f6c634300081e0033"
+    }
+}

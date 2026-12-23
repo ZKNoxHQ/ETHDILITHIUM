@@ -1,0 +1,38 @@
+# tail changelog
+
+## 1.1.0 (2026-12-23)
+
+Added
+
+* Slab key for 65 ([slab](../slab/README.md)). `layout(level, fork, key)` takes `'slabs'`; `host.py` names the implementations `DFQ65X2` and `DFQ65G2` and imports the constructor constants of the slab terminal; `tailgen.py` calls every key contract once and copies rows 1 to 5 over row 0; `kernels.inverse_inline(level, rows)` moves the 64 row loads of the inline inverse; `build.py` builds both next to the six layouts.
+
+Unchanged
+
+* The six artifacts of 1.0.0, byte for byte (`sha256sum -c tail/checksums`), and their measurements.
+
+## 1.0.0 (2026-12-23)
+
+Added
+
+* `DFX65X2`, `DFX44X2`, `DFX87X2` (Osaka) and `DFX65G2`, `DFX44G2`, `DFX87G2` (EIP-7954, Bogota profile). Execution per verification, mean of 100 keys: 511,797.47, 433,184.04 and 675,545.28 on Osaka, 499,026.47, 423,193.04 and 662,153.28 in the Bogota profile. Against DFX65, X44, X87 and G: 5,626.00, 4,308.00, 6,120.00, 6,541.00, 4,436.00 and 9,324.00 gas less (0.90 to 1.39 percent).
+* Rows per key: 21,665,872.96, 12,631,503.52 and 34,888,239.00 on Osaka, 155,074,163.60, 90,476,157.56 and 250,569,990.12 in the Bogota profile, 7.64 to 10.46 percent less. Break-even against the generic verifier: 28, 41 and 23 transactions on Osaka (31, 46, 24 before), 74, 86 and 65 in the Bogota profile (81, 96, 70 before).
+* Step 1, tail: the code after the challenge transform as one program in the host frame, inverse inline, constant memory map, signature copy inside the forward area. G rows behind a prologue that selects the row by calldata size. 44 and 87 rows with register shift amounts, three rows of 87 per contract (3, 3, 2).
+* Step 2, terminal in place in the host frame for G65 and G44.
+* Step 3, SHAKE256 helper built for inputs behind a marker word (0xface6504) in G. `shake/gen_f1600_65.py` takes a calldata base; base 0 is unchanged.
+* Step 4, compact rows: high lane of the row words at bit 183, 12-byte constants for the first two inverse layers, 9-byte t1 pair constants and 58-byte challenge records for 65. `Join65.sol` holds the constructor constants of the relocated Osaka terminal.
+* Step 5, Osaka: the last row cut in fragments behind the rows of the child contracts. 5, 3 and 7 row contracts instead of 6, 4 and 8.
+* `key.mjs` (`key-x.mjs`, `key-g.mjs`), `rows.py`, `layout.py`, `kernels.py`, `tailgen.py`, `host.py`, `build.py`, `asm.py`.
+* Tests: `check_inverse.py`, `check_rows.py`, `check_terminal.py`, `check_shake.py`, `boundaries.mjs`, `rawdiff.mjs`, `run.sh`, `results.py`, `logs/`, `checksums`.
+
+Changed outside tail/
+
+* `shake/gen_f1600_65.py`: `build(base)`. Output for base 0 compared with `fast/f1600_65.hex` and `fast/f1600_65_init.hex`.
+* `glam/mkscen.mjs`: `BOUNDARIES` names the boundary sets. Default unchanged.
+
+Fixed during development
+
+* ML-DSA-44: the first signature copy inside the forward area let the marker word of the last response fall on the last two bytes of a forward output. Valid signatures were rejected. The copy moved up by 32 bytes and `layout.py` asserts the distance for every response.
+
+Not done
+
+* Geth replay. The figures come from the revm harness of glam.

@@ -7,6 +7,8 @@ Experimental layouts of the key-specific verifiers that touch fewer cold account
 
 Osaka 65 is unchanged: see [the account floor](#osaka-65).
 
+[tail](../tail/README.md) builds four of the [leads](#leads-not-taken) below: kernels in the host frame, SHAKE256 behind a marker word, three rows of 87 per contract and Osaka rows that span contracts. [slab](../slab/README.md) builds a fifth for 65, rows that share their calldata loads, with a key cut in slabs of 16 quartets.
+
 ## Verification
 
 Mean gas over the same 100 keys and signed 32-byte digests as the committed benchmarks. The DFX lines are the committed layouts, measured with the same harness. They match the Geth t8n execution and receipt figures of [levels/README.md](../levels/README.md) and [fast/logs](../fast/logs) to the unit.
@@ -127,7 +129,7 @@ DFX65 touches nine accounts: the implementation (24,417 bytes: host, forward and
 * Kernels inlined in the host frame. Beyond its work, each kernel call costs roughly 400 gas: a warm call, the dispatch, fresh memory expansion and the input copy. That is 13 forward and inverse calls for 65 and 10 and 17 engine calls for 44 and 87, on both forks. The kernels would have to read memory instead of calldata, in a region that the host leaves free.
 * A SHAKE256 helper that reads past a marker word would remove the three trampoline frames (about 1,100 gas per verification in G). Every calldata access of the generated helper moves by 32 bytes, and the raw permutation calls of the Solidity sponge would carry the word too.
 * 87 with rows packed 3, 3 and 2 would drop one account (3,000 gas). With the directory in the two-row root, each three-row contract is still 312 bytes over the limit. All rows share their opcode sequence and 6,899 bytes of immediates, but only a 30-byte prefix and a 104-byte suffix are contiguous; sharing those recovers about 245 bytes, so the row generator would have to save about 70 more per contract.
-* Interleaved rows that share calldata loads saved no gas once the stack shuffling was paid.
+* Interleaved rows that share calldata loads saved no gas once the stack shuffling was paid. For 65 the [slab](../slab/README.md) key gets that saving by pushing the inputs once per quartet and never popping them.
 * G with the SHAKE256 helper left outside the implementation, still shared between the levels. The three levels would no longer cost more to deploy than DFX. Each verification pays one more cold access (2,900 over the warm self call) and saves the trampoline frames and the SHAKE256 dispatch (1,180 to 1,249 in the profiles): about 1,700 gas less saved than G, estimated, not built.
 
 ## Trust and limits

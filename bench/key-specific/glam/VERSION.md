@@ -1,5 +1,12 @@
 # glam changelog
 
+## 1.0.3 (2026-12-23)
+
+Changed
+
+* `mkscen.mjs`: `BOUNDARIES` names the boundary sets of a scenario (default `boundaries,boundaries_glam`, as before). Used by `tail/run.sh`.
+* README: pointers to [tail](../tail/README.md), which builds four of the leads not taken, and to [slab](../slab/README.md), which shares the calldata loads of the six rows of 65. ADR-KSG-004 marked as superseded by both. Artifacts and measurements unchanged.
+
 ## 1.0.2 (2026-12-22)
 
 Documented

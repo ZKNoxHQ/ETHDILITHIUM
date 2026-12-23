@@ -7,7 +7,9 @@
 // compiler(level), relative to bench/key-specific; default ./pre-key.mjs or
 // ./levels/key.mjs), SPEC (OSAKA or AMSTERDAM), NEG=1 adds a modified digest
 // per key, TESTS=1 adds the functional suite of test-x.mjs, DIRECT=revert
-// requires direct calls to the implementation to revert at every kernel size.
+// requires direct calls to the implementation to revert at every kernel size,
+// BOUNDARIES names the boundary sets of out/inputs/LEVEL (comma separated,
+// default boundaries,boundaries_glam).
 import fs from 'node:fs'
 import * as e from 'ethers'
 const LEVEL = Number(process.env.LEVEL || 65)
@@ -65,7 +67,7 @@ for (let i = 0; i < count; i++) {
     call(proxy, abi.encodeFunctionData('verify', ['0x', prior.hash, prior.sig]), '0xffffffff' + W, 'otherkey')
   }
   if (!i) {
-    for (const name of ['boundaries', 'boundaries_glam']) {
+    for (const name of (process.env.BOUNDARIES || 'boundaries,boundaries_glam').split(',')) {
       if (!fs.existsSync('out/inputs/' + LEVEL + '/' + name + '.json')) continue
       for (const b of load(name)) call(proxy, fips.encodeFunctionData('verify', ['0x', b.msg, b.sig, b.ctx]), b.valid ? one : zero, name)
     }

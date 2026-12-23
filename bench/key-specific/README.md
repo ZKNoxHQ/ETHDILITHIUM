@@ -1,6 +1,6 @@
 # Key-specific ML-DSA-65
 
-For the other parameter sets see [DFX44 and DFX87](levels/README.md). For layouts that touch fewer accounts per verification, X on Osaka and G in the Bogota profile, see [glam](glam/README.md).
+For the other parameter sets see [DFX44 and DFX87](levels/README.md). For layouts that touch fewer accounts per verification, X on Osaka and G in the Bogota profile, see [glam](glam/README.md). For the same layouts with the end of the verification run in the host frame, compact rows and one account less on Osaka, see [tail](tail/README.md). For the key of 65 compiled as slabs, which evaluate the six rows together inside the tail layouts, see [slab](slab/README.md).
 
 DFX reuses the DF row programs and registers their root in slot zero. It embeds the forward and inverse kernels in the implementation and keeps a separate terminal kernel and SHAKE helper. The runtime occupies 24,417 of the 24,576 bytes allowed by EIP-170. Production sources under the repository root are unchanged.
 
