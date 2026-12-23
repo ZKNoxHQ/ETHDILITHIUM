@@ -1,0 +1,13 @@
+# deep changelog
+
+## 1.0.0 (2026-12-23)
+
+First version. Bogota profile only.
+
+Added
+
+* `resident.py`: stack residency for straight EVM programs with constant memory addresses. A word stored once and read back whole stays on the stack; its loads become DUP, DUPN, SWAPN or EXCHANGE (EIP-8024); the stack shuffles are derived again from the values each instruction consumes. `check` compares source and result as expression DAGs.
+* `forward.py`, `gen.py`: the forward kernel of 65 and the 44 and 87 engines with their 116 temporaries per response on the stack. Response path 14,371 to 13,611 gas (65, 87) and 14,494 to 13,734 (44). The challenge path keeps its memory image and loads its 64 words before the transform. Kernels in `generated/forward{44,65,87}.hex`, 539 to 553 bytes longer.
+* `DFQ65G3`, `DFX44G3`, `DFX87G3`: the G2 layouts with these kernels, built by `tail/build.py` (`gen=3`). Execution per verification, mean of 100 keys: 490,070.47 (65), 419,969.04 (44) and 656,649.28 (87), which is 3,984.00, 3,224.00 and 5,504.00 below the G2 layouts. Key contracts and per-key installation are those of G2. Implementation creation costs 833,690 to 855,401 gas more.
+* `diff.mjs`, `diff.py`: the kernels of G3 against those of G2 in revm, 1,211 calls per level, with the range check tried at every coefficient position. `mutate.py`: 60 mutants per level, all killed.
+* `run.sh`, `results.py`, `logs`, `checksums`.

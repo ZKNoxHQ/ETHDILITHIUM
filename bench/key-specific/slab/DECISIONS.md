@@ -63,3 +63,15 @@ Decision. Move the 64 row loads of the inline inverse to the addresses of row 0 
 Alternatives measured. Every row copied to the work area of tail: 240 gas more. The inverse as a call that reads a window of the arena as calldata, without any copy: 1,185 gas more on Osaka and 1,258 in the Bogota profile, because each call expands a fresh work area and pays the call and the dispatch.
 
 Consequences. `inverse_inline` takes the addresses as an argument and checks that exactly those 64 loads move. The work area keeps the hint word and the stores of the kernel.
+
+## ADR-KSQ-007: a quartet copies its three constants from the quartet below
+
+Status: proposed, experimental (2026-12-23). Amends ADR-KSQ-001.
+
+Context. Each quartet pushed bias, mask and q again: 61 bytes for 9 gas. The twelve values of the quartet below are still on the stack when the next one starts, with bias, mask and q at depths 12, 11 and 10. Key code is what a key pays for at installation: about 210 gas per byte on Osaka and 1,540 in the Bogota profile.
+
+Decision. The first quartet of a contract pushes the three constants. Every other quartet copies them with three DUP12, which keeps the stack layout and the row code of the quartet unchanged.
+
+Consequences. Same execution gas, by construction and as measured (502,674.47 and 494,054.47). 58 bytes less per quartet: 3,480 bytes per key on Osaka and 3,596 in the Bogota profile. Per-key installation falls by 731,252.00 gas on Osaka and 5,539,349.00 in the Bogota profile. The length of a key contract is a constant of the implementation, which finds the directory of the root behind it: DFQ65X2 and DFQ65G2 are rebuilt with one operand changed, and keys of 1.1.0 must be compiled again.
+
+Alternatives. Shift counts 207 and 160 kept on the stack as well: 32 bytes less per quartet for 6 gas more, 384 gas per verification. Not taken, execution comes first. Bias and mask pushed once per contract and read with DUPN (EIP-8024, Bogota profile only): 6 gas less and 10 bytes more per quartet than the copies. Built and measured in the G3 layout: 489,710.47 gas per verification against 490,070.47, for 604 bytes and 933,896.00 gas more per key, which 2,595 verifications of the same key pay back. Not taken (see [deep](../deep/DECISIONS.md)).

@@ -1,5 +1,20 @@
 # slab changelog
 
+## 1.2.0 (2026-12-23)
+
+Shorter key contracts at the same execution gas.
+
+Changed
+
+* `gen.py`: a quartet copies bias, mask and q from the quartet below with three DUP12. Only the first quartet of a contract pushes them. Same gas as three pushes, 58 bytes less per quartet: 22,896 bytes per key contract on Osaka (23,766) and 45,728 in the Bogota profile (47,526). Key code per key: 91,744 and 91,552 bytes (95,224 and 95,148).
+* Per-key installation 19,762,136.68 gas on Osaka and 141,710,711.60 in the Bogota profile (20,493,388.68 and 147,250,060.60), −3.57 % and −3.76 %. Break-even against the generic verifier: 26 and 68 transactions (27 and 70).
+* `artifacts/DFQ65X2.bin` and `artifacts/DFQ65G2.bin`: the offset of the root directory follows the new program length (one PUSH2 operand, then the metadata hash). Execution is unchanged: 502,674.47 and 494,054.47.
+* A key compiled by 1.1.0 does not fit the implementations of 1.2.0, nor the reverse.
+
+Unchanged
+
+* The terminal, `DFQConstants.sol`, the six tail artifacts, every execution figure and the functional logs.
+
 ## 1.1.0 (2026-12-23)
 
 The slab key moves into the tail layouts. One framework builds the eight implementations.

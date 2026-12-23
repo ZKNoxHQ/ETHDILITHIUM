@@ -10,6 +10,8 @@ Experimental layouts that continue [glam](../glam/README.md). The public ABI, th
 
 Six implementations: `DFX65X2`, `DFX44X2`, `DFX87X2` for Osaka (24,576-byte code) and `DFX65G2`, `DFX44G2`, `DFX87G2` for the 65,536-byte limit of EIP-7954 in the Bogota profile. Keys are compiled by [key.mjs](key.mjs). The row programs differ from those of DFX, X and G, so a key installed for one of those layouts has to be compiled again.
 
+In the Bogota profile, [deep](../deep/README.md) builds DFX44G3, DFX87G3 and DFQ65G3 from the same modules (`gen=3`): the G2 layouts with a forward kernel that keeps its temporaries on the stack through EIP-8024, 3,224 to 5,504 gas less per verification with the same key contracts.
+
 ## Verification
 
 Mean execution gas over the same 100 keys and signed 32-byte digests as the committed benchmarks, cold ERC-1967 proxy. The reference is the layout this branch reports for each fork: DFX for Osaka 65, X for Osaka 44 and 87, G in the Bogota profile ([glam/logs/summary.csv](../glam/logs/summary.csv), reproduced to the unit before the work started).

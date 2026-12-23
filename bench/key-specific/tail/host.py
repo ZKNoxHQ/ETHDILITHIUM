@@ -74,8 +74,8 @@ def derived():
     return out
 
 
-def name(level, fork, key='rows'):
-    return f'DF{"Q" if key == "slabs" else "X"}{level}{fork}2'
+def name(level, fork, key='rows', gen=2):
+    return f'DF{"Q" if key == "slabs" else "X"}{level}{fork}{gen}'
 
 
 def once(src, old, new, count=1):
@@ -87,7 +87,7 @@ def host(l):
     level, fork = l['level'], l['fork']
     src = (ROOT / SOURCE[fork, level]).read_text()
     old = OLD_NAME[fork, level]
-    src = once(src, f'contract {old} is ISigVerifier', f'contract {name(level, fork, l["key"])} is ISigVerifier')
+    src = once(src, f'contract {old} is ISigVerifier', f'contract {name(level, fork, l["key"], l["gen"])} is ISigVerifier')
     # Imports relative to tail/.
     src = re.sub(r'from "\./(DFConstants|ZKNOX_[A-Za-z0-9_]+)\.sol"', r'from "../src/\1.sol"', src)
     if (fork, level) == ('X', 65):

@@ -241,7 +241,7 @@ if eq(address(), loadimmutable("17")) {
                 let usr$root := sload(/** @src -1:-1:-1 */ 0)
                 /// @src 6:9922:10118  "assembly (\"memory-safe\") {..."
                 mstore(2336, usr$root)
-                extcodecopy(usr$root, 2368, 47526, 96)
+                extcodecopy(usr$root, 2368, 45728, 96)
                 mcopy(15744, 2400, 64)
                 /// @src 6:10277:10294  "transcript.length"
                 let expr := /** @src 6:1413:11691  "contract DFQ65G2 is ISigVerifier {..." */ mload(/** @src 6:4738:5107  "assembly (\"memory-safe\") {..." */ 15712)
@@ -674,6 +674,6 @@ if eq(address(), loadimmutable("17")) {
                 var_v := xor(var_w_2, mul(and(xor(shr(32, var_w_2), var_w_2), 0xffffffff00000000ffffffff00000000ffffffff00000000ffffffff), 0x100000001))
             }
         }
-        data ".metadata" hex"a264697066735822122069d274d9e55d17f687f94a6fbffdfc2ed33e125129bf6a016ca5b34053db015964736f6c634300081e0033"
+        data ".metadata" hex"a2646970667358221220e2bbdd6aeef061c03f6a772a5bb31efed2a78fc3dffb73155e1abee02f022f6364736f6c634300081e0033"
     }
 }

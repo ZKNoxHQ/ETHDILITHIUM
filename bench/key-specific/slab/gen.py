@@ -260,16 +260,22 @@ def slab(units=1):
     the store of lane 3 clears 24 bytes of the quartet below.
 
     Stack per quartet, bottom to top: bias keep q k0 k2 k3 C1 C0 Z3 Z2 Z1 Z0.
-    The twelve values are not popped. The next quartet pushes its own, which
-    costs 9 gas less than nine POPs.
+    The twelve values are not popped. The next quartet makes its own, which
+    costs 9 gas less than nine POPs: it copies bias, keep and q from the
+    quartet below with three DUP12, the gas of three pushes for 3 bytes in
+    place of 61. Only the first quartet of a contract pushes them.
     """
     e = Asm()
     for u, m in ((u, m) for u in range(units) for m in reversed(range(QUARTETS))):
         n = QUARTETS * u + m
         base = e.h
-        e.push(BIAS); e.slot("bias")
-        e.push(KEEP); e.slot("keep")
-        e.push(Q); e.slot("q")
+        for name, value in (("bias", BIAS), ("keep", KEEP), ("q", Q)):
+            if base:
+                assert e.h - e.regs[name] == 12
+                e.dup(name)
+            else:
+                e.push(value)
+            e.slot(name)
         for name, which in (("k0", 0), ("k2", 2), ("k3", 3)):
             e.hole(K_BYTES[which], "k", n, which); e.slot(name)
         for odd in (1, 0):

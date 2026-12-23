@@ -1,5 +1,19 @@
 # tail changelog
 
+## 1.2.0 (2026-12-23)
+
+Added
+
+* G3 layouts for [deep](../deep/README.md). `layout(level, fork, key, gen)` and `build(level, fork, key, gen)` take `gen=3` for G; `host.name` ends the contract name with the generation; `build.py` links the forward kernels of `deep/generated` and builds `DFQ65G3`, `DFX44G3` and `DFX87G3` when they are named on the command line. The memory map, the tail and the key contracts do not depend on `gen`.
+
+Changed
+
+* `DFQ65X2` and `DFQ65G2` follow the shorter key contracts of slab 1.2.0 (one operand each).
+
+Unchanged
+
+* The six artifacts of 1.0.0, byte for byte (`sha256sum -c tail/checksums`), and their measurements.
+
 ## 1.1.0 (2026-12-23)
 
 Added

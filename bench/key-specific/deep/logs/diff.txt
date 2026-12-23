@@ -1,0 +1,3 @@
+forward44: 1211 calls, same bytes from G2 and G3; edge responses 547 transformed and 580 refused as FIPS 204 says; random responses 42 transformed, 6 refused
+forward65: 1211 calls, same bytes from G2 and G3; edge responses 547 transformed and 580 refused as FIPS 204 says; random responses 41 transformed, 7 refused
+forward87: 1211 calls, same bytes from G2 and G3; edge responses 547 transformed and 580 refused as FIPS 204 says; random responses 43 transformed, 5 refused

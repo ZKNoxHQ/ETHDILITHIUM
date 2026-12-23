@@ -15,6 +15,10 @@ implementation holds everything, as in G.
 With the slab key of 65 (after python3 slab/gen.py): DFQ65X2 and DFQ65G2,
 the same two layouts with one call per key contract in place of one per row.
 
+G3 (after python3 deep/gen.py, built only when named): DFQ65G3, DFX44G3 and
+DFX87G3, the G2 layouts with the forward kernel of deep/, which needs
+EIP-8024. They take the key contracts of their G2 layout.
+
 Writes tail/NAME.sol, tail/NAME.yul and artifacts/NAME.bin.
 """
 from pathlib import Path as P
@@ -125,6 +129,14 @@ def engine(level):
     return bytes(out), [p_ for p_, v in fix]
 
 
+def deep_forward(level):
+    """The forward kernel or engine as deep/gen.py rewrites it: same entries,
+    same jump rule, temporaries on the stack (EIP-8024)."""
+    import json
+    code = read(f'deep/generated/forward{level}.hex')
+    return code, json.loads(P('deep/generated/forward.json').read_text())[str(level)]['rels']
+
+
 def dispatcher(level, fork, callable_terminal, raw_prefix=b''):
     """Kernel mode, a direct call to the implementation. Every route but the
     last two needs a marker in the first four calldata bytes:
@@ -201,10 +213,11 @@ def link(ir, fid, disp_items, kernels, tail_asm, out_yul, spec, limit, helper_fi
     return bin2, rt2, where
 
 
-def build(level, fork, key='rows'):
-    """key: 'rows', or 'slabs' for the 65 layouts whose key is compiled by slab/."""
-    l = layout(level, fork, key)
-    n = name(level, fork, key)
+def build(level, fork, key='rows', gen=2):
+    """key: 'rows', or 'slabs' for the 65 layouts whose key is compiled by slab/.
+    gen 3 (G): the forward kernel keeps its temporaries on the stack (deep/)."""
+    l = layout(level, fork, key, gen)
+    n = name(level, fork, key, gen)
     for file, text in derived().items():
         P(f'tail/{file}').write_text(text)
     if (level, fork, key) == (65, 'X', 'rows'):
@@ -214,7 +227,9 @@ def build(level, fork, key='rows'):
     deployed = ir[ir.index('_deployed" {'):]
     assert 'mstore(64, memoryguard(0x80))' in deployed, 'no variable was moved to memory'
     fid = immutable_id(f'tail/{n}.sol', SELF[fork, level], ir)
-    if level == 65:
+    if gen == 3:
+        fw = ('fw',) + deep_forward(level)
+    elif level == 65:
         fw = ('fw',) + forward65()
     else:
         fw = ('fw',) + engine(level)
@@ -246,3 +261,7 @@ if __name__ == '__main__':
         for level, key in ((65, 'rows'), (44, 'rows'), (87, 'rows'), (65, 'slabs')):
             if not wanted or name(level, fork, key) in wanted:
                 build(level, fork, key)
+    # G3, only by name: needs python3 deep/gen.py.
+    for level, key in ((65, 'slabs'), (44, 'rows'), (87, 'rows')):
+        if name(level, 'G', key, 3) in wanted:
+            build(level, 'G', key, 3)

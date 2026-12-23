@@ -109,8 +109,11 @@ def slab_shape(fork):
                 out=s['out'], out_size=s['out_size'], size=shape['size'], arena=s['record'] * 64)
 
 
-def layout(level, fork, key='rows'):
-    """key: 'rows' (one program per matrix row) or, for 65, 'slabs' (slab/)."""
+def layout(level, fork, key='rows', gen=2):
+    """key: 'rows' (one program per matrix row) or, for 65, 'slabs' (slab/).
+    gen: 2, or 3 for the G layouts with the forward kernel of deep/ (EIP-8024).
+    The memory map and the key contracts do not depend on it."""
+    assert gen == 2 or (gen == 3 and fork == 'G')
     c = dict(LEVELS[level])
     c['term_inline'] = (fork, level) in INLINE_TERMINAL
     c.update(INLINE_TERMINAL.get((fork, level), {}))
@@ -124,7 +127,7 @@ def layout(level, fork, key='rows'):
         # The terminal is a call that returns the quartet records over its input.
         c.update(term_inline=False, term=[(0, 12288, 0, shape['arena'])], slabs=shape)
     assert all(0 < host < contracts for host, _, _ in fragments)
-    a = dict(level=level, fork=fork, key=key, per=per, contracts=contracts, fragments=fragments)
+    a = dict(level=level, fork=fork, key=key, gen=gen, per=per, contracts=contracts, fragments=fragments)
     names = ['A_TERM', 'A_HELPER', 'CT0', 'CT1', 'RET_OK', 'RET_FAIL', 'A_ROOT']
     for i, n in enumerate(names):
         a[n] = STASH + 32 * i

@@ -5,6 +5,8 @@ Experimental key format for the key-specific ML-DSA-65 verifier, built into the 
 * **DFQ65X2** (Osaka, 24,576-byte code). The X2 layout of tail with four key contracts of one slab. The SHAKE256 helper and the terminal keep their own accounts.
 * **DFQ65G2** (Bogota profile, 65,536-byte code under EIP-7954). The G2 layout of tail with two key contracts of two slabs.
 
+In the Bogota profile, [deep](../deep/README.md) adds DFQ65G3: the same layout and the same key contracts as DFQ65G2, with a forward kernel that needs EIP-8024 (490,070.47 gas).
+
 Everything else is shared with tail: the host derived from the committed one, the constant memory map, the tail program in the host frame with the inline inverse, the SHAKE256 marker word of G, the linker and the harness. `layout(65, fork, 'slabs')` of [tail/layout.py](../tail/layout.py) selects the slab key and `tail/build.py` builds both implementations. This directory holds what is specific: the terminal with quartet records, the slab templates and the key compilers. The public ABI is unchanged: `pk` is empty, `setKey` reverts, slot zero of the account holds the root key contract. ML-DSA-44 and ML-DSA-87 are not ported; tail covers them with rows.
 
 ## Verification
@@ -15,11 +17,11 @@ Mean gas over the 100 keys and signed 32-byte digests of the committed benchmark
 |---|---|---:|---:|---:|---:|---:|
 | Osaka | DFX | 517,423.47 | | 592,227.87 | 6 | 109,838 |
 | Osaka | DFX65X2 | 511,797.47 | 5,626.00 | 586,601.87 | 5 | 100,400 |
-| Osaka | DFQ65X2 | 502,674.47 | 14,749.00 | 577,478.87 | 4 | 95,224 |
+| Osaka | DFQ65X2 | 502,674.47 | 14,749.00 | 577,478.87 | 4 | 91,744 |
 | Bogota | DFX | 521,123.47 | | 589,927.87 | 6 | 109,838 |
 | Bogota | G | 505,567.47 | 15,556.00 | 574,371.87 | 2 | 109,744 |
 | Bogota | DFX65G2 | 499,026.47 | 22,097.00 | 567,830.87 | 2 | 100,208 |
-| Bogota | DFQ65G2 | 494,054.47 | 27,069.00 | 562,858.87 | 2 | 95,148 |
+| Bogota | DFQ65G2 | 494,054.47 | 27,069.00 | 562,858.87 | 2 | 91,552 |
 
 The slab key saves 9,123.00 gas against the tail rows on Osaka and 4,972.00 in the Bogota profile. The 484,000 target of [DETAILS.fr.md](../DETAILS.fr.md) is not reached on Osaka.
 
@@ -56,11 +58,11 @@ Per-key figures are means over the same 100 keys, one creation transaction per c
 |---|---|---:|---:|---:|---:|
 | Osaka | DFX | 13,704,070 | 23,642,277.36 | | 3,980,570 |
 | Osaka | DFX65X2 | 13,685,955 | 21,665,872.96 | −8.4 % | 5,282,645 |
-| Osaka | DFQ65X2 | 13,553,641 | 20,493,388.68 | −13.3 % | 5,149,692 |
+| Osaka | DFQ65X2 | 13,553,641 | 19,762,136.68 | −16.4 % | 4,966,879 |
 | Bogota | DFX | 100,328,206 | 170,675,015.36 | | 28,734,328 |
 | Bogota | G | 99,938,614 | 169,706,764.72 | −0.6 % | 84,928,155 |
 | Bogota | DFX65G2 | 100,223,325 | 155,074,163.60 | −9.1 % | 77,612,094 |
-| Bogota | DFQ65G2 | 99,265,645 | 147,250,060.60 | −13.7 % | 73,700,084 |
+| Bogota | DFQ65G2 | 99,265,645 | 141,710,711.60 | −17.0 % | 70,930,403 |
 
 Against the generic verifier, with the committed generic receipts and the method of the root README:
 
@@ -68,12 +70,14 @@ Against the generic verifier, with the committed generic receipts and the method
 |---|---|---:|---:|---:|---:|
 | Osaka | DFX | 592,228 | 772,653 | 23,642,277 | 31 tx |
 | Osaka | DFX65X2 | 586,602 | 778,279 | 21,665,873 | 28 tx |
-| Osaka | DFQ65X2 | 577,479 | 787,402 | 20,493,389 | 27 tx |
+| Osaka | DFQ65X2 | 577,479 | 787,402 | 19,762,137 | 26 tx |
 | Bogota | G | 574,372 | 2,103,284 | 169,706,765 | 81 tx |
 | Bogota | DFX65G2 | 567,831 | 2,109,825 | 155,074,164 | 74 tx |
-| Bogota | DFQ65G2 | 562,859 | 2,114,797 | 147,250,061 | 70 tx |
+| Bogota | DFQ65G2 | 562,859 | 2,114,797 | 141,710,712 | 68 tx |
 
-A key installed for DFX, G or the tail rows cannot be reused. Compile it with [key.mjs](key.mjs) (DFQ65X2) or [keyg.mjs](keyg.mjs) (DFQ65G2) and deploy it again.
+A key installed for DFX, G or the tail rows cannot be reused. Compile it with [key.mjs](key.mjs) (DFQ65X2) or [keyg.mjs](keyg.mjs) (DFQ65G2) and deploy it again. The same holds for a key of slab 1.1.0 under the implementations of 1.2.0 and the reverse: the directory of the root follows a program of another length.
+
+Slab 1.2.0 shortened the key contracts by 870 bytes per slab on Osaka and 1,798 bytes per contract in the Bogota profile, at the same execution gas. Per key: 20,493,388.68 to 19,762,136.68 gas on Osaka (−3.57 %) and 147,250,060.60 to 141,710,711.60 in the Bogota profile (−3.76 %). The break-even against the generic verifier moves from 27 to 26 and from 70 to 68 transactions.
 
 ## What comes from tail
 
@@ -83,7 +87,7 @@ A key installed for DFX, G or the tail rows cannot be reused. Compile it with [k
 | 2. Terminal in place (G) | Not used. The terminal is a call in both layouts. See the leads. |
 | 3. Marked SHAKE256 (G) | Used as is. |
 | 4. Compact rows | Does not apply. The three twist constants are pushed once per quartet for the six rows, and the t1 pair constants need 13 bytes because one of their two masks is gone. |
-| 5. Fragments (Osaka) | Does not apply. Four accounts is the floor for 95,224 bytes of slabs. |
+| 5. Fragments (Osaka) | Does not apply. Four accounts is the floor for 91,744 bytes of slabs. |
 
 ## Layout
 
@@ -92,12 +96,12 @@ A key installed for DFX, G or the tail rows cannot be reused. Compile it with [k
 | DFQ65X2 | 24,438 | 138 | host, forward (1,037), tail with the inverse (13,182) |
 | Terminal of DFQ65X2 | 22,406 | | own account, built by the constructor from [DFQConstants.sol](DFQConstants.sol) |
 | DFQ65G2 | 64,141 | 1,395 | host, SHAKE256 helper (1,130), terminal (18,308), forward (40,715), tail with the inverse (52,860) |
-| Key contract of DFQ65X2 | 23,766 | | one slab; the root adds three addresses and tr (160 bytes) |
-| Key contract of DFQ65G2 | 47,526 | | two slabs; the root adds one address and tr (96 bytes) |
+| Key contract of DFQ65X2 | 22,896 | | one slab; the root adds three addresses and tr (160 bytes) |
+| Key contract of DFQ65G2 | 45,728 | | two slabs; the root adds one address and tr (96 bytes) |
 
 **Records.** The terminal takes the 12,288 bytes of forward outputs at ZS, as the DFX terminal does, and returns 64 records of 204 bytes over them, one per quartet n. A record holds four Z words at offsets 96, 32, 160 and 64 (coefficients 4n to 4n+3; a Z word packs the five responses at a pitch of 49 bits) and two challenge pair words at offsets 0 and 128. A pair word holds c[4n+odd] at bit 0 and c[4n+odd+2] at bit 80, and nothing else.
 
-**Slab.** Slab s owns the 3,264 bytes of records 16s to 16s+15. For each quartet it pushes three constants and three twist multipliers, loads the six words of the record and keeps the twelve values on the stack. Each of the six rows then costs four Kronecker products for the matrix (a 29-byte key constant times a Z word, shifted right by 207 bits), two products for the challenge (a 13-byte pair of t1 times a pair word) and the two inverse stages that DFX already precomposes in its rows. The key constants carry the factor 2^11 that DFX kept in the Z words, so the terminal skips one shift per Z word.
+**Slab.** Slab s owns the 3,264 bytes of records 16s to 16s+15. For each quartet it takes three constants, pushes three twist multipliers, loads the six words of the record and keeps the twelve values on the stack. The first quartet of a contract pushes the three constants (bias, mask and q, 61 bytes). Every other quartet copies them from the quartet below with three DUP12: the gas of three pushes, 58 bytes less. Each of the six rows then costs four Kronecker products for the matrix (a 29-byte key constant times a Z word, shifted right by 207 bits), two products for the challenge (a 13-byte pair of t1 times a pair word) and the two inverse stages that DFX already precomposes in its rows. The key constants carry the factor 2^11 that DFX kept in the Z words, so the terminal skips one shift per Z word.
 
 **Three-limb multipliers.** A pair product leaves its cross terms in bits 80 to 127, between the two lanes. DFX and the tail rows mask them after each product. Here the sum S of the two pairs keeps them: the multipliers of the two outputs read from S are k0 + k1·2^96 + k2·2^176 with k0 + k1·2^96 = 0 modulo q, which gives the cross-term limb the weight zero once the product is truncated to 256 bits and reduced. Only the difference D is masked, once per row and quartet. `gen.py` asserts the bounds: every partial product is either below 2^256 as a whole or a multiple of 2^256.
 
@@ -139,7 +143,7 @@ Kernel mode, the routes and the residual path are those of [tail](../tail/README
 * Z lanes on byte boundaries with a modular dot product. The terminal would save about 3,070 gas and the slabs would lose as much. Estimated from opcode counts.
 * A sixth Kronecker lane for the challenge needs 294 bits.
 * Terminal merged into the slabs: about a third more key code, which is what installation pays for.
-* Three key contracts on Osaka: 64 quartets take 95,064 bytes.
+* Three key contracts on Osaka: 64 quartets take 91,584 bytes.
 * 44 and 87. Their rows fold the challenge into the Kronecker word and have no pair products, so they need their own slab generator. Not built, not measured.
 
 ## Reproduction

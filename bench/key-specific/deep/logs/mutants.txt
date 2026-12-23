@@ -1,0 +1,11 @@
+forward44: 60 mutants, 59 killed on 15 calls, 1 more on all 1211, 0 read an equal value (same DAG), 0 alive
+  killed by the full set only: DUPN 46 -> 45 at 2197
+forward65: 60 mutants, 58 killed on 15 calls, 2 more on all 1211, 0 read an equal value (same DAG), 0 alive
+  killed by the full set only: DUPN 76 -> 75 at 3687
+  killed by the full set only: DUPN 46 -> 47 at 2035
+forward87: 60 mutants, 55 killed on 15 calls, 5 more on all 1211, 0 read an equal value (same DAG), 0 alive
+  killed by the full set only: DUPN 43 -> 42 at 1870
+  killed by the full set only: DUPN 58 -> 59 at 2733
+  killed by the full set only: DUPN 70 -> 71 at 3363
+  killed by the full set only: DUPN 67 -> 68 at 3210
+  killed by the full set only: DUPN 37 -> 36 at 1528

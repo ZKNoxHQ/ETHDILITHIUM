@@ -240,7 +240,7 @@ contract DFQ65G2 is ISigVerifier {
         assembly ("memory-safe") {
             let root := sload(0)
             mstore(2336, root)
-            extcodecopy(root, 2368, 47526, 96)
+            extcodecopy(root, 2368, 45728, 96)
             mcopy(add(transcript, 32), 2400, 64)
         }
         // The helper interprets 800 input bytes as a raw permutation.
