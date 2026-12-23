@@ -52,7 +52,7 @@ Expanded public keys are supplied through calldata. No per-key storage or cache 
 
 The experimental [key-specific branch](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/keyspecific2) compiles each public key into contracts. The account registers the key once and passes an empty key argument to `verify`. Calldata falls from 23,812 to 2,596 bytes for ML-DSA-44, from 41,604 to 3,492 for ML-DSA-65 and from 72,484 to 4,804 for ML-DSA-87.
 
-DFX, the first layout, compiles one contract per matrix row. The current layouts run the end of the verification in the frame of the verifier and shorten the key code. On Osaka the SHAKE helper stays a separate account (X2). Under the 65,536-byte code limit of EIP-7954, which the Bogota profile includes, one implementation holds the kernels and the helper (G2). For ML-DSA-65 the key is compiled as slabs that evaluate the six rows together (DFQ65X2, DFQ65G2). The Bogota profile also includes EIP-8024: the G3 layouts (DFX44G3, DFQ65G3, DFX87G3) keep the temporaries of the forward transform on the stack with DUPN, SWAPN and EXCHANGE, and read the key contracts of G2.
+DFX, the first layout, compiles one contract per matrix row. The current layouts run the end of the verification in the frame of the verifier and shorten the key code. On Osaka the SHAKE helper stays a separate account (X2). Under the 65,536-byte code limit of EIP-7954, which the Bogota profile includes, one implementation holds the kernels and the helper (G2). For the three levels the key is compiled as slabs, contracts that evaluate all the rows of the matrix together (DFQ44X2, DFQ65X2, DFQ87X2 and DFQ44G2, DFQ65G2, DFQ87G2). The Bogota profile also includes EIP-8024: the G3 layouts (DFQ44G3, DFQ65G3, DFQ87G3) keep the temporaries of the forward transform on the stack with DUPN, SWAPN and EXCHANGE, and read the key contracts of G2.
 
 #### Verification gas
 
@@ -60,25 +60,25 @@ Each comparison uses the same 100 signed 32-byte digests per level through a col
 
 | ML-DSA | Fork | Layout | Generic execution | Key-specific execution | Generic full tx | Key-specific full tx | Saved per tx |
 |:---|:---|:---|---:|---:|---:|---:|---:|
-| 44 | Osaka | DFX44X2 | 475,850 | **433,184** | 805,695 | 493,757 | 311,938 |
+| 44 | Osaka | DFQ44X2 | 475,850 | **424,286** | 805,695 | 484,859 | 320,836 |
 | 65 | Osaka | DFQ65X2 | 583,264 | **491,426** | 1,364,881 | 566,231 | 798,650 |
-| 87 | Osaka | DFX87X2 | 818,235 | **675,545** | 2,355,696 | 771,332 | 1,584,364 |
-| 44 | Bogota | DFX44G3 | 477,450 | **419,969** | 1,538,968 | 474,542 | 1,064,426 |
+| 87 | Osaka | DFQ87X2 | 818,235 | **651,511** | 2,355,696 | 747,298 | 1,608,398 |
+| 44 | Bogota | DFQ44G3 | 477,450 | **412,048** | 1,538,968 | 466,621 | 1,072,347 |
 | 65 | Bogota | DFQ65G3 | 584,864 | **478,832** | 2,677,656 | 547,637 | 2,130,019 |
-| 87 | Bogota | DFX87G3 | 819,835 | **656,649** | 4,653,976 | 746,436 | 3,907,540 |
+| 87 | Bogota | DFQ87G3 | 819,835 | **634,904** | 4,653,976 | 724,691 | 3,929,285 |
 
-Execution gas by layout:
+Execution gas by layout. The G3 column is the slab key with the G3 kernel:
 
-| ML-DSA | Fork | DFX | X or G | Tail rows (X2, G2) | Slab key (DFQ) | G3 (EIP-8024) |
+| ML-DSA | Fork | DFX | X or G | Tail rows (X2, G2) | Slab key (DFQ) | Slab key, G3 (EIP-8024) |
 |:---|:---|---:|---:|---:|---:|---:|
-| 44 | Osaka | 439,260 | 437,492 | **433,184** |  |  |
+| 44 | Osaka | 439,260 | 437,492 | 433,184 | **424,286** |  |
 | 65 | Osaka | 517,423 |  | 511,797 | **491,426** |  |
-| 87 | Osaka | 682,909 | 681,665 | **675,545** |  |  |
-| 44 | Bogota | 442,660 | 427,629 | 423,193 |  | **419,969** |
+| 87 | Osaka | 682,909 | 681,665 | 675,545 | **651,511** |  |
+| 44 | Bogota | 442,660 | 427,629 | 423,193 | 415,272 | **412,048** |
 | 65 | Bogota | 521,123 | 505,567 | 499,026 | 482,816 | **478,832** |
-| 87 | Bogota | 687,909 | 671,477 | 662,153 |  | **656,649** |
+| 87 | Bogota | 687,909 | 671,477 | 662,153 | 640,408 | **634,904** |
 
-The generic and DFX figures are Geth measurements. The other layouts are measured with the revm harness of the branch on the same keys and digests, which reproduces the Geth figures of DFX to the unit. They have not been replayed with Geth. The linked runtimes, the slab terminal, the slab arithmetic and the translated forward kernels of G3 have no audit and no Lean proof.
+The generic and DFX figures are Geth measurements. The other layouts are measured with the revm harness of the branch on the same keys and digests, which reproduces the Geth figures of DFX to the unit. They have not been replayed with Geth. The linked runtimes, the slab terminals, the slab arithmetic and the translated forward kernels of G3 have no audit and no Lean proof.
 
 #### Deployment gas
 
@@ -86,12 +86,12 @@ The implementation includes its arithmetic kernels. On Osaka the three levels ca
 
 | ML-DSA | Fork | Layout | Implementation | SHAKE | Per key | Key contracts | First-key total |
 |:---|:---|:---|---:|---:|---:|---:|---:|
-| 44 | Osaka | DFX44X2 | 9,539,129 | 3,587,563 | 12,631,504 | 3 | 25,758,196 |
+| 44 | Osaka | DFQ44X2 | 9,277,559 | 3,587,563 | 11,258,331 | 3 | 24,123,453 |
 | 65 | Osaka | DFQ65X2 | 9,897,897 | 3,587,563 | 19,023,757 | 4 | 32,509,217 |
-| 87 | Osaka | DFX87X2 | 9,258,808 | 3,587,563 | 34,888,239 | 7 | 47,734,610 |
-| 44 | Bogota | DFX44G3 | 96,368,382 | embedded | 90,476,158 | 1 | 186,844,540 |
+| 87 | Osaka | DFQ87X2 | 9,013,689 | 3,587,563 | 29,640,323 | 6 | 42,241,575 |
+| 44 | Bogota | DFQ44G3 | 94,525,647 | embedded | 80,280,898 | 1 | 174,806,545 |
 | 65 | Bogota | DFQ65G3 | 99,240,693 | embedded | 136,420,454 | 2 | 235,661,147 |
-| 87 | Bogota | DFX87G3 | 94,049,732 | embedded | 250,569,990 | 3 | 344,619,722 |
+| 87 | Bogota | DFQ87G3 | 92,712,072 | embedded | 212,354,757 | 3 | 305,066,829 |
 
 #### Transactions per key to break even
 
@@ -99,18 +99,18 @@ Divide the incremental deployment cost by the saving per standalone transaction 
 
 | ML-DSA | Fork | Layout | Both deployed | Both start fresh | Only generic deployed |
 |:---|:---|:---|---:|---:|---:|
-| 44 | Osaka | DFX44X2 | **41** | 38 | 83 |
+| 44 | Osaka | DFQ44X2 | **36** | 32 | 76 |
 | 65 | Osaka | DFQ65X2 | **24** | 24 | 41 |
-| 87 | Osaka | DFX87X2 | **23** | 21 | 31 |
-| 44 | Bogota | DFX44G3 | **85** | 80 | 176 |
+| 87 | Osaka | DFQ87X2 | **19** | 17 | 27 |
+| 44 | Bogota | DFQ44G3 | **75** | 68 | 164 |
 | 65 | Bogota | DFQ65G3 | **65** | 63 | 111 |
-| 87 | Bogota | DFX87G3 | **65** | 60 | 89 |
+| 87 | Bogota | DFQ87G3 | **55** | 50 | 78 |
 
 With DFX the first column was 47, 31 and 24 on Osaka and 98, 82 and 71 on Bogota.
 
 For ML-DSA-65, KF already stores the key in three data contracts. With shared contracts deployed, the slab key recovers its additional per-key cost relative to KF after 187 transactions on Osaka and 933 on Bogota, where DFX took 860 and 6,091.
 
-[G3 layouts](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/d988843fc9905971cc3eb50265f4f392a6f32837/bench/key-specific/deep/README.md) · [G3 results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/d988843fc9905971cc3eb50265f4f392a6f32837/bench/key-specific/deep/logs/summary.csv) · [Tail layouts](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/d988843fc9905971cc3eb50265f4f392a6f32837/bench/key-specific/tail/README.md) · [tail results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/d988843fc9905971cc3eb50265f4f392a6f32837/bench/key-specific/tail/logs/summary.csv) · [65 slab key](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/d988843fc9905971cc3eb50265f4f392a6f32837/bench/key-specific/slab/README.md) · [slab results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/d988843fc9905971cc3eb50265f4f392a6f32837/bench/key-specific/slab/logs/summary.csv) · [X and G layouts](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/d988843fc9905971cc3eb50265f4f392a6f32837/bench/key-specific/glam/README.md) · [44 and 87 implementation and replay](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/d988843fc9905971cc3eb50265f4f392a6f32837/bench/key-specific/levels/README.md) · [65 implementation and replay](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/d988843fc9905971cc3eb50265f4f392a6f32837/bench/key-specific/README.md) · [65 DFX break-even calculations](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/d988843fc9905971cc3eb50265f4f392a6f32837/bench/key-specific/fast/logs/crossover.txt)
+[G3 layouts](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/78d129886bcbdc7561a2d51db09763fe3bd4f8ac/bench/key-specific/deep/README.md) · [G3 results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/78d129886bcbdc7561a2d51db09763fe3bd4f8ac/bench/key-specific/deep/logs/summary.csv) · [Tail layouts](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/78d129886bcbdc7561a2d51db09763fe3bd4f8ac/bench/key-specific/tail/README.md) · [tail results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/78d129886bcbdc7561a2d51db09763fe3bd4f8ac/bench/key-specific/tail/logs/summary.csv) · [Slab keys](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/78d129886bcbdc7561a2d51db09763fe3bd4f8ac/bench/key-specific/slab/README.md) · [slab results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/78d129886bcbdc7561a2d51db09763fe3bd4f8ac/bench/key-specific/slab/logs/summary.csv) · [X and G layouts](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/78d129886bcbdc7561a2d51db09763fe3bd4f8ac/bench/key-specific/glam/README.md) · [44 and 87 implementation and replay](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/78d129886bcbdc7561a2d51db09763fe3bd4f8ac/bench/key-specific/levels/README.md) · [65 implementation and replay](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/78d129886bcbdc7561a2d51db09763fe3bd4f8ac/bench/key-specific/README.md) · [65 DFX break-even calculations](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/78d129886bcbdc7561a2d51db09763fe3bd4f8ac/bench/key-specific/fast/logs/crossover.txt)
 
 ## EXAMPLE 
 An example of key generation, signature and verification in python is provided in the directory `pythonref/`.
