@@ -242,7 +242,7 @@ def check_inverse(rng, count):
         s = l["slabs"]
 
         def at(n):
-            return l["ZS"] + s["region"] * (n // 16) + s["out"] + 32 * (n % 16)
+            return l["ZS"] + s["row0"][n]
         inv = inverse_inline(65, at)
         lo, hi = at(0), at(63) + 32
         # CALLDATACOPY(0, 0, 2104); CALLDATACOPY(lo, 2104, hi - lo); PUSH2 ret; kernel; JUMPDEST; RETURN(0, 128)

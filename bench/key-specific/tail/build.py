@@ -12,12 +12,14 @@ The constructor of DFX65X2 builds its terminal from tail/Join65.sol.
 G (EIP-7954, 65,536-byte code): DFX65G2, DFX44G2, DFX87G2. One
 implementation holds everything, as in G.
 
-With the slab key of 65 (after python3 slab/gen.py): DFQ65X2 and DFQ65G2,
-the same two layouts with one call per key contract in place of one per row.
+With a slab key (after python3 slab/gen.py and python3 slab/gen4487.py):
+DFQ65X2, DFQ44X2, DFQ87X2 and DFQ65G2, DFQ44G2, DFQ87G2, the same layouts
+with one call per key contract in place of one per row, and the terminal of
+slab/.
 
-G3 (after python3 deep/gen.py, built only when named): DFQ65G3, DFX44G3 and
-DFX87G3, the G2 layouts with the forward kernel of deep/, which needs
-EIP-8024. They take the key contracts of their G2 layout.
+G3 (after python3 deep/gen.py, built only when named): DFQ65G3, DFQ44G3,
+DFQ87G3, DFX44G3 and DFX87G3, the G2 layouts with the forward kernel of
+deep/, which needs EIP-8024. They take the key contracts of their G2 layout.
 
 Writes tail/NAME.sol, tail/NAME.yul and artifacts/NAME.bin.
 """
@@ -214,7 +216,7 @@ def link(ir, fid, disp_items, kernels, tail_asm, out_yul, spec, limit, helper_fi
 
 
 def build(level, fork, key='rows', gen=2):
-    """key: 'rows', or 'slabs' for the 65 layouts whose key is compiled by slab/.
+    """key: 'rows', or 'slabs' for the layouts whose key is compiled by slab/.
     gen 3 (G): the forward kernel keeps its temporaries on the stack (deep/)."""
     l = layout(level, fork, key, gen)
     n = name(level, fork, key, gen)
@@ -242,8 +244,8 @@ def build(level, fork, key='rows', gen=2):
         inner['sk_raw'] = ('sk', raw)
         term = terminal65() if level == 65 else read(f'levels/generated/pack{level}.hex')
         if key == 'slabs':
-            # The terminal of slab/gen.py: quartet records, same 12,288-byte input.
-            term = read('slab/generated/terminal.hex')
+            # The terminal of slab/: same input as the terminal it replaces.
+            term = read('slab/generated/terminal.hex' if level == 65 else f'slab/generated/terminal{level}.hex')
         assert straight(term)
         kernels.append(('sk', sk, sk_rels))
         if not l['term_inline']:
@@ -258,10 +260,10 @@ def build(level, fork, key='rows', gen=2):
 if __name__ == '__main__':
     wanted = sys.argv[1:]
     for fork in 'XG':
-        for level, key in ((65, 'rows'), (44, 'rows'), (87, 'rows'), (65, 'slabs')):
+        for level, key in ((65, 'rows'), (44, 'rows'), (87, 'rows'), (65, 'slabs'), (44, 'slabs'), (87, 'slabs')):
             if not wanted or name(level, fork, key) in wanted:
                 build(level, fork, key)
     # G3, only by name: needs python3 deep/gen.py.
-    for level, key in ((65, 'slabs'), (44, 'rows'), (87, 'rows')):
+    for level, key in ((65, 'slabs'), (44, 'rows'), (87, 'rows'), (44, 'slabs'), (87, 'slabs')):
         if name(level, 'G', key, 3) in wanted:
             build(level, 'G', key, 3)

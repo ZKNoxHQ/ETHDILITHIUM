@@ -8,7 +8,7 @@ Context. In the Bogota profile the forward transform of the responses is 73,270 
 
 Decision. Leave the generators alone and translate their output. `resident.py` runs the straight program on symbols, keeps on the stack every word that is stored once and only read back whole, and derives all stack shuffles again, with the instruction order unchanged. `forward.py` applies it to the response path of the three kernels.
 
-Consequences. 760 gas less per response and 184 less on the challenge: 3,984.00 gas per verification for 65, 3,224.00 for 44, 5,504.00 for 87. The kernels grow by 539 to 553 bytes, which DFQ65G3 can still hold (856 bytes left). The Osaka kernels and their generators are untouched. The translation is tied to the shape of the program (one range-check jump, one RETURN), which `forward.split` asserts.
+Consequences. 760 gas less per response and 184 less on the challenge: 3,984.00 gas per verification for 65, 3,224.00 for 44, 5,504.00 for 87. The kernels grow by 539 to 553 bytes, which DFQ65G3 can still hold (856 bytes left then, 1,409 with the terminal of slab 1.3.0). The Osaka kernels and their generators are untouched. The translation is tied to the shape of the program (one range-check jump, one RETURN), which `forward.split` asserts.
 
 Alternatives. Generators that emit stack code directly: two generators to change, the Lean side of the decoder included, for the same schedule. Hand-written schedule: 116 words and 870 deep accesses.
 

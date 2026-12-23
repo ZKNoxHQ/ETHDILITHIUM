@@ -1,0 +1,17 @@
+44 terminal: 644 mutants, 641 killed on three inputs, 3 more on 24 others, 0 read an equal value, 0 alive
+  killed by the other inputs only: DUP7 -> DUP6 at 17836
+  killed by the other inputs only: DUP7 -> DUP8 at 12510
+  killed by the other inputs only: DUP10 -> DUP11 at 12340
+44 slab, 22 quartets, rows 736 bytes apart: 484 mutants, 484 killed on three inputs, 0 more on 24 others, 0 read an equal value, 0 alive
+44 slab, 21 quartets, rows 704 bytes apart: 482 mutants, 482 killed on three inputs, 0 more on 24 others, 0 read an equal value, 0 alive
+44 slab, 64 quartets, rows 2080 bytes apart: 484 mutants, 484 killed on three inputs, 0 more on 24 others, 0 read an equal value, 0 alive
+87 terminal: 684 mutants, 679 killed on three inputs, 5 more on 24 others, 0 read an equal value, 0 alive
+  killed by the other inputs only: DUP6 -> DUP5 at 4449
+  killed by the other inputs only: DUP9 -> DUP8 at 11388
+  killed by the other inputs only: DUP9 -> DUP8 at 8072
+  killed by the other inputs only: DUP6 -> DUP5 at 7430
+  killed by the other inputs only: DUP6 -> DUP7 at 12842
+87 slab, 11 quartets, rows 384 bytes apart: 478 mutants, 478 killed on three inputs, 0 more on 24 others, 0 read an equal value, 0 alive
+87 slab, 10 quartets, rows 384 bytes apart: 476 mutants, 476 killed on three inputs, 0 more on 24 others, 0 read an equal value, 0 alive
+87 slab, 22 quartets, rows 736 bytes apart: 477 mutants, 477 killed on three inputs, 0 more on 24 others, 0 read an equal value, 0 alive
+87 slab, 21 quartets, rows 704 bytes apart: 474 mutants, 474 killed on three inputs, 0 more on 24 others, 0 read an equal value, 0 alive

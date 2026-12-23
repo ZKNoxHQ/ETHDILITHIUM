@@ -1,5 +1,38 @@
 # slab changelog
 
+## 1.4.0 (2026-12-23)
+
+The slab key for ML-DSA-44 and ML-DSA-87, with the MULMOD terminal and the MULMOD outputs of 1.3.0. 65 does not change: same artifacts, same logs.
+
+Added
+
+* `gen4487.py`: terminals and slab templates of 44 and 87. In these levels the challenge is a lane of a Z word, so a quartet has no pair word. 44: one Z word of five lanes per coefficient, the five Z lanes of the 65 terminal. 87: two Z words of four lanes and two products per coefficient; the top lane, at bit 147, takes a modulus q·2^194 and a shift. A slab keeps eleven (44) or fifteen (87) values per quartet, its multipliers have two limbs, and a key contract holds as many quartets as its code limit allows.
+* `DFQ44X2`, `DFQ87X2` (Osaka) and `DFQ44G2`, `DFQ87G2` (Bogota profile), built by `tail/build.py`, and `DFQ44G3`, `DFQ87G3` with the forward kernel of [deep](../deep/README.md). Execution per verification, mean of 100 keys: 424,286.04 and 651,511.28 on Osaka, 415,272.04 and 640,408.28 in the Bogota profile, 412,048.04 and 634,904.28 with G3. Against the tail rows: 8,898.00 and 24,034.00 gas less on Osaka, 7,921.00 and 21,745.00 in the Bogota profile.
+* Key contracts: three (22, 21 and 21 quartets) and six (four of 11, two of 10) on Osaka, one and three (22, 21, 21) in the Bogota profile. Key code 52,206 and 137,660 bytes on Osaka (58,532 and 162,151 for the tail rows). Per-key installation 11,258,331.36 and 29,640,323.32 gas on Osaka, 80,280,898.40 and 212,354,757.48 in the Bogota profile, 10.9 to 15.3 percent below the tail rows. Break-even against the generic verifier: 36 and 19 transactions on Osaka (41 and 23), 76 and 55 in the Bogota profile (86 and 65).
+* 44: records of 136 bytes, the rows of a contract returned over its own records. 87: two blocks of records, the contracts called from the last one down and their outputs placed over Z words already read (`place` of `tail/layout.py`): 1,237.00 gas less on Osaka and 622.00 in the Bogota profile than outputs behind the second block.
+* `SlabTerminal.sol`: constructor code that rebuilds a terminal from its seed, for `DFQ44X2` and `DFQ87X2`. `DFQConstants44.sol`, `DFQConstants87.sol`: the seeds (4,326 and 4,169 bytes) and the code hashes.
+* `key4487.mjs`: key compiler of both levels and both forks. `key.mjs` and `keyg.mjs` export `compiler(level)` for the three levels.
+* `check4487.py`, `mutate4487.py`, `logs/check4487.txt`, `logs/mutants4487.txt`: the checks of 65 for the two levels. The slabs are compared with the committed row programs of `levels/`. `check4487.py` also replays the slab phase of the tail on a memory image: calls in order, outputs where the layout puts them, copies, then the words that the inverse reads.
+
+Changed
+
+* `scen.mjs`: the exchanged contracts are the first two of the same size (0 and 1 for 65, as before); a key in one contract keeps the case of the other root only. `random.mjs`: `LEVEL`. `run.sh` and `results.py`: the three levels.
+* `check.py`: the inverse check takes the addresses of row 0 from the layout (`row0`), which no longer exposes the regions of 65. Same output.
+* tail: `slab_shape(level, fork)` returns the calls, the copies and the addresses of row 0 for any level; `tailgen.py` follows it and, on Osaka 87, copies the rows with one subroutine; `host.py` writes the constructor of the 44 and 87 terminals; `build.py` builds the new layouts. See [tail/VERSION.md](../tail/VERSION.md).
+
+Unchanged
+
+* `gen.py`, `slab.json`, `DFQConstants.sol`, the three 65 artifacts, their logs and their measurements. The six tail artifacts, `DFX44G3` and `DFX87G3`.
+
+Fixed during development
+
+* DFQ87X2 was 156 bytes over the code limit with its 42 row copies inline. The six contracts now return their rows 384 bytes apart and one subroutine copies them.
+* 87 on Osaka: the first placement put the output of the second contract right behind the Z words of the first one in the first block. The first contract loads its Z words seven bytes late and read two bytes of a residue of that output in place of zeros. The products had room for them and every suite passed. Nothing guaranteed it. An output in the first block now starts one word further, `slab_shape` asserts it, and `check4487.py` fills the unused bytes of a contract input with random bytes. The host replay does not see this case, for the same reason; it does see an output over an unread word or over another output.
+
+Not done
+
+* No Geth replay.
+
 ## 1.3.0 (2026-12-23)
 
 11,248.00 gas less per verification on Osaka and 11,238.00 in the Bogota profile, with shorter key contracts and a shorter terminal. Two changes, measured one after the other.

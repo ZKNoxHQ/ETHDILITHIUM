@@ -1,5 +1,21 @@
 # tail changelog
 
+## 1.3.0 (2026-12-23)
+
+Added
+
+* Slab keys for 44 and 87 ([slab](../slab/README.md) 1.4.0). `slab_shape(level, fork)` returns, for any level, the terminal calls, the calls of the key contracts in order, the copies of the rows and the 64 addresses of row 0. `tailgen.py` follows that description. `host.py` writes the constructor of the slab terminals of 44 and 87 into the Osaka hosts (`slab/SlabTerminal.sol`). `build.py` builds `DFQ44X2`, `DFQ87X2`, `DFQ44G2`, `DFQ87G2` and, by name, `DFQ44G3` and `DFQ87G3`.
+* `layout.place`: the offsets of the outputs of the 87 key contracts, over Z words already read, with the lowest end. `slab_shape` asserts that an output covers no unread word, no other output and no byte that a contract below reads as zero.
+* `tailgen.py`: when every key contract returns its rows the same distance apart (87 on Osaka), one subroutine copies the rows, 268 bytes less than 42 inline copies.
+
+Changed
+
+* The 65 slab layouts go through the same description (`calls`, `copies`, `row0`). `DFQ65X2`, `DFQ65G2` and `DFQ65G3` are rebuilt byte for byte.
+
+Unchanged
+
+* The six artifacts of 1.0.0, `DFX44G3` and `DFX87G3`, byte for byte (`sha256sum -c tail/checksums deep/checksums`), and their measurements.
+
 ## 1.2.0 (2026-12-23)
 
 Added

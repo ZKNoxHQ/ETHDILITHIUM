@@ -1,0 +1,15 @@
+deploy [93670308]
+badmsg       n= 100 mean 415273.04 min 414766 max 415788 receipt 469846.44
+badsig       n= 100 mean 415223.45 min 414692 max 415892 receipt 469796.97
+boundaries   n=  30 mean 507577.47 min 415798 max 1085808 receipt 571615.33
+boundaries_tail n=  64 mean 517669.62 min 415846 max 583517 receipt 582715.38
+direct       ok
+direct-sized ok
+fips         n= 100 mean 672195.65 min 415908 max 918661 receipt 753489.97
+fips-ctx     n= 100 mean 672210.71 min 415919 max 918671 receipt 753657.03
+otherkey     n=  99 mean 415268.62 min 414766 max 415788 receipt 469840.37
+otherroot    n=   1 mean 414785.00 min 414785 max 414785 receipt 469221.00
+pk           ok
+setKey       ok
+shortsig     n= 100 mean 126582.60 min 126348 max 126804 receipt 181144.00
+valid        n= 100 mean 415272.04 min 414765 max 415787 receipt 469845.44

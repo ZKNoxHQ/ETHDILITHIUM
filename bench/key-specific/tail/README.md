@@ -10,7 +10,9 @@ Experimental layouts that continue [glam](../glam/README.md). The public ABI, th
 
 Six implementations: `DFX65X2`, `DFX44X2`, `DFX87X2` for Osaka (24,576-byte code) and `DFX65G2`, `DFX44G2`, `DFX87G2` for the 65,536-byte limit of EIP-7954 in the Bogota profile. Keys are compiled by [key.mjs](key.mjs). The row programs differ from those of DFX, X and G, so a key installed for one of those layouts has to be compiled again.
 
-In the Bogota profile, [deep](../deep/README.md) builds DFX44G3, DFX87G3 and DFQ65G3 from the same modules (`gen=3`): the G2 layouts with a forward kernel that keeps its temporaries on the stack through EIP-8024, 3,224 to 5,504 gas less per verification with the same key contracts.
+[slab](../slab/README.md) builds six more implementations from the same modules, `DFQ65X2`, `DFQ44X2`, `DFQ87X2` and `DFQ65G2`, `DFQ44G2`, `DFQ87G2`: these layouts with the key compiled as slabs, which evaluate all the rows together, 7,921 to 24,034 gas below the rows of this directory.
+
+In the Bogota profile, [deep](../deep/README.md) builds the G3 layouts from the same modules (`gen=3`), DFQ65G3, DFQ44G3, DFQ87G3, DFX44G3 and DFX87G3: the G2 layouts with a forward kernel that keeps its temporaries on the stack through EIP-8024, 3,224 to 5,504 gas less per verification with the same key contracts.
 
 ## Verification
 
@@ -168,9 +170,15 @@ A contract that carries a fragment is a 9-byte prologue, its row, a JUMPDEST and
 
 One cold account less (2,600) for two, one or four extra calls: 2,043, 2,257 and 1,632 gas saved.
 
-### Slab key for 65
+### Slab keys
 
-`layout(65, fork, 'slabs')` replaces the six row programs of 65 by the slabs of [slab](../slab/README.md): `DFQ65X2` and `DFQ65G2`, built by `build.py` next to the six layouts above. The host, the memory map, the marker word of SHAKE256 and the dispatcher are the same. The tail calls every key contract once and the inline inverse reads row 0 where the slabs returned it (`inverse_inline` with `rows`). The terminal is a call in both. 502,674.47 gas on Osaka and 494,054.47 in the Bogota profile, 9,123.00 and 4,972.00 below the rows of this directory. Measurements, checks and limits are in [slab](../slab/README.md).
+`layout(level, fork, 'slabs')` replaces the row programs by the key contracts of [slab](../slab/README.md): `DFQ65X2`, `DFQ44X2`, `DFQ87X2` and `DFQ65G2`, `DFQ44G2`, `DFQ87G2`, built by `build.py` next to the six layouts above. The host, the memory map, the marker word of SHAKE256 and the dispatcher are the same. The terminal is the one of slab and is a call in the six layouts. `slab_shape` describes what the tail does with the key: one call per key contract after the terminal, then for each row the copy of its words over those of row 0, where the inline inverse reads them (`inverse_inline` with `rows`).
+
+* 65: slabs of 16 quartets, each returning its six rows over its own records. 491,426.47 gas on Osaka and 482,816.47 in the Bogota profile, 20,371.00 and 16,210.00 below the rows of this directory.
+* 44: three contracts on Osaka and one in the Bogota profile, each returning its four rows over its own records. 424,286.04 and 415,272.04 gas, 8,898.00 and 7,921.00 below the rows.
+* 87: six contracts on Osaka and three in the Bogota profile, called from the last one down. They return more than they read, and `place` puts each output over Z words that have been read. On Osaka the rows are copied by one subroutine, for the code size. 651,511.28 and 640,408.28 gas, 24,034.00 and 21,745.00 below the rows.
+
+Measurements, checks and limits are in [slab](../slab/README.md).
 
 ## Kernel mode
 
@@ -181,10 +189,11 @@ As in glam, a kernel runs only when the implementation is the called account. Ro
 | first four bytes 0xface6501 | forward (65) or engine (44, 87) | all |
 | first four bytes 0xface6504 | SHAKE256 of the bytes after the marker word | G |
 | first three bytes zero, 800 bytes | raw Keccak-f[1600] | G |
-| first three bytes zero, 8,192 bytes | terminal | G87 |
+| first three bytes zero, 8,192 bytes | terminal | G87 and the slab layout DFQ87G2 |
+| first three bytes zero, 12,288 or 10,240 bytes | terminal | the slab layouts DFQ65G2 and DFQ44G2, whose terminal is a call |
 | anything else | Solidity dispatcher | all |
 
-The inverse route 0xface6502 and the trampoline 0xface6503 no longer exist. The residual path of glam remains: a call whose first three bytes are zero and whose length is exactly 800 or, for G87, 8,192 bytes reaches a kernel. No function of the verifier interface has such a selector.
+The inverse route 0xface6502 and the trampoline 0xface6503 no longer exist. The residual path of glam remains: a call whose first three bytes are zero and whose length is exactly 800 bytes or the size of a called terminal (8,192 for G87 and DFQ87G2, 12,288 for DFQ65G2, 10,240 for DFQ44G2, and the same for their G3 layouts) reaches a kernel. No function of the verifier interface has such a selector.
 
 Row contracts are pure functions of their input. The size-selected prologues expose nothing more than the rows.
 

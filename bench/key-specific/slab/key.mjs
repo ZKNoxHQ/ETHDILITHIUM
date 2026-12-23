@@ -3,10 +3,12 @@
 // ML-DSA-65 key slabs for DFQ65X2: four contracts of one slab (Osaka).
 // keyg.mjs packs the same slabs two per contract for DFQ65G2.
 // Mirrors fill() and transform() of slab/gen.py.
+// compiler(level) also gives the Osaka key contracts of 44 and 87 (key4487.mjs).
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import {getBytes, hexlify, zeroPadValue} from 'ethers'
 import {publicKeyToKron65} from '../js/kronecker65.js'
+import {make} from './key4487.mjs'
 
 export const layout = JSON.parse(fs.readFileSync(new URL('./slab.json', import.meta.url), 'utf8'))
 const Q = 8380417n
@@ -83,3 +85,8 @@ export function slabCompiler(shape) {
 }
 
 export const {compileKey, bindRoot} = slabCompiler(layout)
+
+/** compiler(level) of glam/mkscen.mjs for a fork: 65 from this module, 44 and 87 from key4487.mjs. */
+export const forFork = (fork, own) => level =>
+  level === 65 ? {compile: own.compileKey, bind: own.bindRoot, k: SLABS / (fork === 'X' ? 1 : layout.wide.units)} : make(fork)(level)
+export const compiler = forFork('X', {compileKey, bindRoot})

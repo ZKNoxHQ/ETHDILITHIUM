@@ -9,8 +9,8 @@ HERE = Path(__file__).resolve().parent
 KS = HERE.parent
 OK = {'direct', 'direct-sized', 'pk', 'setKey'}
 SUITE = {'badmsg', 'badsig', 'boundaries', 'boundaries_tail', 'fips', 'fips-ctx', 'otherkey', 'shortsig', 'valid'}
-# 65 adds the boundary set of glam and the slab cases of slab/scen.mjs.
-SLAB = {'boundaries_glam', 'otherroot', 'swapped'}
+# 65 adds the boundary set of glam. A slab layout adds the cases of
+# slab/scen.mjs: otherroot, and with several key contracts swapped and dangling.
 
 
 def parse(path):
@@ -27,10 +27,12 @@ def parse(path):
     return deploy, stats, ok
 
 
-def suite(path, level):
+def suite(path, level, slabs, contracts):
     deploy, stats, ok = parse(path)
-    assert ok == OK | ({'dangling'} if level == 65 else set()), (path, sorted(ok))
-    assert set(stats) == SUITE | (SLAB if level == 65 else set()), (path, sorted(stats))
+    several = slabs and contracts > 1
+    assert ok == OK | ({'dangling'} if several else set()), (path, sorted(ok))
+    want = SUITE | ({'boundaries_glam'} if level == 65 else set()) | ({'otherroot'} if slabs else set()) | ({'swapped'} if several else set())
+    assert set(stats) == want, (path, sorted(stats))
     assert stats['valid']['n'] == stats['badmsg']['n'] == 100 and stats['boundaries_tail']['n'] == 64, path
     return deploy, stats
 
@@ -47,8 +49,9 @@ def generic(level):
     raise KeyError(level)
 
 
-_, stats, _ = parse('deep/logs/random-q65g-bogota.txt')
-assert set(stats) == {'random-valid', 'random-flip'} and stats['random-valid']['n'] == stats['random-flip']['n'] == 192
+for level in (65, 44, 87):
+    _, stats, _ = parse(f'deep/logs/random-q{level}g-bogota.txt')
+    assert set(stats) == {'random-valid', 'random-flip'} and stats['random-valid']['n'] == stats['random-flip']['n'] == 192, level
 for name in ('diff', 'mutants'):
     text = (HERE / f'logs/{name}.txt').read_text()
     assert all(f'forward{level}:' in text for level in (44, 65, 87)) and 'survivor' not in text, name
@@ -56,15 +59,17 @@ assert all(' 0 alive' in line for line in (HERE / 'logs/mutants.txt').read_text(
 
 fmt = lambda x: f'{x:,.2f}'
 # (level, G2 layout, its log, its key creations, G3 layout, its log, its key creations)
-RUNS = [(44, 'DFX44G2', 'tail/logs/g44-bogota.txt', 'tail/logs/rows44g-bogota.txt', 'DFX44G3', 'deep/logs/g44-bogota.txt', 'tail/logs/rows44g-bogota.txt'),
+RUNS = [(44, 'DFQ44G2', 'slab/logs/q44g-bogota.txt', 'slab/logs/slabs44g-bogota.txt', 'DFQ44G3', 'deep/logs/q44g-bogota.txt', 'slab/logs/slabs44g-bogota.txt'),
         (65, 'DFQ65G2', 'slab/logs/q65g-bogota.txt', 'slab/logs/slabs65g-bogota.txt', 'DFQ65G3', 'deep/logs/q65g-bogota.txt', 'slab/logs/slabs65g-bogota.txt'),
+        (87, 'DFQ87G2', 'slab/logs/q87g-bogota.txt', 'slab/logs/slabs87g-bogota.txt', 'DFQ87G3', 'deep/logs/q87g-bogota.txt', 'slab/logs/slabs87g-bogota.txt'),
+        (44, 'DFX44G2', 'tail/logs/g44-bogota.txt', 'tail/logs/rows44g-bogota.txt', 'DFX44G3', 'deep/logs/g44-bogota.txt', 'tail/logs/rows44g-bogota.txt'),
         (87, 'DFX87G2', 'tail/logs/g87-bogota.txt', 'tail/logs/rows87g-bogota.txt', 'DFX87G3', 'deep/logs/g87-bogota.txt', 'tail/logs/rows87g-bogota.txt')]
 rows = []
 for level, old, old_log, old_keys, new, new_log, new_keys in RUNS:
     r = dict(level=level, old=old, new=new)
     for tag, log, keys in (('old', old_log, old_keys), ('new', new_log, new_keys)):
-        deploy, stats = suite(log, level) if tag == 'new' else parse(log)[:2]
         creations = parse(keys)[0]
+        deploy, stats = suite(log, level, new.startswith('DFQ'), len(creations) // 100) if tag == 'new' else parse(log)[:2]
         assert len(creations) % 100 == 0 and stats['valid']['n'] == 100
         r[tag + '_valid'], r[tag + '_shared'] = stats['valid'], sum(deploy)
         r[tag + '_key'], r[tag + '_contracts'] = sum(creations) / 100, len(creations) // 100

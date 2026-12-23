@@ -11,9 +11,9 @@ runs in the host frame and never returns to the Solidity code.
   final hash                   SHAKE256(mu || w1) -> [0, ct)
   reply                        RET_OK if it equals c_tilde, else RET_FAIL
 
-65 with a slab key (slab/): every key contract is called once after the
-terminal and returns the six rows of its quartets. The inverse reads row 0
-where the slabs returned it; the words of rows 1 to 5 are copied over it.
+With a slab key (slab/): every key contract is called once after the
+terminal and returns all the rows of its quartets. The inverse reads row 0
+where the slabs returned it; the words of the other rows are copied over it.
 
 A row contract with several rows selects row k by calldata size row_in + k.
 Every kernel call checks success and the returned size; a failure reverts
@@ -26,6 +26,7 @@ from layout import RETURN_SLOT
 
 FAILED = 0x914D75C0  # HelperCallFailed()
 GAS, STATICCALL, MLOAD, MSTORE, MCOPY, JUMP, JUMPI, POP = 0x5A, 0xFA, 0x51, 0x52, 0x5E, 0x56, 0x57, 0x50
+ADD, DUP2 = 0x01, 0x81
 ISZERO, XOR, OR, RETURNDATASIZE, RETURN, REVERT = 0x15, 0x18, 0x17, 0x3D, 0xF3, 0xFD
 
 
@@ -58,20 +59,24 @@ def tail(l, terminal=None):
     in_memory = return_in_memory(level)
     s = l.get('slabs')
     if s:
-        # 65, slabs: every contract is called once, for its regions of the
-        # terminal output, and returns the six rows of its quartets over them.
-        span = s['region'] * s['units']
-        for c in range(l['contracts']):
-            staticcall(a, l['A_ROOT'] + 32 * c, zs + span * c, span, zs + span * c + s['out'], span - s['region'] + s['out_size'])
+        # Slabs: every contract is called once, for the Z words of its
+        # quartets, and returns all their rows (layout.slab_shape).
+        for c, arg, arg_size, ret, ret_size in s['calls']:
+            staticcall(a, l['A_ROOT'] + 32 * c, zs + arg, arg_size, zs + ret, ret_size)
     for i in range(l['K']):
         c, k = divmod(i, l['per']) if not s else (0, 0)
         a.push(l['MASKS'] + 32 * i).op(MLOAD).push(2072).op(MSTORE)
         if s:
-            # The inverse reads row 0 where the slabs returned it, 16 words
-            # per slab. The words of the other rows are copied over it first.
-            for u in range(s['count'] if i else 0):
-                at = zs + s['region'] * u + s['out']
-                a.push(512).push(at + s['stride'] * i).push(at).op(MCOPY)
+            # The inverse reads row 0 where the slabs returned it. The words
+            # of the other rows are copied over it first, run by run.
+            if i and s.get('shared'):
+                # One subroutine for every row: the runs of row i are the
+                # same distance behind those of row 0 in every contract.
+                a.to(f'c{i}').push(s['copies'][0][1] * i).to('copy').op(JUMP)
+                a.label(f'c{i}')
+            else:
+                for at, stride, size in (s['copies'] if i else ()):
+                    a.push(size).push(zs + at + stride * i).push(zs + at).op(MCOPY)
         elif c == l['contracts']:
             # X: the last row, fragment by fragment. A fragment takes one
             # more input byte than a row and returns the words of its quartets.
@@ -103,6 +108,13 @@ def tail(l, terminal=None):
     a.push(l['RET_FAIL']).op(MLOAD).push(0).op(MSTORE).push(32).push(0).op(RETURN)
     a.label('fail')
     a.push(FAILED).push(0).op(MSTORE).push(4).push(28).op(REVERT)
+    if s and s.get('shared'):
+        # [return address, distance]: every run of row 0 takes the words that distance behind it.
+        assert len({stride for _, stride, _ in s['copies']}) == 1
+        a.label('copy')
+        for at, stride, size in s['copies']:
+            a.push(size).op(DUP2).push(zs + at).op(ADD).push(zs + at).op(MCOPY)
+        a.op(POP, JUMP)
     a.label('inverse')
-    a.raw(inverse_inline(level, s and (lambda n: zs + s['region'] * (n // 16) + s['out'] + 32 * (n % 16))))
+    a.raw(inverse_inline(level, s and (lambda n: zs + s['row0'][n])))
     return a

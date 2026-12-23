@@ -153,6 +153,17 @@ def host(l):
             src = src[:a] + SLAB_TERMINAL + src[b:]
         else:
             src = src.replace(m[0], block(rest, '../src/DFConstants.sol') + block(join, './Join65.sol'))
+    if l['key'] == 'slabs' and (fork, level) in (('X', 44), ('X', 87)):
+        # The terminal of slab/gen4487.py, rebuilt from its seed (slab/SlabTerminal.sol).
+        q = f'Q{level}_JOIN_'
+        names = ['PACKED', 'SIZE', 'PREFIX', 'CHUNK', 'FIRST', 'STEP', 'WINDOWS', 'SHIFT']
+        new, count = re.subn(r'terminal = _createKernel65\(_inflate65\(hex"[0-9a-f]+", \d+, 0x[0-9a-f]+\), 0x[0-9a-f]+\);',
+                             f'terminal = _createKernel65(_slabTerminal({", ".join(q + x for x in names)}), {q}HASH);', src)
+        assert count == 1
+        src = once(new, 'import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";\n',
+                   'import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";\n'
+                   'import {_slabTerminal} from "../slab/SlabTerminal.sol";\n'
+                   'import {\n' + ',\n'.join('    ' + q + x for x in names + ['HASH']) + f'\n}} from "../slab/DFQConstants{level}.sol";\n')
     # G: a SHAKE256 input follows the 0xface6504 marker word instead of going
     # through the trampoline (derived()).
     src = src.replace('import {_refillBallG} from "./ShakeG.sol";', 'import {_refillBallM as _refillBallG} from "./ShakeM.sol";')

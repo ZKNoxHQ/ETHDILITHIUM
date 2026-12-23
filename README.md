@@ -56,51 +56,51 @@ This branch adds four sets of layouts on top of DFX. The ABI is unchanged.
 
 * [glam](bench/key-specific/glam/README.md). X links the 44 and 87 engine into the Osaka implementation. G targets the 65,536-byte code limit of EIP-7954, which the Bogota profile includes: one implementation holds the host, the kernels and the SHAKE helper, and the row programs are packed several per contract.
 * [tail](bench/key-specific/tail/README.md). X2 and G2 run the code after the challenge transform in the host frame, with the inverse inline. The G terminal works in place, SHAKE256 inputs carry a marker word, the row constants are shorter and, on Osaka, the last row is cut in fragments behind the other rows.
-* [slab](bench/key-specific/slab/README.md). For 65 the key is compiled as slabs inside the tail layouts (DFQ65X2, DFQ65G2). A slab evaluates 16 quartets of coefficients for the six rows together and loads its inputs once: four key contracts on Osaka, two in the Bogota profile, 19 percent less key code than the DFX rows. Its terminal and its row arithmetic differ from DFX: the residues come out of MULMODs by q·2^h and are placed by overlapping stores.
+* [slab](bench/key-specific/slab/README.md). The key is compiled as slabs inside the tail layouts (DFQ44X2, DFQ65X2, DFQ87X2 and DFQ44G2, DFQ65G2, DFQ87G2). A key contract evaluates consecutive quartets of coefficients for all the rows together and loads its inputs once: three, four and six key contracts on Osaka, one, two and three in the Bogota profile, 11 to 15 percent less key code than the tail rows. The terminal and the row arithmetic differ from DFX: the residues come out of MULMODs by q·2^h and are placed by overlapping stores.
 * [deep](bench/key-specific/deep/README.md). G3, for the Bogota profile: the G2 layouts with a forward kernel that keeps 116 words per response on the stack instead of memory, read with the DUPN, SWAPN and EXCHANGE of EIP-8024. 3,224 to 5,504 gas less per verification, same key contracts as G2. Osaka is unchanged.
 
 X keeps the DFX rows. The tail and slab layouts need the key compiled again. G3 reads the keys of G2.
 
-The tables compare 100 signed 32-byte digests per level through a cold ERC-1967 proxy. Generic verification uses V23 for 44 and 87 and V22 for 65. Transaction gas includes intrinsic costs, calldata and the applicable floor. The Hegotá benchmark uses the Bogota profile in Geth `b3564aed` with software SHAKE. The generic and DFX figures are Geth measurements. X, G, tail, slab and G3 figures come from the revm harness of `bench/key-specific/glam` on the same keys and digests, which reproduces the Geth figures of DFX to the unit. They have not been replayed with Geth. The linked runtimes, the slab terminal, the slab arithmetic and the translated forward kernels of G3 have no audit and no Lean proof.
+The tables compare 100 signed 32-byte digests per level through a cold ERC-1967 proxy. Generic verification uses V23 for 44 and 87 and V22 for 65. Transaction gas includes intrinsic costs, calldata and the applicable floor. The Hegotá benchmark uses the Bogota profile in Geth `b3564aed` with software SHAKE. The generic and DFX figures are Geth measurements. X, G, tail, slab and G3 figures come from the revm harness of `bench/key-specific/glam` on the same keys and digests, which reproduces the Geth figures of DFX to the unit. They have not been replayed with Geth. The linked runtimes, the slab terminals, the slab arithmetic and the translated forward kernels of G3 have no audit and no Lean proof.
 
-Best layout per level and fork. The Bogota rows are the G3 layouts, which need EIP-8024; without it the best layouts are DFX44G2, DFQ65G2 and DFX87G2 of the next table:
+Best layout per level and fork. The Bogota rows are the G3 layouts, which need EIP-8024; without it the best layouts are DFQ44G2, DFQ65G2 and DFQ87G2 of the next table:
 
 | Level | Fork | Layout | Generic execution | Key-specific execution | Generic tx | Key-specific tx | Gas saved per tx |
 |:---|:---|:---|---:|---:|---:|---:|---:|
-| 44 | Osaka | DFX44X2 | 475,850 | **433,184** | 805,695 | 493,757 | 311,938 |
+| 44 | Osaka | DFQ44X2 | 475,850 | **424,286** | 805,695 | 484,859 | 320,836 |
 | 65 | Osaka | DFQ65X2 | 583,264 | **491,426** | 1,364,881 | 566,231 | 798,650 |
-| 87 | Osaka | DFX87X2 | 818,235 | **675,545** | 2,355,696 | 771,332 | 1,584,364 |
-| 44 | Bogota | DFX44G3 | 477,450 | **419,969** | 1,538,968 | 474,542 | 1,064,426 |
+| 87 | Osaka | DFQ87X2 | 818,235 | **651,511** | 2,355,696 | 747,298 | 1,608,398 |
+| 44 | Bogota | DFQ44G3 | 477,450 | **412,048** | 1,538,968 | 466,621 | 1,072,347 |
 | 65 | Bogota | DFQ65G3 | 584,864 | **478,832** | 2,677,656 | 547,637 | 2,130,019 |
-| 87 | Bogota | DFX87G3 | 819,835 | **656,649** | 4,653,976 | 746,436 | 3,907,540 |
+| 87 | Bogota | DFQ87G3 | 819,835 | **634,904** | 4,653,976 | 724,691 | 3,929,285 |
 
-Execution gas per verification by layout:
+Execution gas per verification by layout. The G3 column is the slab key with the G3 kernel; the tail rows with that kernel (DFX44G3, DFX87G3) take 419,969 and 656,649:
 
-| Level | Fork | DFX | X or G | Tail rows (X2, G2) | Slab key (DFQ) | G3 (EIP-8024) |
+| Level | Fork | DFX | X or G | Tail rows (X2, G2) | Slab key (DFQ) | Slab key, G3 (EIP-8024) |
 |:---|:---|---:|---:|---:|---:|---:|
-| 44 | Osaka | 439,260 | 437,492 | **433,184** |  |  |
+| 44 | Osaka | 439,260 | 437,492 | 433,184 | **424,286** |  |
 | 65 | Osaka | 517,423 |  | 511,797 | **491,426** |  |
-| 87 | Osaka | 682,909 | 681,665 | **675,545** |  |  |
-| 44 | Bogota | 442,660 | 427,629 | 423,193 |  | **419,969** |
+| 87 | Osaka | 682,909 | 681,665 | 675,545 | **651,511** |  |
+| 44 | Bogota | 442,660 | 427,629 | 423,193 | 415,272 | **412,048** |
 | 65 | Bogota | 521,123 | 505,567 | 499,026 | 482,816 | **478,832** |
-| 87 | Bogota | 687,909 | 671,477 | 662,153 |  | **656,649** |
+| 87 | Bogota | 687,909 | 671,477 | 662,153 | 640,408 | **634,904** |
 
 Key installation and break-even of the best layouts:
 
 | Level | Fork | Layout | Contracts per key | Gas per key | Gas including shared deployment | Break-even with shared contracts in place |
 |:---|:---|:---|---:|---:|---:|---:|
-| 44 | Osaka | DFX44X2 | 3 | 12,631,504 | 25,758,196 | **41 tx** |
+| 44 | Osaka | DFQ44X2 | 3 | 11,258,331 | 24,123,453 | **36 tx** |
 | 65 | Osaka | DFQ65X2 | 4 | 19,023,757 | 32,509,217 | **24 tx** |
-| 87 | Osaka | DFX87X2 | 7 | 34,888,239 | 47,734,610 | **23 tx** |
-| 44 | Bogota | DFX44G3 | 1 | 90,476,158 | 186,844,540 | **85 tx** |
+| 87 | Osaka | DFQ87X2 | 6 | 29,640,323 | 42,241,575 | **19 tx** |
+| 44 | Bogota | DFQ44G3 | 1 | 80,280,898 | 174,806,545 | **75 tx** |
 | 65 | Bogota | DFQ65G3 | 2 | 136,420,454 | 235,661,147 | **65 tx** |
-| 87 | Bogota | DFX87G3 | 3 | 250,569,990 | 344,619,722 | **65 tx** |
+| 87 | Bogota | DFQ87G3 | 3 | 212,354,757 | 305,066,829 | **55 tx** |
 
 Break-even is the ceiling of the key installation cost divided by the saving per standalone transaction. The calculation uses unrounded means and a constant gas price. Gas per key is the harness mean over the 100 keys. Deployment totals include the implementation, its kernels and the SHAKE helper: on Osaka the three levels can share one helper, in the Bogota profile each implementation embeds its own. Proxy creation and writing the root pointer are excluded. With DFX rows the break-even was 47, 31 and 24 transactions on Osaka and 98, 82 and 71 on Bogota.
 
 For 65, KF already stores the key in three data contracts. The slab key takes 187 transactions on Osaka and 933 in the Bogota profile (DFQ65G3; 1,003 for DFQ65G2) to recover its extra key cost against KF, where DFX took 860 and 6,091.
 
-[Tail layouts](bench/key-specific/tail/README.md) · [tail measurements](bench/key-specific/tail/logs/summary.csv) · [tail decisions](bench/key-specific/tail/DECISIONS.md) · [65 slab key](bench/key-specific/slab/README.md) · [slab measurements](bench/key-specific/slab/logs/summary.csv) · [slab decisions](bench/key-specific/slab/DECISIONS.md) · [G and X layouts](bench/key-specific/glam/README.md) · [G and X measurements](bench/key-specific/glam/logs/summary.csv) · [44 and 87 implementation and replay](bench/key-specific/levels/README.md) · [44 and 87 measurements](bench/key-specific/levels/logs/summary.csv) · [65 implementation and replay](bench/key-specific/README.md) · [65 break-even](bench/key-specific/fast/logs/crossover.txt) · [G3 layouts](bench/key-specific/deep/README.md) · [G3 measurements](bench/key-specific/deep/logs/summary.csv) · [G3 decisions](bench/key-specific/deep/DECISIONS.md)
+[Tail layouts](bench/key-specific/tail/README.md) · [tail measurements](bench/key-specific/tail/logs/summary.csv) · [tail decisions](bench/key-specific/tail/DECISIONS.md) · [Slab keys](bench/key-specific/slab/README.md) · [slab measurements](bench/key-specific/slab/logs/summary.csv) · [slab decisions](bench/key-specific/slab/DECISIONS.md) · [G and X layouts](bench/key-specific/glam/README.md) · [G and X measurements](bench/key-specific/glam/logs/summary.csv) · [44 and 87 implementation and replay](bench/key-specific/levels/README.md) · [44 and 87 measurements](bench/key-specific/levels/logs/summary.csv) · [65 implementation and replay](bench/key-specific/README.md) · [65 break-even](bench/key-specific/fast/logs/crossover.txt) · [G3 layouts](bench/key-specific/deep/README.md) · [G3 measurements](bench/key-specific/deep/logs/summary.csv) · [G3 decisions](bench/key-specific/deep/DECISIONS.md)
 
 ## EXAMPLE 
 An example of key generation, signature and verification in python is provided in the directory `pythonref/`.

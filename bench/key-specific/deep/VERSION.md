@@ -1,5 +1,20 @@
 # deep changelog
 
+## 1.1.0 (2026-12-23)
+
+Added
+
+* `DFQ44G3` and `DFQ87G3`: the slab layouts of 44 and 87 (slab 1.4.0) with the forward kernels of this directory, built by `tail/build.py` when they are named. Execution per verification, mean of 100 keys: 412,048.04 and 634,904.28 gas, 3,224.00 and 5,504.00 below `DFQ44G2` and `DFQ87G2`, and 7,921.00 and 21,745.00 below `DFX44G3` and `DFX87G3`. Key contracts and per-key installation are those of the G2 layouts.
+* `run.sh`: the suite of `slab/scen.mjs` and the random transcripts for the three slab layouts. `results.py`: five layouts.
+
+Fixed
+
+* README: `DFQ65G3` is 64,127 bytes with 1,409 to spare since the terminal of slab 1.3.0. The table of 1.0.1 still gave 64,680 and 856.
+
+Unchanged
+
+* The kernels, `gen.py`, `resident.py`, `forward.py`, the three artifacts of 1.0.1 and their logs. The kernel comparison and the mutants still use `DFX44G3` and `DFX87G3` for 44 and 87: the slab layouts link the same kernel bytes.
+
 ## 1.0.1 (2026-12-23)
 
 Measured again with the key contracts and the terminal of slab 1.3.0. No change of code in this directory.

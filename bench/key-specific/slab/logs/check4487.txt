@@ -1,0 +1,10 @@
+44 terminal: 64 inputs, 1280 lanes each. Gas 38851 -> 32921
+44 slabs: 16 keys x 4 rows x 64 quartets equal to the committed rows, both forks. Gas 52560 -> 49325 (3 contracts), 49370 (1)
+44 slabs: 9728 words match the integer model of the two inverse layers and its residues, constants and lanes at q-1 included, both forks
+44 inverse: 64 rows per fork, same w1 bytes when the inline inverse reads row 0 where the slabs return it
+44 host: 4 keys per fork, every row read by the inverse after the calls and the copies of the tail is the committed row
+87 terminal: 64 inputs, 1024 lanes each. Gas 32835 -> 28118
+87 slabs: 16 keys x 8 rows x 64 quartets equal to the committed rows, both forks. Gas 139936 -> 126108 (6 contracts), 126047 (3)
+87 slabs: 19456 words match the integer model of the two inverse layers and its residues, constants and lanes at q-1 included, both forks
+87 inverse: 64 rows per fork, same w1 bytes when the inline inverse reads row 0 where the slabs return it
+87 host: 4 keys per fork, every row read by the inverse after the calls and the copies of the tail is the committed row; 5 wrong placements of the outputs are rejected by the layout, each for its rule
