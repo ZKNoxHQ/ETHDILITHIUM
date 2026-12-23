@@ -3,8 +3,9 @@
 # Copyright (C) 2026 - ZKNOX
 """Differential checks of the DFQ and DFQG kernels against DF/DFX. Run from bench/key-specific.
 
-1. Terminal: every Z lane and challenge lane equals the DF terminal, the pair
-   words are clean and nothing else is written.
+1. Terminal: every Z lane and challenge lane is the lane of the DF terminal
+   times the factor that the key constants remove (gen.PHI, gen.Z_GAIN), the
+   Z and pair words are clean and nothing else is written.
 2. Slabs: the key contracts return, for every row and quartet, the bytes of
    the six DF row programs built from the same public matrix. Both shapes:
    four contracts of one slab (DFQ) and two contracts of two slabs (DFQG).
@@ -66,9 +67,24 @@ def records(z, c):
         for i in range(4):
             out[base + gen.Z_AT[i]:base + gen.Z_AT[i] + 32] = z[4 * n + i].to_bytes(32, "big")
         for odd in (0, 1):
-            w = c[4 * n + odd] + (c[4 * n + odd + 2] << gen.HI)
+            w = c[4 * n + odd] + (c[4 * n + odd + 2] << gen.CHI)
             out[base + gen.PAIR_AT[odd]:base + gen.PAIR_AT[odd] + 32] = w.to_bytes(32, "big")
     return bytes(out)
+
+
+def scaled(z, c):
+    """What the terminal returns for the lanes z and c of the DF terminal."""
+    zs = [sum(((x >> (49 * (4 - j))) % (1 << 49)) * gen.PHI[k] * 2 ** gen.Z_GAIN[j] % Q << (49 * (4 - j)) for j in range(5))
+          for k, x in enumerate(z)]
+    return zs, [x * gen.PHI[k] % Q for k, x in enumerate(c)]
+
+
+def plain(z, c):
+    """Inverse of scaled()."""
+    inv = lambda x: pow(x, -1, Q)
+    zs = [sum(((x >> (49 * (4 - j))) % (1 << 49)) * inv(gen.PHI[k] * 2 ** gen.Z_GAIN[j]) % Q << (49 * (4 - j)) for j in range(5))
+          for k, x in enumerate(z)]
+    return zs, [x * inv(gen.PHI[k]) % Q for k, x in enumerate(c)]
 
 
 def check_terminal(rng, count):
@@ -86,7 +102,9 @@ def check_terminal(rng, count):
         z = [int.from_bytes(a[3080 + 32 * k:3112 + 32 * k], "big") for k in range(256)]
         c = [int.from_bytes(a[48 * (k // 4) + 24 * (k % 4 % 2) + 24 - 8 * (k % 4 // 2):][:8], "big") for k in range(256)]
         assert all(x % (1 << gen.K_SHIFT) == 0 for x in z)
-        assert b == records([x >> gen.K_SHIFT for x in z], c), ("terminal", case)
+        z = [x >> gen.K_SHIFT for x in z]
+        assert all((x >> (49 * j)) % (1 << 49) < Q for x in z for j in range(5)) and max(c) < Q
+        assert b == records(*scaled(z, c)), ("terminal", case)
     print(f"terminal: {count} inputs, 1280 Z lanes and 256 challenge lanes each. Gas {ga} -> {gb}")
 
 
@@ -129,6 +147,9 @@ def run_slabs(layout, key, z, c, shape=None):
                     at = gen.REGION * u + gen.STRIDE * r + 32 * m
                     out[r][16 * (units * s + u) + m] = bytes(o[at:at + 32])
                     o[at:at + 32] = bytes(32)
+                # The last store of a row leaves 24 bytes of a product behind its lane, in the free word.
+                spill = gen.REGION * u + gen.STRIDE * r + 32 * 16
+                o[spill:spill + 24] = bytes(len(o[spill:spill + 24]))
         assert not any(o), "slab wrote outside its lanes"
     return out, gas
 
@@ -141,16 +162,19 @@ def check_slabs(rng, count):
         edge = None if case >= 2 else (Q - 1) * case
         raw = [raw_row(rng, edge) for _ in range(6)]
         hot = case in (0, 2)
-        z = [sum((Q - 1 if hot else rng.randrange(Q)) << (49 * (4 - j)) for j in range(5)) for _ in range(256)]
-        c = [Q - 1 if hot else rng.randrange(Q) for _ in range(256)]
+        # zs, cs: what the slabs read. z, c: the same lanes without the factors of the terminal, for the DF rows.
+        zs = [sum((Q - 1 if hot else rng.randrange(Q)) << (49 * (4 - j)) for j in range(5)) for _ in range(256)]
+        cs = [Q - 1 if hot else rng.randrange(Q) for _ in range(256)]
+        z, c = plain(zs, cs)
+        assert scaled(z, c) == (zs, cs)
         data = bytearray(18480)
         data[:7208] = rng.randbytes(7208)
         data[7208:15400] = words([x << 11 for x in z])
         data[15400:] = old_challenge(c)
         key = b"".join(gen.transform(x) for x in raw)
-        got, gas = run_slabs(layout, key, z, c)
+        got, gas = run_slabs(layout, key, zs, cs)
         total[1] += gas
-        wide, gas = run_slabs(layout, key, z, c, layout["wide"])
+        wide, gas = run_slabs(layout, key, zs, cs, layout["wide"])
         total[2] += gas
         assert wide == got, ("wide", case)
         for r in range(6):

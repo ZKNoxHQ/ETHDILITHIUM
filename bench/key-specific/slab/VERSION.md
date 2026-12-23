@@ -1,5 +1,37 @@
 # slab changelog
 
+## 1.3.0 (2026-12-23)
+
+11,248.00 gas less per verification on Osaka and 11,238.00 in the Bogota profile, with shorter key contracts and a shorter terminal. Two changes, measured one after the other.
+
+Changed, slabs (6,708.00 and 6,712.00 gas)
+
+* `gen.py`, slab: an output is one `MULMOD` by q·2^192 in place of `MUL` and `MOD`. The residue comes out above 192 bits of the product and is stored at the first byte of its lane; the following stores overwrite the rest. The multipliers are k = ka + kb·2^112 + kc·2^192 (27 bytes) and give the cross terms the weight zero for the four outputs: the mask of the difference is gone. Output 1 takes the same multiplier for every quartet, copied like the other constants.
+* `gen.py`, slab: the high dot product of a pair stays at the top of its product, at bit 201, under one mask. The shift down to bit 160 and back up is gone. The t1 pair has its second lane at bit 81 and the challenge pair at bit 120 (bit 80 before).
+* Quartets are taken upwards and the lanes of a word from the top one down. Thirteen values per quartet in an order that keeps every access within DUP16.
+* Slabs 84,092 and 84,172 gas (90,800 and 90,870). Key contracts: 22,074 bytes on Osaka (22,896) and 44,026 in the Bogota profile (45,728).
+
+Changed, terminal (4,540.00 and 4,526.00 gas)
+
+* `gen.py`, terminal: a lane of a Z word is `MULMOD(word, K, q·2^H)` and one `MSTORE`. The shift, the OR and the store of the assembled Z word are gone. H depends on the lane (196, 211, 210, 209, 208); the response words of the last four lanes are loaded two bytes late; K is shifted by 4 bits (28 bytes). The five lanes are stored from the top one down, each over what the one before left under its residue.
+* `gen.py`, `multiplier`: the limbs of K for a MULMOD (products counted from the fourth lane up) and a factor phi per coefficient, a short nonnegative vector of a lattice of dimension three, so that the products under a residue stay 7 bits below it (4 are needed). `gen.py` asserts the bound for every K.
+* Challenge lanes: the same MULMOD, then a shift right and the store of slab 1.2.0.
+* Records of 207 bytes (204): Z words at 64, 0, 96 and 32, pair words at 143 and 175. A slab region is 3,312 bytes (3,264); a slab still returns 3,232 bytes at offset 32 of its region.
+* `key.mjs`, `transform`: every constant of a coefficient is divided by phi and lane j of a matrix constant by 2^j (`scales` and `lanes` of `slab.json`).
+* Osaka constructor: the seed is the moduli, the code of quartet 0, a table of eight 32-byte words added n times to quartet n, and the 14-byte records of the multipliers (4,370 bytes, 3,958 before). [tail/host.py](../tail/host.py) writes the constructor into `DFQ65X2`.
+* Terminal 40,573 gas (45,143), 21,853 bytes (22,406). Shared contracts: 13,485,460 gas on Osaka (13,553,629), 98,406,940 in the Bogota profile (99,265,645).
+
+Both
+
+* Execution: DFQ65X2 491,426.47 gas (502,674.47), DFQ65G2 482,816.47 (494,054.47). Per key 19,023,756.56 and 136,420,454.48 gas (19,762,136.68 and 141,710,711.60). Break-even against the generic verifier: 24 and 65 transactions (26 and 68).
+* `check.py`: the records of the new terminal against the DF terminal with the factors; the slabs read scaled lanes; the 24 bytes behind the last lane of a row are allowed in the free word.
+* `mutate.py` (new): mutation test of the terminal and of both slab templates, log in `logs/mutants.txt`.
+* `artifacts/DFQ65X2.bin`, `artifacts/DFQ65G2.bin`, `generated/terminal.hex`, `DFQConstants.sol`, `slab.json` are rebuilt. Keys of earlier versions must be compiled again.
+
+Unchanged
+
+* The forward kernels, the host, the inline inverse and the format of the rows it reads. The six tail artifacts.
+
 ## 1.2.0 (2026-12-23)
 
 Shorter key contracts at the same execution gas.

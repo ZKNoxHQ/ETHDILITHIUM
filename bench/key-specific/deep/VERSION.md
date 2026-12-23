@@ -1,5 +1,11 @@
 # deep changelog
 
+## 1.0.1 (2026-12-23)
+
+Measured again with the key contracts and the terminal of slab 1.3.0. No change of code in this directory.
+
+* `DFQ65G3`: 478,832.47 gas per verification (490,070.47 with slab 1.2.0), 3,984.00 below `DFQ65G2`. The artifact follows the terminal and the key template of slab. `DFX44G3` and `DFX87G3` are unchanged.
+
 ## 1.0.0 (2026-12-23)
 
 First version. Bogota profile only.

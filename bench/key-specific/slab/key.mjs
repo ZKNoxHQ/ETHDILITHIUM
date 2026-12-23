@@ -18,7 +18,7 @@ const put = (code, at, n, v) => {
   code.write(v.toString(16).padStart(2 * n, '0'), at, n, 'hex')
 }
 
-/** Scale each pair of a quartet and negate t1Hat, row by row. */
+/** Scale every constant of a coefficient, and each matrix lane, and negate t1Hat, row by row. */
 export function precompose(raw) {
   const key = Buffer.from(getBytes(raw))
   assert.equal(key.length, ROWS * ROW + 64)
@@ -31,7 +31,7 @@ export function precompose(raw) {
       for (let j = 0n; j < 5n; j++) {
         const a = (x >> (49n * j)) & 0x7fffffn
         assert(a < Q)
-        y |= (a * scale % Q) << (49n * j)
+        y |= (a * scale * BigInt(layout.lanes[Number(j)]) % Q) << (49n * j)
       }
       assert.equal(x >> 245n, 0n)
       put(key, p, 31, y)
@@ -55,7 +55,7 @@ export function compileSlab(key, c, shape = layout) {
     } else if (kind === 'a') {
       const [r, m, i] = arg
       const p = ROW * r + 31 * (4 * (first + m) + i + 1) - 28
-      put(code, dst, size, big(key, p, 28) << BigInt(layout.kshift))
+      put(code, dst, size, big(key, p, 28) << BigInt(i >= 2 ? layout.khigh : layout.kshift))
     } else {
       const [r, m, odd] = arg
       const n = first + m

@@ -1,18 +1,18 @@
-deploy [3587563, 9966078]
-badmsg       n= 100 mean 502675.47 min 502118 max 503353 receipt 577479.87
-badsig       n= 100 mean 502658.67 min 502211 max 503412 receipt 577463.07
-boundaries   n=  30 mean 594694.50 min 502735 max 1173092 receipt 678971.57
-boundaries_glam n=  70 mean 895541.50 min 503170 max 2388108 receipt 1011011.21
-boundaries_tail n=  64 mean 605032.59 min 503319 max 670830 receipt 690255.34
+deploy [3587563, 9897897]
+badmsg       n= 100 mean 491427.47 min 490870 max 492105 receipt 566231.87
+badsig       n= 100 mean 491410.67 min 490963 max 492164 receipt 566215.07
+boundaries   n=  30 mean 583434.50 min 491487 max 1161814 receipt 667711.57
+boundaries_glam n=  70 mean 884274.93 min 491922 max 2376830 receipt 999744.64
+boundaries_tail n=  64 mean 593762.56 min 492071 max 659552 receipt 678985.31
 dangling     ok
 direct       ok
 direct-sized ok
-fips         n= 100 mean 759675.66 min 503323 max 1006236 receipt 861185.14
-fips-ctx     n= 100 mean 759690.85 min 503334 max 1006246 receipt 861352.33
-otherkey     n=  99 mean 502676.53 min 502118 max 503353 receipt 577480.77
-otherroot    n=   1 mean 502912.00 min 502912 max 502912 receipt 577720.00
+fips         n= 100 mean 748403.21 min 492075 max 994958 receipt 849912.69
+fips-ctx     n= 100 mean 748418.40 min 492086 max 994968 receipt 850079.88
+otherkey     n=  99 mean 491428.53 min 490870 max 492105 receipt 566232.77
+otherroot    n=   1 mean 491664.00 min 491664 max 491664 receipt 566472.00
 pk           ok
 setKey       ok
 shortsig     n= 100 mean 80688.60 min 80298 max 80964 receipt 155481.00
-swapped      n=   1 mean 502912.00 min 502912 max 502912 receipt 577720.00
-valid        n= 100 mean 502674.47 min 502117 max 503352 receipt 577478.87
+swapped      n=   1 mean 491664.00 min 491664 max 491664 receipt 566472.00
+valid        n= 100 mean 491426.47 min 490869 max 492104 receipt 566230.87

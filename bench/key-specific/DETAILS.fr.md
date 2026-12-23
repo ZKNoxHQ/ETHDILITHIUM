@@ -1,6 +1,6 @@
 # ML-DSA-65 DF · DFX
 
-La cible de 484 000 gas reste ouverte. DFX reprend la clé spécialisée DF. Les six contrats de ligne, le répertoire, tr, le slot 0 et les deux surcharges de verify sont conservés. Le paramètre de clé reste vide et setKey revert comme dans DF. Le banc injecte un relais minimal avec le slot d’implémentation ERC-1967. Il simule les bascules par écriture du slot. La gouvernance et les autorisations de mise à jour restent hors du banc.
+La cible de 484 000 gas reste ouverte sur Osaka, où DFQ65X2 ([slab](slab/README.md)) est à 491 426,47 gas. Dans le profil Bogota, DFQ65G2 est à 482 816,47 gas et DFQ65G3 ([deep](deep/README.md)) à 478 832,47 gas. DFX reprend la clé spécialisée DF. Les six contrats de ligne, le répertoire, tr, le slot 0 et les deux surcharges de verify sont conservés. Le paramètre de clé reste vide et setKey revert comme dans DF. Le banc injecte un relais minimal avec le slot d’implémentation ERC-1967. Il simule les bascules par écriture du slot. La gouvernance et les autorisations de mise à jour restent hors du banc.
 
 ## Résultats
 

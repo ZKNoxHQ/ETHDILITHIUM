@@ -4,7 +4,7 @@ Experimental. The Bogota profile of this benchmark (Amsterdam rules of Geth `b35
 
 * **DFQ65G3**, **DFX44G3**, **DFX87G3** (Bogota profile, 65,536-byte code under EIP-7954). The layouts DFQ65G2 of [slab](../slab/README.md), DFX44G2 and DFX87G2 of [tail](../tail/README.md) with the forward kernel of this directory. Host, memory map, tail, terminal, SHAKE256, ABI and key contracts are those of the G2 layout. A key installed for the G2 layout is used as it is.
 
-Nothing changes on Osaka, where the three instructions do not exist. The Osaka figures of this round are those of [slab 1.2.0](../slab/VERSION.md): same execution, shorter key contracts.
+Nothing changes on Osaka, where the three instructions do not exist. The Osaka figures are those of [slab](../slab/README.md), whose key contracts the G3 layout of 65 reads as they are.
 
 ## Verification
 
@@ -13,24 +13,24 @@ Mean gas over the 100 keys and signed 32-byte digests of the committed benchmark
 | Level | G2 layout | Execution | G3 layout | Execution | Saved | | Receipt |
 |---|---|---:|---|---:|---:|---:|---:|
 | 44 | DFX44G2 | 423,193.04 | DFX44G3 | **419,969.04** | 3,224.00 | −0.76 % | 474,542.44 |
-| 65 | DFQ65G2 | 494,054.47 | DFQ65G3 | **490,070.47** | 3,984.00 | −0.81 % | 558,874.87 |
+| 65 | DFQ65G2 | 482,816.47 | DFQ65G3 | **478,832.47** | 3,984.00 | −0.83 % | 547,636.87 |
 | 87 | DFX87G2 | 662,153.28 | DFX87G3 | **656,649.28** | 5,504.00 | −0.83 % | 746,436.44 |
 
-The saving is 760 gas per response (four, five and seven responses) and 184 gas on the challenge.
+The saving is 760 gas per response (four, five and seven responses) and 184 gas on the challenge. With the slab key and the terminal of slab 1.3.0, DFQ65G2 and DFQ65G3 are below the 484,000 gas target of [DETAILS.fr.md](../DETAILS.fr.md) for each of the 100 keys, in the Bogota profile (DFQ65G3: 478,275 to 479,510).
 
 Gas of the first verification of 65 by component (`ksbench profile`, key 0):
 
 | Component | DFQ65G2 | DFQ65G3 |
 |---|---:|---:|
 | Proxy | 5,835 | 5,835 |
-| Host frame | 77,435 | 77,435 |
+| Host frame | 77,465 | 77,465 |
 | Hint parser | 1,716 | 1,716 |
 | Forward transform of the five responses | 73,270 | 69,470 |
 | Challenge transform | 12,243 | 12,059 |
-| Terminal | 45,273 | 45,273 |
-| Slabs | 90,870 | 90,870 |
+| Terminal | 40,703 | 40,703 |
+| Slabs | 84,172 | 84,172 |
 | SHAKE256 | 187,649 | 187,649 |
-| Total | 494,291 | 490,307 |
+| Total | 483,053 | 479,069 |
 
 A response frame costs 13,894 gas for 65 and 87 (14,654 in G2) and 14,017 for 44 (14,777).
 
@@ -39,7 +39,7 @@ A response frame costs 13,894 gas for 65 and 87 (14,654 in G2) and 14,017 for 44
 | Level | Layout | Implementation creation | Against G2 | Per key, as G2 | Generic tx | Break-even, G2 | Break-even |
 |---|---|---:|---:|---:|---:|---:|---:|
 | 44 | DFX44G3 | 96,368,382 | +855,401 | 90,476,157.56 | 1,538,968 | 86 tx | 85 tx |
-| 65 | DFQ65G3 | 100,099,335 | +833,690 | 141,710,711.60 | 2,677,656 | 68 tx | 67 tx |
+| 65 | DFQ65G3 | 99,240,693 | +833,753 | 136,420,454.48 | 2,677,656 | 65 tx | 65 tx |
 | 87 | DFX87G3 | 94,049,732 | +833,716 | 250,569,990.12 | 4,653,976 | 65 tx | 65 tx |
 
 The implementation is created once for all keys. It grows by 539 bytes (553 for 44). Break-even is the ceiling of the per-key installation divided by the saving per standalone transaction against the generic verifier, as in the root README.
@@ -91,11 +91,11 @@ The draw, the lift, the hint parser and the dispatch of the engines are the byte
 * SHAKE256, 187,649 gas. The 24 rounds of the permutation make 720 stores and 456 loads, and no load reads back a stored word whole: memory is used there to move lanes. The pass finds nothing to keep on the stack.
 * Inline inverse, 60,300 gas for six rows. 131 stores and 180 loads, 119 of them unaligned. No resident word, and the shuffles derived by the pass cost 24 to 33 gas more than the originals. Kept as it is.
 * Terminals (44, 87 and the slab terminal of 65). Every store is returned. No resident word.
-* Bias and mask of the slabs pushed once per contract and read with DUPN. Built and measured: 489,710.47 gas, 360.00 below DFQ65G3, for 604 bytes and 933,896.00 gas more per key than the chained constants of slab 1.2.0. 2,595 verifications of one key pay that back. Not taken; the key contracts stay those of G2.
+* Constants of the slabs pushed once per contract and read with DUPN. Built and measured on the template of slab 1.2.0: 360.00 gas less per verification for 604 bytes and 933,896.00 gas more per key than its chained copies. 2,595 verifications of one key pay that back. With the template of 1.3.0 the same change is worth 768 gas for about 1,700 bytes. Not taken; the key contracts stay those of G2.
 * The lift of the challenge leaving its 64 words on the stack, without store and load: about 200 gas. Estimated, not built.
 * The five responses in one frame: the offsets of 20 loads and 64 stores become variables or the data is copied. About 285 gas at best. Estimated, not built.
 * A second copy of the transform for the challenge: 6,000 bytes, DFQ65G3 has 856 left.
-* Osaka. The profile of DFQ65X2 (502,911 gas for key 0) was read again component by component: SHAKE256 187,421, slabs 90,800, host frame 86,925 with the six inverses, responses 73,240, terminal 45,143, challenge 12,237. No change of this round lowers it, and the 484,000 target of [DETAILS.fr.md](../DETAILS.fr.md) stays 18,674 gas away.
+* Osaka. DFQ65X2 is at 491,426.47 gas with slab 1.3.0, 7,426 above the 484,000 target. Its profile for key 0 (491,663 gas): SHAKE256 187,421, host frame 86,955 with the six inverses, slabs 84,092, responses 73,240, terminal 40,573, challenge 12,237. Nothing in this directory applies there.
 
 ## Reproduction
 

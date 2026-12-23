@@ -16,6 +16,7 @@ tail/layout.py), slab/generated/terminal.hex and slab/DFQConstants.sol (the
 constructor constants of the Osaka terminal).
 """
 import importlib.util
+import itertools
 import json
 import sys
 from pathlib import Path
@@ -41,129 +42,59 @@ sys.path.insert(0, str(ROOT / "kronecker"))
 import precompose as pre  # noqa: E402
 
 fusion = _load("fusion_generate", "fusion/generate.py")
-from gen_forward65 import opposite, scaled_key, M  # noqa: E402
+from gen_forward65 import opposite, scale_bounds, scaled_key, ALL, M  # noqa: E402
 from pack_kernel import pack_creation  # noqa: E402
 
 Q = 8380417
 B = 1 << 128
 ROWS, QUARTETS, SLABS = 6, 16, 4
 WIDE = 2                     # slabs per key contract under the 65,536-byte limit
-RECORD = 204                 # bytes per quartet in the terminal output
-REGION = QUARTETS * RECORD   # 3264 bytes of terminal output per slab
+RECORD = 207                 # bytes per quartet in the terminal output
+REGION = QUARTETS * RECORD   # 3312 bytes of terminal output per slab
 STRIDE = 544                 # row pitch of a slab's output
 OUT_BASE = 32                # a row is a free word, then its 16 words
 OUT_SIZE = STRIDE * (ROWS - 1) + 32 * QUARTETS  # return(32, 3232)
-# Offsets of a quartet's six inputs inside its record. A pair word holds
-# c[4n+odd] at bit 0 and c[4n+odd+2] at bit HI, and nothing else.
-PAIR_AT = (0, 128)
-Z_AT = (96, 32, 160, 64)     # packed Z word of coefficient 4n+i
-HI = 80                      # bit of the second challenge lane and of the cross terms
-TOP = 2 * HI                 # bit of the second lane of a pair product
+# Offsets of a quartet's six inputs inside its record. The four Z words come
+# first, in the order the terminal writes them (outputs 1, 3, 0, 2), then the
+# two pairs. A pair word holds c[4n+odd] at bit 0 and c[4n+odd+2] at bit CHI,
+# and nothing else.
+PAIR_AT = (143, 175)
+Z_AT = (64, 0, 96, 32)       # packed Z word of coefficient 4n+i
+CHI = 120                    # bit of the second challenge lane in a pair word
+THI = 81                     # bit of the second lane in a pair constant of t1
+TOP = CHI + THI              # bit of the second lane of a pair product
 # Terminal stores of the four challenge lanes, by output index. The low lane
-# is stored first. The high lane then lands HI/8 bytes lower and only clears
-# bytes that are rewritten later (Z0, or the record below).
-C_STORE = {1: PAIR_AT[1], 3: PAIR_AT[1] - HI // 8, 0: PAIR_AT[0], 2: PAIR_AT[0] - HI // 8}
-BASE = 32                    # terminal memory offset of record 0
+# of a pair is stored first. The high lane then lands CHI/8 bytes lower: it
+# clears the 15 bytes in front of its pair word, which hold nothing (odd
+# pair) or what the last Z word left behind its window (even pair).
+C_STORE = {1: PAIR_AT[1], 3: PAIR_AT[1] - CHI // 8, 0: PAIR_AT[0], 2: PAIR_AT[0] - CHI // 8}
+BASE = 0                     # terminal memory offset of record 0
 # The packed Z word keeps response j at bit 49*(4-j). The slab constants carry
-# the factor 2^11 that DF kept in Z, so the last lane needs no shift.
+# the factor 2^11 that DF kept in Z.
 Z_LOW = 0
 K_SHIFT = 11 - Z_LOW
+# Terminal: a lane of a Z word is MULMOD(word, K << NU, q << Z_H[j]), stored
+# Z_DELTA[j] bytes after the Z word (see terminal). The response word of lane
+# j is loaded Z_LOAD[j] bytes late, which shifts it left by as many bytes.
+NU = 4
+Z_LOAD = (0, 2, 2, 2, 2)
+Z_H = tuple(192 + 8 * s + (4 - j) for j, s in enumerate(Z_LOAD))     # 196, 211, 210, 209, 208
+Z_DELTA = tuple((h - 49 * (4 - j)) // 8 for j, h in enumerate(Z_H))  # 0, 8, 14, 20, 26
+Z_GAIN = tuple(192 + 8 * s + NU - h for s, h in zip(Z_LOAD, Z_H))    # lane j holds 2^j times the residue
+assert Z_H == (196, 211, 210, 209, 208) and Z_DELTA == (0, 8, 14, 20, 26) and Z_GAIN == (0, 1, 2, 3, 4)
+# A matrix constant times a Z word has its dot product in the top lane, bits
+# 207..255. The low lane of a pair is that product shifted right by 207. The
+# high lane stays where the product leaves it: its constant is shifted by
+# K_HIGH instead, which puts the dot product at TOP, and one mask clears the
+# lanes under it and the bits of the next lane above it.
+K_HIGH = TOP - 196
+DOT = (1 << 49) - 1 << TOP
+assert K_HIGH >= 0 and TOP + 50 <= 256
 EVM = kron.EVM
-# A slab overwrites its own records. Its last lane ends before the next slab's
-# records. The free word in front of each row takes the zero bytes of the
-# first lane stores of that row.
-assert REGION == OUT_BASE + OUT_SIZE and STRIDE == OUT_BASE + 32 * QUARTETS
+# A slab overwrites its own records. The free word in front of each row takes
+# the 24 bytes that the last store of the row above writes after its lane.
+assert REGION >= OUT_BASE + OUT_SIZE and STRIDE == OUT_BASE + 32 * QUARTETS
 assert max(PAIR_AT) + 32 <= RECORD
-
-
-def terminal():
-    """fusion/generate.py::_terminal with a quartet-major output.
-
-    Same instructions and the same constructor template. Only the store
-    offsets change: record n holds its four Z words, then both challenge
-    pairs, so that a slab reads one contiguous slice of 16 records.
-    """
-    e = EVM()
-    shifts = [Z_LOW + 49 * (4 - i) for i in range(5)]
-    records = bytearray()
-    TW = fusion.TW
-    for n in reversed(range(64)):
-        start = len(e.code)
-        base = e.h
-        for j in range(5):
-            e.push(j * 2048 + n * 32, 2)
-            e.op(0x35)
-        e.reg("q", Q)
-        e.push(5 * 2048 + n * 32, 2)
-        e.op(0x35)
-        b, c = TW[16 + n] & M, (TW[16 + n] >> 32) & M
-        offsets = []
-        for index, key in ((1, opposite(b)), (3, opposite(c)), (0, b), (2, c)):
-            last = index == 2
-            if not last:
-                e.dup("q")
-            root = e.h
-            offsets.append(len(e.code) + 1 - start)
-            scaled = scaled_key(key, n)
-            e.push(scaled, 27)
-            k = scaled.to_bytes(27, "big")
-            rec = k[:3] + k[16:19] + bytes(2) + k[8:11] + k[24:27]
-            assert ((int.from_bytes(rec, "big") * (((1 << 104) + 1) << 40)) & (fusion.M23 << 40)) == scaled << 40
-            records.extend(rec)
-            for j in range(5):
-                e.dup("q")
-                e.dup(e.h - (base + j))
-                e.dup(e.h - root)
-                e.op(2, 6)
-                if shifts[j]:
-                    e.push(shifts[j])
-                    e.op(0x1B)
-                if j:
-                    e.op(0x17)
-            e.push(BASE + RECORD * n + Z_AT[index], 2)
-            e.op(0x52)
-            if not last:
-                e.dup(e.h - (base + 6))
-            e.op(2, 6)
-            e.push(BASE + RECORD * n + C_STORE[index], 2)
-            e.op(0x52)
-            assert e.h == base + (5 if last else 7)
-        assert e.h == 5 * (64 - n) and e.h + 14 < 1024
-        if n == 63:
-            chunk = len(e.code) - start
-            first = offsets[0]
-            step = offsets[1] - first
-        assert len(e.code) - start == chunk
-        assert offsets == [first, first + step, first + 2 * step, first + 3 * step - 1]
-    e.push(64 * RECORD, 2)
-    e.push(BASE, 1)  # six-byte tail, as in the DF constructor template
-    e.op(0xF3)
-    tail = len(e.code) - (start + chunk)
-    assert tail == 6
-    template = e.code[start:]
-    for off in offsets:
-        template[off:off + 27] = bytes(27)
-    inc = sum(32 << (8 * (32 - i - 3)) for i in (0, 4, 8, 12, 16, 24))
-    reg_inc = (RECORD << 64) + (RECORD << 8)
-    last_inc = (RECORD << 56) + (RECORD << 8)
-    for n in range(64):
-        block = template[:chunk]
-
-        def add_word(pos, delta):
-            word = int.from_bytes(block[pos:pos + 32], "big")
-            block[pos:pos + 32] = (word + delta).to_bytes(32, "big")
-
-        add_word(0, inc * n)
-        for i, off in enumerate(offsets):
-            r = 14 * (4 * (63 - n) + i)
-            restored = (int.from_bytes(records[r:r + 14], "big") * (((1 << 104) + 1) << 40)) & (fusion.M23 << 40)
-            add_word(off, restored)
-            end = (offsets[i] + step - 2) if i < 3 else chunk
-            add_word(end - 32, n * (reg_inc if i < 3 else last_inc))
-        assert block == e.code[(63 - n) * chunk:(64 - n) * chunk]
-    params = dict(JOIN_CHUNK=chunk, JOIN_STEP=step, JOIN_FIRST=first, JOIN_HEADER_INC=inc,
-                  JOIN_REG_INC=reg_inc, JOIN_LAST_INC=last_inc, JOIN_TAIL=tail)
-    return bytes(e.code), bytes(template + records + bytes(18)), params
 
 
 class Asm(EVM):
@@ -180,6 +111,255 @@ class Asm(EVM):
     def slot(self, name):
         self.regs[name] = self.h - 1
 
+    def mulmod(self):
+        self.code.append(0x09)
+        self.h -= 2
+
+    def swap(self, d):
+        """SWAPd. Registers name stack slots: the two slots trade names."""
+        assert 1 <= d <= min(self.h - 1, 16)
+        self.code.append(0x8F + d)
+        top, low = self.h - 1, self.h - 1 - d
+        for name, at in list(self.regs.items()):
+            if at == top:
+                self.regs[name] = low
+            elif at == low:
+                self.regs[name] = top
+
+
+
+ORDER = (1, 3, 0, 2)          # outputs of a quartet, in the order the terminal computes them
+
+
+def _reduced(basis):
+    """Pairwise reduction of three integer vectors (enough to enumerate short ones)."""
+    dot = lambda a, b: sum(x * y for x, y in zip(a, b))
+    basis = [list(v) for v in basis]
+    while True:
+        basis.sort(key=lambda v: dot(v, v))
+        changed = False
+        for i in range(1, 3):
+            for j in range(i):
+                m = (2 * dot(basis[i], basis[j]) + dot(basis[j], basis[j])) // (2 * dot(basis[j], basis[j]))
+                cand = [x - m * y for x, y in zip(basis[i], basis[j])]
+                if m and dot(cand, cand) < dot(basis[i], basis[i]):
+                    basis[i], changed = cand, True
+        if not changed:
+            return basis
+
+
+def multiplier(weights, bound):
+    """Limbs k0..k3 below q, a factor phi, and the bound of the products under the residue.
+
+    With lanes l0..l3 below `bound` at 64-bit pitch and limbs at the same
+    pitch, the products l_i*k_m with i+m >= 3 are multiples of 2^192 and the
+    others lie below it. Modulo q*2^192 the first group gives
+    sum(l_i * u_i) with u_i = sum(k_m * 2^(64*(i+m-3)) for m >= 3-i): a
+    triangular system, solved for u_i = phi*weights[i]. The second group is
+    what a store leaves behind the residue. phi is chosen so that k0, k1 and
+    k2 are small: the vector (k0, k1, k2) runs over a lattice of determinant
+    q^2, and a short vector with nonnegative coordinates keeps the second
+    group below 2^(192-NU).
+    """
+    b64 = pow(2, 64, Q)
+    k3 = weights[0]
+    k2 = (weights[1] - k3 * b64) % Q
+    k1 = (weights[2] - k2 * b64 - k3 * b64 ** 2) % Q
+    k0 = (weights[3] - k1 * b64 - k2 * b64 ** 2 - k3 * b64 ** 3) % Q
+    inv2 = pow(k2, -1, Q)
+    basis = _reduced([(k0 * inv2 % Q, k1 * inv2 % Q, 1), (Q, 0, 0), (0, Q, 0)])
+    best = None
+    for x in itertools.product(range(-6, 7), repeat=3):
+        v = [sum(c * b[i] for c, b in zip(x, basis)) for i in range(3)]
+        if min(v) < 0 or not 0 < v[2] < Q or max(v) >= Q:
+            continue
+        low = (bound - 1) * (v[0] + ((v[0] + v[1]) << 64) + (sum(v) << 128))
+        if best is None or (low, v) < best:
+            best = (low, v)
+    low, v = best
+    phi = v[2] * inv2 % Q
+    k = [phi * x % Q for x in (k0, k1, k2, k3)]
+    assert k[:3] == v
+    for i in range(4):
+        assert sum(k[m] * pow(b64, i + m - 3, Q) for m in range(3 - i, 4)) % Q == phi * weights[i] % Q
+    return k, phi, low
+
+
+def terminal_keys():
+    """Per quartet, in ORDER: output index, K = sum(k_m << 64m) and phi.
+
+    The weights are those of the DF terminal: it reduces (word * key mod
+    2^256) modulo q, which gives lane i the weight (key << 64i mod 2^256)
+    mod q for key = scaled_key(...).
+    """
+    out = []
+    for n in range(64):
+        bound = scale_bounds(n)[1]
+        b, c = fusion.TW[16 + n] & M, (fusion.TW[16 + n] >> 32) & M
+        row = []
+        for index, key in zip(ORDER, (opposite(b), opposite(c), b, c)):
+            old = scaled_key(key, n)
+            k, phi, low = multiplier([((old << (64 * i)) & ALL) % Q for i in range(4)], bound)
+            # A response word is shifted by 8*Z_LOAD bits and the multiplier by NU.
+            assert bound <= 1 << (64 - 8 * max(Z_LOAD)), "a shifted lane leaves the word"
+            for j in range(5):
+                edge = 192 + 8 * Z_LOAD[j] + NU          # first bit of the products that count
+                assert Z_H[j] <= edge, "a counted product is not a multiple of the modulus"
+                # Bits between the last product below and the residue: at least the
+                # offset of the lane inside its byte, so that the next store covers the rest.
+                assert (low << (8 * Z_LOAD[j] + NU)) < 1 << (Z_H[j] - (49 * (4 - j)) % 8), (n, index, j)
+            row.append((index, sum(x << (64 * m) for m, x in enumerate(k)), phi))
+        out.append(row)
+    return out
+
+
+KEYS = terminal_keys()
+PHI = [dict((index, phi) for index, _, phi in KEYS[k // 4])[k % 4] for k in range(256)]
+
+
+def windows(fields, chunk):
+    """Group the two-byte offsets of a quartet into 32-byte words: (position, increment)."""
+    out, rest = [], sorted(fields)
+    while rest:
+        at = min(rest[0][0], chunk - 32)
+        inside = [f for f in rest if at <= f[0] and f[0] + 2 <= at + 32]
+        assert inside and inside[0] == rest[0]
+        out.append((at, sum(inc << (8 * (at + 30 - pos)) for pos, inc in inside)))
+        rest = [f for f in rest if f not in inside]
+    return out
+
+
+def terminal():
+    """Terminal of the slab layouts: 12,288 bytes of forward outputs in, 64 records out.
+
+    A quartet has four outputs. Output `index` multiplies the five response
+    words and the challenge word of the quartet by one constant K (see
+    multiplier and terminal_keys).
+
+    Z lanes. Lane j of a Z word is MULMOD(word << 8*Z_LOAD[j], K << NU,
+    q << Z_H[j]): zeros, the residue in bits Z_H[j]..Z_H[j]+22, then what the
+    products below left. MSTORE puts it Z_DELTA[j] bytes after the Z word,
+    which places the residue at bit 49*(4-j) of that word. Lanes are stored
+    from the top one down, so each store overwrites what the one before left
+    under its residue, down to the last byte boundary above its own residue.
+    The bits between that boundary and the residue (4-j of them) are zero by
+    the bound of multiplier(). The last store leaves 26 bytes behind the Z
+    word: the next Z word of the record, or the high lane of the even pair,
+    is written over them. A Z word takes five MULMODs and five stores, no
+    shift and no OR. Its lane j holds 2^Z_GAIN[j] * phi times the residue of
+    the DF terminal; the key constants of the slabs carry the inverse.
+
+    Challenge lanes. Same MULMOD with the first modulus, then a shift right
+    by Z_H[0]: phi times the residue of the DF terminal, stored as a clean
+    word where C_STORE says.
+
+    Stack: the five moduli at the bottom. A quartet adds the first modulus,
+    the last K, the challenge word and the five response words (response 0
+    on top). The first three outputs copy what they use. The last output
+    consumes the eight values, so the stack is back to the moduli.
+
+    Returns the code, the constructor seed of the Osaka layout and its
+    constants. The seed holds the moduli, the code of quartet 0 with empty
+    multipliers, the six bytes of the RETURN, a table of 32-byte words to add
+    n times to quartet n (load and store offsets), and four 14-byte records
+    per quartet for the multipliers.
+    """
+    e = Asm()
+    for j in reversed(range(5)):
+        e.reg(f"m{j}", Q << Z_H[j])
+    prefix = len(e.code)
+    records = bytearray()
+    fields, roots = [], []
+
+    def offset(value, step, start, first):
+        if first:
+            fields.append((len(e.code) + 1 - start, step))
+        e.push(value, 2)
+
+    def key(K, start, first):
+        if first:
+            roots.append(len(e.code) + 1 - start)
+        e.push(K << NU, 28)
+        k = K.to_bytes(27, "big")
+        rec = k[:3] + k[16:19] + bytes(2) + k[8:11] + k[24:27]
+        assert ((int.from_bytes(rec, "big") * (((1 << 104) + 1) << 40)) & (fusion.M23 << 40)) == K << 40
+        records.extend(rec)
+
+    for n in range(64):
+        start, base, first = len(e.code), e.h, n == 0
+        keys = KEYS[n]
+        assert [index for index, _, _ in keys] == list(ORDER)
+        e.dup("m0")
+        key(keys[3][1], start, first)
+        e.slot("last")
+        offset(5 * 2048 + 32 * n, 32, start, first)
+        e.op(0x35)
+        e.slot("c")
+        for j in reversed(range(5)):
+            offset(j * 2048 + 32 * n + Z_LOAD[j], 32, start, first)
+            e.op(0x35)
+            e.slot(f"w{j}")
+        for index, K, _ in keys[:3]:
+            e.dup("m0")
+            key(K, start, first)
+            e.slot("k")
+            for j in range(5):
+                e.dup(f"m{j}"); e.dup(f"w{j}"); e.dup("k")
+                e.mulmod()
+                offset(BASE + RECORD * n + Z_AT[index] + Z_DELTA[j], RECORD, start, first)
+                e.op(0x52)
+            e.dup("c")
+            e.mulmod()
+            e.push(Z_H[0]); e.op(0x1C)
+            offset(BASE + RECORD * n + C_STORE[index], RECORD, start, first)
+            e.op(0x52)
+        index = keys[3][0]
+        for j in range(5):
+            # [.. last c w4 .. wj] -> MULMOD(last, wj, mj)
+            assert e.regs[f"w{j}"] == e.h - 1
+            e.dup(f"m{j}"); e.swap(1); e.dup("last")
+            e.mulmod()
+            offset(BASE + RECORD * n + Z_AT[index] + Z_DELTA[j], RECORD, start, first)
+            e.op(0x52)
+        assert e.regs["c"] == e.h - 1 and e.regs["last"] == e.h - 2
+        e.mulmod()
+        e.push(Z_H[0]); e.op(0x1C)
+        offset(BASE + RECORD * n + C_STORE[index], RECORD, start, first)
+        e.op(0x52)
+        assert e.h == base == 5
+        if first:
+            chunk = len(e.code) - start
+        assert len(e.code) - start == chunk
+    e.push(64 * RECORD, 2)
+    e.push(BASE, 1)
+    e.op(0xF3)
+    assert len(e.code) == prefix + 64 * chunk + 6
+    assert roots[0] == 2 and roots[2] - roots[1] == roots[3] - roots[2]
+    step = roots[2] - roots[1]
+    table = windows(fields, chunk)
+    template = bytearray(e.code[prefix:prefix + chunk])
+    for off in roots:
+        template[off:off + 28] = bytes(28)
+    # The constructor, byte for byte: n times the table, then the four multipliers.
+    for n in range(64):
+        block = bytearray(template)
+        for at, inc in table:
+            word = (int.from_bytes(block[at:at + 32], "big") + n * inc) % (1 << 256)
+            block[at:at + 32] = word.to_bytes(32, "big")
+        for i, off in enumerate(roots):
+            assert off + 32 <= chunk
+            r = 14 * (4 * n + i)
+            restored = (int.from_bytes(records[r:r + 14], "big") * (((1 << 104) + 1) << 40)) & (fusion.M23 << 40)
+            word = int.from_bytes(block[off:off + 32], "big")
+            assert word & (restored >> NU) == 0
+            block[off:off + 32] = (word | (restored >> NU)).to_bytes(32, "big")
+        assert block == e.code[prefix + n * chunk:prefix + (n + 1) * chunk], n
+    seed = (bytes(e.code[:prefix]) + bytes(template) + bytes(e.code[-6:])
+            + b"".join(at.to_bytes(2, "big") + inc.to_bytes(32, "big") for at, inc in table)
+            + bytes(records) + bytes(18))
+    params = dict(JOIN_PREFIX=prefix, JOIN_CHUNK=chunk, JOIN_FIRST=roots[1], JOIN_STEP=step, JOIN_WINDOWS=len(table))
+    return bytes(e.code), seed, params
+
 
 def key_field(n, i):
     """Byte range of the 28-byte Kronecker word of coefficient 4n+i in a row."""
@@ -192,21 +372,31 @@ def pair_field(n, odd):
     return 7936 + 32 * (n // 2 + 1) - 16 * (n % 2) - 4 * odd - 11
 
 
-E1, E2 = 96, 176             # limbs of the three-limb multipliers
+H = 192                      # an output is a MULMOD by q*2^H
+EB = 112                     # middle limb of a multiplier
+MODULUS = Q << H
+FIXED = 1 + ((-(1 << (H - EB)) % Q) << EB) + (1 << H)  # multiplier of output 1, for every quartet
 
 
 def factors(n):
-    """Pair scales and twist multipliers of quartet n for the HI/TOP layout.
+    """Pair scales and multipliers of quartet n.
 
     precompose.factors gives the weights (a, d) of the four outputs on the
-    unscaled pair (lo, hi). Scaling lo by c and hi by b/2^TOP makes output 1
-    the plain residue of D. Outputs 0 and 2 read S, which still carries the
-    cross terms of both challenge products in bits HI..HI+47. Their
-    multipliers k0 + k1*2^E1 + k2*2^E2 give that limb the weight zero:
-        lo*k0, lo*k1*2^E1, lo*k2*2^E2, J*2^HI*k0, J*2^(HI+E1)*k1 and
-        hi*2^TOP*k0 stay below 2^256, every other product is a multiple of
-        2^256, and k0 + k1*2^E1 = 0 modulo q.
-    Output 3 reads the masked D with u + v*2^E1.
+    unscaled pair (lo, hi). An output is MULMOD(X, k, q*2^H) for X = S or D,
+    with X = lo + J + hi*2^TOP (J: the cross terms of both challenge
+    products, a multiple of 2^THI below 2^168) and k = ka + kb*2^EB + kc*2^H:
+
+        lo*ka, J*ka and lo*kb*2^EB stay below 2^H, and so does their sum;
+        J*kb*2^EB, lo*kc*2^H and every product of hi are multiples of 2^H.
+
+    The result is (X*k mod 2^H) + 2^H * ((kc*lo + 2^(TOP-H)*ka*hi) mod q)
+    once kb*2^EB + kc*2^H = 0 modulo q, which gives J the weight zero. The
+    residue sits in bits H..H+22: stored at the first byte of its 8-byte
+    lane, the word puts five zero bytes and the residue in the lane, and 24
+    bytes of X*k mod 2^H behind it.
+
+    Scaling lo by a1 and hi by d1/2^(TOP-H) gives output 1 the multiplier
+    FIXED for every quartet.
     """
     B0 = 1 << 128
     k = [0x44E62F00000000000000000000000000011F13] + [
@@ -218,37 +408,37 @@ def factors(n):
 
     old = [weights(x, i % 2) for i, x in enumerate(k)]
     assert old[0] == (1, 1)
-    c, b = old[1]
     inv = lambda x: pow(x, -1, Q)
-    scale = (c, b * inv(1 << TOP) % Q)
+    up = pow(2, TOP - H, Q)
+    scale = (old[1][0], old[1][1] * inv(up) % Q)
     out = []
-    for i, (a, d) in enumerate(old):
+    for a, d in old:
         wl, wh = a * inv(scale[0]) % Q, d * inv(scale[1]) % Q
-        k0 = wh * inv(1 << TOP) % Q
-        if i % 2:
-            v = (wl - k0) * inv(1 << E1) % Q
-            assert ((k0 + (v << E1)) % Q, (k0 << TOP) % Q) == (wl, wh)
-            out.append(k0 + (v << E1))
-        else:
-            k1 = -k0 * inv(1 << E1) % Q
-            k2 = wl * inv(1 << E2) % Q
-            assert (k0 + (k1 << E1)) % Q == 0 and (k2 << E2) % Q == wl and (k0 << TOP) % Q == wh
-            out.append(k0 + (k1 << E1) + (k2 << E2))
-    assert out[1] == 1
+        ka, kc = wh * inv(up) % Q, wl
+        kb = -kc * pow(2, H - EB, Q) % Q
+        assert (kb << EB) % Q == -(kc << H) % Q and (kc % Q, ka * up % Q) == (wl, wh)
+        out.append(ka + (kb << EB) + (kc << H))
+    assert out[1] == FIXED
     return scale, out
 
 
-# Bounds behind the three-limb products. lo and hi of S are sums of two pair
-# lanes, each five matrix products plus one challenge product.
-LANE = 12 * (Q - 1) ** 2          # S lanes
-CROSS = 4 * (Q - 1) ** 2          # cross terms of both challenge products
-assert HI >= LANE.bit_length() and TOP >= HI + CROSS.bit_length() + 1
-assert (LANE * (Q - 1) << E2) + (CROSS * (Q - 1) << (HI + E1)) + (LANE * (Q - 1) << TOP) + (LANE * (Q - 1) << (E1 + 1)) < 1 << 256
-assert HI + E2 >= 256 and TOP + E1 >= 256 and TOP + LANE.bit_length() <= 256
-assert 6 * (Q - 1) ** 2 < Q << 26 and (Q << 27) < 1 << HI
-BIAS = (Q << 26) * (1 + (1 << TOP)) + (1 << (HI + 48))
-KEEP = ((1 << 64) - 1) * (1 + (1 << TOP))
-scales = [x for n in range(64) for x in factors(n)[0] for _ in range(2)]
+# Bounds behind the multipliers. A lane of S is the sum of two pair lanes,
+# each five matrix products plus one challenge product. A lane of D is their
+# difference plus q*2^26. The cross terms of a pair are below 2^167, which D
+# adds as their bias.
+LANE = max(12 * (Q - 1) ** 2, (Q << 26) + 6 * (Q - 1) ** 2)
+CROSS = (Q - 1) ** 2 * ((1 << THI) + (1 << CHI))
+assert LANE < 1 << 50 and 6 * (Q - 1) ** 2 < Q << 26 and 50 <= THI
+assert CROSS < 1 << 167 and (1 << 167) + CROSS < 1 << 168 and 2 * CROSS < 1 << 168 and 168 <= TOP
+assert (LANE + (1 << 168) + (LANE << EB)) * (Q - 1) < 1 << H, "the products below 2^H carry into the residue"
+assert THI + EB >= H and TOP >= H and 50 + 23 + EB <= H and MODULUS < 1 << 256
+BIAS = (Q << 26) * (1 + (1 << TOP)) + (1 << 167)
+# Factor of every key constant of coefficient k: the pair scale of its
+# quartet, and the inverse of the factor phi that the terminal leaves in the
+# Z lanes and in the challenge lane of that coefficient. Lane j of a matrix
+# constant also loses the 2^Z_GAIN[j] of its Z lane.
+scales = [x * pow(PHI[4 * n + i], -1, Q) % Q for n in range(64) for i, x in enumerate(y for y in factors(n)[0] for _ in range(2))]
+LANES = [pow(2, -g, Q) for g in Z_GAIN]
 
 
 def slab(units=1):
@@ -256,86 +446,107 @@ def slab(units=1):
 
     Holes are filled per key and per contract. Hole tags carry the quartet
     index inside the contract. Slab u reads records 16u..16u+15 of the input
-    and writes its rows at REGION*u. Quartets go downwards inside a slab:
-    the store of lane 3 clears 24 bytes of the quartet below.
+    and writes its rows at REGION*u. Quartets go upwards inside a slab and
+    the four lanes of a word from the top one down: every store puts 24
+    bytes of a product behind its lane, over lanes that are stored later.
 
-    Stack per quartet, bottom to top: bias keep q k0 k2 k3 C1 C0 Z3 Z2 Z1 Z0.
-    The twelve values are not popped. The next quartet makes its own, which
-    costs 9 gas less than nine POPs: it copies bias, keep and q from the
-    quartet below with three DUP12, the gas of three pushes for 3 bytes in
-    place of 61. Only the first quartet of a contract pushes them.
+    Stack per quartet, bottom to top:
+        modulus C1 C0 dot k2 k0 bias k1 k3 Z3 Z2 Z1 Z0.
+    The thirteen values are not popped. The next quartet makes its own: it
+    copies modulus, dot, bias and k1 (FIXED) from the quartet below with
+    DUP13. Only the first quartet of a contract pushes them. This order
+    keeps every value within 16 slots of the instruction that reads it.
+
+    A row leaves S = P1 + P0 and D = P0 - P1 + bias as in slab 1.x. Its four
+    outputs are MULMODs (see factors): two of D, then two of S.
     """
     e = Asm()
-    for u, m in ((u, m) for u in range(units) for m in reversed(range(QUARTETS))):
+    chained = dict(modulus=MODULUS, dot=DOT, bias=BIAS, k1=FIXED)
+    for u, m in ((u, m) for u in range(units) for m in range(QUARTETS)):
         n = QUARTETS * u + m
         base = e.h
-        for name, value in (("bias", BIAS), ("keep", KEEP), ("q", Q)):
+
+        def constant(name):
             if base:
-                assert e.h - e.regs[name] == 12
+                assert e.h - e.regs[name] == 13
                 e.dup(name)
             else:
-                e.push(value)
+                e.push(chained[name])
             e.slot(name)
-        for name, which in (("k0", 0), ("k2", 2), ("k3", 3)):
-            e.hole(K_BYTES[which], "k", n, which); e.slot(name)
-        for odd in (1, 0):
-            e.push(RECORD * n + PAIR_AT[odd], 2); e.op(0x35); e.slot(f"C{odd}")
+
+        def load(name, at):
+            e.push(RECORD * n + at, 2); e.op(0x35); e.slot(name)
+
+        constant("modulus")
+        load("C1", PAIR_AT[1])
+        load("C0", PAIR_AT[0])
+        constant("dot")
+        e.hole(K_BYTES, "k", n, 2); e.slot("k2")
+        e.hole(K_BYTES, "k", n, 0); e.slot("k0")
+        constant("bias")
+        constant("k1")
+        e.hole(K_BYTES, "k", n, 3); e.slot("k3")
         for i in (3, 2, 1, 0):
-            e.push(RECORD * n + Z_AT[i], 2); e.op(0x35); e.slot(f"Z{i}")
+            load(f"Z{i}", Z_AT[i])
         live = e.h
+        assert live == base + 13
         for r in range(ROWS):
-            def dot(i):
-                e.hole(29 if K_SHIFT else 28, "a", r, n, i)
-                e.dup(f"Z{i}")
-                e.op(2); e.push(207); e.op(0x1C)
-            e.dup("q")
+            word = REGION * u + STRIDE * r + 32 * m + OUT_BASE
+
+            def out(i, last):
+                # MULMOD(X, k, modulus) on [modulus X]; the first output of a pair keeps both.
+                if not last:
+                    e.dup(2); e.dup(2)
+                e.dup(f"k{i}")
+                e.mulmod()
+                e.push(word + 8 * (3 - (2 * (i % 2) + i // 2)), 2)
+                e.op(0x52)
+
+            e.dup("modulus")
             for odd in (1, 0):
-                # No mask: the cross terms stay in bits HI..HI+46 of the pair.
                 e.hole(T_BYTES, "t", r, n, odd)
                 e.dup(f"C{odd}")
                 e.op(2)
-                dot(odd + 2)
-                e.push(TOP); e.op(0x1B, 1)
-                dot(odd); e.op(1)
-            e.dup("q"); e.dup(3); e.dup(3); e.op(1)
-            for i in (0, 2, 1, 3):
-                if i == 1:
-                    # One mask clears the cross terms of the difference.
-                    e.dup("bias"); e.op(1, 3)
-                    e.dup("keep"); e.op(0x16)
-                if i < 2:
-                    e.dup("q"); e.dup(2)
-                if i != 1:
-                    e.dup(f"k{i}"); e.op(2)
-                e.op(6)
-                e.push(REGION * u + STRIDE * r + 32 * m + OUT_BASE - 8 * (2 * (i % 2) + i // 2), 2)
-                e.op(0x52)
+                e.hole(29, "a", r, n, odd + 2)
+                e.dup(f"Z{odd + 2}")
+                e.op(2)
+                e.dup("dot"); e.op(0x16, 1)
+                e.hole(29, "a", r, n, odd)
+                e.dup(f"Z{odd}")
+                e.op(2); e.push(207); e.op(0x1C, 1)
+            # modulus P1 P0 -> modulus P1 P0 modulus D
+            e.dup(3); e.dup(3); e.dup(3)
+            e.dup("bias"); e.op(1, 3)
+            out(3, False)
+            out(1, True)
+            e.op(1)
+            out(2, False)
+            out(0, True)
             assert e.h == live
-        assert e.h == base + 12
     assert e.h <= 1000
     e.push(REGION * (units - 1) + OUT_SIZE, 2); e.push(OUT_BASE); e.op(0xF3)
     return bytes(e.code), e.patches
 
 
-K_BYTES = {0: (E2 + 23 + 7) // 8, 2: (E2 + 23 + 7) // 8, 3: (E1 + 23 + 7) // 8}
-T_BYTES = (HI + 23 + 7) // 8
+K_BYTES = (H + 23 + 7) // 8
+T_BYTES = (THI + 23 + 7) // 8
 
 
 def ktable():
-    """Twist multipliers by quartet: k0, k2, k3."""
+    """Multipliers by quartet: k0, k2, k3."""
     out = []
     for n in range(64):
         _, k = factors(n)
-        out.append([format(k[i], "0%dx" % (2 * K_BYTES[i])) for i in (0, 2, 3)])
+        out.append([format(k[i], "0%dx" % (2 * K_BYTES)) for i in (0, 2, 3)])
     return out
 
 
 def transform(row):
-    """Apply the pair scales to one 8960-byte row of js/kronecker65.js and negate t1."""
+    """Apply the scales to one 8960-byte row of js/kronecker65.js and negate t1."""
     out = bytearray(8960)
     for i, f in enumerate(scales):
         x = int.from_bytes(row[31 * i:31 * i + 31], "big")
-        y = sum((((x >> (49 * j)) & 0x7fffff) * f % Q) << (49 * j) for j in range(5))
+        y = sum((((x >> (49 * j)) & 0x7fffff) * f * LANES[j] % Q) << (49 * j) for j in range(5))
         out[31 * i:31 * i + 31] = y.to_bytes(31, "big")
         p = 7936 + 32 * (i // 8) + 4 * (7 - i % 8)
         out[p:p + 4] = (-int.from_bytes(row[p:p + 4], "big") * f % Q).to_bytes(4, "big")
@@ -353,12 +564,12 @@ def fill(template, patches, key, c, kt, units=1):
         elif kind == "a":
             r, m, i = arg
             p = 8960 * r + key_field(first + m, i)
-            data = (int.from_bytes(key[p:p + 28], "big") << K_SHIFT).to_bytes(size, "big")
+            data = (int.from_bytes(key[p:p + 28], "big") << (K_HIGH if i >= 2 else K_SHIFT)).to_bytes(size, "big")
         else:
             r, m, odd = arg
             p = 8960 * r + pair_field(first + m, odd)
             lo, hi = int.from_bytes(key[p + 8:p + 11], "big"), int.from_bytes(key[p:p + 3], "big")
-            data = (lo + (hi << HI)).to_bytes(size, "big")
+            data = (lo + (hi << THI)).to_bytes(size, "big")
         assert len(data) == size
         code[dst:dst + size] = data
     return bytes(code)
@@ -375,8 +586,8 @@ def main():
     out.mkdir(exist_ok=True)
     (out / "terminal.hex").write_text(code.hex() + "\n")
     (ROOT / "slab/slab.json").write_text(json.dumps(dict(
-        template=tpl.hex(), patches=patches, ktable=kt, scales=scales, hi=HI,
-        rows=ROWS, quartets=QUARTETS, slabs=SLABS, record=RECORD, region=REGION, kshift=K_SHIFT,
+        template=tpl.hex(), patches=patches, ktable=kt, scales=scales, lanes=LANES, hi=THI,
+        rows=ROWS, quartets=QUARTETS, slabs=SLABS, record=RECORD, region=REGION, kshift=K_SHIFT, khigh=K_HIGH,
         stride=STRIDE, size=len(tpl), out=OUT_BASE, out_size=OUT_SIZE,
         wide=dict(template=wide.hex(), patches=wide_patches, size=len(wide), units=WIDE))) + "\n")
     lines = [
@@ -385,15 +596,14 @@ def main():
         "pragma solidity ^0.8.25;",
     ]
     for key, value in params.items():
-        if key != "JOIN_TAIL":
-            lines.append(f"uint256 constant Q_{key} = {value};")
+        lines.append(f"uint256 constant Q_{key} = {value};")
     lines += [
         f"uint256 constant Q_JOIN_SIZE = {len(code)};",
         f"bytes32 constant Q_JOIN_HASH = 0x{keccak(code).hex()};",
         f'bytes constant Q_JOIN_PACKED =\n    hex"{template.hex()}";',
     ]
     (ROOT / "slab/DFQConstants.sol").write_text("\n".join(lines) + "\n")
-    print("terminal", len(code), keccak(code).hex(), "template", len(template), params)
+    print("terminal", len(code), keccak(code).hex(), "seed", len(template), params)
     print("slab", len(tpl), "bytes,", len(patches), "holes; wide", len(wide), "bytes,", len(wide_patches), "holes")
 
 

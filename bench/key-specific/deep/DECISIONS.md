@@ -44,7 +44,7 @@ Context. The slab key pushes or copies bias and mask for every quartet. With DUP
 
 Decision. Measure it and keep the chained template. DFQ65G3 reads the keys of DFQ65G2; DFX44G3 and DFX87G3 read those of DFX44G2 and DFX87G2.
 
-Consequences. Switching an account from G2 to G3 changes the implementation address and nothing else. The measured alternative was 489,710.47 gas per verification, 360.00 less, for 46,030 bytes per key contract instead of 45,728 and 142,644,607.60 gas per key instead of 141,710,711.60: 2,595 verifications of one key to pay back 933,896.00 gas.
+Consequences. Switching an account from G2 to G3 changes the implementation address and nothing else. The alternative was measured on the template of slab 1.2.0: 489,710.47 gas per verification against 490,070.47, for 46,030 bytes per key contract instead of 45,728 and 142,644,607.60 gas per key instead of 141,710,711.60. 2,595 verifications of one key pay back 933,896.00 gas.
 
 ## ADR-KSD-005: what the pass is not applied to
 

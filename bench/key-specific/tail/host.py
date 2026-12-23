@@ -78,6 +78,49 @@ def name(level, fork, key='rows', gen=2):
     return f'DF{"Q" if key == "slabs" else "X"}{level}{fork}{gen}'
 
 
+# Constructor of the terminal of slab/gen.py (see terminal() there for the seed).
+SLAB_TERMINAL = '''/// Reconstruct the terminal of the slab layouts: the moduli, then 64 quartets
+/// from one template. Quartet n adds n times a table of 32-byte words to the
+/// template (its load and store offsets) and takes its four multipliers from
+/// 14-byte records. The generator checks every reconstructed byte against the
+/// fully unrolled program.
+function _buildTerminal65K() pure returns (bytes memory image) {
+    image = _imageBuffer65K(K_JOIN_SIZE);
+    bytes memory seed = K_JOIN_PACKED;
+    assembly ("memory-safe") {
+        function root(dst, rec) {
+            let k := mul(shr(144, mload(rec)), 0x01000000000000000000000000010000000000)
+            k := and(k, 0xffffff0000000000ffffff0000000000ffffff0000000000ffffff0000000000)
+            mstore(dst, or(mload(dst), shr(4, k)))
+        }
+        let dst := add(image, 32)
+        let src := add(seed, 32)
+        mcopy(dst, src, JOIN_PREFIX)
+        dst := add(dst, JOIN_PREFIX)
+        src := add(src, JOIN_PREFIX)
+        let table := add(src, add(JOIN_CHUNK, 6))
+        let rec := add(table, mul(JOIN_WINDOWS, 34))
+        for { let n := 0 } lt(n, 64) { n := add(n, 1) } {
+            mcopy(dst, src, JOIN_CHUNK)
+            for { let w := 0 } lt(w, JOIN_WINDOWS) { w := add(w, 1) } {
+                let entry := add(table, mul(w, 34))
+                let ptr := add(dst, shr(240, mload(entry)))
+                mstore(ptr, add(mload(ptr), mul(n, mload(add(entry, 2)))))
+            }
+            root(add(dst, 2), rec)
+            let cursor := add(dst, JOIN_FIRST)
+            for { let k := 1 } lt(k, 4) { k := add(k, 1) } {
+                root(cursor, add(rec, mul(k, 14)))
+                cursor := add(cursor, JOIN_STEP)
+            }
+            rec := add(rec, 56)
+            dst := add(dst, JOIN_CHUNK)
+        }
+        mcopy(dst, add(src, JOIN_CHUNK), 6)
+    }
+'''
+
+
 def once(src, old, new, count=1):
     assert src.count(old) == count, (old, src.count(old))
     return src.replace(old, new)
@@ -100,9 +143,14 @@ def host(l):
         rest = [x for x in names if x not in join]
         block = lambda xs, path: 'import {\n' + ',\n'.join('    ' + x for x in xs) + f'\n}} from "{path}";\n'
         if l['key'] == 'slabs':
-            # The terminal of the slabs: constructor constants of slab/gen.py.
+            # The terminal of the slabs: constructor and constants of slab/gen.py.
             alias = lambda x: 'Q_' + x.removeprefix('K_') + ' as ' + x
+            join = ['JOIN_PREFIX', 'JOIN_CHUNK', 'JOIN_FIRST', 'JOIN_STEP', 'JOIN_WINDOWS', 'K_JOIN_SIZE', 'K_JOIN_HASH', 'K_JOIN_PACKED']
             src = src.replace(m[0], block(rest, '../src/DFConstants.sol') + block([alias(x) for x in join], '../slab/DFQConstants.sol'))
+            a = src.index('/// Reconstruct the 64 terminal quartets from one template')
+            b = src.index('    if (keccak256(image) != K_JOIN_HASH) revert HelperCallFailed();\n}\n', a)
+            assert src.count('function _buildTerminal65K()') == 1 and a < src.index('function _buildTerminal65K()') < b
+            src = src[:a] + SLAB_TERMINAL + src[b:]
         else:
             src = src.replace(m[0], block(rest, '../src/DFConstants.sol') + block(join, './Join65.sol'))
     # G: a SHAKE256 input follows the 0xface6504 marker word instead of going

@@ -8,7 +8,7 @@ Added
 
 Changed
 
-* `DFQ65X2` and `DFQ65G2` follow the shorter key contracts of slab 1.2.0 (one operand each).
+* `DFQ65X2` and `DFQ65G2` follow slab 1.2.0 and 1.3.0: the length of a key contract, the records and the terminal. `host.py` writes the constructor of the slab terminal into `DFQ65X2` (`SLAB_TERMINAL`); the tail layouts keep the constructor of `src/DFX.sol`.
 
 Unchanged
 

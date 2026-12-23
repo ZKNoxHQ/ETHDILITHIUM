@@ -15,12 +15,11 @@ import {
     K_MATRIX_HASH
 } from "../src/DFConstants.sol";
 import {
+    Q_JOIN_PREFIX as JOIN_PREFIX,
     Q_JOIN_CHUNK as JOIN_CHUNK,
-    Q_JOIN_STEP as JOIN_STEP,
     Q_JOIN_FIRST as JOIN_FIRST,
-    Q_JOIN_HEADER_INC as JOIN_HEADER_INC,
-    Q_JOIN_REG_INC as JOIN_REG_INC,
-    Q_JOIN_LAST_INC as JOIN_LAST_INC,
+    Q_JOIN_STEP as JOIN_STEP,
+    Q_JOIN_WINDOWS as JOIN_WINDOWS,
     Q_JOIN_SIZE as K_JOIN_SIZE,
     Q_JOIN_HASH as K_JOIN_HASH,
     Q_JOIN_PACKED as K_JOIN_PACKED
@@ -306,7 +305,7 @@ contract DFQ65X2 is ISigVerifier {
         assembly ("memory-safe") {
             let root := sload(0)
             mstore(2336, root)
-            extcodecopy(root, 2368, 22896, 160)
+            extcodecopy(root, 2368, 22074, 160)
             mcopy(add(transcript, 32), 2464, 64)
         }
         // The helper interprets 800 input bytes as a raw permutation.
@@ -603,38 +602,42 @@ function _inflate65K(bytes memory packed, uint256 size, bytes32 expected) pure r
     if (!ok || keccak256(image) != expected) revert HelperCallFailed();
 }
 
-/// Reconstruct the 64 terminal quartets from one template, four twiddle
-/// records per quartet and the final RETURN. The generator independently
-/// checks every reconstructed byte against the fully unrolled program.
+/// Reconstruct the terminal of the slab layouts: the moduli, then 64 quartets
+/// from one template. Quartet n adds n times a table of 32-byte words to the
+/// template (its load and store offsets) and takes its four multipliers from
+/// 14-byte records. The generator checks every reconstructed byte against the
+/// fully unrolled program.
 function _buildTerminal65K() pure returns (bytes memory image) {
     image = _imageBuffer65K(K_JOIN_SIZE);
     bytes memory seed = K_JOIN_PACKED;
     assembly ("memory-safe") {
         function root(dst, rec) {
             let k := mul(shr(144, mload(rec)), 0x01000000000000000000000000010000000000)
-            mstore(dst, or(mload(dst), and(k, 0xffffff0000000000ffffff0000000000ffffff0000000000ffffff0000000000)))
+            k := and(k, 0xffffff0000000000ffffff0000000000ffffff0000000000ffffff0000000000)
+            mstore(dst, or(mload(dst), shr(4, k)))
         }
         let dst := add(image, 32)
         let src := add(seed, 32)
-        let rec := add(src, add(JOIN_CHUNK, 6))
-        for { let n := 64 } n {} {
-            n := sub(n, 1)
+        mcopy(dst, src, JOIN_PREFIX)
+        dst := add(dst, JOIN_PREFIX)
+        src := add(src, JOIN_PREFIX)
+        let table := add(src, add(JOIN_CHUNK, 6))
+        let rec := add(table, mul(JOIN_WINDOWS, 34))
+        for { let n := 0 } lt(n, 64) { n := add(n, 1) } {
             mcopy(dst, src, JOIN_CHUNK)
-            mstore(dst, add(mload(dst), mul(n, JOIN_HEADER_INC)))
-            let cursor := add(dst, JOIN_FIRST)
-            let bump := mul(n, JOIN_REG_INC)
-            for { let k := 0 } lt(k, 3) { k := add(k, 1) } {
-                root(cursor, rec)
-                rec := add(rec, 14)
-                cursor := add(cursor, JOIN_STEP)
-                let ptr := sub(cursor, 34)
-                mstore(ptr, add(mload(ptr), bump))
+            for { let w := 0 } lt(w, JOIN_WINDOWS) { w := add(w, 1) } {
+                let entry := add(table, mul(w, 34))
+                let ptr := add(dst, shr(240, mload(entry)))
+                mstore(ptr, add(mload(ptr), mul(n, mload(add(entry, 2)))))
             }
-            root(sub(cursor, 1), rec)
-            rec := add(rec, 14)
+            root(add(dst, 2), rec)
+            let cursor := add(dst, JOIN_FIRST)
+            for { let k := 1 } lt(k, 4) { k := add(k, 1) } {
+                root(cursor, add(rec, mul(k, 14)))
+                cursor := add(cursor, JOIN_STEP)
+            }
+            rec := add(rec, 56)
             dst := add(dst, JOIN_CHUNK)
-            let end := sub(dst, 32)
-            mstore(end, add(mload(end), mul(n, JOIN_LAST_INC)))
         }
         mcopy(dst, add(src, JOIN_CHUNK), 6)
     }

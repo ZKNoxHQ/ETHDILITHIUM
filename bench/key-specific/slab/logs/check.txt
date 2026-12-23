@@ -1,0 +1,4 @@
+terminal: 64 inputs, 1280 Z lanes and 256 challenge lanes each. Gas 46428 -> 40573
+slabs: 16 keys x 6 rows x 64 quartets equal to the DF rows, both shapes. Gas 96564 -> 84092 (four contracts), 84172 (two contracts)
+slabs: 96 extreme inputs match the integer model on 64 quartets x 4 outputs, both shapes
+inverse: 64 rows per layout, same w1 bytes when the inline inverse reads row 0 in the arena

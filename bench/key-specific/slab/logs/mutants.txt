@@ -1,0 +1,16 @@
+terminal: 683 mutants, 670 killed on three inputs, 7 more on 24 others, 6 read an equal value, 0 alive
+  killed by the other inputs only: DUP13 -> DUP12 at 12274
+  killed by the other inputs only: DUP13 -> DUP14 at 1268
+  killed by the other inputs only: DUP9 -> DUP10 at 2831
+  killed by the other inputs only: DUP9 -> DUP8 at 13356
+  killed by the other inputs only: DUP9 -> DUP8 at 4873
+  killed by the other inputs only: DUP12 -> DUP13 at 19385
+  killed by the other inputs only: DUP13 -> DUP12 at 19574
+  reads a copy of the same push: DUP11 -> DUP10 at 3444
+  reads a copy of the same push: DUP11 -> DUP10 at 15151
+  reads a copy of the same push: DUP9 -> DUP8 at 13584
+  reads a copy of the same push: DUP9 -> DUP8 at 16714
+  reads a copy of the same push: DUP11 -> DUP10 at 1071
+  reads a copy of the same push: DUP11 -> DUP10 at 3286
+slab, one per contract: 464 mutants, 464 killed on three inputs, 0 more on 24 others, 0 read an equal value, 0 alive
+slab, two per contract: 464 mutants, 464 killed on three inputs, 0 more on 24 others, 0 read an equal value, 0 alive
