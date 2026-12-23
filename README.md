@@ -48,52 +48,69 @@ Expanded public keys are supplied through calldata. No per-key storage or cache 
 
 [V23 benchmarks](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/742604e45d4e9a39e958f25e248a9d227130c10e/verity/V23.md) · [V22 benchmarks](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/6823afd8ba4dd491bc32a40e3add1b7988ed9784/verity/V22.md) · [Reproduce results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/742604e45d4e9a39e958f25e248a9d227130c10e/bench/mldsa/README.md) · [Lean proofs](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/742604e45d4e9a39e958f25e248a9d227130c10e/formal/README.md)
 
-### Key-specific ML-DSA-44, 65 and 87 (DFX)
+### Key-specific ML-DSA-44, 65 and 87
 
-The experimental [key-specific branch](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/perf/mldsa65-key-specific) compiles each public key into one contract per matrix row. The account registers the key once and passes an empty key argument to `verify`. Calldata falls from 23,812 to 2,596 bytes for ML-DSA-44, from 41,604 to 3,492 for ML-DSA-65 and from 72,484 to 4,804 for ML-DSA-87.
+The experimental [key-specific branch](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/keyspecific2) compiles each public key into contracts. The account registers the key once and passes an empty key argument to `verify`. Calldata falls from 23,812 to 2,596 bytes for ML-DSA-44, from 41,604 to 3,492 for ML-DSA-65 and from 72,484 to 4,804 for ML-DSA-87.
+
+DFX, the first layout, compiles one contract per matrix row. The current layouts run the end of the verification in the frame of the verifier and shorten the key code. On Osaka the SHAKE helper stays a separate account (X2). Under the 65,536-byte code limit of EIP-7954, which the Bogota profile includes, one implementation holds the kernels and the helper (G2). For ML-DSA-65 the key is compiled as slabs that evaluate the six rows together (DFQ65X2, DFQ65G2).
 
 #### Verification gas
 
 Each comparison uses the same 100 signed 32-byte digests per level through a cold ERC-1967 proxy. The generic baseline is V23 for 44 and 87 and V22 for 65. Full transaction costs include intrinsic gas, calldata and the applicable floor. The Hegotá benchmark uses the Bogota rules in Geth `b3564aed` with software SHAKE.
 
-| ML-DSA | Fork | Generic execution | DFX execution | Generic full tx | DFX full tx | Saved per tx |
-|---|---|---:|---:|---:|---:|---:|
-| 44 | Osaka | 475,850 | 439,260 | 805,695 | 499,833 | 305,862 |
-| 65 | Osaka | 583,264 | 517,423 | 1,364,881 | 592,228 | 772,653 |
-| 87 | Osaka | 818,235 | 682,909 | 2,355,696 | 778,696 | 1,577,000 |
-| 44 | Bogota | 477,450 | 442,660 | 1,538,968 | 497,233 | 1,041,735 |
-| 65 | Bogota | 584,864 | 521,123 | 2,677,656 | 589,928 | 2,087,728 |
-| 87 | Bogota | 819,835 | 687,909 | 4,653,976 | 777,696 | 3,876,280 |
+| ML-DSA | Fork | Layout | Generic execution | Key-specific execution | Generic full tx | Key-specific full tx | Saved per tx |
+|:---|:---|:---|---:|---:|---:|---:|---:|
+| 44 | Osaka | DFX44X2 | 475,850 | **433,184** | 805,695 | 493,757 | 311,938 |
+| 65 | Osaka | DFQ65X2 | 583,264 | **502,674** | 1,364,881 | 577,479 | 787,402 |
+| 87 | Osaka | DFX87X2 | 818,235 | **675,545** | 2,355,696 | 771,332 | 1,584,364 |
+| 44 | Bogota | DFX44G2 | 477,450 | **423,193** | 1,538,968 | 477,766 | 1,061,202 |
+| 65 | Bogota | DFQ65G2 | 584,864 | **494,054** | 2,677,656 | 562,859 | 2,114,797 |
+| 87 | Bogota | DFX87G2 | 819,835 | **662,153** | 4,653,976 | 751,940 | 3,902,036 |
 
-#### DFX deployment gas
+Execution gas by layout:
 
-The implementation includes its arithmetic kernels. The first-key total includes the implementation, one SHAKE helper and the key contracts. All three levels can share the same helper. Costs exclude proxy deployment and the key pointer write.
+| ML-DSA | Fork | DFX | X or G | Tail rows (X2, G2) | Slab key (DFQ) |
+|:---|:---|---:|---:|---:|---:|
+| 44 | Osaka | 439,260 | 437,492 | **433,184** |  |
+| 65 | Osaka | 517,423 |  | 511,797 | **502,674** |
+| 87 | Osaka | 682,909 | 681,665 | **675,545** |  |
+| 44 | Bogota | 442,660 | 427,629 | **423,193** |  |
+| 65 | Bogota | 521,123 | 505,567 | 499,026 | **494,054** |
+| 87 | Bogota | 687,909 | 671,477 | **662,153** |  |
 
-| ML-DSA | Fork | Implementation | SHAKE | Per key | First-key total |
-|---|---|---:|---:|---:|---:|
-| 44 | Osaka | 9,533,282 | 3,587,563 | 14,106,374 | 27,227,219 |
-| 65 | Osaka | 10,116,507 | 3,587,563 | 23,642,276 | 37,346,346 |
-| 87 | Osaka | 9,185,274 | 3,587,563 | 37,772,494 | 50,545,331 |
-| 44 | Bogota | 68,873,626 | 26,588,135 | 101,724,364 | 197,186,125 |
-| 65 | Bogota | 73,740,071 | 26,588,135 | 170,675,014 | 271,003,220 |
-| 87 | Bogota | 66,177,838 | 26,588,135 | 272,898,836 | 365,664,809 |
+The generic and DFX figures are Geth measurements. The other layouts are measured with the revm harness of the branch on the same keys and digests, which reproduces the Geth figures of DFX to the unit. They have not been replayed with Geth. The linked runtimes, the slab terminal and the slab arithmetic have no audit and no Lean proof.
+
+#### Deployment gas
+
+The implementation includes its arithmetic kernels. On Osaka the three levels can share one SHAKE helper. In the Bogota profile each implementation embeds its own. The first-key total adds the key contracts. Costs exclude proxy deployment and the key pointer write.
+
+| ML-DSA | Fork | Layout | Implementation | SHAKE | Per key | Key contracts | First-key total |
+|:---|:---|:---|---:|---:|---:|---:|---:|
+| 44 | Osaka | DFX44X2 | 9,539,129 | 3,587,563 | 12,631,504 | 3 | 25,758,196 |
+| 65 | Osaka | DFQ65X2 | 9,966,078 | 3,587,563 | 20,493,389 | 4 | 34,047,030 |
+| 87 | Osaka | DFX87X2 | 9,258,808 | 3,587,563 | 34,888,239 | 7 | 47,734,610 |
+| 44 | Bogota | DFX44G2 | 95,512,981 | embedded | 90,476,158 | 1 | 185,989,139 |
+| 65 | Bogota | DFQ65G2 | 99,265,645 | embedded | 147,250,061 | 2 | 246,515,706 |
+| 87 | Bogota | DFX87G2 | 93,216,016 | embedded | 250,569,990 | 3 | 343,786,006 |
 
 #### Transactions per key to break even
 
-Divide the incremental deployment cost by the saving per standalone transaction and round up. The calculation uses unrounded mean receipts at a constant gas price. When both verifiers are available, only the key installation needs to be recovered. When starting from scratch, each path pays for its own shared contracts. If only the generic verifier is available, the first DFX key bears the full deployment cost.
+Divide the incremental deployment cost by the saving per standalone transaction and round up. The calculation uses unrounded mean receipts at a constant gas price. When both verifiers are available, only the key installation needs to be recovered. When starting from scratch, each path pays for its own shared contracts. If only the generic verifier is available, the first key bears the full deployment cost.
 
-| ML-DSA | Fork | Both deployed | Both start fresh | Only generic deployed |
-|---|---|---:|---:|---:|
-| 44 | Osaka | **47** | 44 | 90 |
-| 65 | Osaka | **31** | 31 | 49 |
-| 87 | Osaka | **24** | 23 | 33 |
-| 44 | Bogota | **98** | 92 | 190 |
-| 65 | Bogota | **82** | 81 | 130 |
-| 87 | Bogota | **71** | 66 | 95 |
+| ML-DSA | Fork | Layout | Both deployed | Both start fresh | Only generic deployed |
+|:---|:---|:---|---:|---:|---:|
+| 44 | Osaka | DFX44X2 | **41** | 38 | 83 |
+| 65 | Osaka | DFQ65X2 | **27** | 26 | 44 |
+| 87 | Osaka | DFX87X2 | **23** | 21 | 31 |
+| 44 | Bogota | DFX44G2 | **86** | 80 | 176 |
+| 65 | Bogota | DFQ65G2 | **70** | 68 | 117 |
+| 87 | Bogota | DFX87G2 | **65** | 60 | 89 |
 
-For ML-DSA-65, KF already stores the key in three data contracts. With shared contracts deployed, DFX recovers its additional per-key cost relative to KF after 860 transactions on Osaka and 6,091 on Bogota.
+With DFX the first column was 47, 31 and 24 on Osaka and 98, 82 and 71 on Bogota.
 
-[44 and 87 implementation and replay](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/5771bf910256a17c9ccef817730cd3cb51b217c4/bench/key-specific/levels/README.md) · [44 and 87 results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/5771bf910256a17c9ccef817730cd3cb51b217c4/bench/key-specific/levels/logs/summary.csv) · [65 implementation and replay](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/5771bf910256a17c9ccef817730cd3cb51b217c4/bench/key-specific/README.md) · [65 break-even calculations](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/5771bf910256a17c9ccef817730cd3cb51b217c4/bench/key-specific/fast/logs/crossover.txt)
+For ML-DSA-65, KF already stores the key in three data contracts. With shared contracts deployed, the slab key recovers its additional per-key cost relative to KF after 311 transactions on Osaka and 1,538 on Bogota, where DFX took 860 and 6,091.
+
+[Tail layouts](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/7828ab61577544c7035af81d02d7b9107c62ce45/bench/key-specific/tail/README.md) · [tail results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/7828ab61577544c7035af81d02d7b9107c62ce45/bench/key-specific/tail/logs/summary.csv) · [65 slab key](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/7828ab61577544c7035af81d02d7b9107c62ce45/bench/key-specific/slab/README.md) · [slab results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/7828ab61577544c7035af81d02d7b9107c62ce45/bench/key-specific/slab/logs/summary.csv) · [X and G layouts](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/7828ab61577544c7035af81d02d7b9107c62ce45/bench/key-specific/glam/README.md) · [44 and 87 implementation and replay](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/7828ab61577544c7035af81d02d7b9107c62ce45/bench/key-specific/levels/README.md) · [65 implementation and replay](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/7828ab61577544c7035af81d02d7b9107c62ce45/bench/key-specific/README.md) · [65 DFX break-even calculations](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/7828ab61577544c7035af81d02d7b9107c62ce45/bench/key-specific/fast/logs/crossover.txt)
 
 ## EXAMPLE 
 An example of key generation, signature and verification in python is provided in the directory `pythonref/`.
