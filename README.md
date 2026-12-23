@@ -48,6 +48,27 @@ Expanded public keys are supplied through calldata. No per-key storage or cache 
 
 [V23 benchmarks](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/742604e45d4e9a39e958f25e248a9d227130c10e/verity/V23.md) · [V22 benchmarks](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/6823afd8ba4dd491bc32a40e3add1b7988ed9784/verity/V22.md) · [Reproduce results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/742604e45d4e9a39e958f25e248a9d227130c10e/bench/mldsa/README.md) · [Lean proofs](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/742604e45d4e9a39e958f25e248a9d227130c10e/formal/README.md)
 
+### Whole transactions with a wire key (V25)
+
+V25 of the mldsa-verity branch adds a stateless front end, [`ZKNOX_mldsa_wire`](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/62886bc9dfc7dea9e0ae3a87039dd2f006a1f291/src/ZKNOX_mldsa_wire.sol), in front of the three verifiers, which keep their bytecode. It takes the key in a wire format, rebuilds the expanded key in memory and returns keccak256 of that key with the verdict. The commitment an account holds on its expanded key stays valid and nothing is stored per key. The wire key carries 23-bit fields and the 10-bit `t1` of the FIPS 204 key. It leaves SHAKE128 blocks of the matrix to the chain for as long as the calldata floor pays for their execution.
+
+| ML-DSA | Fork | Transport | Expanded key | Wire key | Change |
+|:---|:---|:---|---:|---:|---:|
+| 44 | Osaka | expanded key | 805,695 | 805,695 | |
+| 65 | Osaka | `t23b0` | 1,364,881 | **1,215,374** | -11.0 % |
+| 87 | Osaka | `t10b0` | 2,355,696 | **2,028,258** | -13.9 % |
+| 44 | Bogota | `t10b4` | 1,538,968 | **990,417** | -35.6 % |
+| 65 | Bogota | `t10b15` | 2,677,656 | **1,627,032** | -39.2 % |
+| 87 | Bogota | `t10b36` | 4,653,976 | **2,761,624** | -40.7 % |
+
+Mean gas of a standalone transaction through a cold ERC-1967 proxy, on the same 100 signed digests per level. `t10b15` carries the 10-bit `t1` and leaves 15 SHAKE128 blocks of the matrix to the chain. `t23b0` carries the transformed `t1` and the whole matrix in 23-bit fields. Called without a proxy, the front end reaches 982,073, 1,617,237 and 2,751,384 gas on Bogota. The transport is chosen per transaction and does not change the key hash.
+
+The figures come from the revm harness of the branch. The Bogota rows use the Amsterdam gas schedule, which Bogota inherits. For the expanded key the harness gives the receipts and the execution gas of the Geth runs of this page. The wire-key rows have not been replayed with Geth. The front end has no audit and no Lean proof.
+
+The key-specific comparison below takes the expanded key as its generic baseline. Against the wire key its saving per transaction is lower by 548,551, 1,050,624 and 1,892,352 gas on Bogota, and by 149,508 and 327,438 gas for ML-DSA-65 and ML-DSA-87 on Osaka.
+
+[V25 report](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/62886bc9dfc7dea9e0ae3a87039dd2f006a1f291/verity/V25.md) · [Reproduce results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/62886bc9dfc7dea9e0ae3a87039dd2f006a1f291/bench/mldsa/tx/README.md) · [Decision record](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/62886bc9dfc7dea9e0ae3a87039dd2f006a1f291/DECISIONS.md)
+
 ### Key-specific ML-DSA-44, 65 and 87
 
 The experimental [key-specific branch](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/keyspecific2) compiles each public key into contracts. The account registers the key once and passes an empty key argument to `verify`. Calldata falls from 23,812 to 2,596 bytes for ML-DSA-44, from 41,604 to 3,492 for ML-DSA-65 and from 72,484 to 4,804 for ML-DSA-87.
