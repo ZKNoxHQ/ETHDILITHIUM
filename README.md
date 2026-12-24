@@ -56,21 +56,21 @@ This branch adds four sets of layouts on top of DFX. The ABI is unchanged.
 
 * [glam](bench/key-specific/glam/README.md). X links the 44 and 87 engine into the Osaka implementation. G targets the 65,536-byte code limit of EIP-7954, which the Bogota profile includes: one implementation holds the host, the kernels and the SHAKE helper, and the row programs are packed several per contract.
 * [tail](bench/key-specific/tail/README.md). X2 and G2 run the code after the challenge transform in the host frame, with the inverse inline. The G terminal works in place, SHAKE256 inputs carry a marker word, the row constants are shorter and, on Osaka, the last row is cut in fragments behind the other rows.
-* [slab](bench/key-specific/slab/README.md). The key is compiled as slabs inside the tail layouts (DFQ44X2, DFQ65X2, DFQ87X2 and DFQ44G2, DFQ65G2, DFQ87G2). A key contract evaluates consecutive quartets of coefficients for all the rows together and loads its inputs once: three, four and six key contracts on Osaka, one, two and three in the Bogota profile, 11 to 15 percent less key code than the tail rows. The terminal and the row arithmetic differ from DFX: the residues come out of MULMODs by q·2^h and are placed by overlapping stores.
+* [slab](bench/key-specific/slab/README.md). The key is compiled as slabs inside the tail layouts (DFQ44X2, DFQ65X2, DFQ87X2 and DFQ44G2, DFQ65G2, DFQ87G2). A key contract evaluates consecutive quartets of coefficients for all the rows together and loads its inputs once: three, four and six key contracts on Osaka, one, two and three in the Bogota profile, 11 to 15 percent less key code than the tail rows. The terminal and the row arithmetic differ from DFX: the residues come out of MULMODs by q·2^h and are placed by overlapping stores. For 44 the last stage of the inverse, UseHint and the packing of w1, is generated on 32 coefficients at a time.
 * [deep](bench/key-specific/deep/README.md). G3, for the Bogota profile: the G2 layouts with a forward kernel that keeps 116 words per response on the stack instead of memory, read with the DUPN, SWAPN and EXCHANGE of EIP-8024. 3,224 to 5,504 gas less per verification, same key contracts as G2. Osaka is unchanged.
 
 X keeps the DFX rows. The tail and slab layouts need the key compiled again. G3 reads the keys of G2.
 
-The tables compare 100 signed 32-byte digests per level through a cold ERC-1967 proxy. Generic verification uses V23 for 44 and 87 and V22 for 65. Transaction gas includes intrinsic costs, calldata and the applicable floor. The Hegotá benchmark uses the Bogota profile in Geth `b3564aed` with software SHAKE. The generic and DFX figures are Geth measurements. X, G, tail, slab and G3 figures come from the revm harness of `bench/key-specific/glam` on the same keys and digests, which reproduces the Geth figures of DFX to the unit. They have not been replayed with Geth. The linked runtimes, the slab terminals, the slab arithmetic and the translated forward kernels of G3 have no audit and no Lean proof.
+The tables compare 100 signed 32-byte digests per level through a cold ERC-1967 proxy. Generic verification uses V23 for 44 and 87 and V22 for 65. Transaction gas includes intrinsic costs, calldata and the applicable floor. The Hegotá benchmark uses the Bogota profile in Geth `b3564aed` with software SHAKE. The generic and DFX figures are Geth measurements. X, G, tail, slab and G3 figures come from the revm harness of `bench/key-specific/glam` on the same keys and digests, which reproduces the Geth figures of DFX to the unit. They have not been replayed with Geth. The linked runtimes, the slab terminals, the slab arithmetic, the UseHint and packing stage of the 44 slab layouts and the translated forward kernels of G3 have no audit and no Lean proof.
 
 Best layout per level and fork. The Bogota rows are the G3 layouts, which need EIP-8024; without it the best layouts are DFQ44G2, DFQ65G2 and DFQ87G2 of the next table:
 
 | Level | Fork | Layout | Generic execution | Key-specific execution | Generic tx | Key-specific tx | Gas saved per tx |
 |:---|:---|:---|---:|---:|---:|---:|---:|
-| 44 | Osaka | DFQ44X2 | 475,850 | **424,286** | 805,695 | 484,859 | 320,836 |
+| 44 | Osaka | DFQ44X2 | 475,850 | **420,202** | 805,695 | 480,775 | 324,920 |
 | 65 | Osaka | DFQ65X2 | 583,264 | **491,426** | 1,364,881 | 566,231 | 798,650 |
 | 87 | Osaka | DFQ87X2 | 818,235 | **651,511** | 2,355,696 | 747,298 | 1,608,398 |
-| 44 | Bogota | DFQ44G3 | 477,450 | **412,048** | 1,538,968 | 466,621 | 1,072,347 |
+| 44 | Bogota | DFQ44G3 | 477,450 | **407,964** | 1,538,968 | 462,537 | 1,076,431 |
 | 65 | Bogota | DFQ65G3 | 584,864 | **478,832** | 2,677,656 | 547,637 | 2,130,019 |
 | 87 | Bogota | DFQ87G3 | 819,835 | **634,904** | 4,653,976 | 724,691 | 3,929,285 |
 
@@ -78,10 +78,10 @@ Execution gas per verification by layout. The G3 column is the slab key with the
 
 | Level | Fork | DFX | X or G | Tail rows (X2, G2) | Slab key (DFQ) | Slab key, G3 (EIP-8024) |
 |:---|:---|---:|---:|---:|---:|---:|
-| 44 | Osaka | 439,260 | 437,492 | 433,184 | **424,286** |  |
+| 44 | Osaka | 439,260 | 437,492 | 433,184 | **420,202** |  |
 | 65 | Osaka | 517,423 |  | 511,797 | **491,426** |  |
 | 87 | Osaka | 682,909 | 681,665 | 675,545 | **651,511** |  |
-| 44 | Bogota | 442,660 | 427,629 | 423,193 | 415,272 | **412,048** |
+| 44 | Bogota | 442,660 | 427,629 | 423,193 | 411,188 | **407,964** |
 | 65 | Bogota | 521,123 | 505,567 | 499,026 | 482,816 | **478,832** |
 | 87 | Bogota | 687,909 | 671,477 | 662,153 | 640,408 | **634,904** |
 
@@ -89,10 +89,10 @@ Key installation and break-even of the best layouts:
 
 | Level | Fork | Layout | Contracts per key | Gas per key | Gas including shared deployment | Break-even with shared contracts in place |
 |:---|:---|:---|---:|---:|---:|---:|
-| 44 | Osaka | DFQ44X2 | 3 | 11,258,331 | 24,123,453 | **36 tx** |
+| 44 | Osaka | DFQ44X2 | 3 | 11,258,331 | 24,123,453 | **35 tx** |
 | 65 | Osaka | DFQ65X2 | 4 | 19,023,757 | 32,509,217 | **24 tx** |
 | 87 | Osaka | DFQ87X2 | 6 | 29,640,323 | 42,241,575 | **19 tx** |
-| 44 | Bogota | DFQ44G3 | 1 | 80,280,898 | 174,806,545 | **75 tx** |
+| 44 | Bogota | DFQ44G3 | 1 | 80,280,898 | 174,819,835 | **75 tx** |
 | 65 | Bogota | DFQ65G3 | 2 | 136,420,454 | 235,661,147 | **65 tx** |
 | 87 | Bogota | DFQ87G3 | 3 | 212,354,757 | 305,066,829 | **55 tx** |
 

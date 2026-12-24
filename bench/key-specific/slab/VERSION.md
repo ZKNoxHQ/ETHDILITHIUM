@@ -1,5 +1,31 @@
 # slab changelog
 
+## 1.5.0 (2026-12-24)
+
+UseHint and the w1 packing of ML-DSA-44 on 32 coefficients at a time, in the three slab layouts of 44. 65 and 87 do not change: same artifacts, same logs. The key contracts, the terminals and the slab templates of the three levels do not change either.
+
+Added
+
+* `pack44.py`: generator of the last stage of the 44 inverse. A word takes the 32 quotients of eight words, the 256 hint bits are permuted once per row by six delta swaps, the value 88 is folded on 32 coefficients, and the six bytes of two words come from two masked products. 4,192 gas per row by opcode count against 5,213 for the committed stage, which works on eight coefficients at a time. 2,224 bytes against 2,214.
+* `check_pack44.py`, `logs/check_pack44.txt`: the generated stage, the committed stage and the integer model of the generator against UseHint and the w1 packing of FIPS 204 on 9,696 rows; the committed transform with the new stage against the committed inverse on 250 rows; what the stage reads, writes and leaves on the stack; every single change of the stage, 7,398 mutants.
+
+Changed
+
+* `DFQ44X2`, `DFQ44G2` and `DFQ44G3` are rebuilt with the new stage. Execution per verification, mean of 100 keys: 420,202.04 gas on Osaka (424,286.04 in 1.4.0), 411,188.04 in the Bogota profile (415,272.04) and 407,964.04 with G3 (412,048.04). That is 4,084.00 gas less in each, 1,021 per row. Against the tail rows: 12,982.00 gas less on Osaka and 12,005.00 in the Bogota profile. Break-even against the generic verifier: 35 transactions on Osaka (36) and 75 in the Bogota profile (76).
+* Runtimes: `DFQ44X2` 24,155 bytes with 421 to spare, `DFQ44G2` 60,529 with 5,007. The creation of `DFQ44G2` takes 13,300 gas more. The creation of `DFQ44X2` takes the same 9,277,559 gas: ten more bytes of code deposit are 2,000 gas, and the new creation code has 180 more zero bytes and 170 fewer other bytes, which is 2,000 gas less calldata.
+* `check4487.py`: the inverse check of 44 runs the inline inverse that the layout selects. Same output.
+* tail: `inverse_inline`, `return_in_memory` and `inverse_depth` take `pack`, and `layout(44, fork, 'slabs')` sets it. See [tail/VERSION.md](../tail/VERSION.md).
+
+Unchanged
+
+* `gen.py`, `gen4487.py`, the slab templates, the terminals and their seeds, `key.mjs`, `keyg.mjs` and `key4487.mjs`: a key installed for 1.4.0 is read as it is. The 65 and 87 artifacts, their logs and their measurements. The six tail artifacts, `DFX44G3` and `DFX87G3`.
+
+Fixed during development
+
+* The first stage subtracted 88 in its fold. The mutation survey found a change that returned the reference bytes: with 87 the field keeps 1, and the packing does not read the low bit of a field. The fold now XORs 88, one instruction less per octet, and the survey accepts 89 in a fold under that rule, stated in the script.
+* The first survey drew its mutants at random and left three set bits of masks unexplained. It now applies every single change, and a set bit may return the reference bytes only under a rule of its constant.
+* The fourth pair of an octet first took two shifts and a selection by mask, 33 gas. A shift, a mask and a product by 2^16 + 1 take 20.
+
 ## 1.4.0 (2026-12-23)
 
 The slab key for ML-DSA-44 and ML-DSA-87, with the MULMOD terminal and the MULMOD outputs of 1.3.0. 65 does not change: same artifacts, same logs.

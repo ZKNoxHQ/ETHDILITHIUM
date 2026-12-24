@@ -278,7 +278,8 @@ def check_bounds(level):
 def check_inverse(level, rng, count):
     """The inline inverse of tail/ with its 64 loads at the addresses of row 0
     in the slab area, against the committed inverse of the level. The work
-    area holds random bytes where the committed kernel has the row."""
+    area holds random bytes where the committed kernel has the row. For 44
+    the inline inverse ends with the stage of slab/pack44.py."""
     sys.path.insert(0, str(ROOT / "tail"))
     from kernels import inverse_inline, committed_inverse, return_in_memory, W1, RETURN_SLOT  # noqa: E402
     from layout import layout  # noqa: E402
@@ -288,11 +289,12 @@ def check_inverse(level, rng, count):
         l = layout(level, fork, "slabs")
         rows = [l["ZS"] + at for at in l["slabs"]["row0"]]
         assert len(set(rows)) == 64 and min(rows) >= 2104 + 32
-        inv = inverse_inline(level, lambda n: rows[n])
+        pack = l.get("pack", False)
+        inv = inverse_inline(level, lambda n: rows[n], pack)
         # CALLDATACOPY(0, 0, CALLDATASIZE); return address on the stack or in
         # its memory word; kernel; JUMPDEST; RETURN(0, size)
         head = bytes.fromhex("365f5f37")
-        store = b"\x61" + RETURN_SLOT.to_bytes(2, "big") + b"\x52" if return_in_memory(level) else b""
+        store = b"\x61" + RETURN_SLOT.to_bytes(2, "big") + b"\x52" if return_in_memory(level, pack) else b""
         ret = len(head) + 3 + len(store) + len(inv)
         new = runner(head + b"\x61" + ret.to_bytes(2, "big") + store + inv + bytes([0x5B, 0x60, size, 0x5F, 0xF3]))
         top = max(rows) + 32

@@ -214,7 +214,8 @@ def layout(level, fork, key='rows', gen=2):
         shape = slab_shape(level, fork)
         per, fragments, contracts = 0, [], shape['contracts']
         # The terminal is a call that returns the Z words over its input.
-        c.update(term_inline=False, term=shape['term'], slabs=shape)
+        # 44: UseHint and the w1 packing of slab/pack44.py end the inverse.
+        c.update(term_inline=False, term=shape['term'], slabs=shape, pack=level == 44)
     assert all(0 < host < contracts for host, _, _ in fragments)
     a = dict(level=level, fork=fork, key=key, gen=gen, per=per, contracts=contracts, fragments=fragments)
     names = ['A_TERM', 'A_HELPER', 'CT0', 'CT1', 'RET_OK', 'RET_FAIL', 'A_ROOT']

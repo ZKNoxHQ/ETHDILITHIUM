@@ -135,3 +135,15 @@ Decision. The six contracts return their rows the same distance apart, 384 bytes
 Consequences. 268 bytes less: 24,464 bytes, 112 to spare. About 65 gas more per row than the inline copies, 455 per verification, by opcode count; the inline version does not fit and was not measured. The two short contracts return 224 bytes more, which costs 14 words of host memory. The other layouts keep their inline copies and the natural distance of 32 bytes per quartet and 32 more.
 
 Alternatives. Five rows by the subroutine and two inline: 14 bytes to spare for 130 gas. Shortening the host by 156 bytes: not found.
+
+## ADR-KSQ-013: UseHint and the w1 packing of 44 on 32 coefficients at a time
+
+Status: proposed (2026-12-24).
+
+Context. With the slab key of 1.4.0 the four inverses of 44 take 55,012 of 423,798 gas, 13,753 per row against 10,195 for 65. The six inverse layers cost about the same in the three levels, 8,540 to 8,670 gas. The difference is the last stage, 5,213 gas per row by opcode count for 44 against 1,664 for 65. In 65 the quotient is the top five bits of a lane, a load at an odd address puts it at its byte and a nibble needs no reduction. In 44 the quotient is floor(88 f / 2^32), w1 is reduced modulo 44 and its six bits do not fall on byte boundaries. The committed stage of 44 handles two words at a time.
+
+Decision. Generate the stage on eight words at a time (`pack44.py`) and link it behind the committed transform in the slab layouts of 44. The product by 88 stays per word, since it needs the four fractions of a word alone in their lanes. What follows runs on one word that holds 32 quotients: the hints, permuted once per row, the fold of 88 and the packing. The pack keeps the pair of words as its unit.
+
+Consequences. 1,021 gas less per row and 4,084.00 per verification: 420,202.04 gas on Osaka, 411,188.04 in the Bogota profile, 407,964.04 with G3. Ten more bytes of runtime. In the slab layouts of 44 the last stage no longer comes from the Verity matrix tail. `check_pack44.py` compares it with the committed stage and with FIPS 204, and nothing about it is proven. The tail rows of 44 keep the committed stage, so the two families of 44 no longer share their whole inverse. Keys do not change.
+
+Alternatives. One product per pair: in the byte order of w1 the fields of two lanes move by two distances, and their copies fall on each other. Units of 96 bits: the copies of the neighbouring lanes, 52 or 70 bits away, fall inside the unit. The product by 88 on fractions gathered first: a product takes 39 bits and a lane has 64. The same stage for the tail rows of 44: possible and not built. A generated stage for 65 and 87: theirs is one load and one mask per word, and the packing is one product per 16 coefficients.

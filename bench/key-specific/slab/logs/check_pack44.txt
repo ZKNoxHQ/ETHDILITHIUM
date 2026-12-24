@@ -1,0 +1,7 @@
+stage: 528 rows with one quotient everywhere, 7168 with one coefficient apart, 2000 random: the committed stage, the generated stage and its integer model return the bytes of FIPS 204
+stage gas, same harness: committed 5625, generated 4604, 1021 less per row
+inverse: 250 rows, the committed transform with the generated stage returns the w1 bytes of the committed inverse, in calldata form, inline, and inline with its 64 loads where the slabs of both forks return row 0
+memory: both stages read the 64 words four bytes early and the mask, and write [0, 218); stack left 9 and 16 words, highest 20 and 20 above the caller
+mutants: 1846 changes of an instruction (DUP depth, SWAP, opcode, one-byte operand, address): 1838 return other bytes on 40 inputs, 8 put 89 in place of 88 in a fold, which leaves a low bit that is not read
+mutants: 1026 cleared bits of the constants all return other bytes
+mutants: 4526 bits set in the constants, 858 return the same bytes, each of them by the rule of its constant: Kb 50, m16 124, m32 75, ma 83, mb 86, p0 88, p16 104, p24 112, p8 96, spread 40

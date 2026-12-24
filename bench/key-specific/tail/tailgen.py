@@ -20,7 +20,7 @@ Every kernel call checks success and the returned size; a failure reverts
 with HelperCallFailed, as the committed hosts do.
 """
 from asm import Asm, H
-from kernels import inverse_inline, return_in_memory, terminal_inline, inverse_depth, LEFT, SHAKE
+from kernels import inverse_inline, return_in_memory, terminal_inline, inverse_depth, left, SHAKE
 from asm import trace
 from layout import RETURN_SLOT
 
@@ -55,8 +55,9 @@ def tail(l, terminal=None):
             staticcall(a, l['A_TERM'], zs + arg, arg_size, zs + ret, ret_size)
     # Stack bound: Solidity frame (64 at most), the terminal's dead words,
     # the words each inverse leaves, the working stack of the last inverse.
-    assert 64 + depth + LEFT[level] * l['K'] + inverse_depth(level) + 8 < 1024
-    in_memory = return_in_memory(level)
+    pack = l.get('pack', False)
+    assert 64 + depth + left(level, pack) * l['K'] + inverse_depth(level, pack) + 8 < 1024
+    in_memory = return_in_memory(level, pack)
     s = l.get('slabs')
     if s:
         # Slabs: every contract is called once, for the Z words of its
@@ -116,5 +117,5 @@ def tail(l, terminal=None):
             a.push(size).op(DUP2).push(zs + at).op(ADD).push(zs + at).op(MCOPY)
         a.op(POP, JUMP)
     a.label('inverse')
-    a.raw(inverse_inline(level, s and (lambda n: zs + s['row0'][n])))
+    a.raw(inverse_inline(level, s and (lambda n: zs + s['row0'][n]), pack))
     return a

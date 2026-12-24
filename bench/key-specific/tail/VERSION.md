@@ -1,5 +1,20 @@
 # tail changelog
 
+## 1.4.0 (2026-12-24)
+
+Added
+
+* `kernels.inverse_inline(level, rows, pack)`: with `pack`, for ML-DSA-44, the inline inverse ends with the UseHint and packing stage of [slab/pack44.py](../slab/pack44.py) in place of the committed one. The six layers before it are the same bytes. `left(level, pack)` gives the words that the inverse leaves on the stack, 16 with that stage, and `return_in_memory` and `inverse_depth` take the same argument.
+* `layout(44, fork, 'slabs')` sets `pack`. `tailgen.py` passes it to the stack bound, to the place of the return address and to the inverse.
+
+Changed
+
+* `DFQ44X2`, `DFQ44G2` and `DFQ44G3` are rebuilt ([slab](../slab/README.md) 1.5.0): 420,202.04, 411,188.04 and 407,964.04 gas, 4,084.00 less each.
+
+Unchanged
+
+* The six tail artifacts, the 65 and 87 slab artifacts, `DFX44G3` and `DFX87G3`, byte for byte (`sha256sum -c tail/checksums slab/checksums deep/checksums`). `check_inverse.py` compares the inline inverse without `pack` with the committed inverse of each level, as before.
+
 ## 1.3.0 (2026-12-23)
 
 Added

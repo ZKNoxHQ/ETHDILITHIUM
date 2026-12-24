@@ -7,7 +7,9 @@ levels/ with every CALLDATALOAD turned back into the MLOAD of the Verity
 matrix tail it comes from: the 64 row words are read at [24, 2072) and the
 hint mask at 2072, where the host puts the row output and the mask. The
 closing RETURN is replaced by a jump to the return address that the caller
-left under the seven register slots.
+left under the seven register slots. With pack=True (ML-DSA-44, slab
+layouts) the UseHint and packing stage is the one of slab/pack44.py, which
+works on 32 coefficients at a time; the transform before it is unchanged.
 
 terminal_relocate(code, level, fork, zs): the terminal of fusion/ (65) or
 levels/ (44) with its addresses moved. Instructions are unchanged.
@@ -39,6 +41,24 @@ LEFT = {65: 7, 44: 9, 87: 35}
 RETURN_SLOT = 2104
 
 
+def left(level, pack=False):
+    """Words the inverse leaves on the stack."""
+    if pack:
+        return _pack44().LEFT
+    return LEFT[level]
+
+
+def _pack44():
+    """slab/pack44.py: the UseHint and packing stage of the 44 slab layouts."""
+    import importlib.util
+    name = 'slab_pack44'
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, ROOT / 'slab/pack44.py')
+        sys.modules[name] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sys.modules[name])
+    return sys.modules[name]
+
+
 def committed_inverse(level):
     """The calldata inverse of DFX65 (fast/inverse.hex) or of the 44/87 engine."""
     if level == 65:
@@ -49,10 +69,12 @@ def committed_inverse(level):
     return engine[at:]
 
 
-def inverse_inline(level, rows=None):
+def inverse_inline(level, rows=None, pack=False):
     """rows(n): where the caller leaves row word n when the row does not sit
-    in the work area (65 slabs). Those 64 loads move, nothing else does."""
-    code = bytearray(committed_inverse(level))
+    in the work area (slabs). Those 64 loads move, nothing else does.
+    pack: the committed transform followed by the stage of slab/pack44.py."""
+    assert not pack or level == 44
+    code = bytearray(_pack44().kernel() if pack else committed_inverse(level))
     assert code[:7] == b'\x5f' * 7 and straight(code)
     size = W1[level]
     # PUSH1 size PUSH0 RETURN
@@ -82,7 +104,7 @@ def inverse_inline(level, rows=None):
     events, height, low, high = trace(body)
     # Nothing below the seven register slots is read, and every memory
     # access is a constant inside the work area or one of the moved loads.
-    assert low == 0 and height == LEFT[level], (height, low)
+    assert low == 0 and height == left(level, pack), (height, low)
     assert sum(op == 0x51 and args[0] in moved for pc, op, args in events) == len(moved)
     for pc, op, args in events:
         assert op in (0x51, 0x52), hex(op)
@@ -96,8 +118,8 @@ def inverse_inline(level, rows=None):
     return body + b'\x61' + RETURN_SLOT.to_bytes(2, 'big') + bytes([0x51, 0x56])
 
 
-def return_in_memory(level):
-    return LEFT[level] > 16
+def return_in_memory(level, pack=False):
+    return left(level, pack) > 16
 
 
 SHAKE = 0xFACE6504  # route marker of a SHAKE256 input, which starts at calldata offset 32
@@ -132,9 +154,9 @@ def shake_marker():
     return code, rels, code[:end], labels['RAW']
 
 
-def inverse_depth(level):
+def inverse_depth(level, pack=False):
     """Highest stack of the inverse above its return address."""
-    return trace(inverse_inline(level)[:-2 if LEFT[level] <= 16 else -5])[3]
+    return trace(inverse_inline(level, pack=pack)[:-2 if left(level, pack) <= 16 else -5])[3]
 
 
 def terminal_relocate(code, level, fork, zs=0):

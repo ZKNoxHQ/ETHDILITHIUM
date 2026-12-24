@@ -10,7 +10,7 @@ Experimental layouts that continue [glam](../glam/README.md). The public ABI, th
 
 Six implementations: `DFX65X2`, `DFX44X2`, `DFX87X2` for Osaka (24,576-byte code) and `DFX65G2`, `DFX44G2`, `DFX87G2` for the 65,536-byte limit of EIP-7954 in the Bogota profile. Keys are compiled by [key.mjs](key.mjs). The row programs differ from those of DFX, X and G, so a key installed for one of those layouts has to be compiled again.
 
-[slab](../slab/README.md) builds six more implementations from the same modules, `DFQ65X2`, `DFQ44X2`, `DFQ87X2` and `DFQ65G2`, `DFQ44G2`, `DFQ87G2`: these layouts with the key compiled as slabs, which evaluate all the rows together, 7,921 to 24,034 gas below the rows of this directory.
+[slab](../slab/README.md) builds six more implementations from the same modules, `DFQ65X2`, `DFQ44X2`, `DFQ87X2` and `DFQ65G2`, `DFQ44G2`, `DFQ87G2`: these layouts with the key compiled as slabs, which evaluate all the rows together, 12,005 to 24,034 gas below the rows of this directory.
 
 In the Bogota profile, [deep](../deep/README.md) builds the G3 layouts from the same modules (`gen=3`), DFQ65G3, DFQ44G3, DFQ87G3, DFX44G3 and DFX87G3: the G2 layouts with a forward kernel that keeps its temporaries on the stack through EIP-8024, 3,224 to 5,504 gas less per verification with the same key contracts.
 
@@ -115,7 +115,7 @@ On Osaka the SHAKE256 helper stays a separate account, as does the terminal. The
 
 A kernel call that fails or returns another size reverts with `HelperCallFailed`, as in the committed hosts.
 
-The inverse ([kernels.py](kernels.py): `inverse_inline`) is the committed inverse with every CALLDATALOAD turned back into the MLOAD of the Verity matrix tail it comes from, and its RETURN replaced by a jump to the return address. For 87 the inverse leaves 35 words on the stack, out of SWAP reach, and the return address sits in memory. The builder checks that the kernel is straight-line, that its 65 loads are the 64 row words and the hint mask, that it never reads below its own stack and that every memory access is a constant inside [0, 2104).
+The inverse ([kernels.py](kernels.py): `inverse_inline`) is the committed inverse with every CALLDATALOAD turned back into the MLOAD of the Verity matrix tail it comes from, and its RETURN replaced by a jump to the return address. For 87 the inverse leaves 35 words on the stack, out of SWAP reach, and the return address sits in memory. With `pack`, which the slab layouts of 44 set, the last stage is the one of [slab/pack44.py](../slab/pack44.py) and the inverse leaves 16 words, within SWAP16. The builder checks that the kernel is straight-line, that its 65 loads are the 64 row words and the hint mask, that it never reads below its own stack and that every memory access is a constant inside [0, 2104).
 
 Memory map ([layout.py](layout.py)), the same for both overloads:
 
@@ -175,7 +175,7 @@ One cold account less (2,600) for two, one or four extra calls: 2,043, 2,257 and
 `layout(level, fork, 'slabs')` replaces the row programs by the key contracts of [slab](../slab/README.md): `DFQ65X2`, `DFQ44X2`, `DFQ87X2` and `DFQ65G2`, `DFQ44G2`, `DFQ87G2`, built by `build.py` next to the six layouts above. The host, the memory map, the marker word of SHAKE256 and the dispatcher are the same. The terminal is the one of slab and is a call in the six layouts. `slab_shape` describes what the tail does with the key: one call per key contract after the terminal, then for each row the copy of its words over those of row 0, where the inline inverse reads them (`inverse_inline` with `rows`).
 
 * 65: slabs of 16 quartets, each returning its six rows over its own records. 491,426.47 gas on Osaka and 482,816.47 in the Bogota profile, 20,371.00 and 16,210.00 below the rows of this directory.
-* 44: three contracts on Osaka and one in the Bogota profile, each returning its four rows over its own records. 424,286.04 and 415,272.04 gas, 8,898.00 and 7,921.00 below the rows.
+* 44: three contracts on Osaka and one in the Bogota profile, each returning its four rows over its own records. The inline inverse ends with the UseHint and packing stage of slab (`pack`, [slab/pack44.py](../slab/pack44.py)). 420,202.04 and 411,188.04 gas, 12,982.00 and 12,005.00 below the rows.
 * 87: six contracts on Osaka and three in the Bogota profile, called from the last one down. They return more than they read, and `place` puts each output over Z words that have been read. On Osaka the rows are copied by one subroutine, for the code size. 651,511.28 and 640,408.28 gas, 24,034.00 and 21,745.00 below the rows.
 
 Measurements, checks and limits are in [slab](../slab/README.md).

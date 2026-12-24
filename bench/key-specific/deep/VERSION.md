@@ -1,5 +1,15 @@
 # deep changelog
 
+## 1.1.1 (2026-12-24)
+
+Changed
+
+* `DFQ44G3` is rebuilt with the UseHint and packing stage of slab 1.5.0: 407,964.04 gas per verification (412,048.04), 3,224.00 below `DFQ44G2` as before. Runtime 61,082 bytes, 4,454 to spare. Creation 94,538,937 gas.
+
+Unchanged
+
+* The kernels, `forward.json`, the four other artifacts and their logs.
+
 ## 1.1.0 (2026-12-23)
 
 Added
