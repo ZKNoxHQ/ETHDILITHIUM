@@ -1,0 +1,25 @@
+| Layout | Execution | min | max | Receipt | Implementation creation | Key contracts | Per key | Break-even |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| DFQ44G3 | 407,964.04 | 407,457 | 408,479 | 462,537.44 | 94,538,937 | 1 | 80,280,898.40 | 75 tx |
+| DFS44G3 | 363,468.04 | 362,961 | 363,983 | 418,041.44 | 79,104,031 | 1 | 82,340,331.56 | 74 tx |
+| DFS44G3C | 364,140.04 | 363,633 | 364,655 | 418,713.44 | 79,104,031 | 1 | 74,008,630.56 | 67 tx |
+DFS44G3 against DFQ44G3: 44,496.00 gas less per verification, 10.91 %; 2,059,433.16 gas more per key
+DFS44G3C against DFQ44G3: 43,824.00 gas less per verification, 10.74 %; 6,272,267.84 gas less per key
+DFS44G3C against DFS44G3: 672.00 gas more per verification, 8,331,701.00 gas less per key: the inline form pays back after 12,399 verifications of one key
+largest creation of a key contract: DFQ44G3 80,281,652, DFS44G3 82,340,618, DFS44G3C 74,008,917
+calls with gas per layout: DFQ44G3 794, DFS44G3 794, DFS44G3C 794
+
+| Component (key 0) | DFQ44G3 | DFS44G3 | DFS44G3C |
+|---|---:|---:|---:|
+| Proxy | 5,657 | 5,657 | 5,657 |
+| Host frame | 62,302 | 16,406 | 16,406 |
+| Decode (4) | 0 | 19,172 | 19,172 |
+| Forward transforms (5) | 0 | 45,180 | 45,180 |
+| Inverse, hints, w1 (4) | 0 | 43,140 | 43,140 |
+| Hint parser | 1,782 | 1,761 | 1,761 |
+| Responses (calls) | 56,068 | 0 | 0 |
+| Challenge (call) | 11,609 | 0 | 0 |
+| Terminal (call) | 33,051 | 0 | 0 |
+| Key contracts | 49,370 | 44,027 | 44,699 |
+| SHAKE256 | 187,637 | 187,637 | 187,637 |
+| Total | 407,476 | 362,980 | 363,652 |

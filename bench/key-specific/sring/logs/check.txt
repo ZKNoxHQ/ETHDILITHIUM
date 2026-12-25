@@ -1,0 +1,6 @@
+math: forward, inverse and junction of sring/smath.py agree with the NTT of FIPS 204 and the product of polynomials
+keys: sring/key-s.mjs and the model of sring/slab.py give the same contract for 8 keys (53110 bytes)
+forward: 119 response frames (random 6, constant 3, bounds 4, one at a bound 52, one beyond 52, all beyond 2): the 64 elements and the range flag; mutants: 111 of 111 that change an element of S killed, 78 of 89 others killed
+challenge: 36 frames (drawn 12, own index 3, zero 3, previous 3, low 3, mixed 3, refill 5, dense refill 4): the 64 elements of the challenge; mutants: 109 of 109 that change an element of S killed, 38 of 91 others killed
+slab: benchmark key 11, benchmark key 11, key of q - 1 11, key of ends 11 inputs: the junction words of the four rows; mutants: 128 of 128 that change an element of S killed, 64 of 72 others killed
+inverse: 48 rows (boundaries 16, every boundary 4, constant 4, random 24): the 192 bytes of w1Encode(UseHint); mutants: 114 of 114 that change an element of S killed, 79 of 86 others killed
