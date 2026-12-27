@@ -1,0 +1,2212 @@
+{
+  "fork": "Bogota",
+  "level": 44,
+  "deployed": [
+    26756192,
+    26588135,
+    75157856,
+    68873626
+  ],
+  "samples": [
+    {
+      "count": 0,
+      "install": 101724488,
+      "rows": [
+        25369424,
+        25369352,
+        25369352,
+        25616360
+      ],
+      "generic": {
+        "exec": 476967,
+        "intrinsic": 323800,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442177,
+        "intrinsic": 54436,
+        "receipt": 496613,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 1,
+      "install": 101724176,
+      "rows": [
+        25369304,
+        25369400,
+        25369340,
+        25616132
+      ],
+      "generic": {
+        "exec": 477085,
+        "intrinsic": 323848,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442295,
+        "intrinsic": 54532,
+        "receipt": 496827,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 2,
+      "install": 101723780,
+      "rows": [
+        25369112,
+        25369244,
+        25369196,
+        25616228
+      ],
+      "generic": {
+        "exec": 477545,
+        "intrinsic": 324028,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442755,
+        "intrinsic": 54784,
+        "receipt": 497539,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 3,
+      "install": 101724752,
+      "rows": [
+        25369436,
+        25369388,
+        25369484,
+        25616444
+      ],
+      "generic": {
+        "exec": 477606,
+        "intrinsic": 323848,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442816,
+        "intrinsic": 54628,
+        "receipt": 497444,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 4,
+      "install": 101724296,
+      "rows": [
+        25369196,
+        25369136,
+        25369568,
+        25616396
+      ],
+      "generic": {
+        "exec": 477484,
+        "intrinsic": 323992,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442694,
+        "intrinsic": 54688,
+        "receipt": 497382,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 5,
+      "install": 101723912,
+      "rows": [
+        25369520,
+        25369016,
+        25369196,
+        25616180
+      ],
+      "generic": {
+        "exec": 477260,
+        "intrinsic": 323524,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442470,
+        "intrinsic": 54532,
+        "receipt": 497002,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 6,
+      "install": 101724440,
+      "rows": [
+        25369532,
+        25369088,
+        25369496,
+        25616324
+      ],
+      "generic": {
+        "exec": 477480,
+        "intrinsic": 323692,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442690,
+        "intrinsic": 54520,
+        "receipt": 497210,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 7,
+      "install": 101724932,
+      "rows": [
+        25369604,
+        25369412,
+        25369484,
+        25616432
+      ],
+      "generic": {
+        "exec": 477720,
+        "intrinsic": 323824,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442930,
+        "intrinsic": 54508,
+        "receipt": 497438,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 8,
+      "install": 101724956,
+      "rows": [
+        25369508,
+        25369328,
+        25369520,
+        25616600
+      ],
+      "generic": {
+        "exec": 477172,
+        "intrinsic": 323812,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442382,
+        "intrinsic": 54496,
+        "receipt": 496878,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 9,
+      "install": 101723684,
+      "rows": [
+        25368920,
+        25369364,
+        25369196,
+        25616204
+      ],
+      "generic": {
+        "exec": 477880,
+        "intrinsic": 323788,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 443090,
+        "intrinsic": 54604,
+        "receipt": 497694,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 10,
+      "install": 101723900,
+      "rows": [
+        25369160,
+        25369400,
+        25369316,
+        25616024
+      ],
+      "generic": {
+        "exec": 477199,
+        "intrinsic": 323548,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442409,
+        "intrinsic": 54460,
+        "receipt": 496869,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 11,
+      "install": 101725004,
+      "rows": [
+        25369328,
+        25369568,
+        25369364,
+        25616744
+      ],
+      "generic": {
+        "exec": 476948,
+        "intrinsic": 323584,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442158,
+        "intrinsic": 54400,
+        "receipt": 496558,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 12,
+      "install": 101724092,
+      "rows": [
+        25369364,
+        25368956,
+        25369664,
+        25616108
+      ],
+      "generic": {
+        "exec": 477317,
+        "intrinsic": 323932,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442527,
+        "intrinsic": 54556,
+        "receipt": 497083,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 13,
+      "install": 101724596,
+      "rows": [
+        25369508,
+        25369604,
+        25369520,
+        25615964
+      ],
+      "generic": {
+        "exec": 477324,
+        "intrinsic": 324076,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442534,
+        "intrinsic": 54664,
+        "receipt": 497198,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 14,
+      "install": 101724368,
+      "rows": [
+        25369280,
+        25369352,
+        25369412,
+        25616324
+      ],
+      "generic": {
+        "exec": 477370,
+        "intrinsic": 323956,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442580,
+        "intrinsic": 54592,
+        "receipt": 497172,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 15,
+      "install": 101724656,
+      "rows": [
+        25369184,
+        25369352,
+        25369616,
+        25616504
+      ],
+      "generic": {
+        "exec": 477849,
+        "intrinsic": 323824,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 443059,
+        "intrinsic": 54532,
+        "receipt": 497591,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 16,
+      "install": 101723864,
+      "rows": [
+        25369412,
+        25369148,
+        25369028,
+        25616276
+      ],
+      "generic": {
+        "exec": 477241,
+        "intrinsic": 323872,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442451,
+        "intrinsic": 54592,
+        "receipt": 497043,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 17,
+      "install": 101723960,
+      "rows": [
+        25369364,
+        25369520,
+        25368944,
+        25616132
+      ],
+      "generic": {
+        "exec": 477488,
+        "intrinsic": 323644,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442698,
+        "intrinsic": 54520,
+        "receipt": 497218,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 18,
+      "install": 101724656,
+      "rows": [
+        25369412,
+        25369496,
+        25369232,
+        25616516
+      ],
+      "generic": {
+        "exec": 477294,
+        "intrinsic": 323776,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442504,
+        "intrinsic": 54496,
+        "receipt": 497000,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 19,
+      "install": 101724476,
+      "rows": [
+        25369496,
+        25369148,
+        25369544,
+        25616288
+      ],
+      "generic": {
+        "exec": 477408,
+        "intrinsic": 323680,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442618,
+        "intrinsic": 54352,
+        "receipt": 496970,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 20,
+      "install": 101724116,
+      "rows": [
+        25369256,
+        25369172,
+        25369292,
+        25616396
+      ],
+      "generic": {
+        "exec": 477933,
+        "intrinsic": 323764,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 443143,
+        "intrinsic": 54604,
+        "receipt": 497747,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 21,
+      "install": 101724296,
+      "rows": [
+        25369364,
+        25369544,
+        25369316,
+        25616072
+      ],
+      "generic": {
+        "exec": 477515,
+        "intrinsic": 323752,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442725,
+        "intrinsic": 54388,
+        "receipt": 497113,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 22,
+      "install": 101723732,
+      "rows": [
+        25369352,
+        25369040,
+        25369400,
+        25615940
+      ],
+      "generic": {
+        "exec": 477298,
+        "intrinsic": 323884,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442508,
+        "intrinsic": 54568,
+        "receipt": 497076,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 23,
+      "install": 101724476,
+      "rows": [
+        25369556,
+        25369700,
+        25369052,
+        25616168
+      ],
+      "generic": {
+        "exec": 477735,
+        "intrinsic": 324028,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442945,
+        "intrinsic": 54676,
+        "receipt": 497621,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 24,
+      "install": 101723960,
+      "rows": [
+        25369208,
+        25369580,
+        25369064,
+        25616108
+      ],
+      "generic": {
+        "exec": 477549,
+        "intrinsic": 324064,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442759,
+        "intrinsic": 54628,
+        "receipt": 497387,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 25,
+      "install": 101725088,
+      "rows": [
+        25369328,
+        25369400,
+        25369508,
+        25616852
+      ],
+      "generic": {
+        "exec": 477378,
+        "intrinsic": 323944,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442588,
+        "intrinsic": 54484,
+        "receipt": 497072,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 26,
+      "install": 101724464,
+      "rows": [
+        25369304,
+        25369100,
+        25369340,
+        25616720
+      ],
+      "generic": {
+        "exec": 477480,
+        "intrinsic": 324088,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442690,
+        "intrinsic": 54772,
+        "receipt": 497462,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 27,
+      "install": 101724692,
+      "rows": [
+        25369316,
+        25369508,
+        25369256,
+        25616612
+      ],
+      "generic": {
+        "exec": 477507,
+        "intrinsic": 323692,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442717,
+        "intrinsic": 54508,
+        "receipt": 497225,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 28,
+      "install": 101724608,
+      "rows": [
+        25369508,
+        25369256,
+        25369148,
+        25616696
+      ],
+      "generic": {
+        "exec": 477355,
+        "intrinsic": 324028,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442565,
+        "intrinsic": 54640,
+        "receipt": 497205,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 29,
+      "install": 101724152,
+      "rows": [
+        25369196,
+        25369340,
+        25369208,
+        25616408
+      ],
+      "generic": {
+        "exec": 477602,
+        "intrinsic": 323788,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442812,
+        "intrinsic": 54568,
+        "receipt": 497380,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 30,
+      "install": 101724092,
+      "rows": [
+        25369124,
+        25369136,
+        25369448,
+        25616384
+      ],
+      "generic": {
+        "exec": 477773,
+        "intrinsic": 323932,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442983,
+        "intrinsic": 54712,
+        "receipt": 497695,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 31,
+      "install": 101723804,
+      "rows": [
+        25369268,
+        25369100,
+        25369040,
+        25616396
+      ],
+      "generic": {
+        "exec": 477081,
+        "intrinsic": 323800,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442291,
+        "intrinsic": 54520,
+        "receipt": 496811,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 32,
+      "install": 101724764,
+      "rows": [
+        25369472,
+        25369352,
+        25369232,
+        25616708
+      ],
+      "generic": {
+        "exec": 477659,
+        "intrinsic": 323656,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442869,
+        "intrinsic": 54616,
+        "receipt": 497485,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 33,
+      "install": 101725028,
+      "rows": [
+        25369580,
+        25369916,
+        25369400,
+        25616132
+      ],
+      "generic": {
+        "exec": 477549,
+        "intrinsic": 323572,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442759,
+        "intrinsic": 54424,
+        "receipt": 497183,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 34,
+      "install": 101724464,
+      "rows": [
+        25369208,
+        25369676,
+        25369436,
+        25616144
+      ],
+      "generic": {
+        "exec": 477351,
+        "intrinsic": 323824,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442561,
+        "intrinsic": 54628,
+        "receipt": 497189,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 35,
+      "install": 101724644,
+      "rows": [
+        25369556,
+        25369292,
+        25369232,
+        25616564
+      ],
+      "generic": {
+        "exec": 477492,
+        "intrinsic": 323932,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442702,
+        "intrinsic": 54616,
+        "receipt": 497318,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 36,
+      "install": 101724644,
+      "rows": [
+        25369280,
+        25369448,
+        25369580,
+        25616336
+      ],
+      "generic": {
+        "exec": 477640,
+        "intrinsic": 323860,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442850,
+        "intrinsic": 54592,
+        "receipt": 497442,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 37,
+      "install": 101724164,
+      "rows": [
+        25369532,
+        25369112,
+        25369064,
+        25616456
+      ],
+      "generic": {
+        "exec": 477587,
+        "intrinsic": 324076,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442797,
+        "intrinsic": 54676,
+        "receipt": 497473,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 38,
+      "install": 101723888,
+      "rows": [
+        25369112,
+        25369268,
+        25369328,
+        25616180
+      ],
+      "generic": {
+        "exec": 477404,
+        "intrinsic": 323800,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442614,
+        "intrinsic": 54508,
+        "receipt": 497122,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 39,
+      "install": 101724272,
+      "rows": [
+        25369340,
+        25369376,
+        25369412,
+        25616144
+      ],
+      "generic": {
+        "exec": 477842,
+        "intrinsic": 323896,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 443052,
+        "intrinsic": 54556,
+        "receipt": 497608,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 40,
+      "install": 101723672,
+      "rows": [
+        25369256,
+        25368992,
+        25369460,
+        25615964
+      ],
+      "generic": {
+        "exec": 477108,
+        "intrinsic": 323692,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442318,
+        "intrinsic": 54460,
+        "receipt": 496778,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 41,
+      "install": 101724992,
+      "rows": [
+        25369592,
+        25369724,
+        25369172,
+        25616504
+      ],
+      "generic": {
+        "exec": 477218,
+        "intrinsic": 323872,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442428,
+        "intrinsic": 54472,
+        "receipt": 496900,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 42,
+      "install": 101724488,
+      "rows": [
+        25369676,
+        25369088,
+        25369268,
+        25616456
+      ],
+      "generic": {
+        "exec": 477469,
+        "intrinsic": 324136,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442679,
+        "intrinsic": 54748,
+        "receipt": 497427,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 43,
+      "install": 101724368,
+      "rows": [
+        25369784,
+        25368896,
+        25369376,
+        25616312
+      ],
+      "generic": {
+        "exec": 477731,
+        "intrinsic": 323704,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442941,
+        "intrinsic": 54652,
+        "receipt": 497593,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 44,
+      "install": 101724800,
+      "rows": [
+        25369496,
+        25369412,
+        25369568,
+        25616324
+      ],
+      "generic": {
+        "exec": 477545,
+        "intrinsic": 323932,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442755,
+        "intrinsic": 54640,
+        "receipt": 497395,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 45,
+      "install": 101724464,
+      "rows": [
+        25369196,
+        25369676,
+        25369448,
+        25616144
+      ],
+      "generic": {
+        "exec": 477423,
+        "intrinsic": 323812,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442633,
+        "intrinsic": 54652,
+        "receipt": 497285,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 46,
+      "install": 101724500,
+      "rows": [
+        25369256,
+        25369472,
+        25368944,
+        25616828
+      ],
+      "generic": {
+        "exec": 477697,
+        "intrinsic": 323776,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442907,
+        "intrinsic": 54544,
+        "receipt": 497451,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 47,
+      "install": 101724332,
+      "rows": [
+        25369316,
+        25369508,
+        25369112,
+        25616396
+      ],
+      "generic": {
+        "exec": 477769,
+        "intrinsic": 323884,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442979,
+        "intrinsic": 54592,
+        "receipt": 497571,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 48,
+      "install": 101723960,
+      "rows": [
+        25369448,
+        25369040,
+        25369520,
+        25615952
+      ],
+      "generic": {
+        "exec": 477450,
+        "intrinsic": 324004,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442660,
+        "intrinsic": 54640,
+        "receipt": 497300,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 49,
+      "install": 101724800,
+      "rows": [
+        25369724,
+        25369352,
+        25369136,
+        25616588
+      ],
+      "generic": {
+        "exec": 477644,
+        "intrinsic": 323788,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442854,
+        "intrinsic": 54520,
+        "receipt": 497374,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 50,
+      "install": 101724512,
+      "rows": [
+        25369340,
+        25369316,
+        25369472,
+        25616384
+      ],
+      "generic": {
+        "exec": 477256,
+        "intrinsic": 323620,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442466,
+        "intrinsic": 54460,
+        "receipt": 496926,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 51,
+      "install": 101724248,
+      "rows": [
+        25369472,
+        25369508,
+        25369256,
+        25616012
+      ],
+      "generic": {
+        "exec": 477153,
+        "intrinsic": 323932,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442363,
+        "intrinsic": 54532,
+        "receipt": 496895,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 52,
+      "install": 101724884,
+      "rows": [
+        25369352,
+        25369244,
+        25369412,
+        25616876
+      ],
+      "generic": {
+        "exec": 477678,
+        "intrinsic": 323860,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442888,
+        "intrinsic": 54568,
+        "receipt": 497456,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 53,
+      "install": 101724212,
+      "rows": [
+        25369232,
+        25369196,
+        25369244,
+        25616540
+      ],
+      "generic": {
+        "exec": 477100,
+        "intrinsic": 323800,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442310,
+        "intrinsic": 54508,
+        "receipt": 496818,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 54,
+      "install": 101723804,
+      "rows": [
+        25369484,
+        25368920,
+        25369328,
+        25616072
+      ],
+      "generic": {
+        "exec": 477233,
+        "intrinsic": 323716,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442443,
+        "intrinsic": 54556,
+        "receipt": 496999,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 55,
+      "install": 101724116,
+      "rows": [
+        25369388,
+        25369340,
+        25369184,
+        25616204
+      ],
+      "generic": {
+        "exec": 477404,
+        "intrinsic": 324016,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442614,
+        "intrinsic": 54748,
+        "receipt": 497362,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 56,
+      "install": 101724860,
+      "rows": [
+        25369424,
+        25369244,
+        25369652,
+        25616540
+      ],
+      "generic": {
+        "exec": 477587,
+        "intrinsic": 323872,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442797,
+        "intrinsic": 54652,
+        "receipt": 497449,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 57,
+      "install": 101724392,
+      "rows": [
+        25369508,
+        25369316,
+        25369316,
+        25616252
+      ],
+      "generic": {
+        "exec": 477127,
+        "intrinsic": 323968,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442337,
+        "intrinsic": 54508,
+        "receipt": 496845,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 58,
+      "install": 101723984,
+      "rows": [
+        25369292,
+        25369184,
+        25369088,
+        25616420
+      ],
+      "generic": {
+        "exec": 477914,
+        "intrinsic": 323956,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 443124,
+        "intrinsic": 54724,
+        "receipt": 497848,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 59,
+      "install": 101724956,
+      "rows": [
+        25369460,
+        25369628,
+        25369400,
+        25616468
+      ],
+      "generic": {
+        "exec": 477343,
+        "intrinsic": 324028,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442553,
+        "intrinsic": 54628,
+        "receipt": 497181,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 60,
+      "install": 101724380,
+      "rows": [
+        25369364,
+        25369412,
+        25369496,
+        25616108
+      ],
+      "generic": {
+        "exec": 477336,
+        "intrinsic": 323920,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442546,
+        "intrinsic": 54616,
+        "receipt": 497162,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 61,
+      "install": 101723984,
+      "rows": [
+        25369352,
+        25368812,
+        25369520,
+        25616300
+      ],
+      "generic": {
+        "exec": 477876,
+        "intrinsic": 323956,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 443086,
+        "intrinsic": 54712,
+        "receipt": 497798,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 62,
+      "install": 101725184,
+      "rows": [
+        25369748,
+        25369340,
+        25369520,
+        25616576
+      ],
+      "generic": {
+        "exec": 477507,
+        "intrinsic": 323728,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442717,
+        "intrinsic": 54508,
+        "receipt": 497225,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 63,
+      "install": 101724080,
+      "rows": [
+        25369508,
+        25369220,
+        25369028,
+        25616324
+      ],
+      "generic": {
+        "exec": 477956,
+        "intrinsic": 323908,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 443166,
+        "intrinsic": 54640,
+        "receipt": 497806,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 64,
+      "install": 101724752,
+      "rows": [
+        25369436,
+        25369400,
+        25369676,
+        25616240
+      ],
+      "generic": {
+        "exec": 477351,
+        "intrinsic": 323716,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442561,
+        "intrinsic": 54544,
+        "receipt": 497105,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 65,
+      "install": 101724392,
+      "rows": [
+        25369724,
+        25369364,
+        25369292,
+        25616012
+      ],
+      "generic": {
+        "exec": 477271,
+        "intrinsic": 324100,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442481,
+        "intrinsic": 54568,
+        "receipt": 497049,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 66,
+      "install": 101724296,
+      "rows": [
+        25369604,
+        25369184,
+        25369244,
+        25616264
+      ],
+      "generic": {
+        "exec": 477530,
+        "intrinsic": 324004,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442740,
+        "intrinsic": 54580,
+        "receipt": 497320,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 67,
+      "install": 101724404,
+      "rows": [
+        25369172,
+        25369328,
+        25369460,
+        25616444
+      ],
+      "generic": {
+        "exec": 477321,
+        "intrinsic": 323752,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442531,
+        "intrinsic": 54496,
+        "receipt": 497027,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 68,
+      "install": 101724968,
+      "rows": [
+        25369424,
+        25369532,
+        25369712,
+        25616300
+      ],
+      "generic": {
+        "exec": 477043,
+        "intrinsic": 323668,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442253,
+        "intrinsic": 54472,
+        "receipt": 496725,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 69,
+      "install": 101724128,
+      "rows": [
+        25369640,
+        25368944,
+        25369340,
+        25616204
+      ],
+      "generic": {
+        "exec": 477507,
+        "intrinsic": 323728,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442717,
+        "intrinsic": 54460,
+        "receipt": 497177,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 70,
+      "install": 101723996,
+      "rows": [
+        25369016,
+        25369340,
+        25369496,
+        25616144
+      ],
+      "generic": {
+        "exec": 477575,
+        "intrinsic": 323944,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442785,
+        "intrinsic": 54628,
+        "receipt": 497413,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 71,
+      "install": 101723996,
+      "rows": [
+        25369196,
+        25369076,
+        25369400,
+        25616324
+      ],
+      "generic": {
+        "exec": 477724,
+        "intrinsic": 323920,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442934,
+        "intrinsic": 54616,
+        "receipt": 497550,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 72,
+      "install": 101724284,
+      "rows": [
+        25369112,
+        25369304,
+        25369592,
+        25616276
+      ],
+      "generic": {
+        "exec": 477484,
+        "intrinsic": 323932,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442694,
+        "intrinsic": 54640,
+        "receipt": 497334,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 73,
+      "install": 101723780,
+      "rows": [
+        25369184,
+        25369328,
+        25369256,
+        25616012
+      ],
+      "generic": {
+        "exec": 477245,
+        "intrinsic": 323632,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442455,
+        "intrinsic": 54412,
+        "receipt": 496867,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 74,
+      "install": 101724056,
+      "rows": [
+        25369184,
+        25369460,
+        25369148,
+        25616264
+      ],
+      "generic": {
+        "exec": 477047,
+        "intrinsic": 323608,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442257,
+        "intrinsic": 54520,
+        "receipt": 496777,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 75,
+      "install": 101723984,
+      "rows": [
+        25369520,
+        25368932,
+        25369268,
+        25616264
+      ],
+      "generic": {
+        "exec": 477602,
+        "intrinsic": 323920,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442812,
+        "intrinsic": 54652,
+        "receipt": 497464,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 76,
+      "install": 101724104,
+      "rows": [
+        25369172,
+        25369460,
+        25369124,
+        25616348
+      ],
+      "generic": {
+        "exec": 477720,
+        "intrinsic": 323848,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442930,
+        "intrinsic": 54544,
+        "receipt": 497474,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 77,
+      "install": 101724164,
+      "rows": [
+        25369196,
+        25368956,
+        25369376,
+        25616636
+      ],
+      "generic": {
+        "exec": 477446,
+        "intrinsic": 323824,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442656,
+        "intrinsic": 54628,
+        "receipt": 497284,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 78,
+      "install": 101724176,
+      "rows": [
+        25369280,
+        25369580,
+        25369112,
+        25616204
+      ],
+      "generic": {
+        "exec": 477066,
+        "intrinsic": 323824,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442276,
+        "intrinsic": 54568,
+        "receipt": 496844,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 79,
+      "install": 101724668,
+      "rows": [
+        25369376,
+        25369664,
+        25369280,
+        25616348
+      ],
+      "generic": {
+        "exec": 477302,
+        "intrinsic": 323884,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442512,
+        "intrinsic": 54508,
+        "receipt": 497020,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 80,
+      "install": 101724524,
+      "rows": [
+        25369448,
+        25369328,
+        25369400,
+        25616348
+      ],
+      "generic": {
+        "exec": 477720,
+        "intrinsic": 323944,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442930,
+        "intrinsic": 54520,
+        "receipt": 497450,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 81,
+      "install": 101724044,
+      "rows": [
+        25369328,
+        25368872,
+        25369376,
+        25616468
+      ],
+      "generic": {
+        "exec": 477431,
+        "intrinsic": 323896,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442641,
+        "intrinsic": 54640,
+        "receipt": 497281,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 82,
+      "install": 101724620,
+      "rows": [
+        25369472,
+        25369280,
+        25369532,
+        25616336
+      ],
+      "generic": {
+        "exec": 477397,
+        "intrinsic": 323776,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442607,
+        "intrinsic": 54544,
+        "receipt": 497151,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 83,
+      "install": 101725088,
+      "rows": [
+        25369532,
+        25369268,
+        25369700,
+        25616588
+      ],
+      "generic": {
+        "exec": 477195,
+        "intrinsic": 323788,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442405,
+        "intrinsic": 54604,
+        "receipt": 497009,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 84,
+      "install": 101724320,
+      "rows": [
+        25369424,
+        25369652,
+        25368920,
+        25616324
+      ],
+      "generic": {
+        "exec": 477408,
+        "intrinsic": 323836,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442618,
+        "intrinsic": 54616,
+        "receipt": 497234,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 85,
+      "install": 101724356,
+      "rows": [
+        25369388,
+        25369172,
+        25369304,
+        25616492
+      ],
+      "generic": {
+        "exec": 477469,
+        "intrinsic": 323944,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442679,
+        "intrinsic": 54676,
+        "receipt": 497355,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 86,
+      "install": 101724788,
+      "rows": [
+        25369148,
+        25369460,
+        25369388,
+        25616792
+      ],
+      "generic": {
+        "exec": 477290,
+        "intrinsic": 323788,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442500,
+        "intrinsic": 54400,
+        "receipt": 496900,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 87,
+      "install": 101724128,
+      "rows": [
+        25369532,
+        25369100,
+        25369256,
+        25616240
+      ],
+      "generic": {
+        "exec": 477218,
+        "intrinsic": 323824,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442428,
+        "intrinsic": 54460,
+        "receipt": 496888,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 88,
+      "install": 101724080,
+      "rows": [
+        25369100,
+        25369412,
+        25369016,
+        25616552
+      ],
+      "generic": {
+        "exec": 477564,
+        "intrinsic": 323872,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442774,
+        "intrinsic": 54604,
+        "receipt": 497378,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 89,
+      "install": 101724272,
+      "rows": [
+        25369508,
+        25369316,
+        25369100,
+        25616348
+      ],
+      "generic": {
+        "exec": 477583,
+        "intrinsic": 323740,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442793,
+        "intrinsic": 54496,
+        "receipt": 497289,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 90,
+      "install": 101723720,
+      "rows": [
+        25369268,
+        25369268,
+        25369052,
+        25616132
+      ],
+      "generic": {
+        "exec": 477564,
+        "intrinsic": 323980,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442774,
+        "intrinsic": 54748,
+        "receipt": 497522,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 91,
+      "install": 101724500,
+      "rows": [
+        25369256,
+        25369244,
+        25369400,
+        25616600
+      ],
+      "generic": {
+        "exec": 477408,
+        "intrinsic": 323872,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442618,
+        "intrinsic": 54580,
+        "receipt": 497198,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 92,
+      "install": 101724752,
+      "rows": [
+        25369544,
+        25369424,
+        25369340,
+        25616444
+      ],
+      "generic": {
+        "exec": 477537,
+        "intrinsic": 323836,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442747,
+        "intrinsic": 54580,
+        "receipt": 497327,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 93,
+      "install": 101724680,
+      "rows": [
+        25369700,
+        25369484,
+        25369388,
+        25616108
+      ],
+      "generic": {
+        "exec": 477731,
+        "intrinsic": 324112,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442941,
+        "intrinsic": 54808,
+        "receipt": 497749,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 94,
+      "install": 101724524,
+      "rows": [
+        25369508,
+        25369448,
+        25369184,
+        25616384
+      ],
+      "generic": {
+        "exec": 477165,
+        "intrinsic": 323764,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442375,
+        "intrinsic": 54448,
+        "receipt": 496823,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 95,
+      "install": 101724068,
+      "rows": [
+        25369136,
+        25369544,
+        25369220,
+        25616168
+      ],
+      "generic": {
+        "exec": 477431,
+        "intrinsic": 323740,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442641,
+        "intrinsic": 54628,
+        "receipt": 497269,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 96,
+      "install": 101724332,
+      "rows": [
+        25369232,
+        25369604,
+        25369352,
+        25616144
+      ],
+      "generic": {
+        "exec": 477134,
+        "intrinsic": 323632,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442344,
+        "intrinsic": 54424,
+        "receipt": 496768,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 97,
+      "install": 101724620,
+      "rows": [
+        25369484,
+        25369304,
+        25369484,
+        25616348
+      ],
+      "generic": {
+        "exec": 477355,
+        "intrinsic": 323872,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442565,
+        "intrinsic": 54592,
+        "receipt": 497157,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 98,
+      "install": 101724584,
+      "rows": [
+        25369544,
+        25369376,
+        25369328,
+        25616336
+      ],
+      "generic": {
+        "exec": 477370,
+        "intrinsic": 323788,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 442580,
+        "intrinsic": 54544,
+        "receipt": 497124,
+        "bytes": 2596
+      }
+    },
+    {
+      "count": 99,
+      "install": 101723948,
+      "rows": [
+        25369376,
+        25369208,
+        25369220,
+        25616144
+      ],
+      "generic": {
+        "exec": 477883,
+        "intrinsic": 323932,
+        "receipt": 1538968,
+        "bytes": 23812
+      },
+      "dfx": {
+        "exec": 443093,
+        "intrinsic": 54736,
+        "receipt": 497829,
+        "bytes": 2596
+      }
+    }
+  ]
+}

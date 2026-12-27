@@ -1,0 +1,6 @@
+Default forward generator still reproduces V20 byte for byte
+600 oracle hints including 340 rejected frames
+1792 invalid z frames rejected
+1792 valid z boundary frames matched the raw path
+871 challenge pairs (128-byte draws / 2048-byte raw)
+1742 joins checked across (16, 31), including all c and Z bytes

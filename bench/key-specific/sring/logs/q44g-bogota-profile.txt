@@ -1,0 +1,12 @@
+Proxy: 5657
+Host frame: 62302
+Decode (4): 0
+Forward transforms (5): 0
+Inverse, hints, w1 (4): 0
+Hint parser: 1782
+Responses (calls): 56068
+Challenge (call): 11609
+Terminal (call): 33051
+Key contracts: 49370
+SHAKE256: 187637
+Total: 407476

@@ -1,0 +1,2 @@
+evm version 1.17.12-unstable-b3564aed-20261220
+Error: failed tx 0 invalid opcode: opcode 0x21 not defined 0x

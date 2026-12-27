@@ -1,0 +1,3 @@
+deploy [91878368]
+random-flip  n= 192 mean 597287.22 min 240408 max 724646 receipt 691044.70
+random-valid n= 192 mean 677136.36 min 640466 max 724976 receipt 770893.03

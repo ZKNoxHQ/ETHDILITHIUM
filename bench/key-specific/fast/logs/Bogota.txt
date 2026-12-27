@@ -1,0 +1,77 @@
+evm version 1.17.12-unstable-b3564aed-20261220
+deploy [ 26756192, 26588135, 73632277, 73740045, 73740071 ]
+runtime 0 17286
+runtime 1 17175
+runtime 2 4258
+runtime 3 24417
+runtime 4 24417
+Bogota 2 {
+  count: 0,
+  Kinstall: 83686807,
+  Dinstall: 170675354,
+  DFReceipt: 598342,
+  DFExec: 529534,
+  reuseReceipt: 590342,
+  reuseExec: 521534,
+  DFXReceipt: 590168,
+  DFXExec: 521360
+}
+Bogota 4 {
+  count: 0,
+  Kinstall: 83686807,
+  Dinstall: 170675354,
+  DFReceipt: 598342,
+  DFExec: 529534,
+  reuseReceipt: 590342,
+  reuseExec: 521534,
+  DFXReceipt: 590168,
+  DFXExec: 521360
+}
+Bogota 6
+Bogota 8
+Bogota 10
+Bogota 12
+Bogota 14
+Bogota 16
+Bogota 18
+Bogota 20
+Bogota 22
+Bogota 24
+Bogota 26
+Bogota 28
+Bogota 30
+Bogota 32
+Bogota 34
+Bogota 36
+Bogota 38
+Bogota 40
+Bogota 42
+Bogota 44
+Bogota 46
+Bogota 48
+Bogota 50
+Bogota 52
+Bogota 54
+Bogota 56
+Bogota 58
+Bogota 60
+Bogota 62
+Bogota 64
+Bogota 66
+Bogota 68
+Bogota 70
+Bogota 72
+Bogota 74
+Bogota 76
+Bogota 78
+Bogota 80
+Bogota 82
+Bogota 84
+Bogota 86
+Bogota 88
+Bogota 90
+Bogota 92
+Bogota 94
+Bogota 96
+Bogota 98
+Bogota 100

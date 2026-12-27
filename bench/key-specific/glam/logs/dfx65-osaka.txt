@@ -1,0 +1,3 @@
+deploy [3587563, 10116507]
+badmsg       n= 100 mean 517423.47 min 516866 max 518101 receipt 592227.87
+valid        n= 100 mean 517423.47 min 516866 max 518101 receipt 592227.87
