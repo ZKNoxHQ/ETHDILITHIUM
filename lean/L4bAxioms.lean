@@ -1,0 +1,70 @@
+/- SPDX-License-Identifier: MIT -/
+-- Theorems of L4b: the host of DFQ65G2 (MLDSA/KS/HostG2/*). Each must depend on propext,
+-- Classical.choice, Quot.sound at most.
+import MLDSA.KS.HostG2.Nist
+import MLDSA.KS.HostG3.Nist
+
+#print axioms MLDSA.KS.Host.loop1G
+#print axioms MLDSA.KS.Host.loop2G
+#print axioms MLDSA.KS.Host.stage_runG
+#print axioms MLDSA.KS.Host.dfq65g2_tailM
+#print axioms MLDSA.KS.Host.term_sel
+#print axioms MLDSA.KS.Host.stage_challengeG
+#print axioms MLDSA.KS.Host.tail_fromG
+#print axioms MLDSA.KS.Host.stage_tailG
+#print axioms MLDSA.KS.Host.call_hintG
+#print axioms MLDSA.KS.Host.call_polyG
+#print axioms MLDSA.KS.Host.decode_pathG
+#print axioms MLDSA.KS.Host.d6G_read
+#print axioms MLDSA.KS.Host.decode_rejectG
+#print axioms MLDSA.KS.Host.decode_acceptG
+#print axioms MLDSA.KS.Host.entry_runG
+#print axioms MLDSA.KS.Host.entry_lengthG
+#print axioms MLDSA.KS.Host.entry_setupG
+#print axioms MLDSA.KS.Host.rm_mark
+#print axioms MLDSA.KS.Host.mu_runG
+#print axioms MLDSA.KS.Host.e6G_read
+#print axioms MLDSA.KS.Host.u1G_read
+#print axioms MLDSA.KS.Host.u2G_read
+#print axioms MLDSA.KS.Host.transcript_eqG
+#print axioms MLDSA.KS.Host.stageTail_recG
+#print axioms MLDSA.KS.Host.verify3_genG
+#print axioms MLDSA.KS.Host.dfq65g2_verify
+#print axioms MLDSA.KS.Host.dfq65g2_verify_noble
+#print axioms MLDSA.KS.Host.head_runG
+#print axioms MLDSA.KS.Host.verify3_decG
+#print axioms MLDSA.KS.Host.entry_run3G
+#print axioms MLDSA.KS.Host.verify3_lengthG
+#print axioms MLDSA.KS.Host.verify3_keyG
+#print axioms MLDSA.KS.Host.dfq65g2_verify_sound
+#print axioms MLDSA.KS.Host.dfq65g2_verify_sound_noble
+#print axioms MLDSA.KS.Host.xofOf_fips1
+#print axioms MLDSA.KS.Host.dfq65g2_verify_fips1
+#print axioms MLDSA.KS.Host.dfq65g2_verify_sound_fips1
+#print axioms MLDSA.KS.Host.dfq65g2_verify_nist1
+#print axioms MLDSA.KS.Host.dfq65g2_verify_accept_nist1
+#print axioms MLDSA.KS.Host.dfq65g2_verify_sound_nist1
+#print axioms MLDSA.KS.Rec.tstE_run
+#print axioms MLDSA.KS.Rec.exit_runE
+#print axioms MLDSA.KS.Rec.loop_runE
+#print axioms MLDSA.KS.Rec.filter_runE
+#print axioms MLDSA.KS.Host.stage_runG3
+#print axioms MLDSA.KS.Host.dfq65g3_tailM
+#print axioms MLDSA.KS.Host.stage_tailG3
+#print axioms MLDSA.KS.Host.decode_rejectG3
+#print axioms MLDSA.KS.Host.decode_acceptG3
+#print axioms MLDSA.KS.Host.entry_setupG3
+#print axioms MLDSA.KS.Host.mu_runG3
+#print axioms MLDSA.KS.Host.verify3_genG3
+#print axioms MLDSA.KS.Host.dfq65g3_verify
+#print axioms MLDSA.KS.Host.dfq65g3_verify_noble
+#print axioms MLDSA.KS.Host.verify3_decG3
+#print axioms MLDSA.KS.Host.verify3_lengthG3
+#print axioms MLDSA.KS.Host.verify3_keyG3
+#print axioms MLDSA.KS.Host.dfq65g3_verify_sound
+#print axioms MLDSA.KS.Host.dfq65g3_verify_sound_noble
+#print axioms MLDSA.KS.Host.dfq65g3_verify_fips1
+#print axioms MLDSA.KS.Host.dfq65g3_verify_sound_fips1
+#print axioms MLDSA.KS.Host.dfq65g3_verify_nist1
+#print axioms MLDSA.KS.Host.dfq65g3_verify_accept_nist1
+#print axioms MLDSA.KS.Host.dfq65g3_verify_sound_nist1

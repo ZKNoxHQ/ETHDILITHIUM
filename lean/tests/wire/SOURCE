@@ -1,0 +1,13 @@
+ZKNOX_mldsa_wire.bin-runtime, ZKNOX_mldsa_wire.bin: output of
+  solc 0.8.30+commit.73712a01 (static Linux build from the GitHub release, sha256
+  f3e987dc6ecebd4bd350c48edcbc320b46cf9e3109bd3fc3d88f1acaf4c428f7)
+  --via-ir --optimize --optimize-runs 1000000 --evm-version osaka --bin --bin-runtime
+  InterfaceVerifier/=lib/InterfaceVerifier/src/ forge-std/=lib/forge-std/src/ sstore2/=lib/sstore2/contracts/
+  src/ZKNOX_mldsa_wire.sol
+run from mldsa-verity 62886bc (the command of formal/tests/check_wire.py of nist-lean 2.0.0 and of
+bench/mldsa/negative/run.py; foundry.toml: optimizer_runs 1000000, via_ir, osaka). The sources are
+listed in SOURCES.sha256 (identical in the nist-lean 2.0.0 tree used by L0's check_wire.py run).
+Runtime: 14,834 bytes (14,781 of code, 53 of CBOR metadata). Immutables (solc immutableReferences):
+verifier44 at 567/4660, verifier65 at 457/4717, verifier87 at 165/4777, helper44 at 4846, helper65 at
+4903, helper87 at 4963 (operand offsets; the PUSH32 opcodes are one byte earlier).
+Check: tools/wire_pin.sh ROOT SOLC  (l0_check.sh step 5d when L6_SOLC and L0_WIRE_ROOT are set).

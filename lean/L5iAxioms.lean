@@ -1,0 +1,132 @@
+/- SPDX-License-Identifier: MIT -/
+-- Theorems of L5i: the hint decoder of DFQ87X2 (ML-DSA-87), runtime [12514, 15507): frame, counts, short rows
+-- (computed jumps into the inline tables), wide rows, kernel and contract runs, Noble link, witnesses (L5i/*).
+-- Each must depend on propext, Classical.choice, Quot.sound at most.
+import L5i.Hint87Counts
+import L5i.Hint87Data
+import L5i.Hint87Frame
+import L5i.Hint87Kernel
+import L5i.Hint87Rows
+import L5i.Hint87Spec
+import L5i.WitnessHint87
+
+#print axioms MLDSA.KS.L5i.cnt87_lt
+#print axioms MLDSA.KS.L5i.cw87_eq
+#print axioms MLDSA.KS.L5i.bt24
+#print axioms MLDSA.KS.L5i.bytes8
+#print axioms MLDSA.KS.L5i.cases8
+#print axioms MLDSA.KS.L5i.bt8_of
+#print axioms MLDSA.KS.L5i.cw87_bytes
+#print axioms MLDSA.KS.L5i.dlt87_all
+#print axioms MLDSA.KS.L5i.dw_eq87
+#print axioms MLDSA.KS.L5i.cw87_lt
+#print axioms MLDSA.KS.L5i.dw87_expand
+#print axioms MLDSA.KS.L5i.dlt87_le
+#print axioms MLDSA.KS.L5i.dw87_bytes
+#print axioms MLDSA.KS.L5i.dw87_8_bytes
+#print axioms MLDSA.KS.L5i.mask_zero8
+#print axioms MLDSA.KS.L5i.m80_bits8
+#print axioms MLDSA.KS.L5i.m80_only8
+#print axioms MLDSA.KS.L5i.m20_bits8
+#print axioms MLDSA.KS.L5i.m20_only8
+#print axioms MLDSA.KS.L5i.m40_bits8
+#print axioms MLDSA.KS.L5i.m40_only8
+#print axioms MLDSA.KS.L5i.expand8
+#print axioms MLDSA.KS.L5i.digits8
+#print axioms MLDSA.KS.L5i.f1_core
+#print axioms MLDSA.KS.L5i.f1_zero87
+#print axioms MLDSA.KS.L5i.and_or_split8
+#print axioms MLDSA.KS.L5i.split87_ok
+#print axioms MLDSA.KS.L5i.pad_lo87
+#print axioms MLDSA.KS.L5i.pad_mid87
+#print axioms MLDSA.KS.L5i.pad_hi87
+#print axioms MLDSA.KS.L5i.head87_ok
+#print axioms MLDSA.KS.L5i.hint87_code
+#print axioms MLDSA.KS.L5i.dests_jd
+#print axioms MLDSA.KS.L5i.hintCode87_of
+#print axioms MLDSA.KS.L5i.seg87
+#print axioms MLDSA.KS.L5i.codeOf87
+#print axioms MLDSA.KS.L5i.byte87
+#print axioms MLDSA.KS.L5i.jd87
+#print axioms MLDSA.KS.L5i.ji87
+#print axioms MLDSA.KS.L5i.jp87
+#print axioms MLDSA.KS.L5i.kOf_eq
+#print axioms MLDSA.KS.L5i.hd_run
+#print axioms MLDSA.KS.L5i.split_run
+#print axioms MLDSA.KS.L5i.inPre_run
+#print axioms MLDSA.KS.L5i.inA_run
+#print axioms MLDSA.KS.L5i.inB_run
+#print axioms MLDSA.KS.L5i.inStore_run
+#print axioms MLDSA.KS.L5i.store_run
+#print axioms MLDSA.KS.L5i.end_run
+#print axioms MLDSA.KS.L5i.widePre_run
+#print axioms MLDSA.KS.L5i.wideA_run
+#print axioms MLDSA.KS.L5i.subT_run
+#print axioms MLDSA.KS.L5i.smallA_run
+#print axioms MLDSA.KS.L5i.chunkA_run
+#print axioms MLDSA.KS.L5i.chunkB_run
+#print axioms MLDSA.KS.L5i.bigA1_run
+#print axioms MLDSA.KS.L5i.bigA2_run
+#print axioms MLDSA.KS.L5i.bigB1_run
+#print axioms MLDSA.KS.L5i.bigB2_run
+#print axioms MLDSA.KS.L5i.bigC_run
+#print axioms MLDSA.KS.L5i.swap2_run
+#print axioms MLDSA.KS.L5i.p_chain
+#print axioms MLDSA.KS.L5i.chain_dests
+#print axioms MLDSA.KS.L5i.wsub_ce
+#print axioms MLDSA.KS.L5i.into_chain
+#print axioms MLDSA.KS.L5i.p_rej
+#print axioms MLDSA.KS.L5i.reject_ret
+#print axioms MLDSA.KS.L5i.maskMem87_word
+#print axioms MLDSA.KS.L5i.rows87_run
+#print axioms MLDSA.KS.L5i.p_head
+#print axioms MLDSA.KS.L5i.rowA87_eq
+#print axioms MLDSA.KS.L5i.hints87_from
+#print axioms MLDSA.KS.L5i.fwd87_hints
+#print axioms MLDSA.KS.L5i.dfq87x2_hints
+#print axioms MLDSA.KS.L5i.jumpi_rej87
+#print axioms MLDSA.KS.L5i.core87
+#print axioms MLDSA.KS.L5i.p_chunk87
+#print axioms MLDSA.KS.L5i.chunk87_call
+#print axioms MLDSA.KS.L5i.p_loop87
+#print axioms MLDSA.KS.L5i.loop87
+#print axioms MLDSA.KS.L5i.p_sub87
+#print axioms MLDSA.KS.L5i.sub87_call
+#print axioms MLDSA.KS.L5i.wide_row_gen
+#print axioms MLDSA.KS.L5i.wide_dests
+#print axioms MLDSA.KS.L5i.wide_row
+#print axioms MLDSA.KS.L5i.chainB6_len
+#print axioms MLDSA.KS.L5i.chain6_blk
+#print axioms MLDSA.KS.L5i.blk6_plain
+#print axioms MLDSA.KS.L5i.blk6_run
+#print axioms MLDSA.KS.L5i.chain6_run
+#print axioms MLDSA.KS.L5i.in_dests
+#print axioms MLDSA.KS.L5i.wsub_tgt
+#print axioms MLDSA.KS.L5i.in_row_gen
+#print axioms MLDSA.KS.L5i.p_in
+#print axioms MLDSA.KS.L5i.inA_ok
+#print axioms MLDSA.KS.L5i.in_row
+#print axioms MLDSA.KS.L5i.row_dense87
+#print axioms MLDSA.KS.L5i.slices_spec87
+#print axioms MLDSA.KS.L5i.cnt87_list
+#print axioms MLDSA.KS.L5i.cnt87_vals
+#print axioms MLDSA.KS.L5i.rowA87_mono
+#print axioms MLDSA.KS.L5i.hints87_noble
+#print axioms MLDSA.KS.L5i.noble_of_acc87
+#print axioms MLDSA.KS.L5i.dfq87x2_hints_noble
+#print axioms MLDSA.KS.L5i.cdHS_noble
+#print axioms MLDSA.KS.L5i.cdHW_noble
+#print axioms MLDSA.KS.L5i.cdHR_noble
+#print axioms MLDSA.KS.L5i.cdHO_noble
+#print axioms MLDSA.KS.L5i.acc_of_noble
+#print axioms MLDSA.KS.L5i.rej_of_noble
+#print axioms MLDSA.KS.L5i.cdHS_short
+#print axioms MLDSA.KS.L5i.cdHW_wide
+#print axioms MLDSA.KS.L5i.cdHO_head
+#print axioms MLDSA.KS.L5i.sel_cdHS
+#print axioms MLDSA.KS.L5i.sel_cdHW
+#print axioms MLDSA.KS.L5i.sel_cdHR
+#print axioms MLDSA.KS.L5i.sel_cdHO
+#print axioms MLDSA.KS.L5i.hint87_world_nonvacuous
+#print axioms MLDSA.KS.L5i.hint87_branches
+#print axioms MLDSA.KS.L5i.hint87Dests_jumpdest

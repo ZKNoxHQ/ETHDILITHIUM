@@ -1,0 +1,52 @@
+/- SPDX-License-Identifier: MIT -/
+-- Theorems of MLDSAVerity/Direct87.lean (see L8Axioms.lean).
+import Direct87
+
+#print axioms DirectMatrix.DotRegs.mk.inj
+#print axioms DirectMatrix.DotRegs.mk.injEq
+#print axioms DirectMatrix.DotRegs.mk.sizeOf_spec
+#print axioms DirectMatrix.Image.mk.inj
+#print axioms DirectMatrix.Image.mk.injEq
+#print axioms DirectMatrix.Image.mk.sizeOf_spec
+#print axioms DirectMatrix.Insn.dup.inj
+#print axioms DirectMatrix.Insn.dup.injEq
+#print axioms DirectMatrix.Insn.dup.sizeOf_spec
+#print axioms DirectMatrix.Insn.op.inj
+#print axioms DirectMatrix.Insn.op.injEq
+#print axioms DirectMatrix.Insn.op.sizeOf_spec
+#print axioms DirectMatrix.Insn.push.inj
+#print axioms DirectMatrix.Insn.push.injEq
+#print axioms DirectMatrix.Insn.push.sizeOf_spec
+#print axioms DirectMatrix.Insn.swap.inj
+#print axioms DirectMatrix.Insn.swap.injEq
+#print axioms DirectMatrix.Insn.swap.sizeOf_spec
+#print axioms DirectMatrix.InverseRegs.mk.inj
+#print axioms DirectMatrix.InverseRegs.mk.injEq
+#print axioms DirectMatrix.InverseRegs.mk.sizeOf_spec
+#print axioms DirectMatrix.Level.ml44.sizeOf_spec
+#print axioms DirectMatrix.Level.ml65.sizeOf_spec
+#print axioms DirectMatrix.Level.ml87.sizeOf_spec
+#print axioms DirectMatrix.Op.add.sizeOf_spec
+#print axioms DirectMatrix.Op.band.sizeOf_spec
+#print axioms DirectMatrix.Op.bnot.sizeOf_spec
+#print axioms DirectMatrix.Op.bor.sizeOf_spec
+#print axioms DirectMatrix.Op.calldata.sizeOf_spec
+#print axioms DirectMatrix.Op.getByte.sizeOf_spec
+#print axioms DirectMatrix.Op.load.sizeOf_spec
+#print axioms DirectMatrix.Op.mod.sizeOf_spec
+#print axioms DirectMatrix.Op.mul.sizeOf_spec
+#print axioms DirectMatrix.Op.mulmod.sizeOf_spec
+#print axioms DirectMatrix.Op.pop.sizeOf_spec
+#print axioms DirectMatrix.Op.ret.sizeOf_spec
+#print axioms DirectMatrix.Op.shl.sizeOf_spec
+#print axioms DirectMatrix.Op.shr.sizeOf_spec
+#print axioms DirectMatrix.Op.store.sizeOf_spec
+#print axioms DirectMatrix.Op.sub.sizeOf_spec
+#print axioms DirectMatrix.Op.xor.sizeOf_spec
+#print axioms DirectMatrix.Pack44.mk.inj
+#print axioms DirectMatrix.Pack44.mk.injEq
+#print axioms DirectMatrix.Pack44.mk.sizeOf_spec
+#print axioms DirectMatrix.offsetExact
+#print axioms DirectMatrix.reassociate
+#print axioms DirectMatrix.restoreLane
+#print axioms DirectMatrix.undoScale

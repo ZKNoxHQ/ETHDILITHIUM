@@ -63,7 +63,7 @@ V25 of the mldsa-verity branch adds a stateless front end, [`ZKNOX_mldsa_wire`](
 
 Mean gas of a standalone transaction through a cold ERC-1967 proxy, on the same 100 signed digests per level. `t10b15` carries the 10-bit `t1` and leaves 15 SHAKE128 blocks of the matrix to the chain. `t23b0` carries the transformed `t1` and the whole matrix in 23-bit fields. Called without a proxy, the front end reaches 982,073, 1,617,237 and 2,751,384 gas on Bogota. The transport is chosen per transaction and does not change the key hash.
 
-The figures come from the revm harness of the branch. The Bogota rows use the Amsterdam gas schedule, which Bogota inherits. For the expanded key the harness gives the receipts and the execution gas of the Geth runs of this page. The wire-key rows have not been replayed with Geth. The front end has no audit and no Lean proof.
+The figures come from the revm harness of the branch. The Bogota rows use the Amsterdam gas schedule, which Bogota inherits. For the expanded key the harness gives the receipts and the execution gas of the Geth runs of this page. The wire-key rows have not been replayed with Geth. The front end has no audit. Its Lean proof is described in [lean/STATUS.md](lean/STATUS.md).
 
 The key-specific comparison below takes the expanded key as its generic baseline. Against the wire key its saving per transaction is lower by 548,551, 1,050,624 and 1,892,352 gas on Bogota, and by 149,508 and 327,438 gas for ML-DSA-65 and ML-DSA-87 on Osaka.
 
@@ -99,7 +99,7 @@ Execution gas by layout. The G3 column is the slab key with the G3 kernel, the S
 | 65 | Bogota | 521,123 | 505,567 | 499,026 | 482,816 | **478,832** |  |
 | 87 | Bogota | 687,909 | 671,477 | 662,153 | 640,408 | **634,904** |  |
 
-The generic and DFX figures are Geth measurements. The other layouts are measured with the revm harness of the branch on the same keys and digests, which reproduces the Geth figures of DFX to the unit. They have not been replayed with Geth. The linked runtimes, the slab terminals, the slab arithmetic, the UseHint and packing stage of the ML-DSA-44 slab layouts, the translated forward kernels of G3 and the S layout have no audit and no Lean proof.
+The generic and DFX figures are Geth measurements. The other layouts are measured with the revm harness of the branch on the same keys and digests, which reproduces the Geth figures of DFX to the unit. They have not been replayed with Geth. None of these layouts has an audit. [lean/STATUS.md](lean/STATUS.md) lists the ones whose deployed bytecode is proved in Lean (DFQ44X2, DFQ65X2, DFQ65G2, DFQ65G3, DFQ87X2, DFQ87G3, DFS44G3 and DFS44G3C) and the hypotheses that remain. DFX, X, G, the tail rows, DFQ44G2, DFQ44G3 and DFQ87G2 have no complete proof.
 
 #### Deployment gas
 

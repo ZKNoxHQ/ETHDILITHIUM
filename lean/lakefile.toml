@@ -1,0 +1,525 @@
+name = "mldsa"
+version = "1.0.0"
+defaultTargets = ["MLDSA", "MLDSAVerity", "Standards", "Smoke"]
+
+# Base model (formal/ at 742604e) and key-specific proofs (formal 2.12.1).
+[[lean_lib]]
+name = "MLDSA"
+# Lean 4.36 needs more recursion depth and heartbeats than 4.19 for the large generated literals and the
+# `rfl` proofs of straight-line code (see PORTING.md). Options only; no statement changes.
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+[[lean_exe]]
+name = "replay"
+leanOptions = {autoImplicit = false, relaxedAutoImplicit = false}
+root = "Replay"
+supportInterpreter = false
+
+[[lean_exe]]
+name = "kscheck"
+leanOptions = {autoImplicit = false, relaxedAutoImplicit = false}
+root = "KSCheck"
+supportInterpreter = false
+
+# Verity frontend, lfglabs-dev/verity at ab64f5c457402b63f499b6b3a3fe78a5b9098239
+# (only the import closure of the modules that verity/rebuild.sh builds).
+[[lean_lib]]
+name = "Verity"
+srcDir = "vendor/verity"
+roots = ["Verity"]
+globs = ["Verity.+"]
+
+[[lean_lib]]
+name = "Compiler"
+srcDir = "vendor/verity"
+roots = ["Compiler"]
+globs = ["Compiler.+"]
+
+# verity/*.lean of branch mldsa-verity at 62886bc; module names unchanged (Emit, Order, ...).
+[[lean_lib]]
+name = "MLDSAVerity"
+leanOptions = {autoImplicit = false, relaxedAutoImplicit = false}
+srcDir = "MLDSAVerity"
+roots = ["L8Bits", "L8Swar", "L8Lanes", "Order", "Response65", "SamplePrefix", "Compact65", "Inverse87", "Compensation", "Bridge",
+  "Norm44", "Norm87", "Order4487", "Emit", "Response44", "Emit44", "Phase87", "Direct87", "Draw4487",
+  "Image4487", "ForwardImage", "Refill", "ShakeTheta", "ShakePacking", "Frames", "HintDelta", "Headers"]
+
+# Anthropic notes 000014-standards/lean at a9d52cd52f439085d5bcb306a8c318cd258878e9: closure of
+# Standards.Fips204 and Standards.Fips202.
+[[lean_lib]]
+name = "Standards"
+srcDir = "vendor/standards"
+roots = ["Standards"]
+globs = ["Standards.+"]
+leanOptions = {autoImplicit = false, relaxedAutoImplicit = false}
+
+[[lean_lib]]
+name = "Smoke"
+leanOptions = {autoImplicit = false, relaxedAutoImplicit = false}
+
+# nist-lean 2.0.0: replay of FIPS 204 / FIPS 202 transcriptions (tests/check_fips202.py, tests/check_nist.py).
+[[lean_exe]]
+name = "nist"
+leanOptions = {autoImplicit = false, relaxedAutoImplicit = false}
+root = "NistReplay"
+
+# L7: ZKNOX's FIPS 204 transcription (MLDSA/Fips204.lean) against Anthropic's (vendor/standards).
+[[lean_lib]]
+name = "L7"
+leanOptions = {autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L7.+"]
+
+# L1b: the frame of DFQ65X2 against FIPS 204 without budgets, and against Anthropic's ML_DSA.Verify (via L7).
+[[lean_lib]]
+name = "L1b"
+leanOptions = {autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L1b.+"]
+
+# L1c: soundness of DFQ65X2 without a bound on the refill of the challenge (an accepting run reads finitely many blocks).
+[[lean_lib]]
+name = "L1c"
+leanOptions = {autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L1c.+"]
+
+# L9: soundness audit (auto-bound implicits, vacuity of the hypothesis structures, non-vacuity witnesses).
+[[lean_lib]]
+name = "L9"
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L9.+"]
+
+# L4c: the hosts of DFQ65G2/G3 against FIPS 204 without budgets and against Anthropic's ML_DSA.Verify
+# (ports of L1b/L1c), on top of MLDSA.KS.HostG2/HostG3.
+[[lean_lib]]
+name = "L4c"
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L4c.+"]
+
+# L5: the ML-DSA-44 and ML-DSA-87 slab verifiers of keyspecific2 (terminals, key contracts).
+[[lean_lib]]
+name = "L5"
+globs = ["L5.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L10: the headline theorem of DFQ65X2 (deployment + account model + helper as code ⇒ success word ⇔ FIPS 204 / Anthropic),
+# its non-vacuity witness and the deprecation of the vacuous statements.
+[[lean_lib]]
+name = "Headline"
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+roots = ["Headline"]
+globs = ["Headline", "Headline.+"]
+
+# L4d: the terminal route and the SHAKE256 route of DFQ65G2/G3 from the code
+[[lean_lib]]
+name = "L4d"
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L4d.+"]
+
+# L5b: the inverse kernels and tails of DFQ44X2 / DFQ87X2 (inlined inverse, UseHint, w1 packing, glue).
+[[lean_lib]]
+name = "L5b"
+globs = ["L5b.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L4e: the SHAKE helper inlined in DFQ65G2/G3 (build(32) at 1130, raw route at 870) as code, and the headline
+# theorems of DFQ65G2/G3 with HostEnvG.shake and PermEnv from the code.
+[[lean_lib]]
+name = "L4e"
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L4e.+"]
+
+# L5c: the tail glue, host and composition of DFQ44X2 (ML-DSA-44) against Noble / FIPS 204.
+[[lean_lib]]
+name = "L5c"
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L5c.+"]
+
+# L5d: the ML-DSA-87 inverse kernel of DFQ87X2 (inlined, engine87), its tail and host glue.
+[[lean_lib]]
+name = "L5d"
+globs = ["L5d.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L3c: the deployment of DFQ65G2/G3 (constructor, runtime read from the artifact bytes, account model) and the
+# headline theorems dfq65g{2,3}_correct_deployed with their joint non-vacuity witness.
+[[lean_lib]]
+name = "L3c"
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L3c.+"]
+
+# L5e: ML-DSA-44 (DFQ44X2) continued: the response decoder, hints, draw, host and composition.
+[[lean_lib]]
+name = "L5e"
+globs = ["L5e.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L11: a concrete ML-DSA-65 public key whose ExpandA ends, evaluated in the kernel (SHAKE with tabulated
+# Keccak-f), and the closed non-vacuity witnesses of the DFQ65X2/G2/G3 headline theorems including `hkey`.
+[[lean_lib]]
+name = "L11"
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L11.+"]
+
+# L5f: DFQ44X2 (ML-DSA-44) host, Evm5 (EXTCODESIZE), composition against FIPS 204.
+[[lean_lib]]
+name = "L5f"
+globs = ["L5f.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L5g: ML-DSA-87 (DFQ87X2): the forward kernel beyond the tail (runtime image, response decoder, raw path, ...).
+[[lean_lib]]
+name = "L5g"
+globs = ["L5g.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L13: the vacuity of L2/L2b/L2c/L9's deprecated `code`/`code2`/`code3`/`deployed5` proved in Lean (the helper's
+# 800-byte path on 2^256 + 800 bytes), and a scan of every hypothesis structure of the project.
+[[lean_lib]]
+name = "L13"
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L13.+"]
+
+# L5h: DFQ44X2 (ML-DSA-44): the refill of the challenge (any number of SHAKE256 blocks) and the context entry.
+[[lean_lib]]
+name = "L5h"
+globs = ["L5h.+"]
+leanOptions = {autoImplicit = false, relaxedAutoImplicit = false}
+
+# L5j: DFQ44X2 (ML-DSA-44) deployed: symbolic run of the constructor, runtime read from the artifact bytes,
+# account model, headline dfq44x2_correct and its joint non-vacuity witness.
+[[lean_lib]]
+name = "L5j"
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L5j.+"]
+
+# L5i: ML-DSA-87 (DFQ87X2): the hint decoder of the forward kernel (runtime [12514, 15507)) against Noble.
+[[lean_lib]]
+name = "L5i"
+globs = ["L5i.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L5k: ML-DSA-87 (DFQ87X2) host, challenge stage, composition against FIPS 204.
+[[lean_lib]]
+name = "L5k"
+globs = ["L5k.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L6c: the wire front end with derived polynomials of A (SHAKE128 through the helper), setKey.
+[[lean_lib]]
+name = "L6c"
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L6c.+"]
+
+# L12: the generic verifiers (ZKNOX_dilithium44/65/87 of mldsa-verity, pinned in tests/generic) on their bytecode:
+# reject paths of verify(bytes,bytes32,bytes) of ML-DSA-65, the Verity matrix kernel, VerifierCallB.
+[[lean_lib]]
+name = "L12"
+globs = ["L12.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L14b: ML-DSA-87 (DFQ87X2): bridge L5i → L5k (Hint87Spec discharged), unconditional verify theorems.
+[[lean_lib]]
+name = "L14b"
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L14b.+"]
+
+# L14a: DFQ44X2 (ML-DSA-44) end to end without the one-block condition: dfq44x2_correct_full (verify(bytes,bytes32,bytes))
+# and dfq44x2_correct_ctx (verify(bytes,bytes,bytes,bytes)) from the deployment, closed joint non-vacuity witnesses.
+[[lean_lib]]
+name = "L14a"
+globs = ["L14a.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L6d: the wire front end: verify on wire keys with derived polynomials of A, setKey, the NTT of t1 (mode 1).
+[[lean_lib]]
+name = "L6d"
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L6d.+"]
+
+# L12b: the generic ML-DSA-65 verifier, continued: the key-coefficient bound under which the deployed verifier can
+# answer walletCall (restricted VerifierCallW/VerifierAccept65W), and the matrix kernel's dot groups against Noble.
+[[lean_lib]]
+name = "L12b"
+globs = ["L12b.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L14c: ML-DSA-87 (DFQ87X2) end to end without the one-block condition: the refill of the challenge, the host sponge,
+# the context entry and the ABI rejection paths (pieces generated by tools/l5k_host_gen.py), dfq87x2_correct_full,
+# dfq87x2_correct_ctx and the selector forms, from the deployment, with closed joint non-vacuity witnesses.
+[[lean_lib]]
+name = "L14c"
+globs = ["L14c.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L6e: the wire front end, mode 1: the NTT of t1 in FIPS 10-bit form on the bytecode (nttFwWire inlined).
+[[lean_lib]]
+name = "L6e"
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L6e.+"]
+
+# L12c: the generic ML-DSA-65 verifier, continued: the matrix kernel's inverse part is the KS inverse kernel (MLOAD for
+# CALLDATALOAD); its run to the phase tail and KS's model = nist-lean transformE on its windows.
+[[lean_lib]]
+name = "L12c"
+globs = ["L12c.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L15: a world-level EVM model (accounts, message calls, CREATE persistence) from which the modelling
+# hypotheses of the headline theorems are derived.
+[[lean_lib]]
+name = "L15"
+leanOptions = {autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L15.+"]
+
+# L6f: the wire front end, true mode 1 end to end: the prologue that writes _TW_WIRE, the loop over t1 (L6e) with the
+# bytes of the memory, the loop over A at the cursor 320·k, expandKey/setKey/verify on mode-1 wire keys.
+[[lean_lib]]
+name = "L6f"
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, autoImplicit = false, relaxedAutoImplicit = false}
+globs = ["L6f.+"]
+
+# L12d: the generic ML-DSA-65 verifier, continued: the matrix kernel's phase tail (hint + w1 packing) by abstract
+# execution, so the whole matrix kernel returns nist-lean's evmRow bytes.
+[[lean_lib]]
+name = "L12d"
+globs = ["L12d.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L12e: the generic ML-DSA-65 verifier, continued: the NTT body of the forward kernel (bytes 3820-19116) by abstract
+# execution (KS's forward-body domain plus residue products and unaligned stores), so the response and challenge
+# paths of the forward kernel return nist-lean's forward NTT.
+[[lean_lib]]
+name = "L12e"
+globs = ["L12e.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+[[lean_lib]]
+name = "L12f"
+globs = ["L12f.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L12g: the generic ML-DSA-65 verifier, continued: its sub-call model (forward kernel, matrix kernel, SHAKE helper run
+# their installed code), the pieces of its accept path with calls, and the composition towards VerifierAccept65W.
+[[lean_lib]]
+name = "L12g"
+globs = ["L12g.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L12h: the generic ML-DSA-65 verifier, continued: L12g's FwdSpec65 / helper hypotheses discharged by L12e / L12f,
+# the accept path past the challenge seed (challenge forward call, matrix rows, mu, final comparison).
+[[lean_lib]]
+name = "L12h"
+globs = ["L12h.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L12i: the generic ML-DSA-65 verifier, continued: the challenge stage (pc 2417 -> 2452: SampleInBall's filters,
+# the refills of the tape, the forward kernel's draw mode) and the composition without stage hypothesis.
+[[lean_lib]]
+name = "L12i"
+globs = ["L12i.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L12j: the generic ML-DSA-65 verifier, closed: the refill routine `_refillBall` (pc 4151 -> 3039, RefillRun65)
+# and the composition without stage hypothesis.
+[[lean_lib]]
+name = "L12j"
+globs = ["L12j.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L16a: the mathematics of the S layout of ML-DSA-44 (sring 1.0.1, DFS44G3/DFS44G3C): S = Z_q[Z]/(Z^4 + 1),
+# the transforms in Z, the Plantard phases and the interval discipline of the unreduced sums, against nist-lean.
+[[lean_lib]]
+name = "L16a"
+globs = ["L16a.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L16b: the response decoder and the forward kernel of DFS44G3 (sring 1.0.1) in the host frame, on the bytecode.
+[[lean_lib]]
+name = "L16b"
+globs = ["L16b.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L16c: the key contract of DFS44G3 / DFS44G3C (sring/slab.py, key-s.mjs) and the inverse kernel of the S layout
+# (sring/inv.py): generator (tools/l16c_gen.py), symbolic runs to L16a's word level, the inverse kernel s_inv in the
+# host frame, and a sound interval analysis of the sums that are not reduced (Abs*).
+[[lean_lib]]
+name = "L16c"
+globs = ["L16c.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L16d: DFS44G3 / DFS44G3C (ML-DSA-44, S layout, Bogota): deployment, host (dispatcher, ABI, mu, challenge
+# draw, key-contract call, final comparison), and the composition with the kernels of L16b/L16c.
+[[lean_lib]]
+name = "L16d"
+globs = ["L16d.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L16e: the last stage of the inverse kernel of DFS44G3 / DFS44G3C (UseHint and w1 packing, bit wirings),
+# composed with L16a/L16c to the w1 row bytes.
+[[lean_lib]]
+name = "L16e"
+globs = ["L16e.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L17a: the generic ML-DSA-44 verifier ZKNOX_dilithium (tests/generic, L12): reject paths, key bound, kernels and
+# accept path, reusing the ML-DSA-65 proofs of L12..L12j.
+[[lean_lib]]
+name = "L17a"
+globs = ["L17a.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L17b: the generic ML-DSA-87 verifier ZKNOX_dilithium87 (tests/generic): reject paths, matrix-kernel dot groups
+# and the exact key-field bound of its lane arithmetic, the ML-DSA-87 front-end theorems on VerifierCallV.
+[[lean_lib]]
+name = "L17b"
+globs = ["L17b.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L16f: the w1 row of s_inv as the row of the Noble model (nobleRow .l44), and the compact key contract of
+# DFS44G3C (JUMP subroutine zd): generator (tools/l16f_gen.py), symbolic runs along the jumps, ACVP instance.
+[[lean_lib]]
+name = "L16f"
+globs = ["L16f.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L16g: the glue of the tail of DFS44G3 / DFS44G3C [19049, 23302) (response calls, guard, challenge replay, key
+# contract call, row calls, final hash and reply), composed with L16b/L16c/L16e into L16d's TailSpec.
+[[lean_lib]]
+name = "L16g"
+globs = ["L16g.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L17c: the generic ML-DSA-44 verifier's kernels: the matrix kernel's phase tail (with BYTE) against nist-lean's
+# `evmRow .l44`, and the forward kernel (response decoder, NTT body, hint decoder, raw lift, draw mode).
+[[lean_lib]]
+name = "L17c"
+globs = ["L17c.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L17d: the generic ML-DSA-87 verifier ZKNOX_dilithium87 (tests/generic): the straight-line model with NOT, the whole
+# matrix kernel against nist-lean's evmRow .l87, and the forward kernel's paths (fwdSpec87).
+[[lean_lib]]
+name = "L17d"
+globs = ["L17d.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L16h: L16d's TailSpec of DFS44G3 / DFS44G3C from L16g's tail_run: the challenge slots replay SampleInBall, the
+# decoded responses are the fields of the signature, the key contract call (KeyCall, discharged from the deployed
+# key contract), the four rows as Noble's w1 rows, the final hash and comparison; the headlines with TailSpec discharged.
+[[lean_lib]]
+name = "L16h"
+globs = ["L16h.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L16i: the SHAKE helper of DFS44G3 / DFS44G3C at 1135 (port of L4e by +5, tools/l16i_hk.py), the helper's answers
+# from the call model, the refill path of the challenge stage, and the verify theorems without hc/hno.
+[[lean_lib]]
+name = "L16i"
+globs = ["L16i.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L16j: the refill branch of the challenge stage of DFS44G3 / DFS44G3C on the bytes (`_refillBallM` at 0xc3b0, the raw
+# permutation calls, the marked SHAKE256 call) and the 2048-byte raw mode of the tail; RefillSpecT proved.
+[[lean_lib]]
+name = "L16j"
+globs = ["L16j.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L17e: the generic ML-DSA-44 verifier ZKNOX_dilithium closed: sub-call model, decode, challenge (first block and
+# refill), the four matrix calls, w1, mu and the final hash (VerifierAccept44V discharged), verifierCallV44 and the
+# wire frontends without verifier hypothesis.
+[[lean_lib]]
+name = "L17e"
+globs = ["L17e.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L17f: the generic ML-DSA-87 verifier ZKNOX_dilithium87 (tests/generic): the runtime accept path, the sub-call
+# model VerifierModel87S, and VerifierCallV / the wire front ends for ML-DSA-87 from the world model alone.
+[[lean_lib]]
+name = "L17f"
+globs = ["L17f.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L17g: the generic ML-DSA-87 verifier ZKNOX_dilithium87 closed: the refill routine `_refillBall` (port of L12j by
+# +1591, three-word absorb of the 64-byte c~), the refill case of the challenge stage, ChalStage87 proved,
+# verifierCallV87 and the wire frontends without verifier hypothesis, and the closed witness.
+[[lean_lib]]
+name = "L17g"
+globs = ["L17g.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L16k: DFS44G3 / DFS44G3C final headlines: L16h's tail (TailSpec) for the helper of the code, L16i's helper,
+# the hint parser from the code (L5e relocated by +5782, tools/l16k_hint_reloc.py), RefillSpec as the only
+# hypothesis beyond deployment/world; ctx entry, ABI/selector forms, ACVP witness.
+[[lean_lib]]
+name = "L16k"
+globs = ["L16k.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L16l: DFS44G3 / DFS44G3C closed headlines: L16k's hostEnvRM (hint parser, first-block tail by tailSpec_ofM, root
+# key contract) composed with L16j's refill branch (RefillSpecT proved on the bytes): success word <=> FIPS 204 <=> L7
+# with only deployment/world hypotheses, the accept/reject sides stated apart, closed ACVP witness.
+[[lean_lib]]
+name = "L16l"
+globs = ["L16l.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L16m: DFS44G3 / DFS44G3C context entry verify(bytes,bytes,bytes,bytes): the host paths with a generic stack bottom
+# and a generic transcript (entry, decoder, µ by the helper or by the host's own sponge on 800 bytes, stage, refill,
+# tail), closed headlines (success word 1 <=> FIPS 204 with ctx <=> L7), ctx-selector forms, closed ACVP witness.
+[[lean_lib]]
+name = "L16m"
+globs = ["L16m.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L16n: DFS44G3 / DFS44G3C in L15's world model: the world's Evm5 frames (EXTCODESIZE reads the installed code), the
+# deployment, the self-call models, KeyEnv and hcdz derived from "deployed by CREATE with these init codes, code kept";
+# world headlines dfs44g3(c)_correct_world, the two sides, closed ACVP world witness.
+[[lean_lib]]
+name = "L16n"
+globs = ["L16n.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L18a: ML-DSA-87 DFQ87G3 / DFQ87G2: the forward kernels (EIP-8024 deep kernel of G3 at 35779, the X2 kernel relocated
+# for G2), all self-call paths (response, draw, raw, hints) from byte 0 of the runtime; L5i's hint decoder relocated.
+[[lean_lib]]
+name = "L18a"
+globs = ["L18a.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L18b: the host of DFQ87G3 (ML-DSA-87, Bogota): dispatcher/ABI, embedded SHAKE helper (L4e's bytes at the same
+# places), hint and response calls, µ, challenge stage with refill, tail call, ctx entry and selector rejection forms
+# (pieces generated by tools/l18b_gen.py; port of L5k/L14c).
+[[lean_lib]]
+name = "L18b"
+globs = ["L18b.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L18c: DFQ87G3 / DFQ87G2 deployment (71-byte constructor, three immutables at four places, EIP-8024 runtime JUMPDEST
+# chains), key registration KeyReg87G (3 slab contracts 22@736, 21@704, 21@704; 128-byte root directory), the deployed
+# environment Env87G, headlines generic in the verify theorem (verify3 and ctx), L15/L16n world forms, ACVP witness.
+[[lean_lib]]
+name = "L18c"
+globs = ["L18c.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L18d: the tail of DFQ87G3 / DFQ87G2 (glue at 50815 / 50276, inlined inverse at +688): three key contracts
+# 22/21/21 quartets with inline row copies, the G row-0 table of the inverse, the marked final helper call;
+# tailSpec87G3_of (L18b's TailSpec87G3), the G2 analogue, ACVP key contract facts.
+[[lean_lib]]
+name = "L18d"
+globs = ["L18d.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L18e: DFQ87G3 refill branch (RefillSpec87G) and the 800-byte ctx transcript (Mu800Spec87G) on the bytes.
+[[lean_lib]]
+name = "L18e"
+globs = ["L18e.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L18f: closed headlines of DFQ87G3: L18b's HostEnv87G3 shown vacuous (terminal = helper address) and corrected
+# (HostEnv87G3S: terminal on selectors < 256, tail TailSpec87G3S), every field derived from L18c's Env87G
+# (self-call routes, helper, permutation, terminal, kernel, tail), closed/ctx/sel/world headlines and witnesses.
+[[lean_lib]]
+name = "L18f"
+globs = ["L18f.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
