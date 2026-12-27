@@ -1,0 +1,8 @@
+$ bash bench/mldsa/run-helper.sh formal-cross.log
+test/f1600_170.hex (23299 bytes, keccak256 0xc81c32521076a8d972e911488f29316721043e88b33e02914caae8432b89c20b)
+test/f1600_65.hex (17286 bytes, keccak256 0xae0a741ae4e522baeb93134dfa0378854516e1b9e06f049761997f800becac11)
+Retesting EVM and Noble with test/f1600_65.hex. The original cross.py run handles both Lean models.
+ML-DSA-44: 534 inputs, 231 accepted, 108 extra wallet calls. SHA256 fe769c349275f2bde5573b369d888a5792795f68cc1fc8373387972e4e7c8646
+ML-DSA-65: 549 inputs, 234 accepted, 108 extra wallet calls. SHA256 b5d09bd6b077b9d3a755ddb60763075364fbd13bb192cdffe2f740567d8c2e90
+ML-DSA-87: 549 inputs, 234 accepted, 108 extra wallet calls. SHA256 0f21784b0bdb77969f158490c9d07b069c8eac41d342f82d6ccd73d0800f3275
+OK: 1632 inputs and 324 additional wallet calls. All three SHA-256 digests, decision counts and wallet counts match the original run.

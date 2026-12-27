@@ -1,0 +1,8 @@
+ML-DSA-65 wallet proxy, keys 32 to 159
+Success at 599999 gas 4096 / 4096
+Highest cold execution 585995 key 141 sample 27
+Minimum gas to forward for this input 597243
+ML-DSA-65 fips proxy, keys 32 to 159
+Success at 599999 gas 4096 / 4096
+Highest cold execution 586487 key 141 sample 27
+Minimum gas to forward for this input 597759

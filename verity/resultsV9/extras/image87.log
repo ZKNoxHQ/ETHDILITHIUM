@@ -1,0 +1,4 @@
+OK: 224 PUSH27 words, four alternate tables and in-place guard words
+OK: 11503 packed bytes, 15904 seed bytes, 20328 fused runtime bytes
+OK: 6180 packed bytes, 7289 seed bytes, 24442 runtime bytes, 0xef84549da5070e44ffe6d07047abe8c7ba88ae96c72467c8e5d3b3eda002484d
+OK: 62 programs, 372 root fragments, four alternate tables and guard words

@@ -1,0 +1,311 @@
+// The first pair of masks also decodes the final 10-byte window.
+// ML-DSA-87 uses both pairs. Full ML-DSA-65 windows use the four-product
+// Verity kernel in verity/Response65.lean, checked by model_ntt_dot.py.
+uint256 constant _Z65R1A = 0xff000fff0000ffff000f00000000000000000000000000000000000000000000;
+uint256 constant _Z65K1A = 0x0000000100000001000000000000000000000000000000000000010000000100;
+uint256 constant _Z65R1B = 0x0000f000ffff0000fff000ff0000000000000000000000000000000000000000;
+uint256 constant _Z65K1B = 0x0000000000000000000000000000000000100000001000000000100000001000;
+uint256 constant _Z65R2A = 0x00000000000000000000ff000fff0000ffff000f000000000000000000000000;
+uint256 constant _Z65K2A = 0x0000000000000000000000000000000001000000010000000001000000010000;
+uint256 constant _Z65R2B = 0x000000000000000000000000f000ffff0000fff000ff00000000000000000000;
+uint256 constant _Z65K2B = 0x0000000000000010000000100000000010000000100000000000000000000000;
+uint256 constant _Z65TE = 0x000000000000000000000000000fffff000000000000000000000000000fffff;
+uint256 constant _Z65TO = 0x00000000000fffff000000000000000000000000000fffff0000000000000000;
+
+/// @dev _unpackZPackedLazyCalldata65 (ZKNOX_dilithium65_core_packed.sol)
+///      without the byte reversal of the 32-byte word: same five packed
+///      polynomials, lazy lanes q + gamma1 - f in (0, 2q), same strict norm
+///      check (f in [197, 1048379] on every coefficient). Overlapping
+///      loads straddle each 30-byte window at offsets -4, -2 and 0.
+///      The 10-byte tail keeps its original offsets of -2 and 0.
+///      Four sparse products per twelve coefficients. The caller provides a
+///      slice behind the selector. The masks discard all surrounding bytes.
+function _unpackZRotCalldata65(bytes calldata zBytes) pure returns (uint256[][] memory zp, bool normOk) {
+    if (zBytes.length != 3200) revert BadLength();
+    // Six 4096-byte slots follow the pointer table. Store each z in the
+    // upper half of its future split slot. The sixth slot is for the challenge.
+    uint256 flags;
+    assembly ("memory-safe") {
+        zp := mload(0x40)
+        mstore(zp, 5)
+        // Each call consumes 640 bytes in three 210-byte iterations and a 10-byte tail.
+        // Return the OR of failed checks in the same bit positions for
+        // every row, then apply the norm mask once across all five.
+        function unpack(src, ptr) -> bad {
+            mstore(ptr, 64)
+            let dst := add(ptr, 32)
+            let modulus := not(0)
+            let end := add(dst, 2016)
+            // Verity transposes byte triples, then forms four lanes using
+            // MUL and three MULMODs. In each lane, fields i, i+4 and i+8
+            // start at bits 40, 20 and 0. The output masks are disjoint.
+            //
+            // For f in [197, 1048379], f+(2^20-197) carries and
+            // (2^20-197)-f never borrows. Pack three consecutive 20-bit
+            // slots in each lane. Pre-subtract the expected incoming
+            // carry from the additive bias in bits 20, 40 and 60.
+            // Thus both results agree in those bits iff all fields pass:
+            // the first invalid field flips the next bit of the XOR.
+            // In the tail, raise both unused additive biases by the
+            // even value 198 so the zero placeholders also carry.
+            for {} 1 {} {
+                // Z65_WINDOWS
+                src := add(src, 210)
+                dst := add(dst, 672)
+                if eq(dst, end) { break }
+            }
+            // Only the first 10 bytes from the last window are selected.
+            // Z65_TAIL
+        }
+        // Row i starts at zp + 192 + i*4096 + 2048, with its length
+        // one word earlier. Keep the sixth slot reserved for the challenge.
+        let src0 := sub(zBytes.offset, 2)
+        // Include the 6 x 1056 bytes for one public row immediately
+        // after the 6 x 4096 bytes of split operands used by _matrixCore65.
+        mstore(0x40, add(zp, 0x7980))
+        let p0 := add(zp, 2208)
+        mstore(add(zp, 32), p0)
+        flags := unpack(src0, p0)
+        let p1 := add(zp, 6304)
+        mstore(add(zp, 64), p1)
+        flags := or(flags, unpack(add(src0, 640), p1))
+        let p2 := add(zp, 10400)
+        mstore(add(zp, 96), p2)
+        flags := or(flags, unpack(add(src0, 1280), p2))
+        let p3 := add(zp, 14496)
+        mstore(add(zp, 128), p3)
+        flags := or(flags, unpack(add(src0, 1920), p3))
+        let p4 := add(zp, 18592)
+        mstore(add(zp, 160), p4)
+        flags := or(flags, unpack(add(src0, 2560), p4))
+    }
+    uint256 mask = 0x1000010000100000100001000010000010000100001000001000010000100000;
+    normOk = (flags & mask) == 0;
+}
+
+/// @dev Caller always supplies the 61 bytes of signature[3248:3309].
+///      Ignore the masks if validation fails.
+function _parseHintCalldata65(bytes calldata hBytes) pure returns (bool ok, uint256[6] memory masks) {
+    uint256 base;
+    assembly ("memory-safe") {
+        base := masks
+    }
+    ok = _parseHintCalldataInto65(hBytes, base);
+}
+
+/// @dev The caller reserves 192 bytes at masks. Success writes all six masks.
+function _parseHintCalldataInto65(bytes calldata hBytes, uint256 masks) pure returns (bool ok) {
+    assembly ("memory-safe") {
+        let start := hBytes.offset
+        let counts := shr(208, calldataload(add(start, 55)))
+        // Check the six cumulative counts and packed widths before dispatch.
+        // COUNT_CHECK
+        ok := iszero(or(badCounts, gt(byte(31, counts), 55)))
+        if ok {
+            // Zero padding occupies [weight,55). Check it in two overlapping
+            // windows [0,32) and [23,55). The second mask keeps the low
+            // min(256, 8*(55-weight)) bits, since shifts >= 256 yield zero.
+            let weight := byte(31, counts)
+            let bits := shl(3, weight)
+            ok := iszero(
+                or(shl(bits, calldataload(start)), and(not(shl(sub(440, bits), not(0))), calldataload(add(start, 23))))
+            )
+            // Widths above 17 continue through the scalar path.
+            function slow(j, end, curr) -> validSlow, maskSlow {
+                for {} lt(j, end) { j := add(j, 1) } {
+                    let z := shl(byte(0, calldataload(j)), 1)
+                    curr := and(curr, gt(z, maskSlow))
+                    maskSlow := or(maskSlow, z)
+                }
+                validSlow := curr
+            }
+
+            function fallbackRow(j, n, curr) -> valid, m {
+                if gt(n, 17) {
+                    valid, m := slow(sub(add(j, 32), n), add(j, 32), curr)
+                    leave
+                }
+                if iszero(n) {
+                    valid := curr
+                    leave
+                }
+                // Keep the low n input bytes. Fill unused slots with the
+                // final index, so duplicate one-hot bits vanish under OR.
+                // Masking the order predicate limits it to the real n bytes.
+                let raw := calldataload(j)
+                let len := shl(3, n)
+                let mask := not(shl(len, not(0)))
+                let y := shr(8, raw)
+                valid := and(
+                    curr,
+                    iszero(
+                        and(
+                            and(0x101010101010101010101010101010100, mask),
+                            not(xor(raw, xor(y, sub(sub(raw, y), 0x101010101010101010101010101010101))))
+                        )
+                    )
+                )
+                let w := or(and(raw, mask), shl(len, mul(and(255, raw), 0x101010101010101010101010101010101)))
+                m := or(
+                    or(
+                        or(or(shl(byte(15, w), 1), shl(byte(16, w), 1)), or(shl(byte(17, w), 1), shl(byte(18, w), 1))),
+                        or(or(shl(byte(19, w), 1), shl(byte(20, w), 1)), or(shl(byte(21, w), 1), shl(byte(22, w), 1)))
+                    ),
+                    or(
+                        or(or(shl(byte(23, w), 1), shl(byte(24, w), 1)), or(shl(byte(25, w), 1), shl(byte(26, w), 1))),
+                        or(
+                            or(shl(byte(27, w), 1), shl(byte(28, w), 1)),
+                            or(shl(byte(29, w), 1), or(shl(byte(30, w), 1), shl(byte(31, w), 1)))
+                        )
+                    )
+                )
+            }
+            // Common rows use a fixed number of bytes and no loop. The
+            // packed order predicate is checked in verity/Order.lean.
+            function row(j, n, curr) -> valid, m {
+                // ROW_DISPATCH
+                valid := curr
+            }
+            // Load a word ending at each cumulative count. The low n bytes
+            // are exactly the row. The signature has 3248 bytes before hBytes.
+            let m
+            let a := sub(start, 32)
+            ok, m := row(add(a, byte(31, counts)), byte(31, d), ok)
+            mstore(add(masks, 160), m)
+            ok, m := row(add(a, byte(30, counts)), byte(30, d), ok)
+            mstore(add(masks, 128), m)
+            ok, m := row(add(a, byte(29, counts)), byte(29, d), ok)
+            mstore(add(masks, 96), m)
+            ok, m := row(add(a, byte(28, counts)), byte(28, d), ok)
+            mstore(add(masks, 64), m)
+            ok, m := row(add(a, byte(27, counts)), byte(27, d), ok)
+            mstore(add(masks, 32), m)
+            ok, m := row(add(a, byte(26, counts)), byte(26, counts), ok)
+            mstore(masks, m)
+        }
+    }
+}
+
+
+/// @notice First stage of the ML-DSA-65 verification on the signature left in
+///         the calldata, the form of dilithiumCore1PackedCalldata65 with the z
+///         decoder above: hint encoding validated (weight <= omega = 55,
+///         enforced by the parser) and turned into six masks, z decoded packed
+///         (lazy lanes) with its norm checked; false means reject.
+/// @param signature the 3309-byte signature, c~ (48) || z (3200) || h (61)
+function dilithiumCore1DotCalldata65(bytes calldata signature)
+    pure
+    returns (bool ok, uint256[][] memory zp, uint256[6] memory hintMasks)
+{
+    (bool hOk, uint256[6] memory masks) = _parseHintCalldata65(signature[3248:3309]);
+    if (!hOk) return (false, zp, masks);
+    bool normOk;
+    // The checked hint slice above already covers the end of z.
+    bytes calldata z;
+    assembly ("memory-safe") {
+        z.offset := add(signature.offset, 48)
+        z.length := 3200
+    }
+    (zp, normOk) = _unpackZRotCalldata65(z);
+    ok = normOk;
+    hintMasks = masks;
+}
+
+/// @notice dilithiumCore2Calldata65 with the dot kernels: w1 bytes of
+///         UseHint(h, A.z - c.t1) from the expanded public key left in the
+///         calldata (checkPubKeyCalldata65 first). Shapes are not checked, as
+///         in the reference form: five 64-word packed z and a 64-word packed c.
+/// @param key the expanded public key (KEY_BYTES65 bytes, shape checked by the caller)
+/// @param zp response vector, PACKED with lanes < 2q; used as scratch
+/// @param c challenge polynomial, PACKED canonical; used as scratch likewise
+/// @param hintMasks the six hint masks (_parseHintCalldata65)
+function dilithiumCore2DotCalldata65(
+    bytes calldata key,
+    uint256[][] memory zp,
+    uint256[] memory c,
+    uint256[6] memory hintMasks
+) pure returns (bytes memory wPrimeBytes) {
+    uint256 split;
+    assembly ("memory-safe") {
+        split := mload(0x40)
+        mstore(0x40, add(split, 0x6000))
+    }
+    return _core2At65(key,zp,c,hintMasks,split);
+}
+
+/// @dev Only pass the result of _unpackZRotCalldata65 here. Other callers
+///      must use dilithiumCore2DotCalldata65 with a separate split buffer.
+///      For each 4 KiB slot the first pass only updates the upper 2 KiB.
+///      Iteration j of the second pass reads [2048+256j, 2304+256j)
+///      before writing [512j, 512j+512). The latter ends no later than
+///      2304+256j for every j in 0..7, so future inputs stay intact.
+///      This consumes the z rows, including their length words.
+function _core2InPlace65(bytes calldata key,uint256[][] memory zp,uint256[] memory c,uint256[6] memory masks) pure returns (bytes memory) {
+    uint256 split;
+    assembly ("memory-safe") { split := add(zp,192) }
+    return _core2At65(key,zp,c,masks,split);
+}
+
+function _core2At65(bytes calldata key,uint256[][] memory zp,uint256[] memory c,uint256[6] memory hintMasks,uint256 zs) pure returns (bytes memory wPrimeBytes) {
+    // Reserve 352 bytes before the table. After the forward transforms
+    // we reuse the table length word and its first 480 bytes for w1.
+    assembly ("memory-safe") {
+        wPrimeBytes := add(mload(0x40), 32)
+        mstore(0x40, add(wPrimeBytes, 320))
+    }
+    (uint256 tb, uint256 ti) = _tablesDot();
+    unchecked {
+        // A single checked access establishes the bounds of all five
+        // row pointers. Read the other four from the same pointer table.
+        uint256[] memory last = zp[4];
+        uint256[] memory z;
+        assembly ("memory-safe") { z := mload(add(zp, 32)) }
+        nttFwMontPackedDotTb(z, tb, zs);
+        assembly ("memory-safe") { z := mload(add(zp, 64)) }
+        nttFwMontPackedDotTb(z, tb, zs + 0x1000);
+        assembly ("memory-safe") { z := mload(add(zp, 96)) }
+        nttFwMontPackedDotTb(z, tb, zs + 0x2000);
+        assembly ("memory-safe") { z := mload(add(zp, 128)) }
+        nttFwMontPackedDotTb(z, tb, zs + 0x3000);
+        nttFwMontPackedDotTb(last, tb, zs + 0x4000);
+        nttFwMontPackedDotTb(c, tb, zs + 0x5000);
+    }
+    // The 864-byte output area ends at tb + 480, followed by the
+    // accumulator. Its length and 64 words end exactly at tb + 2560.
+    assembly ("memory-safe") {
+        tb := add(tb, 480)
+        mstore(wPrimeBytes, 768)
+        mstore(tb, 64)
+    }
+    // Each row consumes five consecutive polynomials from A and one
+    // from t1. All offsets are relative to the first data word of A.
+    unchecked {
+        uint256 k;
+        assembly ("memory-safe") { k := add(key.offset, 32) }
+        _processRow65(k + 0 * POLY_BYTES65, zs, k + 30 * POLY_BYTES65, tb, ti, hintMasks, wPrimeBytes, 0);
+        _processRow65(k + 5 * POLY_BYTES65, zs, k + 31 * POLY_BYTES65, tb, ti, hintMasks, wPrimeBytes, 1);
+        _processRow65(k + 10 * POLY_BYTES65, zs, k + 32 * POLY_BYTES65, tb, ti, hintMasks, wPrimeBytes, 2);
+        _processRow65(k + 15 * POLY_BYTES65, zs, k + 33 * POLY_BYTES65, tb, ti, hintMasks, wPrimeBytes, 3);
+        _processRow65(k + 20 * POLY_BYTES65, zs, k + 34 * POLY_BYTES65, tb, ti, hintMasks, wPrimeBytes, 4);
+        _processRow65(k + 25 * POLY_BYTES65, zs, k + 35 * POLY_BYTES65, tb, ti, hintMasks, wPrimeBytes, 5);
+        // The next row overwrites each overlapping store except the last.
+        assembly ("memory-safe") { calldatacopy(add(wPrimeBytes, 800), calldatasize(), 24) }
+    }
+}
+
+/// @dev i is one of 0..5. The caller set the accumulator length to 64.
+/// The matrix product and inverse write only its 64 data words.
+function _processRow65(
+    uint256 aRow, uint256 zs, uint256 t1, uint256 tb, uint256 ti,
+    uint256[6] memory hintMasks, bytes memory wPrimeBytes, uint256 i
+) pure {
+    unchecked {
+        uint256[] memory row;
+        assembly ("memory-safe") { row := tb }
+        _matvecRowDotCalldata65(aRow, zs, t1, row, ti + 256);
+        nttInvPhaseTailTb(row, ti);
+        uint256 mask;
+        assembly ("memory-safe") { mask := mload(add(shl(5, i), hintMasks)) }
+        _writePhaseHint16Overlap(mask, row, wPrimeBytes, i);
+    }
+}

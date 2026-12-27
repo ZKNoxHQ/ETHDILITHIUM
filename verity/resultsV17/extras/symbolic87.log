@@ -1,0 +1,2 @@
+OK: ML-DSA-87 normalized dot instructions (1024 splits, 1024 key loads)
+OK: 1 exact symbolic phase words after bias and 63 matching projected linear forms

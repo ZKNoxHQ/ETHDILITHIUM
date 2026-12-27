@@ -42,7 +42,7 @@ Results from the [mldsa-verity branch](https://github.com/ZKNoxHQ/ETHDILITHIUM/t
 
 Direct and proxy figures show mean cold execution gas over 100 signed 32-byte digests per parameter set using `verify(bytes,bytes32,bytes)`. Solidity 0.8.30, via IR, Osaka, 1M optimizer runs.
 
-Expanded public keys are supplied through calldata. No per-key storage or cache is required.
+Expanded public keys are supplied through calldata. No per-key storage or cache is required. The former ML-DSA-44 verifier, whose key is a 20-byte SSTORE2 pointer, is kept as [`ZKNOX_dilithium_sstore2`](src/legacy/ZKNOX_dilithium_sstore2.sol).
 
 ¹ Mean gas for a standalone transaction through the proxy, including intrinsic gas, calldata and the EIP-7623 floor.
 

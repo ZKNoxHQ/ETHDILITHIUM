@@ -1,0 +1,9 @@
+Compiler run successful. Artifact(s) can be found in directory "out".
+MATRIX87_CODE 24442 bytes, keccak256 0xef84549da5070e44ffe6d07047abe8c7ba88ae96c72467c8e5d3b3eda002484d
+OK: 2 matching extreme canonical differences
+OK: unrestricted 1026 matching 64-word outputs
+OK: canonical 1026 matching 64-word outputs
+OK: canonical split, unrestricted key 1026 matching 64-word outputs
+OK: 256 isolated hint bits, 3336 matching packed and full rows
+Reference kernel: all 3336 outputs match, previous row execution gas 47176
+Row kernel execution gas, excluding intrinsic and caller overhead 47162

@@ -1,0 +1,80 @@
+--- forward_equivalence.py ---
+OK: 4096 equivalent symbolic output bytes for both forward schedules
+OK: 4096 deployed output bytes for input lanes below 2q, including 128 negative-root identities
+
+--- forward_compare.py ---
+Compiler run successful. Artifact(s) can be found in directory "out".
+Forward kernel runtime bytes 15099
+Forward kernel execution gas, excluding intrinsic and caller overhead 17579
+OK: 1026 fully matching forward transforms over 4096 output bytes each
+Deployed forward kernel runtime bytes 15983
+Deployed forward kernel execution gas, excluding intrinsic and caller overhead 16805
+OK: 2054 matching deployed forward transforms, including every individual lane
+
+--- decoder_compare.py ---
+Compiler run successful. Artifact(s) can be found in directory "out".
+OK: all 5120 boundary cases, 1280 positions x 4 field values, full output checked on dirty memory
+
+--- decoder4487_compare.py ---
+Compiler run successful. Artifact(s) can be found in directory "out".
+Compiler run successful. Artifact(s) can be found in directory "out".
+OK: ML-DSA-44, 6144 full decoder comparisons, 1024 positions x 6 endpoints, dirty memory and adjacent calldata, all lanes in [8249346, 8511489] within (0, 2q)
+OK: ML-DSA-87, 10752 full decoder comparisons, 1792 positions x 6 endpoints, dirty memory and adjacent calldata, all lanes in [7856130, 8904705] within (0, 2q)
+
+--- sample_compare.py ---
+Compiler run successful. Artifact(s) can be found in directory "out".
+OK: 4096 SampleInBall outputs compared with scalar SHAKE256, weight 49 and guard words verified
+OK: 768 sign-byte projections and 12288 rejection/zero-carry cases
+
+--- sample4487_compare.py ---
+Compiler run successful. Artifact(s) can be found in directory "<temporary directory>".
+OK: 768 sign-byte projections and 15360 rejection/zero-carry cases
+OK: weight 39, 4096 SHAKE256 comparisons, 258 synthetic streams, guard words checked
+OK: weight 60, 4096 SHAKE256 comparisons, 258 synthetic streams, guard words checked
+
+--- matrix_compare.py ---
+Compiler run successful. Artifact(s) can be found in directory "out".
+OK: 8380417 ML-DSA-44 residues at both phase bounds and all 176 cell/hint pairs
+MATRIX44_CODE 23334 bytes, keccak256 0x406656b8df353c1c2ac2ef4039512be582140dd17b7c49c8abd1604293bf58f0
+OK: 2 matching extreme canonical differences
+OK: unrestricted 1026 matching 64-word outputs
+OK: canonical 1026 matching 64-word outputs
+OK: canonical split, unrestricted key 1026 matching 64-word outputs
+Compiler run successful. Artifact(s) can be found in directory "out".
+OK: 256 isolated hint bits, 3336 matching packed and full rows
+Row kernel execution gas, excluding intrinsic and caller overhead 43335
+MATRIX65_CODE 24332 bytes, keccak256 0x774a2300a298e63f01858c1841c9537f2e4c1cbaab4d7ec256c48d6d487b6b9c
+OK: 2 matching extreme canonical differences
+OK: unrestricted 1026 matching 64-word outputs
+OK: canonical 1026 matching 64-word outputs
+OK: canonical split, unrestricted key 1026 matching 64-word outputs
+Compiler run successful. Artifact(s) can be found in directory "out".
+OK: 256 isolated hint bits, 3336 matching packed and full rows
+Row kernel execution gas, excluding intrinsic and caller overhead 41175
+MATRIX87_CODE 24516 bytes, keccak256 0xf6f5b8b8120c5c376b67f7fb0b95ba2aee0d7566125b39350d39f5a5e8998264
+OK: 2 matching extreme canonical differences
+OK: unrestricted 1026 matching 64-word outputs
+OK: canonical 1026 matching 64-word outputs
+OK: canonical split, unrestricted key 1026 matching 64-word outputs
+OK: 256 isolated hint bits, 3336 matching packed and full rows
+Row kernel execution gas, excluding intrinsic and caller overhead 48778
+
+--- model_ntt_dot.py ---
+1. table: 144 words recomputed from psirev and _TW_MONT
+2. forward in-word pass: 64 words x 203 cases, lanes < 16q, no carry
+3. matvec + inverse in-word pass: 4, 5 and 7 columns, 64 words x 105 cases, no borrow, no carry
+4. ML-DSA-44: full and tail rotations, all 262144 encoded coefficients, 1458 boundary triples
+4. norm (beta=196): all 1048576 encoded coefficients, 1458 boundary triples and shifted targets
+4. norm (beta=120): all 1048576 encoded coefficients, 1458 boundary triples and shifted targets
+4. z decoders (18 and 20 bits): kept bits carry-free, 256 single-bit inputs, 20000 random words each
+5. UseHint (ML-DSA-44): all 8380417 values of r, h = 0 and h = 1
+6. inverse phase error and hint thresholds: both parameter sets, both hints
+OK
+
+--- check_hint16.py ---
+OK: 65536 masks, 64 cell/hint combinations, 16 nibble positions, 10000 mixed blocks
+OK: 40016 shifted bias additions
+OK: 65536 patterns in all four groups aligned with bit 11
+OK: shifted guard preserves all output nibbles, including the top cell
+OK: 512 one-bit and one-clear masks across all 16 unaligned hint windows
+OK: 64 phase/hint pairs and 10000 mixed words match the previous packed correction

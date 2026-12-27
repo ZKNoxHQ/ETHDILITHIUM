@@ -1,0 +1,62 @@
+ML-DSA-65
+Previous implementation uses V8 SHAKE 6ddf2ced9f45c4a38cc8f93e8a7c3c013e94a45b62c2c3896c7f269bb692b7dd
+Current implementation uses packed SHAKE b1b189d5daa3c09b526ca35ff5d782eed073108138a0c6188a3ebb89f47b23f9
+previous runtime bytes 5207 creation gas 10477677
+initcode bytes with argument 31393
+matrix runtime bytes 23487 stack peak 43 keccak256 d64948ca1f01ce9033a3e0a748b3fe7b6662e518cd916f092e9f00c432720369
+forward runtime bytes 20150 stack peak 42 keccak256 9613f18482fd89b905307d244cca7fcd762edd8ae3bfc7b719f368fbad94a548
+current runtime bytes 5057 creation gas 10391374
+initcode bytes with argument 29180
+matrix runtime bytes 23518 stack peak 43 keccak256 95899fdb29aa7858c6f62a041ec028efefdde1e49dc7e2a996cd2acaec338ee0
+forward runtime bytes 20025 stack peak 43 keccak256 0a84554bcf53bb214193cd9f937a51ebdea3d2faeceed753a4356af82cbf8d83
+OK 20000 38 returns and 41 reverts, sentinel intact
+OK 20001 38 returns and 41 reverts, sentinel intact
+setKey direct 20000 raw 515433 execution 10369 with floor 1231160
+setKey direct 20001 raw 515433 execution 10369 with floor 1231160
+setKey proxy 20000 raw 533709 execution 28645 with floor 1231160
+setKey proxy 20001 raw 533709 execution 28645 with floor 1231160
+KAT0 direct 20000 raw 1135693 execution 576561 with floor 1366330
+KAT0 direct 20001 raw 1134592 execution 575460 with floor 1366330
+KAT0 proxy 20000 raw 1151612 execution 592480 with floor 1366330
+KAT0 proxy 20001 raw 1150511 execution 591379 with floor 1366330
+Wallet0 direct 20000 raw 1135062 execution 576510 with floor 1364880
+Wallet0 direct 20001 raw 1133961 execution 575409 with floor 1364880
+Wallet0 proxy 20000 raw 1150925 execution 592373 with floor 1364880
+Wallet0 proxy 20001 raw 1149824 execution 591272 with floor 1364880
+Norm 1 wallet direct 18463 18638 saved -175
+Norm 1 wallet proxy 34326 34501 saved -175
+Norm 1 FIPS direct 18858 19033 saved -175
+Norm 1 FIPS proxy 34766 34941 saved -175
+Norm 2 wallet direct 39405 39427 saved -22
+Norm 2 wallet proxy 55268 55290 saved -22
+Norm 2 FIPS direct 39800 39822 saved -22
+Norm 2 FIPS proxy 55708 55730 saved -22
+Norm 3 wallet direct 60347 60210 saved 137
+Norm 3 wallet proxy 76210 76073 saved 137
+Norm 3 FIPS direct 60742 60605 saved 137
+Norm 3 FIPS proxy 76650 76513 saved 137
+Norm 4 wallet direct 81289 80993 saved 296
+Norm 4 wallet proxy 97152 96856 saved 296
+Norm 4 FIPS direct 81684 81388 saved 296
+Norm 4 FIPS proxy 97592 97296 saved 296
+Norm 5 wallet direct 102231 101769 saved 462
+Norm 5 wallet proxy 118094 117632 saved 462
+Norm 5 FIPS direct 102626 102164 saved 462
+Norm 5 FIPS proxy 118534 118072 saved 462
+Checked 335 unique calls on two implementations, direct and proxy
+anvil/v1.7.1 Osaka local receipt cross-check
+previous creation gas 10477677
+Osaka PQCsignKAT_Dilithium3.rsp count 0 previous direct execution from trace 576561
+Osaka Wallet32 0 previous direct execution from trace 576510
+Osaka PQCsignKAT_Dilithium3.rsp count 0 previous proxy execution from trace 592480
+Osaka Wallet32 0 previous proxy execution from trace 592373
+current creation gas 10391374
+Osaka PQCsignKAT_Dilithium3.rsp count 0 current direct execution from trace 575460
+Osaka Wallet32 0 current direct execution from trace 575409
+Osaka PQCsignKAT_Dilithium3.rsp count 0 current proxy execution from trace 591379
+Osaka Wallet32 0 current proxy execution from trace 591272
+previous fresh CREATE helper 2867883 verifier 10477893 total 13345776
+current fresh CREATE helper 2806855 verifier 10391590 total 13198445
+Osaka fresh proxy Wallet32 max forwarded 603093 success at 599999 0 / 100
+Osaka fresh proxy Digest32 max forwarded 603568 success at 599999 0 / 100
+Matched 1340 transaction receipts and eth_call results

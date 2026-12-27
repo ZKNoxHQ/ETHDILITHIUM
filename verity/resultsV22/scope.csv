@@ -1,0 +1,4 @@
+corpus,n,cold_proxy_mean,min,max,below_800000
+Wallet32,100,583264.31,582715,583928,100
+Digest32,100,583756.31,583207,584420,100
+PQCsignKAT_Dilithium3.rsp,100,840651.33,583944,1087494,43

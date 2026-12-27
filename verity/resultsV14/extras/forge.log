@@ -1,0 +1,847 @@
+Compiling 74 files with Solc 0.8.30
+Solc 0.8.30 finished in 244.43s
+Compiler run successful with warnings:
+Warning (2072): Unused local variable.
+  --> test/benchmarks.t.sol:37:9:
+   |
+37 |         uint256[] memory c = sampleInBallNist(cTilde, TAU, q);
+   |         ^^^^^^^^^^^^^^^^^^
+
+Warning (2072): Unused local variable.
+  --> test/benchmarks.t.sol:44:9:
+   |
+44 |         uint256[] memory c = sampleInBallKeccakPrng(cTilde, TAU, q);
+   |         ^^^^^^^^^^^^^^^^^^
+
+Warning (2018): Function state mutability can be restricted to view
+   --> test/benchmarks.t.sol:126:5:
+    |
+126 |     function testMLDSA65() public {
+    |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to view
+   --> test/benchmarks.t.sol:141:5:
+    |
+141 |     function testMLDSA87() public {
+    |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to pure
+  --> test/dilithium65KATS.t.sol:19:5:
+   |
+19 |     function _pubKey() internal returns (bytes memory pk) {
+   |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to view
+   --> test/dilithium65_vectors.t.sol:109:5:
+    |
+109 |     function testNistVectors() public {
+    |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to view
+   --> test/dilithium65_vectors.t.sol:141:5:
+    |
+141 |     function testInterfaceSelector() public {
+    |     ^ (Relevant source part starts here and spans across multiple lines).
+
+
+Ran 1 test for test/NTT_dilithium.t.sol:NTT_DilithiumTest
+[PASS] test_from_python() (gas: 744404)
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 26.29ms (17.10ms CPU time)
+
+Ran 2 tests for test/ethdilithium.t.sol:ETHDilithiumTest
+[PASS] testVerify() (gas: 5241423)
+Logs:
+  Gas used: 479640
+
+[PASS] testVerifyShorter() (gas: 12021034)
+Logs:
+  Deployed PK at: 0x34A1D3fff3958843C43aD80F30b94c510645C316
+  Gas used: 478392
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 1.82s (1.82s CPU time)
+
+Ran 1 test for test/keccak_prng.t.sol:KeccakPrngTest
+[PASS] test_keccak_prng_test_vectors() (gas: 39326)
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 178.35µs (57.01µs CPU time)
+
+Ran 10 tests for test/benchmarks.t.sol:BenchmarksTest
+[PASS] testMLDSA() (gas: 7567227)
+Logs:
+  Gas used: 504609
+
+[PASS] testMLDSA65() (gas: 1060473)
+Logs:
+  Gas used: 597600
+
+[PASS] testMLDSA87() (gas: 2058677)
+Logs:
+  Gas used: 830006
+
+[PASS] testMLDSAETH() (gas: 12021588)
+Logs:
+  Deployed PK at: 0x34A1D3fff3958843C43aD80F30b94c510645C316
+  Gas used: 478383
+
+[PASS] testNTTFwMont() (gas: 134600)
+Logs:
+  Gas used:  48319
+
+[PASS] testNTTFwScalar() (gas: 268275)
+Logs:
+  Gas used:  181666
+
+[PASS] testNTTInvMont() (gas: 137387)
+Logs:
+  Gas used:  50811
+
+[PASS] testNTTInvScalar() (gas: 301428)
+Logs:
+  Gas used:  215127
+
+[PASS] testSampleInBallETH() (gas: 36950)
+Logs:
+  Gas used:  33185
+
+[PASS] testSampleInBallNIST() (gas: 561607)
+Logs:
+  Gas used:  557718
+
+Suite result: ok. 10 passed; 0 failed; 0 skipped; finished in 2.78s (2.77s CPU time)
+
+Ran 2 tests for test/dilithium65KATS.t.sol:KATDilithium65Test
+[PASS] testRejects() (gas: 4242414)
+[PASS] testVerify() (gas: 2412501)
+Logs:
+  Gas used: 734801
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 84.72ms (50.50ms CPU time)
+
+Ran 5 tests for test/dilithium65_hint_calldata.t.sol:CalldataHint65Test
+[PASS] testFuzz_hintRows(bytes6,uint8,bytes1) (runs: 256, μ: 36921, ~: 46244)
+[PASS] test_badCounts() (gas: 22980318)
+[PASS] test_hintFirstGroupAndTails() (gas: 2232818)
+[PASS] test_invalidOrderAcrossBlocks() (gas: 1738623)
+[PASS] test_paddingAtEveryWeight() (gas: 13712068)
+Suite result: ok. 5 passed; 0 failed; 0 skipped; finished in 809.64ms (808.18ms CPU time)
+
+Ran 1 test for test/oracle_sampleinball.t.sol:OracleSampleInBall44Test
+[PASS] test_sampleInBallAgainstModel() (gas: 2955)
+Logs:
+  challenges 1000 mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 2.11s (2.10s CPU time)
+
+Ran 1 test for test/oracle_sampleinball.t.sol:OracleSampleInBall65Test
+[PASS] test_sampleInBallAgainstModel() (gas: 2955)
+Logs:
+  challenges 1000 mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 1.57s (1.56s CPU time)
+
+Ran 1 test for test/oracle_sampleinball.t.sol:OracleSampleInBall87Test
+[PASS] test_sampleInBallAgainstModel() (gas: 2955)
+Logs:
+  challenges 1000 mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 1.51s (1.48s CPU time)
+
+Ran 3 tests for test/phase_hint.t.sol:PhaseHintTest
+[PASS] testFuzz_inversePhaseDistance(uint256) (runs: 256, μ: 358472, ~: 358472)
+[PASS] test_inversePhaseEndpoints() (gas: 2918087)
+[PASS] test_phaseHintBoundaries() (gas: 8325264)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 934.91ms (934.63ms CPU time)
+
+Ran 10 tests for test/dilithium65_vectors.t.sol:Dilithium65VectorsTest
+[PASS] testInterfaceSelector() (gas: 123175449)
+[PASS] testNistVectors() (gas: 348972974)
+Logs:
+  vectors: 28 valid: 15
+  rejected as expected: 13
+
+[PASS] testPackedHelperPinnedAtCreation() (gas: 9831893)
+[PASS] testPackedNistVectors() (gas: 668154384)
+Logs:
+  vectors: 28 valid: 15
+  rejected as expected: 13
+
+[PASS] testV10HelperUpgrade() (gas: 143422744)
+[PASS] testV11HelperUpgrade() (gas: 143418202)
+[PASS] testV6HelperUpgrade() (gas: 143657853)
+[PASS] testV7HelperUpgrade() (gas: 143560592)
+[PASS] testV8HelperUpgrade() (gas: 143462493)
+[PASS] testV9HelperUpgrade() (gas: 143441882)
+Suite result: ok. 10 passed; 0 failed; 0 skipped; finished in 8.23s (8.22s CPU time)
+
+Ran 6 tests for test/dilithium87_key.t.sol:Dilithium87KeyTest
+[PASS] test_badKeys() (gas: 4012171)
+[PASS] test_gasPerVerification() (gas: 30328265)
+Logs:
+  calldata bytes 72644 of which zero 18992
+  calldata gas 934400 execution 826061
+  calldata gas of the key 858840
+  standard total 1781461
+  EIP-7623 floor 2357000
+  transaction total 2357000
+  SSTORE2 code deposit of the key, today 13536000
+  SSTORE2 code deposit of the key, EIP-8037 103550400
+  break-even (verifications per key), today 15
+  break-even (verifications per key), EIP-8037 120
+
+[PASS] test_katAndInterface() (gas: 351371293)
+[PASS] test_keyShapeConstants() (gas: 802691)
+[PASS] test_rejects() (gas: 5790669)
+[PASS] test_setKeyIsIdentity() (gas: 2296496)
+Suite result: ok. 6 passed; 0 failed; 0 skipped; finished in 613.27ms (602.11ms CPU time)
+
+Ran 7 tests for test/shake_fast.t.sol:ShakeFastTest
+[PASS] testFuzz_sampleInBallFast(bytes32) (runs: 256, μ: 817140, ~: 812043)
+[PASS] testFuzz_shake256Any(bytes,uint8) (runs: 256, μ: 1096856, ~: 243600)
+[PASS] testFuzz_shake256Fast(bytes,uint8) (runs: 256, μ: 1101338, ~: 245207)
+[PASS] test_gas() (gas: 242905)
+Logs:
+  sampleInBallFast (1 perm)   : 44474
+  shake256Fast 98 -> 64 (1 perm): 25683
+  shake256Fast 832 -> 32 (7 perm): 167040
+
+[PASS] test_sampleInBallFast_matches_reference() (gas: 805812)
+[PASS] test_shake256Batch_matches_reference() (gas: 208261352)
+[PASS] test_shake256Fast_matches_reference() (gas: 24456692)
+Suite result: ok. 7 passed; 0 failed; 0 skipped; finished in 5.19s (5.19s CPU time)
+
+Ran 9 tests for test/dilithium_core_dot.t.sol:DilithiumCoreDotTest
+[PASS] testFuzz_core2Dot_matches_reference(uint256) (runs: 256, μ: 4053829, ~: 4053487)
+[PASS] testFuzz_unpackZRot(bytes32) (runs: 256, μ: 1260639, ~: 1260639)
+[PASS] testFuzz_useHintFrac(uint256,uint256) (runs: 256, μ: 2439832, ~: 2431065)
+[PASS] test_core1Dot_real_signature() (gas: 6522076)
+[PASS] test_core2Dot_gas() (gas: 4050632)
+Logs:
+  second stage, reference kernels: 560561
+  second stage, dot kernels      : 422669
+
+[PASS] test_core2Dot_mem_scattered() (gas: 3373275)
+[PASS] test_core2Dot_saturated() (gas: 16447040)
+[PASS] test_unpackZRot_boundaries() (gas: 55720066)
+[PASS] test_useHintFrac_boundaries() (gas: 22014094)
+Suite result: ok. 9 passed; 0 failed; 0 skipped; finished in 6.78s (12.76s CPU time)
+
+Ran 14 test suites in 19.37s (32.47s CPU time): 59 tests passed, 0 failed, 0 skipped (59 total tests)
+Compiling 72 files with Solc 0.8.30
+Solc 0.8.30 finished in 230.53s
+Compiler run successful with warnings:
+Warning (2519): This declaration shadows an existing declaration.
+   --> test/dilithium_core_packed.t.sol:208:18:
+    |
+208 |             for (uint256 k = 0; k < 32 && i + k < 2304; k++) {
+    |                  ^^^^^^^^^
+Note: The shadowed declaration is here:
+  --> src/ZKNOX_dilithium_utils.sol:44:1:
+   |
+44 | uint256 constant k = 4;
+   | ^^^^^^^^^^^^^^^^^^^^^^
+
+Warning (2018): Function state mutability can be restricted to view
+  --> test/dilithium.t.sol:21:5:
+   |
+21 |     function testVerify() public {
+   |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to view
+  --> test/dilithium87_vectors.t.sol:34:5:
+   |
+34 |     function testNistVectors() public {
+   |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to view
+  --> test/dilithium87_vectors.t.sol:66:5:
+   |
+66 |     function testInterfaceSelector() public {
+   |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to pure
+ --> test/shake.t.sol:9:5:
+  |
+9 |     function test_shake_F1600Zero() public view {
+  |     ^ (Relevant source part starts here and spans across multiple lines).
+
+
+Ran 4 tests for test/NTT_dilithium_dot.t.sol:NTTDotTest
+[PASS] testFuzz_dot_lazy_input(uint256) (runs: 256, μ: 202833, ~: 202833)
+[PASS] testFuzz_dot_matches_split(uint256) (runs: 256, μ: 202889, ~: 202889)
+[PASS] test_dot_gas() (gas: 201800)
+Logs:
+  dot table copy   2836
+  split kernel     39085
+  dot kernel       24357
+
+[PASS] test_dot_saturated() (gas: 365365)
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 1.06s (1.06s CPU time)
+
+Ran 2 tests for test/noble_challenge.t.sol:NobleChallenge44Test
+[PASS] test_challengeEveryBit() (gas: 86201372)
+[PASS] test_challengeReturnLengths() (gas: 4409435)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 1.26s (1.25s CPU time)
+
+Ran 2 tests for test/dilithium.t.sol:DilithiumTest
+[PASS] testVerify() (gas: 662702)
+Logs:
+  Gas used: 504414
+
+[PASS] testVerifyShorter() (gas: 7566897)
+Logs:
+  Gas used: 504609
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 933.45ms (923.76ms CPU time)
+
+Ran 2 tests for test/noble_challenge.t.sol:NobleChallenge65Test
+[PASS] test_challengeEveryBit() (gas: 170000219)
+[PASS] test_challengeReturnLengths() (gas: 6778981)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 2.66s (2.65s CPU time)
+
+Ran 2 tests for test/noble_challenge.t.sol:NobleChallenge87Test
+[PASS] test_challengeEveryBit() (gas: 323669697)
+[PASS] test_challengeReturnLengths() (gas: 10942635)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 5.14s (5.12s CPU time)
+
+Ran 1 test for test/oracle_sampleinball_stream.t.sol:OracleSampleInBallStream44Test
+[PASS] test_sampleInBallCraftedStreams() (gas: 3112)
+Logs:
+  crafted streams 400 mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 284.14ms (283.92ms CPU time)
+
+Ran 1 test for test/oracle_sampleinball_stream.t.sol:OracleSampleInBallStream65Test
+[PASS] test_sampleInBallCraftedStreams() (gas: 3112)
+Logs:
+  crafted streams 400 mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 352.78ms (352.62ms CPU time)
+
+Ran 1 test for test/oracle_sampleinball_stream.t.sol:OracleSampleInBallStream87Test
+[PASS] test_sampleInBallCraftedStreams() (gas: 3112)
+Logs:
+  crafted streams 400 mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 410.21ms (409.99ms CPU time)
+
+Ran 6 tests for test/shake.t.sol:ZKNOX_ShakeTest
+[PASS] test_absorb() (gas: 239386)
+[PASS] test_shakeDigest136() (gas: 1109749)
+[PASS] test_shakeDigest72() (gas: 2339223)
+[PASS] test_shakeDigestVSpadsqueeze() (gas: 4663177)
+[PASS] test_shake_F1600Zero() (gas: 174243)
+[PASS] test_update() (gas: 241910)
+Suite result: ok. 6 passed; 0 failed; 0 skipped; finished in 122.79ms (118.56ms CPU time)
+
+Ran 2 tests for test/shake_refill.t.sol:RefillTest65
+[PASS] test_sampleInBallCompact_thirdBlock() (gas: 1245497)
+[PASS] test_sampleInPlace65_refill() (gas: 7814258)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 78.93ms (78.75ms CPU time)
+
+Ran 2 tests for test/dilithium87KATS.t.sol:KATDilithium87Test
+[PASS] testRejects() (gas: 3431302)
+[PASS] testVerify() (gas: 929196)
+Logs:
+  Gas used: 871678
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 44.31ms (37.88ms CPU time)
+
+Ran 2 tests for test/dilithium87_vectors.t.sol:Dilithium87VectorsTest
+[PASS] testInterfaceSelector() (gas: 350534892)
+[PASS] testNistVectors() (gas: 939494430)
+Logs:
+  vectors: 28 valid: 15
+  rejected as expected: 13
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 3.48s (3.47s CPU time)
+
+Ran 9 tests for test/dilithium65_core_dot.t.sol:Dilithium65CoreDotTest
+[PASS] testFuzz_core2Dot65_matches_reference(uint256) (runs: 256, μ: 3754944, ~: 3754902)
+[PASS] testFuzz_unpackZRot65(bytes32) (runs: 256, μ: 1688982, ~: 1688982)
+[PASS] testFuzz_unpackZRot65_foreign_bytes(bytes32,bytes1,bytes32) (runs: 256, μ: 1690746, ~: 1690746)
+[PASS] test_core1Dot65_real_signature() (gas: 8032173)
+[PASS] test_core2Dot65_saturated() (gas: 18184480)
+[PASS] test_dot65_gas() (gas: 5053146)
+Logs:
+  second stage, reference kernels: 771904
+  second stage, dot kernels      : 503608
+  z decoder, byte reversal       : 72333
+  z decoder, rotations           : 36237
+
+[PASS] test_unpackZRot65_boundaries() (gas: 97669893)
+[PASS] test_unpackZRot65_foreign_bytes_in_norm() (gas: 2069326)
+[PASS] test_unpackZRot65_lastWindow() (gas: 119966565)
+Suite result: ok. 9 passed; 0 failed; 0 skipped; finished in 16.25s (16.25s CPU time)
+
+Ran 2 tests for test/dilithium65_inplace.t.sol:InPlace65Test
+[PASS] testFuzz_dirtyChallengeSlot(bytes32) (runs: 256, μ: 203248, ~: 203158)
+[PASS] testFuzz_inPlaceMatchesSeparate(bytes32,uint256[6]) (runs: 256, μ: 2025872, ~: 2025634)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 6.36s (6.36s CPU time)
+
+Ran 1 test for test/ethdilithiumKAT.t.sol:ETHDilithiumTest
+[PASS] testVerify() (gas: 5242484)
+Logs:
+  Gas used: 480157
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 7.44ms (6.95ms CPU time)
+
+Ran 10 tests for test/dilithium_core_packed.t.sol:DilithiumCorePackedTest
+[PASS] testFuzz_matvec_row(uint256) (runs: 256, μ: 4068911, ~: 4068911)
+[PASS] testFuzz_unpackZPacked(bytes32) (runs: 256, μ: 2496487, ~: 2560115)
+[PASS] testFuzz_useHint(uint256,uint256) (runs: 256, μ: 2213758, ~: 2204056)
+[PASS] test_checkHintBytes() (gas: 535718)
+[PASS] test_core2_packed_matches_scalar_real_signature() (gas: 19076958)
+Logs:
+  Deployed PK at: 0x34A1D3fff3958843C43aD80F30b94c510645C316
+
+[PASS] test_hint_masks() (gas: 116484)
+[PASS] test_readPubKeyPacked() (gas: 25739481)
+Logs:
+  Deployed PK at: 0x34A1D3fff3958843C43aD80F30b94c510645C316
+
+[PASS] test_unpackZPacked_boundaries() (gas: 46588382)
+[PASS] test_unpackZPacked_real_signature() (gas: 1788300)
+[PASS] test_useHint_boundaries() (gas: 13409312)
+Suite result: ok. 10 passed; 0 failed; 0 skipped; finished in 14.79s (18.53s CPU time)
+
+Ran 16 test suites in 28.65s (53.24s CPU time): 49 tests passed, 0 failed, 0 skipped (49 total tests)
+Compiling 76 files with Solc 0.8.30
+Solc 0.8.30 finished in 289.57s
+Compiler run successful with warnings:
+Warning (2519): This declaration shadows an existing declaration.
+  --> test/dilithium65_core_packed.t.sol:91:59:
+   |
+91 |     function _run(uint256[][] memory polys, uint256 from, uint256 n, bytes memory trailer)
+   |                                                           ^^^^^^^^^
+Note: The shadowed declaration is here:
+  --> src/ZKNOX_dilithium_utils.sol:36:1:
+   |
+36 | uint256 constant n = 256;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
+
+Warning (2018): Function state mutability can be restricted to view
+  --> test/dilithiumKATS.t.sol:17:5:
+   |
+17 |     function testVerify() public {
+   |     ^ (Relevant source part starts here and spans across multiple lines).
+
+
+Ran 1 test for test/ethdilithium_pk_length.t.sol:ETHDilithiumPkLengthTest
+[PASS] testRejectsNonCanonicalKeyLength() (gas: 12517274)
+Logs:
+  Deployed PK at: 0x34A1D3fff3958843C43aD80F30b94c510645C316
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 307.69ms (307.07ms CPU time)
+
+Ran 1 test for test/oracle_e2e.t.sol:OracleE2E44Test
+[PASS] test_againstNoble() (gas: 3131)
+Logs:
+  verifications 110 accepted (context entry) 16
+  disagreements with noble 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 809.29ms (805.81ms CPU time)
+
+Ran 1 test for test/oracle_e2e.t.sol:OracleE2E65Test
+[PASS] test_againstNoble() (gas: 3131)
+Logs:
+  verifications 110 accepted (context entry) 16
+  disagreements with noble 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 1.09s (1.08s CPU time)
+
+Ran 14 tests for test/NTT_dilithium_mont.t.sol:NTT_DilithiumMontTest
+[PASS] testFuzz_fw_lazy_matches_scalar_mod_q(uint256) (runs: 256, μ: 474168, ~: 474168)
+[PASS] testFuzz_fw_matches_scalar(uint256) (runs: 256, μ: 459572, ~: 459572)
+[PASS] testFuzz_fw_split_lazy_input(uint256) (runs: 256, μ: 371420, ~: 371420)
+[PASS] testFuzz_fw_split_matches_packed_split(uint256) (runs: 256, μ: 316961, ~: 316961)
+[PASS] testFuzz_inv_matches_scalar(uint256) (runs: 256, μ: 495257, ~: 495257)
+[PASS] test_fw_lazy_matches_scalar_mod_q() (gas: 2841169)
+[PASS] test_fw_matches_scalar() (gas: 4651961)
+[PASS] test_fw_repo_vector() (gas: 406665)
+[PASS] test_fw_split_lazy_saturated() (gas: 315238)
+[PASS] test_fw_split_saturated() (gas: 258871)
+[PASS] test_gas() (gas: 704605)
+Logs:
+  nttFw scalar     : 181748
+  nttFwMont packed : 48543
+  nttInv scalar    : 215212
+  nttInvMont packed: 50876
+
+[PASS] test_impulses() (gas: 15318524)
+[PASS] test_inv_matches_scalar() (gas: 5009138)
+[PASS] test_roundtrip() (gas: 4540097)
+Suite result: ok. 14 passed; 0 failed; 0 skipped; finished in 2.26s (2.26s CPU time)
+
+Ran 7 tests for test/dilithium4487_hint_calldata.t.sol:CalldataHint44Test
+[PASS] testFuzz_arbitraryHint(bytes32,bytes32,bytes32) (runs: 256, μ: 24531, ~: 26625)
+[PASS] testFuzz_hintRows(bytes8,uint8,bytes1) (runs: 256, μ: 39444, ~: 50858)
+[PASS] test_badCounts() (gas: 14203042)
+[PASS] test_badLength() (gas: 4495)
+[PASS] test_hintFirstGroupAndTails() (gas: 9337415)
+[PASS] test_invalidOrderAcrossBlocks() (gas: 3157095)
+[PASS] test_paddingAtEveryWeight() (gas: 29116279)
+Suite result: ok. 7 passed; 0 failed; 0 skipped; finished in 274.75ms (274.14ms CPU time)
+
+Ran 7 tests for test/dilithium4487_hint_calldata.t.sol:CalldataHint87Test
+[PASS] testFuzz_arbitraryHint(bytes32,bytes32,bytes32) (runs: 256, μ: 37397, ~: 42666)
+[PASS] testFuzz_hintRows(bytes8,uint8,bytes1) (runs: 256, μ: 46245, ~: 64112)
+[PASS] test_badCounts() (gas: 29925402)
+[PASS] test_badLength() (gas: 4613)
+[PASS] test_hintFirstGroupAndTails() (gas: 3933407)
+[PASS] test_invalidOrderAcrossBlocks() (gas: 3014614)
+[PASS] test_paddingAtEveryWeight() (gas: 30112625)
+Suite result: ok. 7 passed; 0 failed; 0 skipped; finished in 325.21ms (325.01ms CPU time)
+
+Ran 1 test for test/oracle_e2e.t.sol:OracleE2E87Test
+[PASS] test_againstNoble() (gas: 3131)
+Logs:
+  verifications 110 accepted (context entry) 16
+  disagreements with noble 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 1.12s (1.12s CPU time)
+
+Ran 1 test for test/oracle_w1_boundary.t.sol:OracleW1Boundary44Test
+[PASS] test_w1OnDecomposeBoundaries() (gas: 3065)
+Logs:
+  cases 10 w1 mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 44.99ms (41.48ms CPU time)
+
+Ran 1 test for test/oracle_w1_boundary.t.sol:OracleW1Boundary65Test
+[PASS] test_w1OnDecomposeBoundaries() (gas: 3065)
+Logs:
+  cases 10 w1 mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 40.63ms (37.19ms CPU time)
+
+Ran 1 test for test/oracle_w1_boundary.t.sol:OracleW1Boundary87Test
+[PASS] test_w1OnDecomposeBoundaries() (gas: 3065)
+Logs:
+  cases 10 w1 mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 60.31ms (55.97ms CPU time)
+
+Ran 14 tests for test/shake4x.t.sol:ZKNOX_Shake4xTest
+[PASS] test_f1600_4x_independence_lane0() (gas: 241304)
+[PASS] test_f1600_4x_independence_lane1() (gas: 398954)
+[PASS] test_f1600_4x_independence_lane2() (gas: 399108)
+[PASS] test_f1600_4x_independence_lane3() (gas: 399134)
+[PASS] test_f1600_4x_vs_scalar() (gas: 486541)
+[PASS] test_f1600_4x_zero() (gas: 289880)
+[PASS] test_pack_unpack_roundtrip() (gas: 105467)
+[PASS] test_shake4xDigest_diff_lane0() (gas: 1129335)
+[PASS] test_shake4xDigest_diff_lane1() (gas: 1135009)
+[PASS] test_shake4xDigest_diff_lane2() (gas: 1135031)
+[PASS] test_shake4xDigest_diff_lane3() (gas: 1135119)
+[PASS] test_shake4xDigest_long_squeeze() (gas: 5148388)
+[PASS] test_shake4xDigest_same_input() (gas: 3660395)
+[PASS] test_shake4xDigest_short_input() (gas: 603790)
+Suite result: ok. 14 passed; 0 failed; 0 skipped; finished in 58.25ms (58.06ms CPU time)
+
+Ran 1 test for test/utils.t.sol:UtilsTest
+[PASS] testCompactExpand() (gas: 88358)
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 491.42µs (352.65µs CPU time)
+
+Ran 4 tests for test/dilithium65_kernels.t.sol:ArithmeticKernels65Test
+[PASS] testFuzz_allSixRows(bytes32,uint256[6]) (runs: 256, μ: 1191930, ~: 1192052)
+[PASS] test_failClosedOnMissingKernel() (gas: 1388365)
+[PASS] test_kernelDeployment() (gas: 26973)
+[PASS] test_rejectWrongMatrixReturnSize() (gas: 1564919)
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 1.55s (1.55s CPU time)
+
+Ran 8 tests for test/dilithium87_core_dot.t.sol:Dilithium87CoreDotTest
+[PASS] testFuzz_core2Dot87_matches_reference(uint256) (runs: 256, μ: 6153684, ~: 6153692)
+[PASS] testFuzz_unpackZRot87(bytes32) (runs: 256, μ: 2365539, ~: 2365539)
+[PASS] testFuzz_unpackZRot87_foreign_bytes(bytes32,bytes1,bytes32) (runs: 256, μ: 2368184, ~: 2368108)
+[PASS] test_core1Dot87_real_signature() (gas: 11061818)
+[PASS] test_core2Dot87_saturated() (gas: 29870069)
+[PASS] test_dot87_gas() (gas: 8005048)
+Logs:
+  second stage, reference kernels: 1110489
+  second stage, dot kernels      : 786591
+  z decoder, byte reversal       : 101882
+  z decoder, rotations           : 51962
+
+[PASS] test_unpackZRot87_boundaries() (gas: 138454255)
+[PASS] test_unpackZRot87_foreign_bytes_in_norm() (gas: 2900808)
+Suite result: ok. 8 passed; 0 failed; 0 skipped; finished in 8.64s (8.64s CPU time)
+
+Ran 1 test for test/dilithiumKATS.t.sol:KATDilithiumTest
+[PASS] testVerify() (gas: 662577)
+Logs:
+  Gas used: 504288
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 7.14ms (2.48ms CPU time)
+
+Ran 7 tests for test/dilithium_key.t.sol:DilithiumKeyTest
+[PASS] test_badKeys() (gas: 2166875)
+[PASS] test_flatKeyMatchesBlob() (gas: 6013089)
+Logs:
+  Deployed PK at: 0x34A1D3fff3958843C43aD80F30b94c510645C316
+
+[PASS] test_gasPerVerification() (gas: 5663570)
+Logs:
+  calldata bytes 23936 of which zero 6131
+  calldata gas 309468 execution 500430
+  transaction total 830898
+  EIP-7623 floor 794510
+
+[PASS] test_keyShapeConstants() (gas: 179307)
+[PASS] test_rejects() (gas: 2174400)
+[PASS] test_setKeyIsIdentity() (gas: 786544)
+[PASS] test_vectorAndInterface() (gas: 1196586)
+Suite result: ok. 7 passed; 0 failed; 0 skipped; finished in 1.91s (1.90s CPU time)
+
+Ran 18 tests for test/dilithium65_core_packed.t.sol:Dilithium65CorePackedTest
+[PASS] testFuzz_hintBytes65(bytes32,uint8) (runs: 256, μ: 218649, ~: 210142)
+[PASS] testFuzz_matvec_row65(uint256) (runs: 256, μ: 4877844, ~: 4877844)
+[PASS] testFuzz_sampleInBallFastTau(bytes32,bytes16) (runs: 256, μ: 5738415, ~: 5733430)
+[PASS] testFuzz_unpackZPacked65(bytes32) (runs: 256, μ: 2770719, ~: 2844097)
+[PASS] testFuzz_unpackZPacked65_inNorm(bytes32) (runs: 256, μ: 4296893, ~: 4296900)
+[PASS] testFuzz_useHint65(uint256,uint256) (runs: 256, μ: 4511789, ~: 4475116)
+[PASS] test_checkHintBytes65() (gas: 1389927)
+[PASS] test_core1_packed65_rejects() (gas: 1775276)
+[PASS] test_core2_packed65_matches_scalar_real_signature() (gas: 26457444)
+[PASS] test_hint_masks65() (gas: 174741)
+[PASS] test_matvec_row65_saturated() (gas: 642637)
+[PASS] test_readPubKeyCalldata65() (gas: 47368477)
+[PASS] test_sampleInBallFastTau_kat() (gas: 6210827)
+[PASS] test_unpackZPacked65_boundaries() (gas: 62250344)
+[PASS] test_unpackZPacked65_real_signature() (gas: 2467672)
+[PASS] test_unpackZPacked65_sweep() (gas: 12684313)
+[PASS] test_useHint65_boundaries() (gas: 28906708)
+[PASS] test_useHint65_scalar_steps() (gas: 156158)
+Suite result: ok. 18 passed; 0 failed; 0 skipped; finished in 13.11s (13.40s CPU time)
+
+Ran 17 test suites in 15.97s (31.60s CPU time): 88 tests passed, 0 failed, 0 skipped (88 total tests)
+Compiling 74 files with Solc 0.8.30
+Solc 0.8.30 finished in 206.36s
+Compiler run successful with warnings:
+Warning (2519): This declaration shadows an existing declaration.
+   --> test/dilithium87_core_packed.t.sol:141:59:
+    |
+141 |     function _run(uint256[][] memory polys, uint256 from, uint256 n, bytes memory trailer)
+    |                                                           ^^^^^^^^^
+Note: The shadowed declaration is here:
+  --> src/ZKNOX_dilithium_utils.sol:36:1:
+   |
+36 | uint256 constant n = 256;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
+
+
+Ran 3 tests for test/hint.t.sol:HintTest
+[PASS] testDecompose() (gas: 3851)
+[PASS] testReduceModPM() (gas: 3368)
+[PASS] testUseHint() (gas: 3657)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 396.63µs (202.50µs CPU time)
+
+Ran 4 tests for test/SampleInBall.t.sol:SampleInBallTest
+[PASS] testFuzz_sampleInBallKeccakPacked(bytes,uint8) (runs: 256, μ: 229968, ~: 222946)
+[PASS] testSampleInBallKeccakPrng() (gas: 203764)
+[PASS] testSampleInBallNIST() (gas: 739277)
+[PASS] test_sampleInBallKeccakPacked() (gas: 1027453)
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 1.01s (1.01s CPU time)
+
+Ran 2 tests for test/oracle_hints.t.sol:OracleHints44Test
+[PASS] testFuzz_hintsAgainstAlg21(uint256) (runs: 256, μ: 79765, ~: 66538)
+[PASS] test_hintsAgainstModel() (gas: 3131)
+Logs:
+  encodings 600 accepted 254
+  wrong verdicts 0 wrong masks 0
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 1.79s (1.78s CPU time)
+
+Ran 2 tests for test/oracle_hints.t.sol:OracleHints65Test
+[PASS] testFuzz_hintsAgainstAlg21(uint256) (runs: 256, μ: 72751, ~: 67243)
+[PASS] test_hintsAgainstModel() (gas: 3131)
+Logs:
+  encodings 600 accepted 260
+  wrong verdicts 0 wrong masks 0
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 902.71ms (894.26ms CPU time)
+
+Ran 2 tests for test/oracle_hints.t.sol:OracleHints87Test
+[PASS] testFuzz_hintsAgainstAlg21(uint256) (runs: 256, μ: 94248, ~: 88140)
+[PASS] test_hintsAgainstModel() (gas: 3131)
+Logs:
+  encodings 600 accepted 250
+  wrong verdicts 0 wrong masks 0
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 914.05ms (907.99ms CPU time)
+
+Ran 9 tests for test/dilithium4487_kernels.t.sol:ArithmeticKernels44Test
+[PASS] testFuzz_allRows(bytes32,uint256[4]) (runs: 256, μ: 918948, ~: 918040)
+[PASS] test_failClosedOnBadKernelOutput() (gas: 2176719)
+[PASS] test_kernelDeployment() (gas: 25805)
+[PASS] test_selectedHelperPinned() (gas: 9548999)
+[PASS] test_v10HelperPinned() (gas: 9549457)
+[PASS] test_v11HelperPinned() (gas: 9549350)
+[PASS] test_v7HelperPinned() (gas: 9553461)
+[PASS] test_v8HelperPinned() (gas: 9550573)
+[PASS] test_v9HelperPinned() (gas: 9550013)
+Suite result: ok. 9 passed; 0 failed; 0 skipped; finished in 2.74s (2.65s CPU time)
+
+Ran 9 tests for test/dilithium4487_kernels.t.sol:ArithmeticKernels87Test
+[PASS] testFuzz_allRows(bytes32,uint256[8]) (runs: 256, μ: 1855825, ~: 1855880)
+[PASS] test_failClosedOnBadKernelOutput() (gas: 3929224)
+[PASS] test_kernelDeployment() (gas: 26077)
+[PASS] test_selectedHelperPinned() (gas: 10130963)
+[PASS] test_v10HelperPinned() (gas: 10131399)
+[PASS] test_v11HelperPinned() (gas: 10131292)
+[PASS] test_v7HelperPinned() (gas: 10135403)
+[PASS] test_v8HelperPinned() (gas: 10132515)
+[PASS] test_v9HelperPinned() (gas: 10131955)
+Suite result: ok. 9 passed; 0 failed; 0 skipped; finished in 4.75s (4.75s CPU time)
+
+Ran 4 tests for test/dilithium65_fused.t.sol:Fused65Test
+[PASS] test_fusedHelperFailureAndMarker() (gas: 36779)
+[PASS] test_fusedRejectsIncorrectLength() (gas: 9992)
+[PASS] test_fusedRowsAndLastCoefficient() (gas: 788761)
+[PASS] test_hintFrameLengthsAndMarker() (gas: 31521)
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 3.15ms (2.75ms CPU time)
+
+Ran 8 tests for test/dilithium65_key.t.sol:Dilithium65KeyTest
+[PASS] test_acvpVectors() (gas: 259140592)
+[PASS] test_badKeys() (gas: 984331)
+[PASS] test_gasPerVerification() (gas: 9497336)
+Logs:
+  calldata bytes 41764 of which zero 10841
+  calldata gas 538132 execution 596538
+  standard total 1155670
+  transaction total 1366330
+  EIP-7623 floor 1366330
+
+[PASS] test_katAndInterface() (gas: 121649126)
+[PASS] test_keyShapeConstants() (gas: 305880)
+[PASS] test_rejects() (gas: 2690116)
+[PASS] test_setKeyIsIdentity() (gas: 1155438)
+[PASS] test_setKeyRawEncoding() (gas: 266989)
+Suite result: ok. 8 passed; 0 failed; 0 skipped; finished in 1.91s (1.90s CPU time)
+
+Ran 4 tests for test/oracle_zdecoder.t.sol:OracleZDecoder44Test
+[PASS] test_allFieldsAtLimits() (gas: 3175)
+Logs:
+  decodes 40 mismatches 0
+
+[PASS] test_invalidValueAtEveryPosition() (gas: 2889)
+Logs:
+  decodes 7168 mismatches 0
+
+[PASS] test_plantedGroups() (gas: 3197)
+Logs:
+  decodes 2000 mismatches 0
+
+[PASS] test_validLimitAtEveryPosition() (gas: 3021)
+Logs:
+  decodes 7168 mismatches 0
+
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 10.64s (10.63s CPU time)
+
+Ran 4 tests for test/oracle_zdecoder.t.sol:OracleZDecoder65Test
+[PASS] test_allFieldsAtLimits() (gas: 3175)
+Logs:
+  decodes 40 mismatches 0
+
+[PASS] test_invalidValueAtEveryPosition() (gas: 2889)
+Logs:
+  decodes 8960 mismatches 0
+
+[PASS] test_plantedGroups() (gas: 3197)
+Logs:
+  decodes 2000 mismatches 0
+
+[PASS] test_validLimitAtEveryPosition() (gas: 3021)
+Logs:
+  decodes 8960 mismatches 0
+
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 21.39s (21.38s CPU time)
+
+Ran 18 tests for test/dilithium87_core_packed.t.sol:Dilithium87CorePackedTest
+[PASS] testFuzz_hintBytes87(bytes32,uint8,uint8,uint8) (runs: 256, μ: 371702, ~: 341188)
+[PASS] testFuzz_matvec_row87(uint256) (runs: 256, μ: 29732907, ~: 29733033)
+[PASS] testFuzz_sampleInBallFastTau87(bytes32,bytes32) (runs: 256, μ: 6020561, ~: 6014344)
+[PASS] testFuzz_unpackZPacked87(bytes32) (runs: 256, μ: 3902173, ~: 3994483)
+[PASS] testFuzz_unpackZPacked87_inNorm(bytes32) (runs: 256, μ: 6075739, ~: 6075760)
+[PASS] testFuzz_useHint87(uint256,uint256) (runs: 256, μ: 6175973, ~: 6139833)
+[PASS] test_checkHintBytes87() (gas: 2321720)
+[PASS] test_core1_packed87_rejects() (gas: 2779338)
+[PASS] test_core2_packed87_matches_scalar_real_signature() (gas: 54727553)
+[PASS] test_hint_masks87() (gas: 233760)
+[PASS] test_matvec_row87_saturated() (gas: 667583552)
+[PASS] test_readPubKeyCalldata87() (gas: 371940782)
+[PASS] test_sampleInBallFastTau87_kat() (gas: 6998527)
+[PASS] test_unpackZ87_calldata_matches_memory() (gas: 1935316)
+[PASS] test_unpackZPacked87_boundaries() (gas: 91855189)
+[PASS] test_unpackZPacked87_real_signature() (gas: 3642893)
+[PASS] test_unpackZPacked87_sweep() (gas: 17887330)
+[PASS] test_useHint87_boundaries() (gas: 39231237)
+Suite result: ok. 18 passed; 0 failed; 0 skipped; finished in 42.45s (42.45s CPU time)
+
+Ran 1 test for test/dilithium_core.t.sol:DilithiumCoreTest
+[PASS] testUnpackZ() (gas: 1755645)
+Logs:
+  Gas used: 768557
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 6.55ms (6.22ms CPU time)
+
+Ran 2 tests for test/ecml_signer_compat.t.sol:EcmlSignerCompatTest
+[PASS] testDeviceSignaturesRejectTampering() (gas: 12798951)
+[PASS] testDeviceSignaturesVerify() (gas: 6827818)
+Logs:
+  HYBRID_SIGN_HASH verify(pk, bytes32, sig) gas: 597028
+  HYBRID_SIGN_HASH verify(pk, bytes32, sig) gas: 589859
+  SIGN_TX_MLDSA verify(pk, bytes32, sig) gas: 589948
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 95.72ms (92.52ms CPU time)
+
+Ran 15 tests for test/shake_compact.t.sol:ShakeCompactTest
+[PASS] testFuzz_sampleInBallCompact(bytes32) (runs: 256, μ: 119565, ~: 119510)
+[PASS] testFuzz_sampleInBallCompact_second_block(bytes32,bytes32) (runs: 256, μ: 931198, ~: 931016)
+[PASS] testFuzz_sampleInBallCompact_weights(bytes32,bytes32,uint8) (runs: 256, μ: 834261, ~: 769619)
+[PASS] testFuzz_shake256AnyCompact(bytes,uint8) (runs: 256, μ: 129319, ~: 56532)
+[PASS] test_gas() (gas: 295535)
+Logs:
+  shake256Fast    800 -> 64 (6 perm): 148095
+  shake256Compact 800 -> 64 (6 perm): 142653
+
+[PASS] test_sampleInBallCompact_finalLanes() (gas: 12290243)
+[PASS] test_sampleInBallCompact_overlapAndReject() (gas: 7591915)
+[PASS] test_sampleInBallCompact_second_block() (gas: 3762572)
+[PASS] test_sampleInBallCompact_zeroWeight() (gas: 44409)
+[PASS] test_shake256AnyCompact_800() (gas: 1952179)
+[PASS] test_shake256CompactDirtyPadding() (gas: 9219809)
+[PASS] test_shake256Compact_groupBoundaries() (gas: 17895858)
+[PASS] test_shake256Compact_matches_fast_and_reference() (gas: 33090447)
+[PASS] test_shake256Compact_no_overrun() (gas: 82683)
+[PASS] test_shake256Prefix64Compact_800() (gas: 1663069)
+Suite result: ok. 15 passed; 0 failed; 0 skipped; finished in 2.32s (2.31s CPU time)
+
+Ran 7 tests for test/zdecoder_diff.t.sol:ZDecoderDiffTest
+[PASS] testFuzz_z44(uint256,uint8) (runs: 256, μ: 3323754, ~: 3357937)
+[PASS] testFuzz_z65(uint256,uint8) (runs: 256, μ: 4157200, ~: 4199929)
+[PASS] testFuzz_z87(uint256,uint8) (runs: 256, μ: 5876039, ~: 5935864)
+[PASS] testFuzz_zRaw(uint256) (runs: 256, μ: 4387380, ~: 4387380)
+[PASS] test_zEveryLaneEveryEdge44() (gas: 98721497)
+[PASS] test_zEveryLaneEveryEdge65() (gas: 144639869)
+[PASS] test_zEveryLaneEveryEdge87() (gas: 263121947)
+Suite result: ok. 7 passed; 0 failed; 0 skipped; finished in 16.23s (16.23s CPU time)
+
+Ran 4 tests for test/oracle_zdecoder.t.sol:OracleZDecoder87Test
+[PASS] test_allFieldsAtLimits() (gas: 3175)
+Logs:
+  decodes 40 mismatches 0
+
+[PASS] test_invalidValueAtEveryPosition() (gas: 2889)
+Logs:
+  decodes 12544 mismatches 0
+
+[PASS] test_plantedGroups() (gas: 3197)
+Logs:
+  decodes 2000 mismatches 0
+
+[PASS] test_validLimitAtEveryPosition() (gas: 3021)
+Logs:
+  decodes 12544 mismatches 0
+
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 36.63s (36.63s CPU time)
+
+Ran 17 test suites in 72.29s (143.79s CPU time): 98 tests passed, 0 failed, 0 skipped (98 total tests)

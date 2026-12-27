@@ -1,0 +1,14 @@
+Compiling 63 files with Solc 0.8.30
+Solc 0.8.30 finished in 19.03s
+Compiler run successful!
+2026-12-20T18:57:15.997960Z  WARN evm::traces::external: etherscan config not found
+Script ran successfully.
+Gas used: 3550207
+
+== Return ==
+helper: address 0x7FA9385bE102ac3EAc297483Dd6233D62b3e1496
+
+== Logs ==
+  F1600 helper deployed at: 0x7FA9385bE102ac3EAc297483Dd6233D62b3e1496
+
+If you wish to simulate on-chain transactions pass a RPC URL.

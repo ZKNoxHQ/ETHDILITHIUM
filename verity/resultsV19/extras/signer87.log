@@ -1,0 +1,5 @@
+ACVP keyGen: 25 vectors
+ACVP sigGen (external, pure): 30 vectors
+ACVP sigVer (external, pure): 15 vectors
+PQCsignKAT_Dilithium5.rsp: 100 vectors
+all ML-DSA-87 signer checks passed

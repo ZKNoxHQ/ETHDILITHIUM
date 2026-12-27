@@ -1,0 +1,2 @@
+Compiler run successful. Artifact(s) can be found in directory "out".
+ML-DSA-65, derived initcode 28628 bytes. OK: 15 inherited calls including early rejection, signature and tr slice bounds

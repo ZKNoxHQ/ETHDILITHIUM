@@ -1,0 +1,2 @@
+OK: identical dot instructions after relocating 768 split and 768 key loads
+OK: all 64 symbolic inverse outputs are unchanged

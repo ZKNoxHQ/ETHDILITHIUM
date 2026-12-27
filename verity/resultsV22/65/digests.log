@@ -1,0 +1,8 @@
+ML-DSA-65
+OK: 1024 wallet and 1024 FIPS calls succeeded with 607000 gas forwarded to the proxy
+wallet proxy, max minimum forwarded 595441 success at 599999 1024
+fips proxy, max minimum forwarded 595957 success at 599999 1024
+wallet 1024 cold calls, previous mean 568930.12 current mean 567411.12 range 566666 568358 below 600000 1024 improved 1024
+fips 1024 cold calls, previous mean 569377.12 current mean 567858.12 range 567113 568805 below 600000 1024 improved 1024
+wallet_proxy 1024 cold calls, previous mean 584793.12 current mean 583274.12 range 582529 584221 below 600000 1024 improved 1024
+fips_proxy 1024 cold calls, previous mean 585285.12 current mean 583766.12 range 583021 584713 below 600000 1024 improved 1024
