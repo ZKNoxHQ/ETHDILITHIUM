@@ -1,0 +1,22 @@
+{ sharedCost: 9533282 }
+verified 0
+DFX44 {
+  count: 0,
+  install: 14106498,
+  receipt: 499213,
+  execution: 438777,
+  bytes: 2596
+}
+verified 10
+verified 20
+verified 30
+verified 40
+verified 50
+verified 60
+verified 70
+verified 80
+verified 90
+V23 -> DFX/V20 -> DFX -> DFX/V20 -> DFX, valid and invalid calls, root unchanged: 100
+DFX44 receipt 499833.18
+DFX44 execution 439259.78
+DFX44 install 14106377.28

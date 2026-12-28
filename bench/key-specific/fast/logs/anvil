@@ -1,0 +1,22 @@
+{ sharedCost: 10116507 }
+verified 0
+DFX {
+  count: 0,
+  install: 23642628,
+  receipt: 592468,
+  execution: 517660,
+  bytes: 3492
+}
+verified 10
+verified 20
+verified 30
+verified 40
+verified 50
+verified 60
+verified 70
+verified 80
+verified 90
+DF -> reuse -> DFX -> DF -> DFX, valid and invalid calls, root unchanged: 100
+DFX receipt 592227.87
+DFX execution 517423.47
+DFX install 23642277

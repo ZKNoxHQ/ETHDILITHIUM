@@ -1,0 +1,19 @@
+evm version 1.17.12-unstable-b3564aed-20261220
+Osaka 87 deployment V20, SHAKE, V23, DFX [ 3607966, 3587563, 11700898, 9185274 ]
+{
+  count: 0,
+  install: 37771888,
+  rows: [
+    4713629, 4713833,
+    4713929, 4713605,
+    4713857, 4713701,
+    4714085, 4775249
+  ],
+  generic: { exec: 817807, intrinsic: 954592, receipt: 2354980, bytes: 72484 },
+  dfx: { exec: 682481, intrinsic: 95692, receipt: 778173, bytes: 4804 }
+}
+verified 20
+verified 40
+verified 60
+verified 80
+verified 100

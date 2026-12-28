@@ -1,0 +1,77 @@
+evm version 1.17.12-unstable-b3564aed-20261220
+deploy [ 3607966, 3587563, 10104507, 10116481, 10116507 ]
+runtime 0 17286
+runtime 1 17175
+runtime 2 4258
+runtime 3 24417
+runtime 4 24417
+Osaka 2 {
+  count: 0,
+  Kinstall: 11537855,
+  Dinstall: 23642616,
+  DFReceipt: 599842,
+  DFExec: 525034,
+  reuseReceipt: 592642,
+  reuseExec: 517834,
+  DFXReceipt: 592468,
+  DFXExec: 517660
+}
+Osaka 4 {
+  count: 0,
+  Kinstall: 11537855,
+  Dinstall: 23642616,
+  DFReceipt: 599842,
+  DFExec: 525034,
+  reuseReceipt: 592642,
+  reuseExec: 517834,
+  DFXReceipt: 592468,
+  DFXExec: 517660
+}
+Osaka 6
+Osaka 8
+Osaka 10
+Osaka 12
+Osaka 14
+Osaka 16
+Osaka 18
+Osaka 20
+Osaka 22
+Osaka 24
+Osaka 26
+Osaka 28
+Osaka 30
+Osaka 32
+Osaka 34
+Osaka 36
+Osaka 38
+Osaka 40
+Osaka 42
+Osaka 44
+Osaka 46
+Osaka 48
+Osaka 50
+Osaka 52
+Osaka 54
+Osaka 56
+Osaka 58
+Osaka 60
+Osaka 62
+Osaka 64
+Osaka 66
+Osaka 68
+Osaka 70
+Osaka 72
+Osaka 74
+Osaka 76
+Osaka 78
+Osaka 80
+Osaka 82
+Osaka 84
+Osaka 86
+Osaka 88
+Osaka 90
+Osaka 92
+Osaka 94
+Osaka 96
+Osaka 98
+Osaka 100
