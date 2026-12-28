@@ -156,11 +156,18 @@ L5 proves the terminal (forward-NTT output → Z records) and the slab key contr
 - **`expandKey{44,65,87}_explicit` / `_fips` (L6):** expandKey of an explicit wire key returns `serialize key` of the FIPS 204 key.
 - **Verify front end (L6b, repaired by L9):** `L9.wire_frontend{44,65,87}_nistB` / `_soundB`. The bytecode accepts ⇔ FIPS 204 `Verify` accepts, for explicit keys. The verifier is the hypothesis `VerifierCallB`, and KECCAK256 is abstract: the soundness forms allow an explicit collision disjunct.
 - **Reject paths (L6b).**
+- **Derived blocks, `setKey` (L6c, L6d) and mode 1 (L6f):** `expandKey` and `setKey` for every valid transport. `verify` (`wire_frontend{44,65,87}_nistD` / `_nistP` / `_mode1_nist`) takes the verifier as the hypothesis `VerifierCallB`.
+- **Explicit keys with the generic verifier as bytecode:** `L17e.wire_frontend44_nist`, `L12j.wire_frontend65_nist`, `L17g.wire_frontend87_nist` and their `_sound` forms replace that hypothesis by the world model of the generic verifier (next section).
 
 **Remains:**
-- mode 1 (derived Â, needs the SHAKE helper spec and the `_expand` loop invariants) and partial masks;
-- `setKey`;
-- the verifier contract itself as bytecode.
+- the `verify` theorems of derived blocks and mode 1 on `VerifierCallV`: `VerifierCallB` asks more than the generic contracts give (`L12g/Budget.lean`, and `KeyBound` in `L12b/Canon.lean`);
+- the constructor.
+
+## Generic verifiers `ZKNOX_dilithium`, `ZKNOX_dilithium65`, `ZKNOX_dilithium87` (pinned solc 0.8.30 bytecode)
+
+**Proved.** `L17e.verifierCallV44`, `L12j.verifierCallV65`, `L17g.verifierCallV87`: `verify(bytes,bytes32,bytes)` returns the answer of `walletCall` for every blob with key fields below 2^23 (`KeyBound`), whenever `walletCall` has an answer at its SHAKE budget. The hypothesis is the world model `VerifierModel{44,65,87}S`: installed runtime, two kernels and the helper `f1600_170.hex`. Closed witnesses: `verifierCallV{44,65,87}_closed`.
+
+**Remains:** the constructors and the entry with a context.
 
 ## Verity images (MLDSAVerity, branch mldsa-verity 62886bc)
 
@@ -208,6 +215,6 @@ and the calldata. Inherited frame limits: gas is not modelled (GAS reads 0, call
 1. (Done by L11: `hkey` witnessed in the kernel, 165 Keccak-f calls each one `decide +kernel`; every hypothesis of the
    DFQ65X2/G2/G3 headline theorems now has a joint Lean witness.)
 2. 87: the composition from the slabs to FIPS 204 — done for DFQ87X2 by L5k/L14b/L14c (for DFQ44X2 by L5j/L5h/L14a); the G2 variants (slab part only) remain.
-3. Wire: mode 1, partial masks, setKey.
+3. Wire: `verify` for derived blocks and mode 1 on `VerifierCallV` (see "Wire front end").
 4. A Lean proof of the 2^256 + 800 unsatisfiability of the L2/L2b/L2c/L9 statements listed in `VACUOUS.md`.
 5. (Done by L15, see "World-level corollaries" above: `Installed`, `RunsCode`, `CallModelD`/`CallModelG`, `ExtCodeOf`, `ExtSizeOf`, `hcdz`, `hhash`, `hH`, `hhuge`, `D`, `hret` are derived from a creation transaction in a world model. What stays: keccak facts, the init code, `Deployed`, `CodeKept`, `KeyReg`, the ABI; completeness holds up to `WOut`.)
