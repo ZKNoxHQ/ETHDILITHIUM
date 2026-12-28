@@ -45,7 +45,7 @@ for kind in ("lean_lib", "lean_exe"):
             bad.append(t["name"])
 if bad:
     sys.exit(f"FAIL: autoImplicit/relaxedAutoImplicit not off in {bad}")
-src = [p for d in ("Headline", "L11", "L12", "L12b", "L12c", "L12d", "L12e", "L12f", "L12g", "L12h", "L12i", "L12j", "L13", "L14a", "L14b", "L14c", "L15", "L16a", "L16b", "L16c", "L16d", "L16e", "L16f", "L16g", "L16h", "L16i", "L16j", "L16k", "L16l", "L16m", "L16n", "L17a", "L17b", "L17c", "L17d", "L17e", "L17f", "L17g", "L18a", "L18b", "L18c", "L18d", "L18e", "L18f", "L1b", "L1c", "L3c", "L4c", "L4d", "L4e", "L5", "L5b", "L5c", "L5d", "L5e", "L5f", "L5g", "L5h", "L5i", "L5j", "L5k", "L6c", "L6d", "L6e", "L6f", "L7", "L9", "MLDSA", "MLDSAVerity", "vendor/standards") for p in Path(d).rglob("*.lean")]
+src = [p for d in ("Headline", "L11", "L12", "L12b", "L12c", "L12d", "L12e", "L12f", "L12g", "L12h", "L12i", "L12j", "L13", "L14a", "L14b", "L14c", "L15", "L16a", "L16b", "L16c", "L16d", "L16e", "L16f", "L16g", "L16h", "L16i", "L16j", "L16k", "L16l", "L16m", "L16n", "L17a", "L17b", "L17c", "L17d", "L17e", "L17f", "L17g", "L18a", "L18b", "L18c", "L18d", "L18e", "L18f", "L19a", "L19b", "L19c", "L19d", "L19e", "L19f", "L1b", "L1c", "L20a", "L20b", "L20c", "L20d", "L20e", "L20f", "L21a", "L21b", "L21c", "L21d", "L21e", "L3c", "L4c", "L4d", "L4e", "L5", "L5b", "L5c", "L5d", "L5e", "L5f", "L5g", "L5h", "L5i", "L5j", "L5k", "L6c", "L6d", "L6e", "L6f", "L7", "L9", "MLDSA", "MLDSAVerity", "vendor/standards") for p in Path(d).rglob("*.lean")]
 src += [p for p in Path(".").glob("*.lean")] + [Path("tools/DeployGen.lean"), Path("tools/GenFrames.lean"), Path("tools/GenFramesG.lean"), Path("tools/L12eGen.lean"), Path("tools/L14bGen.lean"), Path("tools/L16bGen.lean"), Path("tools/L5jGen.lean")]
 hits = [f"{p}:{i+1}" for p in src for i, l in enumerate(p.read_text().splitlines())
         if re.search(r"(autoImplicit|relaxedAutoImplicit)\s+true|-DautoImplicit=true", l)]
@@ -328,6 +328,25 @@ lake build L18e
 # tools/l18f_copy.py), HostEnv87G3S derived from L18c's Env87G, closed headlines dfq87g3_correct_{,ctx_,sel_}closed,
 # dfq87g3_correct_world, witnesses.
 lake build L18f
+# L19d: the host of DFQ87G2 = the host of DFQ87G3 moved by -539 behind the kernel: generated pieces (L19d/B/H*,
+# tools/l19d_gen.py on DFQ87G2.bin), the L18b / L18e / L18f proofs that depend on the place of the host copied by
+# tools/l19d_port.py; closed headlines dfq87g2_correct_{,ctx_,sel_}closed, dfq87g2_correct_{,ctx_}world, witnesses.
+lake build L19d
+
+# L19a: the wire front end on derived blocks, partial masks and mode 1, joined with the proved generic verifiers:
+# decode_keyBound (every decoded key satisfies KeyBound), FrontRuns (L6d/L6f runs without the verifier), and
+# wire_frontend{44,65,87}_{nistD,nistP,soundD,mode1,mode1_sound}_V on VerifierModel{44,65,87}S (`_CV`: VerifierCallV).
+lake build L19a
+# L19e: ML-DSA-44 DFQ44G3 / DFQ44G2: deployment (constructor, runtime images, JUMPDEST chains, KeyReg44G, Env44G,
+# headlines generic in the verify theorem, world forms, ACVP 44 witnesses), the DFQ44G3 forward kernel from byte 0
+# (deep 44 decoder, transform, draw, raw, relocated hint decoder), routes, code facts of the deployed runtime and the
+# self-call layer (terminal, SHAKE helper, permutation, forward kernel as calls). The host and tail are not proved.
+lake build L19e
+# L19f: ZKNOX_ethdilithium (ML-DSA-44 with the Keccak PRNG): spec L19f.EthMLDSA.verify on nist-lean's FIPS204.Verify
+# with the Keccak PRNG as Xof, its relation to FIPS 204 (same verdicts but for the XOF), the python PRNG, the contract
+# core, the pinned runtime image, code segments, reject paths (verify3/verify4 bad sig/pk lengths, short calldata, bad
+# selector), deployment and SSTORE2 init code, non-vacuity witnesses.
+lake build L19f
 
 # L17e: the generic ML-DSA-44 verifier ZKNOX_dilithium: its runtime accept path (decode, hint/z calls, the four
 # matrix calls, w1, the final hash), the challenge stage (first block and the refill routine 3537 -> 2496),
@@ -350,10 +369,10 @@ lake build L17g
 # self-call paths (response through the deep 87 decoder and the EIP-8024 transform, draw record of 60, raw challenge,
 # hint decoder = L5i relocated to 47822 / 47283), fwd87g3_* / fwd87g2_*, witnesses.
 lake build L18a
-echo "== 2. axioms: 733 KS theorems of formal 2.12.1 (KSAxioms), 95 of nist-lean 2.0.0 (Axioms, 26 of them from formal/), 16 of the L0 merge (L0Axioms), the theorems of L2 (L2Axioms), 45 of L7 (L7Axioms), 16 of L1b (L1bAxioms), 28 of L1c (L1cAxioms), of L2b (L2bAxioms), 14 of L3 (L3Axioms), 34 of L4 (L4Axioms), 305 of L6 (L6Axioms), all 791 theorems of MLDSAVerity (L8Axioms, L8AxiomsDirect), 33 of L2c (L2cAxioms), the theorems of L3b (L3bAxioms), 64 of L4b (L4bAxioms), 204 of L6b (L6bAxioms), 71 of L9 (L9Axioms), the theorems of L2d (L2dAxioms), the theorems of L4c (L4cAxioms), 167 of L5 (L5Axioms), 63 of L10 (L10Axioms), 47 of L4d (L4dAxioms), 116 of L5b (L5bAxioms), 151 of L4e (L4eAxioms), the theorems of L5c (L5cAxioms), 135 of L5d (L5dAxioms), 243 of L3c (L3cAxioms), the theorems of L5e (L5eAxioms), 378 of L11 (L11Axioms), 570 of L5f (L5fAxioms), the theorems of L5g (L5gAxioms), 35 of L13 (L13Axioms), 92 of L5h (L5hAxioms), 449 of L5j (L5jAxioms), the theorems of L5i (L5iAxioms), the theorems of L5k (L5kAxioms), the theorems of L6c (L6cAxioms), the theorems of L12 (L12Axioms), the theorems of L14b (L14bAxioms), the theorems of L14a (L14aAxioms), the theorems of L14c (L14cAxioms), 76 of L6d (L6dAxioms), the theorems of L12b (L12bAxioms), the theorems of L6e (L6eAxioms), the theorems of L12c (L12cAxioms), the theorems of L15 (L15Axioms), the theorems of L6f (L6fAxioms), the theorems of L12d (L12dAxioms), the theorems of L12e (L12eAxioms), the theorems of L12f (L12fAxioms), the theorems of L12g (L12gAxioms), the theorems of L12h (L12hAxioms), the theorems of L12i (L12iAxioms), the theorems of L12j (L12jAxioms), the theorems of L16a (L16aAxioms), the theorems of L16b (L16bAxioms), the theorems of L16c (L16cAxioms), the theorems of L16d (L16dAxioms), the theorems of L16e (L16eAxioms), the theorems of L17a (L17aAxioms), the theorems of L17b (L17bAxioms), the theorems of L16f (L16fAxioms), the theorems of L16g (L16gAxioms), the theorems of L16h (L16hAxioms), the theorems of L17c (L17cAxioms), the theorems of L17d (L17dAxioms), the theorems of L16i (L16iAxioms), the theorems of L17e (L17eAxioms), the theorems of L17f (L17fAxioms), the theorems of L17g (L17gAxioms), the theorems of L16j (L16jAxioms), the theorems of L16k (L16kAxioms), the theorems of L16l (L16lAxioms), the theorems of L16m (L16mAxioms), the theorems of L16n (L16nAxioms), the theorems of L18a (L18aAxioms), the theorems of L18b (L18bAxioms), the theorems of L18c (L18cAxioms), 214 of L18d (L18dAxioms), the theorems of L18e (L18eAxioms), the theorems of L18f (L18fAxioms)"
+echo "== 2. axioms: 733 KS theorems of formal 2.12.1 (KSAxioms), 95 of nist-lean 2.0.0 (Axioms, 26 of them from formal/), 16 of the L0 merge (L0Axioms), the theorems of L2 (L2Axioms), 45 of L7 (L7Axioms), 16 of L1b (L1bAxioms), 28 of L1c (L1cAxioms), of L2b (L2bAxioms), 14 of L3 (L3Axioms), 34 of L4 (L4Axioms), 305 of L6 (L6Axioms), all 791 theorems of MLDSAVerity (L8Axioms, L8AxiomsDirect), 33 of L2c (L2cAxioms), the theorems of L3b (L3bAxioms), 64 of L4b (L4bAxioms), 204 of L6b (L6bAxioms), 71 of L9 (L9Axioms), the theorems of L2d (L2dAxioms), the theorems of L4c (L4cAxioms), 167 of L5 (L5Axioms), 63 of L10 (L10Axioms), 47 of L4d (L4dAxioms), 116 of L5b (L5bAxioms), 151 of L4e (L4eAxioms), the theorems of L5c (L5cAxioms), 135 of L5d (L5dAxioms), 243 of L3c (L3cAxioms), the theorems of L5e (L5eAxioms), 378 of L11 (L11Axioms), 570 of L5f (L5fAxioms), the theorems of L5g (L5gAxioms), 35 of L13 (L13Axioms), 92 of L5h (L5hAxioms), 449 of L5j (L5jAxioms), the theorems of L5i (L5iAxioms), the theorems of L5k (L5kAxioms), the theorems of L6c (L6cAxioms), the theorems of L12 (L12Axioms), the theorems of L14b (L14bAxioms), the theorems of L14a (L14aAxioms), the theorems of L14c (L14cAxioms), 76 of L6d (L6dAxioms), the theorems of L12b (L12bAxioms), the theorems of L6e (L6eAxioms), the theorems of L12c (L12cAxioms), the theorems of L15 (L15Axioms), the theorems of L6f (L6fAxioms), the theorems of L12d (L12dAxioms), the theorems of L12e (L12eAxioms), the theorems of L12f (L12fAxioms), the theorems of L12g (L12gAxioms), the theorems of L12h (L12hAxioms), the theorems of L12i (L12iAxioms), the theorems of L12j (L12jAxioms), the theorems of L16a (L16aAxioms), the theorems of L16b (L16bAxioms), the theorems of L16c (L16cAxioms), the theorems of L16d (L16dAxioms), the theorems of L16e (L16eAxioms), the theorems of L17a (L17aAxioms), the theorems of L17b (L17bAxioms), the theorems of L16f (L16fAxioms), the theorems of L16g (L16gAxioms), the theorems of L16h (L16hAxioms), the theorems of L17c (L17cAxioms), the theorems of L17d (L17dAxioms), the theorems of L16i (L16iAxioms), the theorems of L17e (L17eAxioms), the theorems of L17f (L17fAxioms), the theorems of L17g (L17gAxioms), the theorems of L16j (L16jAxioms), the theorems of L16k (L16kAxioms), the theorems of L16l (L16lAxioms), the theorems of L16m (L16mAxioms), the theorems of L16n (L16nAxioms), the theorems of L18a (L18aAxioms), the theorems of L18b (L18bAxioms), the theorems of L18c (L18cAxioms), 214 of L18d (L18dAxioms), the theorems of L18e (L18eAxioms), the theorems of L18f (L18fAxioms), the theorems of L19a (L19aAxioms), the theorems of L19d (L19dAxioms), the theorems of L19e (L19eAxioms), 170 of L19f (L19fAxioms)"
 tmp=$(mktemp)
 trap 'rm -f -- "$tmp"' EXIT
-{ lake env lean Axioms.lean; lake env lean KSAxioms.lean; lake env lean L0Axioms.lean; lake env lean L2Axioms.lean; lake env lean L7Axioms.lean; lake env lean L1bAxioms.lean; lake env lean L1cAxioms.lean; lake env lean L2bAxioms.lean; lake env lean L3Axioms.lean; lake env lean L4Axioms.lean; lake env lean L6Axioms.lean; lake env lean L8Axioms.lean; lake env lean L8AxiomsDirect.lean; lake env lean L2cAxioms.lean; lake env lean L3bAxioms.lean; lake env lean L4bAxioms.lean; lake env lean L6bAxioms.lean; lake env lean L9Axioms.lean; lake env lean L2dAxioms.lean; lake env lean L4cAxioms.lean; lake env lean L5Axioms.lean; lake env lean L10Axioms.lean; lake env lean L4dAxioms.lean; lake env lean L5bAxioms.lean; lake env lean L4eAxioms.lean; lake env lean L5cAxioms.lean; lake env lean L5dAxioms.lean; lake env lean L3cAxioms.lean; lake env lean L5eAxioms.lean; lake env lean L11Axioms.lean; lake env lean L5fAxioms.lean; lake env lean L5gAxioms.lean; lake env lean L13Axioms.lean; lake env lean L5hAxioms.lean; lake env lean L5jAxioms.lean; lake env lean L5iAxioms.lean; lake env lean L5kAxioms.lean; lake env lean L6cAxioms.lean; lake env lean L12Axioms.lean; lake env lean L14bAxioms.lean; lake env lean L14aAxioms.lean; lake env lean L14cAxioms.lean; lake env lean L6dAxioms.lean; lake env lean L12bAxioms.lean; lake env lean L6eAxioms.lean; lake env lean L12cAxioms.lean; lake env lean L15Axioms.lean; lake env lean L6fAxioms.lean; lake env lean L12dAxioms.lean; lake env lean L12eAxioms.lean; lake env lean L12fAxioms.lean; lake env lean L12gAxioms.lean; lake env lean L12hAxioms.lean; lake env lean L12iAxioms.lean; lake env lean L12jAxioms.lean; lake env lean L16aAxioms.lean; lake env lean L16bAxioms.lean; lake env lean L16cAxioms.lean; lake env lean L16dAxioms.lean; lake env lean L16eAxioms.lean; lake env lean L17aAxioms.lean; lake env lean L17bAxioms.lean; lake env lean L16fAxioms.lean; lake env lean L16gAxioms.lean; lake env lean L16hAxioms.lean; lake env lean L17cAxioms.lean; lake env lean L17dAxioms.lean; lake env lean L16iAxioms.lean; lake env lean L17eAxioms.lean; lake env lean L17fAxioms.lean; lake env lean L17gAxioms.lean; lake env lean L16jAxioms.lean; lake env lean L16kAxioms.lean; lake env lean L16lAxioms.lean; lake env lean L16mAxioms.lean; lake env lean L16nAxioms.lean; lake env lean L18aAxioms.lean; lake env lean L18bAxioms.lean; lake env lean L18cAxioms.lean; lake env lean L18dAxioms.lean; lake env lean L18eAxioms.lean; lake env lean L18fAxioms.lean; } > "$tmp"
+{ lake env lean Axioms.lean; lake env lean KSAxioms.lean; lake env lean L0Axioms.lean; lake env lean L2Axioms.lean; lake env lean L7Axioms.lean; lake env lean L1bAxioms.lean; lake env lean L1cAxioms.lean; lake env lean L2bAxioms.lean; lake env lean L3Axioms.lean; lake env lean L4Axioms.lean; lake env lean L6Axioms.lean; lake env lean L8Axioms.lean; lake env lean L8AxiomsDirect.lean; lake env lean L2cAxioms.lean; lake env lean L3bAxioms.lean; lake env lean L4bAxioms.lean; lake env lean L6bAxioms.lean; lake env lean L9Axioms.lean; lake env lean L2dAxioms.lean; lake env lean L4cAxioms.lean; lake env lean L5Axioms.lean; lake env lean L10Axioms.lean; lake env lean L4dAxioms.lean; lake env lean L5bAxioms.lean; lake env lean L4eAxioms.lean; lake env lean L5cAxioms.lean; lake env lean L5dAxioms.lean; lake env lean L3cAxioms.lean; lake env lean L5eAxioms.lean; lake env lean L11Axioms.lean; lake env lean L5fAxioms.lean; lake env lean L5gAxioms.lean; lake env lean L13Axioms.lean; lake env lean L5hAxioms.lean; lake env lean L5jAxioms.lean; lake env lean L5iAxioms.lean; lake env lean L5kAxioms.lean; lake env lean L6cAxioms.lean; lake env lean L12Axioms.lean; lake env lean L14bAxioms.lean; lake env lean L14aAxioms.lean; lake env lean L14cAxioms.lean; lake env lean L6dAxioms.lean; lake env lean L12bAxioms.lean; lake env lean L6eAxioms.lean; lake env lean L12cAxioms.lean; lake env lean L15Axioms.lean; lake env lean L6fAxioms.lean; lake env lean L12dAxioms.lean; lake env lean L12eAxioms.lean; lake env lean L12fAxioms.lean; lake env lean L12gAxioms.lean; lake env lean L12hAxioms.lean; lake env lean L12iAxioms.lean; lake env lean L12jAxioms.lean; lake env lean L16aAxioms.lean; lake env lean L16bAxioms.lean; lake env lean L16cAxioms.lean; lake env lean L16dAxioms.lean; lake env lean L16eAxioms.lean; lake env lean L17aAxioms.lean; lake env lean L17bAxioms.lean; lake env lean L16fAxioms.lean; lake env lean L16gAxioms.lean; lake env lean L16hAxioms.lean; lake env lean L17cAxioms.lean; lake env lean L17dAxioms.lean; lake env lean L16iAxioms.lean; lake env lean L17eAxioms.lean; lake env lean L17fAxioms.lean; lake env lean L17gAxioms.lean; lake env lean L16jAxioms.lean; lake env lean L16kAxioms.lean; lake env lean L16lAxioms.lean; lake env lean L16mAxioms.lean; lake env lean L16nAxioms.lean; lake env lean L18aAxioms.lean; lake env lean L18bAxioms.lean; lake env lean L18cAxioms.lean; lake env lean L18dAxioms.lean; lake env lean L18eAxioms.lean; lake env lean L18fAxioms.lean; lake env lean L19aAxioms.lean; lake env lean L19dAxioms.lean; lake env lean L19eAxioms.lean; lake env lean L19fAxioms.lean; } > "$tmp"
 python3 - "$tmp" <<'PY'
 from pathlib import Path
 import re
@@ -366,7 +385,7 @@ for line in Path(sys.argv[1]).read_text().splitlines():
     else:
         results.append(line)
 allowed = {"propext", "Classical.choice", "Quot.sound"}
-expected = [n for f in ("Axioms.lean", "KSAxioms.lean", "L0Axioms.lean", "L2Axioms.lean", "L7Axioms.lean", "L1bAxioms.lean", "L1cAxioms.lean", "L2bAxioms.lean", "L3Axioms.lean", "L4Axioms.lean", "L6Axioms.lean", "L8Axioms.lean", "L8AxiomsDirect.lean", "L2cAxioms.lean", "L3bAxioms.lean", "L4bAxioms.lean", "L6bAxioms.lean", "L9Axioms.lean", "L2dAxioms.lean", "L4cAxioms.lean", "L5Axioms.lean", "L10Axioms.lean", "L4dAxioms.lean", "L5bAxioms.lean", "L4eAxioms.lean", "L5cAxioms.lean", "L5dAxioms.lean", "L3cAxioms.lean", "L5eAxioms.lean", "L11Axioms.lean", "L5fAxioms.lean", "L5gAxioms.lean", "L13Axioms.lean", "L5hAxioms.lean", "L5jAxioms.lean", "L5iAxioms.lean", "L5kAxioms.lean", "L6cAxioms.lean", "L12Axioms.lean", "L14bAxioms.lean", "L14aAxioms.lean", "L14cAxioms.lean", "L6dAxioms.lean", "L12bAxioms.lean", "L6eAxioms.lean", "L12cAxioms.lean", "L15Axioms.lean", "L6fAxioms.lean", "L12dAxioms.lean", "L12eAxioms.lean", "L12fAxioms.lean", "L12gAxioms.lean", "L12hAxioms.lean", "L12iAxioms.lean", "L12jAxioms.lean", "L16aAxioms.lean", "L16bAxioms.lean", "L16cAxioms.lean", "L16dAxioms.lean", "L16eAxioms.lean", "L17aAxioms.lean", "L17bAxioms.lean", "L16fAxioms.lean", "L16gAxioms.lean", "L16hAxioms.lean", "L17cAxioms.lean", "L17dAxioms.lean", "L16iAxioms.lean", "L17eAxioms.lean", "L17fAxioms.lean", "L17gAxioms.lean", "L16jAxioms.lean", "L16kAxioms.lean", "L16lAxioms.lean", "L16mAxioms.lean", "L16nAxioms.lean", "L18aAxioms.lean", "L18bAxioms.lean", "L18cAxioms.lean", "L18dAxioms.lean", "L18eAxioms.lean", "L18fAxioms.lean")
+expected = [n for f in ("Axioms.lean", "KSAxioms.lean", "L0Axioms.lean", "L2Axioms.lean", "L7Axioms.lean", "L1bAxioms.lean", "L1cAxioms.lean", "L2bAxioms.lean", "L3Axioms.lean", "L4Axioms.lean", "L6Axioms.lean", "L8Axioms.lean", "L8AxiomsDirect.lean", "L2cAxioms.lean", "L3bAxioms.lean", "L4bAxioms.lean", "L6bAxioms.lean", "L9Axioms.lean", "L2dAxioms.lean", "L4cAxioms.lean", "L5Axioms.lean", "L10Axioms.lean", "L4dAxioms.lean", "L5bAxioms.lean", "L4eAxioms.lean", "L5cAxioms.lean", "L5dAxioms.lean", "L3cAxioms.lean", "L5eAxioms.lean", "L11Axioms.lean", "L5fAxioms.lean", "L5gAxioms.lean", "L13Axioms.lean", "L5hAxioms.lean", "L5jAxioms.lean", "L5iAxioms.lean", "L5kAxioms.lean", "L6cAxioms.lean", "L12Axioms.lean", "L14bAxioms.lean", "L14aAxioms.lean", "L14cAxioms.lean", "L6dAxioms.lean", "L12bAxioms.lean", "L6eAxioms.lean", "L12cAxioms.lean", "L15Axioms.lean", "L6fAxioms.lean", "L12dAxioms.lean", "L12eAxioms.lean", "L12fAxioms.lean", "L12gAxioms.lean", "L12hAxioms.lean", "L12iAxioms.lean", "L12jAxioms.lean", "L16aAxioms.lean", "L16bAxioms.lean", "L16cAxioms.lean", "L16dAxioms.lean", "L16eAxioms.lean", "L17aAxioms.lean", "L17bAxioms.lean", "L16fAxioms.lean", "L16gAxioms.lean", "L16hAxioms.lean", "L17cAxioms.lean", "L17dAxioms.lean", "L16iAxioms.lean", "L17eAxioms.lean", "L17fAxioms.lean", "L17gAxioms.lean", "L16jAxioms.lean", "L16kAxioms.lean", "L16lAxioms.lean", "L16mAxioms.lean", "L16nAxioms.lean", "L18aAxioms.lean", "L18bAxioms.lean", "L18cAxioms.lean", "L18dAxioms.lean", "L18eAxioms.lean", "L18fAxioms.lean", "L19aAxioms.lean", "L19dAxioms.lean", "L19eAxioms.lean", "L19fAxioms.lean")
             for n in re.findall(r"^#print axioms (\S+)", Path(f).read_text(), re.M)]
 if not expected or len(results) != len(expected):
     raise SystemExit("Missing axiom reports")
@@ -425,7 +444,7 @@ PY
 
 echo "== 3. no sorry, admit, native_decide or axiom declaration in the sources of the proofs"
 if grep -rnE '\bsorry\b|\badmit\b|native_decide|^\s*(private\s+|noncomputable\s+)*axiom\s' MLDSA MLDSA.lean MLDSAVerity Smoke.lean \
-    KSCheck.lean Replay.lean NistReplay.lean vendor/standards L7 L7Axioms.lean L1b L1bAxioms.lean L1c L1cAxioms.lean L2bAxioms.lean L3Axioms.lean tools/DeployGen.lean L4Axioms.lean L6Axioms.lean L2cAxioms.lean tools/GenFrames.lean L3bAxioms.lean L4bAxioms.lean L6bAxioms.lean L9 L9Axioms.lean L9Scan.lean L2dAxioms.lean L4c L4cAxioms.lean L5 L5Axioms.lean Headline Headline.lean L10Axioms.lean L4d L4dAxioms.lean L5b L5bAxioms.lean L4e L4eAxioms.lean tools/GenFramesG.lean L5c L5cAxioms.lean L5d L5dAxioms.lean L3c L3cAxioms.lean L5e L5eAxioms.lean L11 L11Axioms.lean L5f L5fAxioms.lean L5g L5gAxioms.lean L13 L13Axioms.lean L13Scan.lean L5h L5hAxioms.lean L5j L5jAxioms.lean tools/L5jGen.lean L5i L5iAxioms.lean L5k L5kAxioms.lean L6c L6cAxioms.lean tools/wire_dgen.py L12 L12Axioms.lean L14b L14bAxioms.lean tools/L14bGen.lean L14a L14aAxioms.lean L14c L14cAxioms.lean L6d L6dAxioms.lean tools/l6d_gen_lv.py tests/wire/check_l6d.py L12b L12bAxioms.lean L6e L6eAxioms.lean tools/l6e_gen.py tests/wire/check_l6e.py L12c L12cAxioms.lean tools/l12c_gen.py tools/l12c_cols_gen.py L15 L15Axioms.lean L6f L6fAxioms.lean tools/l6f_gen.py tools/l6f_gen_lv.py L12d L12dAxioms.lean tools/l12d_gen.py L12e L12eAxioms.lean tools/l12e_gen.py tools/L12eGen.lean tools/l12e_check.py L12f L12fAxioms.lean tools/l12f_gen.py L12g L12gAxioms.lean tools/l12g_gen.py L12h L12hAxioms.lean tools/l12h_gen.py L12i L12iAxioms.lean tools/l12i_gen.py L12j L12jAxioms.lean tools/l12j_gen.py L16a L16aAxioms.lean L16b L16bAxioms.lean tools/l16b_gen.py tools/L16bGen.lean L16c L16cAxioms.lean tools/l16c_gen.py L16d L16dAxioms.lean tools/l16d_gen.py tools/l16d_host.py L16e L16eAxioms.lean L17a L17aAxioms.lean tools/l17a_gen.py tools/l17a_check.py L17b L17bAxioms.lean tools/l17b_gen.py L16f L16fAxioms.lean tools/l16f_gen.py L16g L16gAxioms.lean tools/l16g_gen.py L16h L16hAxioms.lean L17c L17cAxioms.lean tools/l17c_gen.py tools/l17c_hint_reloc.py L17d L17dAxioms.lean tools/l17d_gen.py tools/l17d_hint_port.py L16i L16iAxioms.lean tools/l16i_hk.py L17e L17eAxioms.lean tools/l17e_gen.py L17f L17fAxioms.lean tools/l17f_gen.py L17g L17gAxioms.lean tools/l17g_gen.py L16j L16jAxioms.lean tools/l16j_gen.py L16k L16kAxioms.lean tools/l16k_hint_reloc.py L16l L16lAxioms.lean L16m L16mAxioms.lean tools/l16m_gen.py L16n L16nAxioms.lean L18a L18aAxioms.lean tools/l18a_gen.py L18b L18bAxioms.lean tools/l18b_gen.py L18c L18cAxioms.lean tools/l18c_gen.py L18d L18dAxioms.lean tools/l18d_gen.py tools/l18d_key.mjs L18e L18eAxioms.lean L18f L18fAxioms.lean tools/l18f_copy.py; then
+    KSCheck.lean Replay.lean NistReplay.lean vendor/standards L7 L7Axioms.lean L1b L1bAxioms.lean L1c L1cAxioms.lean L2bAxioms.lean L3Axioms.lean tools/DeployGen.lean L4Axioms.lean L6Axioms.lean L2cAxioms.lean tools/GenFrames.lean L3bAxioms.lean L4bAxioms.lean L6bAxioms.lean L9 L9Axioms.lean L9Scan.lean L2dAxioms.lean L4c L4cAxioms.lean L5 L5Axioms.lean Headline Headline.lean L10Axioms.lean L4d L4dAxioms.lean L5b L5bAxioms.lean L4e L4eAxioms.lean tools/GenFramesG.lean L5c L5cAxioms.lean L5d L5dAxioms.lean L3c L3cAxioms.lean L5e L5eAxioms.lean L11 L11Axioms.lean L5f L5fAxioms.lean L5g L5gAxioms.lean L13 L13Axioms.lean L13Scan.lean L5h L5hAxioms.lean L5j L5jAxioms.lean tools/L5jGen.lean L5i L5iAxioms.lean L5k L5kAxioms.lean L6c L6cAxioms.lean tools/wire_dgen.py L12 L12Axioms.lean L14b L14bAxioms.lean tools/L14bGen.lean L14a L14aAxioms.lean L14c L14cAxioms.lean L6d L6dAxioms.lean tools/l6d_gen_lv.py tests/wire/check_l6d.py L12b L12bAxioms.lean L6e L6eAxioms.lean tools/l6e_gen.py tests/wire/check_l6e.py L12c L12cAxioms.lean tools/l12c_gen.py tools/l12c_cols_gen.py L15 L15Axioms.lean L6f L6fAxioms.lean tools/l6f_gen.py tools/l6f_gen_lv.py L12d L12dAxioms.lean tools/l12d_gen.py L12e L12eAxioms.lean tools/l12e_gen.py tools/L12eGen.lean tools/l12e_check.py L12f L12fAxioms.lean tools/l12f_gen.py L12g L12gAxioms.lean tools/l12g_gen.py L12h L12hAxioms.lean tools/l12h_gen.py L12i L12iAxioms.lean tools/l12i_gen.py L12j L12jAxioms.lean tools/l12j_gen.py L16a L16aAxioms.lean L16b L16bAxioms.lean tools/l16b_gen.py tools/L16bGen.lean L16c L16cAxioms.lean tools/l16c_gen.py L16d L16dAxioms.lean tools/l16d_gen.py tools/l16d_host.py L16e L16eAxioms.lean L17a L17aAxioms.lean tools/l17a_gen.py tools/l17a_check.py L17b L17bAxioms.lean tools/l17b_gen.py L16f L16fAxioms.lean tools/l16f_gen.py L16g L16gAxioms.lean tools/l16g_gen.py L16h L16hAxioms.lean L17c L17cAxioms.lean tools/l17c_gen.py tools/l17c_hint_reloc.py L17d L17dAxioms.lean tools/l17d_gen.py tools/l17d_hint_port.py L16i L16iAxioms.lean tools/l16i_hk.py L17e L17eAxioms.lean tools/l17e_gen.py L17f L17fAxioms.lean tools/l17f_gen.py L17g L17gAxioms.lean tools/l17g_gen.py L16j L16jAxioms.lean tools/l16j_gen.py L16k L16kAxioms.lean tools/l16k_hint_reloc.py L16l L16lAxioms.lean L16m L16mAxioms.lean tools/l16m_gen.py L16n L16nAxioms.lean L18a L18aAxioms.lean tools/l18a_gen.py L18b L18bAxioms.lean tools/l18b_gen.py L18c L18cAxioms.lean tools/l18c_gen.py L18d L18dAxioms.lean tools/l18d_gen.py tools/l18d_key.mjs L18e L18eAxioms.lean L18f L18fAxioms.lean tools/l18f_copy.py L19a L19aAxioms.lean tools/l19a_gen.py L19d L19dAxioms.lean tools/l19d_gen.py tools/l19d_port.py L19e L19eAxioms.lean tools/l19e_deploy_gen.py tools/l19e_fwd_gen.py tools/l19e_hint_reloc.py L19f L19fAxioms.lean tools/l19f_gen.py; then
   echo "FAIL: sorry, admit, native_decide or axiom found"; exit 1
 fi
 echo "OK: none"
@@ -533,6 +552,11 @@ if [[ -n "$KSROOT" ]]; then
   repo="$(pwd)"
   (cd "$KSROOT" && python3 "$repo/tools/l18b_gen.py" --check)
 fi
+echo "== 5c-L19d. L19d: the generated host code and paths of DFQ87G2 against artifacts/DFQ87G2.bin (DFQ87G3 moved by -539)"
+if [[ -n "$KSROOT" ]]; then
+  repo="$(pwd)"
+  (cd "$KSROOT" && python3 "$repo/tools/l19d_gen.py" --check && python3 "$repo/tools/l19d_gen.py" --diff)
+fi
 
 echo "== 5c''. L3c: the generated images, JUMPDEST chains and constructor runs of DFQ65G2/G3"
 python3 tools/l3c_gen.py --check
@@ -551,7 +575,7 @@ if [[ -n "${L6_SOLC:-}" && -n "${L0_WIRE_ROOT:-}" ]]; then
 fi
 echo "== 5d'. L12: generated Image65/Code65/Paths65/MatrixData65 of ZKNOX_dilithium65; deployed matrix kernels = Verity images"
 python3 tools/l12_gen.py --check
-if grep -rnE 'bv_decide|BVDecide|ofReduceBool|_native' L12 L12Axioms.lean L12b L12bAxioms.lean L12c L12cAxioms.lean L12d L12dAxioms.lean L12e L12eAxioms.lean L12f L12fAxioms.lean L12g L12gAxioms.lean L12h L12hAxioms.lean L12i L12iAxioms.lean L12j L12jAxioms.lean L16b L16bAxioms.lean L16c L16cAxioms.lean L16e L16eAxioms.lean L17a L17aAxioms.lean L17b L17bAxioms.lean L16f L16fAxioms.lean L16g L16gAxioms.lean tools/l16g_gen.py L16h L16hAxioms.lean L17c L17cAxioms.lean L17d L17dAxioms.lean L16i L16iAxioms.lean L17e L17eAxioms.lean L17f L17fAxioms.lean L17g L17gAxioms.lean L16j L16jAxioms.lean tools/l16j_gen.py L16k L16kAxioms.lean L16l L16lAxioms.lean L16m L16mAxioms.lean tools/l16m_gen.py L16n L16nAxioms.lean L18b L18bAxioms.lean tools/l18b_gen.py L18c L18cAxioms.lean tools/l18c_gen.py L18d L18dAxioms.lean tools/l18d_gen.py tools/l18d_key.mjs L18e L18eAxioms.lean L18f L18fAxioms.lean tools/l18f_copy.py; then
+if grep -rnE 'bv_decide|BVDecide|ofReduceBool|_native' L12 L12Axioms.lean L12b L12bAxioms.lean L12c L12cAxioms.lean L12d L12dAxioms.lean L12e L12eAxioms.lean L12f L12fAxioms.lean L12g L12gAxioms.lean L12h L12hAxioms.lean L12i L12iAxioms.lean L12j L12jAxioms.lean L16b L16bAxioms.lean L16c L16cAxioms.lean L16e L16eAxioms.lean L17a L17aAxioms.lean L17b L17bAxioms.lean L16f L16fAxioms.lean L16g L16gAxioms.lean tools/l16g_gen.py L16h L16hAxioms.lean L17c L17cAxioms.lean L17d L17dAxioms.lean L16i L16iAxioms.lean L17e L17eAxioms.lean L17f L17fAxioms.lean L17g L17gAxioms.lean L16j L16jAxioms.lean tools/l16j_gen.py L16k L16kAxioms.lean L16l L16lAxioms.lean L16m L16mAxioms.lean tools/l16m_gen.py L16n L16nAxioms.lean L18b L18bAxioms.lean tools/l18b_gen.py L18c L18cAxioms.lean tools/l18c_gen.py L18d L18dAxioms.lean tools/l18d_gen.py tools/l18d_key.mjs L18e L18eAxioms.lean L18f L18fAxioms.lean tools/l18f_copy.py L19a L19aAxioms.lean tools/l19a_gen.py L19d L19dAxioms.lean tools/l19d_gen.py tools/l19d_port.py L19e L19eAxioms.lean tools/l19e_deploy_gen.py tools/l19e_fwd_gen.py tools/l19e_hint_reloc.py L19f L19fAxioms.lean tools/l19f_gen.py; then
   echo "FAIL: bv_decide or a native reduction in L12/L12b/L12c/L12d/L12e"; exit 1
   echo "FAIL: bv_decide or a native reduction in L12/L12b/L12c/L12d/L12f"; exit 1
   echo "FAIL: bv_decide or a native reduction in L12/L12b/L12c/L12d/L12g"; exit 1
@@ -654,6 +678,31 @@ python3 tools/l17f_gen.py --check
 python3 tools/l17g_gen.py --check
 # L18f: L18f/B, L18f/E are L18b's / L18e's theorems on HostEnv87G3 copied onto HostEnv87G3S (names suffixed S).
 python3 tools/l18f_copy.py --check
+# L19a: Runs{44,65,87}, Final{44,65,87} from one template per kind.
+python3 tools/l19a_gen.py --check
+# L19d: L19d/{B,E,F,FB,FE,C}/* (except the generated L19d/B/H*) are the L18b / L18e / L18f / L18c declarations that
+# depend on the place of the host of DFQ87G3, moved to DFQ87G2.
+python3 tools/l19d_port.py --check
+# L19e: generated deployment images / JUMPDEST chains of DFQ44G3 / DFQ44G2 and the relocated hint decoders; with
+# KSROOT, the runtimes are the artifacts' and the forward kernels are the generators' (deep decoder, transform, draw).
+python3 tools/l19e_deploy_gen.py --check
+python3 tools/l19e_hint_reloc.py --check
+if [[ -n "$KSROOT" ]]; then
+  python3 tools/l19e_deploy_gen.py --artifacts "$KSROOT"
+  repo="$(pwd)"
+  (cd "$KSROOT" && python3 "$repo/tools/l19e_fwd_gen.py" --check)
+fi
+# L19f: generated image (JUMPDEST chunks), segments and pieces of the ZKNOX_ethdilithium runtime.
+python3 tools/l19f_gen.py --check
+if [[ -n "${L6_SOLC:-}" && -n "${L19F_ROOT:-}" ]]; then
+  # L19f: ZKNOX_ethdilithium recompiled byte for byte from the pinned sources (tests/eth); with pyrevm and pythonref,
+  # deployment, setKey and verify calls against dilithium_py with the Keccak PRNG.
+  bash tools/l19f_pin.sh "$L19F_ROOT" "$L6_SOLC" "${L0_WIRE_PY:-python3}" ${L19F_PYTHONREF:+"$L19F_PYTHONREF" "${L19F_DEPS:-}"}
+  if [[ -n "${L19F_PYTHONREF:-}" ]]; then
+    lake build ethreplay
+    "${L0_WIRE_PY:-python3}" -I tests/eth/check_eth.py "$L19F_PYTHONREF" ${L19F_DEPS:+"$L19F_DEPS"}
+  fi
+fi
 if [[ -n "${L6_SOLC:-}" && -n "${L0_WIRE_ROOT:-}" ]]; then
   bash tools/l12_pin.sh "$L0_WIRE_ROOT" "$L6_SOLC" "${L0_WIRE_PY:-python3}"
   # L12b: KeyBound is needed (congruent non-canonical blobs are rejected) and the matrix kernel's input/groups on a run.
@@ -683,4 +732,547 @@ if [[ -n "${L0_WIRE_ROOT:-}" ]]; then
   echo "== 7c. L6e: mode-1 keys in revm, every turn of the t1 loop against the statement of nttTurn (check_l6e.py)"
   L0_WIRE_ROOT="$L0_WIRE_ROOT" "${L0_WIRE_PY:-python3}" tests/wire/check_l6e.py
 fi
+# ---- L19c (wave 26): constructors of the generic verifiers ZKNOX_dilithium{,65,87} in L15's world ----
+echo "== L19c: build (one level at a time), axioms of L19cAxioms, no sorry/axiom/native, generated files"
+for m in L19c.W44 L19c.W65 L19c.W87; do lake build "$m"; done
+l19ctmp="$(mktemp)"
+lake env lean L19cAxioms.lean > "$l19ctmp"
+python3 - "$l19ctmp" <<'PY'
+from pathlib import Path
+import re
+import sys
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L19cAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("FAIL: L19c: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"FAIL: L19c: unexpected axiom report for {name}: {line}")
+print(f"OK: L19c: checked the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f -- "$l19ctmp"
+if grep -rnE '\bsorry\b|\badmit\b|native_decide|bv_decide|BVDecide|ofReduceBool|_native|^\s*(private\s+|noncomputable\s+)*axiom\s' \
+    L19c L19cAxioms.lean tools/l19c_gen.py tools/l19c_jd.py tools/l19c_lv.py; then
+  echo "FAIL: L19c: sorry/admit/native/axiom in the sources"
+  exit 1
+fi
+for f in L19c/*.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: L19c: $f does not set autoImplicit false"; exit 1; }
+done
+python3 -I tools/l19c_gen.py --check
+python3 -I tools/l19c_jd.py --check
+python3 -I tools/l19c_lv.py --check
+# ---- end L19c ----
 echo "L0 check: OK"
+
+# ---- L19b block (appended): the context entry verify(bytes pk, bytes m, bytes signature, bytes ctx) of
+# ZKNOX_dilithium{,65,87}: pieces, ABI, reject paths, decode with symbolic free pointer, early rejections,
+# VerifierCtxV from the world model and CtxAccept{44,65,87}, closed witnesses.
+echo "== L19b: autoImplicit, build, axioms, sorry/native scan, generator"
+for f in L19b/*.lean L19bAxioms.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || [[ "$f" == L19bAxioms.lean ]] || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L19b
+tmp19="$(mktemp)"
+lake env lean L19bAxioms.lean > "$tmp19"
+python3 - "$tmp19" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L19bAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L19b: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L19b: unexpected axiom report for {name}: {line}")
+print(f"OK: L19b, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp19"
+if grep -rnE '\bsorry\b|\badmit\b|^axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L19b L19bAxioms.lean tools/l19b_gen.py; then
+  echo "FAIL: L19b uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 tools/l19b_gen.py --check
+echo "L19b check: OK"
+
+# ---- L20a block (appended): the tail [50156,58189) of DFQ44G3 and [49603,57636) of DFQ44G2 from the deployed code
+# (TailSpec44G3S / TailSpec44G2S, terminal on selectors < 256, glue + inline inverse + key-contract rows + final
+# compare), the DFQ44G2 forward kernel from byte 0 (DFQ44X2's kernel at 37346, hint decoder at 48867), its self-call
+# layer (KC44G2, fwdSpec44G2, term/shake/perm as calls) and non-vacuity witnesses on L19e's deployed worlds.
+echo "== L20a: autoImplicit, build, axioms, sorry/native scan, generator"
+for f in L20a/*.lean L20aAxioms.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: L20a: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L20a
+tmp20a="$(mktemp)"
+lake env lean L20aAxioms.lean > "$tmp20a"
+python3 - "$tmp20a" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L20aAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("FAIL: L20a: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"FAIL: L20a: unexpected axiom report for {name}: {line}")
+print(f"OK: L20a: checked the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f -- "$tmp20a"
+if grep -rnE '\bsorry\b|\badmit\b|native_decide|bv_decide|BVDecide|ofReduceBool|_native|^\s*(private\s+|noncomputable\s+)*axiom\s' \
+    L20a L20aAxioms.lean tools/l20a_gen.py; then
+  echo "FAIL: L20a: sorry/admit/native/axiom in the sources"; exit 1
+fi
+if [[ -n "${KSROOT:-}" ]]; then
+  # L20a: glue bytes of L20a/Data.lean against the artifacts DFQ44G3.bin / DFQ44G2.bin and the inline inverse generator.
+  repo20a="$(pwd)"
+  (cd "$KSROOT" && .venv/bin/python -I "$repo20a/tools/l20a_gen.py" --check)
+fi
+echo "L20a check: OK"
+# ---- end L20a ----
+
+# ---- L20b block (appended): the host of DFQ44G3 [58189, 61028) (entry, decode, µ, challenge stage with its
+# refill, context entry with the 800-byte sponge, reject paths, selector form), host environment from L19e's Env44G,
+# closed headlines conditional on TailRt44G3 (the statement of L20a's tailSpec44G3S_rt).
+echo "== L20b: autoImplicit, build, axioms, sorry/native scan, generator"
+for f in L20b/*.lean L20bAxioms.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L20b
+tmp20b="$(mktemp)"
+lake env lean L20bAxioms.lean > "$tmp20b"
+python3 - "$tmp20b" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L20bAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L20b: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L20b: unexpected axiom report for {name}: {line}")
+print(f"OK: L20b, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp20b"
+if grep -rnE '\bsorry\b|\badmit\b|native_decide|bv_decide|BVDecide|ofReduceBool|_native|^\s*(private\s+|noncomputable\s+)*axiom\s' \
+    L20b L20bAxioms.lean tools/l20b_gen.py tools/l20b_port.py; then
+  echo "FAIL: L20b uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+if [[ -n "${KSROOT:-}" ]]; then
+  # L20b: the generated host code and path pieces L20b/H*.lean against artifacts/DFQ44G3.bin.
+  repo20b="$(pwd)"
+  (cd "$KSROOT" && python3 "$repo20b/tools/l20b_gen.py" --check)
+fi
+echo "L20b check: OK"
+
+# ---- L20c block (appended): the accept path of the context entry verify(bytes,bytes,bytes,bytes) of the generic
+# ML-DSA-65 verifier ZKNOX_dilithium65 with the free pointer symbolic (L12g-L12j over P, the 800-byte transcript
+# sponge), CtxAccept65 discharged, L20c.verifierCtx65 from VerifierModel65S alone, closed witness.
+echo "== L20c: autoImplicit, build, axioms, sorry/native scan, generator"
+for f in L20c/*.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L20c
+tmp20c="$(mktemp)"
+lake env lean L20cAxioms.lean > "$tmp20c"
+python3 - "$tmp20c" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L20cAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L20c: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L20c: unexpected axiom report for {name}: {line}")
+for key in ("L20c.verifierCtx65_closed", "L20c.verifierCtx65", "L20c.ctxAccept65", "L20c.verifierCtx65_fips",
+            "L20c.frame_acceptC", "L20c.tail800P"):
+    if key not in expected:
+        raise SystemExit(f"L20c: {key} not gated")
+print(f"OK: L20c, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp20c"
+if grep -rnE '\bsorry\b|\badmit\b|^axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L20c L20cAxioms.lean tools/l20c_gen.py; then
+  echo "FAIL: L20c uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 -I tools/l20c_gen.py --check
+echo "L20c check: OK"
+# ---- end L20c ----
+
+# ---- L20d block (appended): the accept path of the context entry verify(bytes pk, bytes m, bytes signature,
+# bytes ctx) of ZKNOX_dilithium (ML-DSA-44) with the free pointer P = 226 + |ctx| + |m| symbolic: challenge stage
+# with symbolic slot, ctx tail (rows, mu on non-800 transcripts, ABI bool), CtxAccept44 from VerifierModel44S and
+# the 800-byte transcript path Mu800.
+echo "== L20d: autoImplicit, build, axioms, sorry/native scan, generator"
+for f in L20d/*.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L20d
+tmp20d="$(mktemp)"
+lake env lean L20dAxioms.lean > "$tmp20d"
+python3 - "$tmp20d" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L20dAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L20d: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L20d: unexpected axiom report for {name}: {line}")
+print(f"OK: L20d, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp20d"
+if grep -rnE '\bsorry\b|\badmit\b|^axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L20d L20dAxioms.lean tools/l20d_gen.py; then
+  echo "FAIL: L20d uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 tools/l20d_gen.py --check
+echo "L20d check: OK"
+
+# ---- L20e block (appended): the accept path of the context entry of ZKNOX_dilithium87 with a symbolic free
+# pointer P = 226 + |ctx| + |m| (both decode clones, the 800-byte transcript through the verifier's sponge):
+# CtxAccept87 discharged, VerifierCtxV for ML-DSA-87 from VerifierModel87S, closed in L17f's witness world.
+echo "== L20e: autoImplicit, build, axioms, sorry/native scan, generators"
+for f in L20e/*.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L20e
+tmp20e="$(mktemp)"
+lake env lean L20eAxioms.lean > "$tmp20e"
+python3 - "$tmp20e" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L20eAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L20e: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L20e: unexpected axiom report for {name}: {line}")
+print(f"OK: L20e, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp20e"
+if grep -rnE '\bsorry\b|\badmit\b|^axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L20e L20eAxioms.lean tools/l20e_gen.py tools/l20e_sgen.py; then
+  echo "FAIL: L20e uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 tools/l20e_gen.py --check
+python3 tools/l20e_sgen.py --check
+echo "L20e check: OK"
+
+# ---- L20f block (appended): ZKNOX_ethdilithium continued: frame model Evm6 (EXTCODESIZE, KECCAK256, EXTCODECOPY
+# from other accounts' code, CREATE), key-blob layout, key read of verify(bytes,bytes,bytes,bytes) from the SSTORE2
+# pointer and the ctx > 255 rejection, setKey (CREATE, returned pointer), world forms, JUMPDEST chain, witnesses.
+echo "== L20f: autoImplicit, build, axioms, sorry/native scan, generator"
+for f in L20f/*.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L20f
+tmp20f="$(mktemp)"
+lake env lean L20fAxioms.lean > "$tmp20f"
+python3 - "$tmp20f" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L20fAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L20f: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L20f: unexpected axiom report for {name}: {line}")
+print(f"OK: L20f, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp20f"
+if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L20f L20fAxioms.lean tools/l20f_gen.py; then
+  echo "FAIL: L20f uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 tools/l20f_gen.py --check
+echo "L20f check: OK"
+
+# ---- L21a block (appended): DFQ44G3 headlines closed (L20b's TailRt44G3 = L20a's tailSpec44G3S_rt), the DFQ44G2
+# host theory L21a/G2 (L20b ported by tools/l21a_port.py, pieces by tools/l21a_gen.py from DFQ44G2.bin) and the
+# closed DFQ44G2 headlines.
+echo "== L21a: autoImplicit, build, axioms, sorry/native scan, port and generator checks"
+for f in L21a/*.lean L21a/G2/*.lean L21aAxioms.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L21a
+tmp21a="$(mktemp)"
+lake env lean L21aAxioms.lean > "$tmp21a"
+python3 - "$tmp21a" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L21aAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L21a: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L21a: unexpected axiom report for {name}: {line}")
+print(f"OK: L21a, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp21a"
+if grep -rnE '\bsorry\b|\badmit\b|native_decide|bv_decide|BVDecide|ofReduceBool|_native|^\s*(private\s+|noncomputable\s+)*axiom\s' \
+    L21a L21aAxioms.lean tools/l21a_gen.py tools/l21a_port.py; then
+  echo "FAIL: L21a uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 tools/l21a_port.py --check
+if [[ -n "${KSROOT:-}" ]]; then
+  # L21a: the generated pieces L21a/G2/H*.lean against artifacts/DFQ44G2.bin, and the instruction-by-instruction
+  # comparison of the DFQ44G2 head/host with DFQ44G3's moved by -553 (plus the places moved by the port).
+  repo21a="$(pwd)"
+  (cd "$KSROOT" && python3 "$repo21a/tools/l21a_gen.py" --check && python3 "$repo21a/tools/l21a_gen.py" --diff)
+fi
+echo "L21a check: OK"
+# ---- end L21a ----
+
+# ---- L21b block (appended): the 800-byte transcript path of the context entry of ZKNOX_dilithium (ML-DSA-44),
+# L20d.Mu800 discharged (L21b.mu800_44); CtxAccept44, VerifierCtxV for ML-DSA-44 from VerifierModel44S, closed in
+# L17e's witness world, FIPS form.
+echo "== L21b: autoImplicit, build, axioms, sorry/native scan"
+for f in L21b/*.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L21b
+tmp21b="$(mktemp)"
+lake env lean L21bAxioms.lean > "$tmp21b"
+python3 - "$tmp21b" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L21bAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L21b: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L21b: unexpected axiom report for {name}: {line}")
+for need in ("L21b.mu800_44", "L21b.verifierCtx44_closed", "L21b.verifierCtx44_fips"):
+    if need not in expected:
+        raise SystemExit(f"L21b: {need} not gated")
+print(f"OK: L21b, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp21b"
+if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L21b L21bAxioms.lean; then
+  echo "FAIL: L21b uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+echo "L21b check: OK"
+
+# ---- L21c block (appended): ZKNOX_ethdilithium accept path, part 1: the kernel interface KernelSpecs (pre/post of
+# _tablesDot, nttFwMontPackedDotTb, _matvecRowDotMem, nttInvPhaseTailTb on memory, for L21d), the final hash stage from
+# pc 2887 to the RETURN at 507 (five KECCAK256 sites) and the composition to contractCore / contract_spec with the
+# open obligations PreSpec and Core2Glue (L21c/Accept.lean).
+echo "== L21c: autoImplicit, build, axioms, sorry/native scan, generator"
+for f in L21c/*.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L21c
+tmp21c="$(mktemp)"
+lake env lean L21cAxioms.lean > "$tmp21c"
+python3 - "$tmp21c" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L21cAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L21c: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L21c: unexpected axiom report for {name}: {line}")
+print(f"OK: L21c, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp21c"
+if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L21c L21cAxioms.lean tools/l21c_gen.py tools/l21c_trace.py tools/l21c_kernels.py; then
+  echo "FAIL: L21c uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 tools/l21c_gen.py --check
+# Optional: KernelSpecs / Core2In / FinState on 18 real runs (needs the pythonref tree and its dependencies).
+if [ -n "${L21C_PYREF:-}" ] && [ -n "${L21C_PYDEPS:-}" ]; then
+  "${L21C_PYTHON:-python3}" -I tools/l21c_kernels.py "$L21C_PYREF" "$L21C_PYDEPS"
+fi
+echo "L21c check: OK"
+
+# ---- L21d block (appended): ZKNOX_ethdilithium accept path, part 2: the solc kernel routines of
+# dilithiumCore2DotPacked (_tablesDot, nttFwMontPackedDotTb, _matvecRowDotMem, nttInvPhaseTailTb) from the pinned
+# runtime, entry to return with frames; L21c's kernel interface (L21d.K, two added hypotheses) from them and ArithOK.
+echo "== L21d: autoImplicit, build, axioms, sorry/native scan, generator"
+for f in L21d/*.lean L21dAxioms.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L21d
+tmp21d="$(mktemp)"
+lake env lean L21dAxioms.lean > "$tmp21d"
+python3 - "$tmp21d" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L21dAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L21d: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L21d: unexpected axiom report for {name}: {line}")
+print(f"OK: L21d, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp21d"
+if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L21d L21dAxioms.lean tools/l21d_gen.py; then
+  echo "FAIL: L21d uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 tools/l21d_gen.py --check
+echo "L21d check: OK"
+
+# ---- L21e block (appended): the wire front end's SHAKE helper from its installed bytes (FrontHelper,
+# hperm_of_frontHelper, hperm_of_world), the L19a headlines without hperm, the joint witness frame of the front end
+# (WireCode + VerifierModel{44,65,87}S + FrontHelper + VerifyCall), closed headlines on the ACVP keys for every
+# transport kind, deployed forms on L19c's deployed verifiers and helper, and their closed witnesses.
+echo "== L21e: autoImplicit, build, axioms, sorry/native scan, generator"
+for f in L21e/*.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L21e
+tmp21e="$(mktemp)"
+lake env lean L21eAxioms.lean > "$tmp21e"
+python3 - "$tmp21e" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L21eAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L21e: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L21e: unexpected axiom report for {name}: {line}")
+print(f"OK: L21e, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp21e"
+if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L21e L21eAxioms.lean tools/l21e_gen.py; then
+  echo "FAIL: L21e uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 tools/l21e_gen.py --check
+echo "L21e check: OK"

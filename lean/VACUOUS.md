@@ -77,3 +77,148 @@ libraries (247 constants; L3c, L5f and L11 were reviewed by hand because they we
   is fixed. The only such sets are the rows above and `callModel4_hhuge_unsat`. Everywhere else, either the code is
   not fixed (`deployed2/3`, `SelfCallG` frames whose code past the dispatcher is free) or a Lean witness exists.
   Step 2c fails on any new implicit binder or unreviewed unbounded field.
+
+## L19b (appended block)
+
+New hypothesis structures / Props: `L19b.VerifierCtxV` (witness `L19b.verifierCtxV_witness`, every level),
+`L19b.C44.CtxAccept44`, `L19b.C65.CtxAccept65`, `L19b.C87.CtxAccept87` (witnesses `L19b.ctxAccept{44,65,87}_closed`,
+all in the reference world `L19b.envCtx` whose calls answer `ansCtx`, well defined by `L19b.vc_inj`). The witnesses
+show satisfiability of each hypothesis alone, not jointly with `VerifierModel{44,65,87}S`; `CtxAccept` is the
+unproved accept path, not a derived fact. All quantifications are over arguments of fewer than 2^32 bytes (no
+unbounded call field).
+
+## L19c (wave 26): hypotheses of the deployment of the generic verifiers
+
+| Hypothesis | Witness | Coverage |
+|---|---|---|
+| `L19c.V{44,65,87}.Kec`, `L19c.KFresh`, `L19c.DeployedX`, `(w0 hp).code = img170`, `hp < 2^160`, `CodeKept` of `verifierModel{44,65,87}_of_deploy` | `L19c.V{44,65,87}.hyps{44,65,87}_nonvacuous` | all jointly: an `Ext` (keccak by input length, creations at 2/3/1), the helper at 5, the creation transaction from the actual symbolic run (`deployedX_exists`) |
+| conclusion `VerifierModel{44,65,87}S` in that world | `L19c.V{44,65,87}.verifierModel{44,65,87}_deployed_nonvacuous` | the frame of a transaction in the deployed world |
+
+Note: L15's `Deployed` (L3's creation frame, no BYTE/MSTORE8) of the generic verifiers' init codes is unsatisfiable in
+practice: the constructor's frame fails at its first BYTE (observed by the mirror run of `tools/l19c_gen.py`, not
+proved in Lean). Use `DeployedX`.
+
+- **L19d (DFQ87G2).** No new vacuity. L19d uses only the corrected forms (`L19d.HostEnv87G2S`, `TailSpec87G2S`: the
+  terminal is asked only on selectors < 256), never L18b's `HostEnv87G3` shape. Joint witness: `L19d.W.hostEnvS_nonvacuous`
+  (HostEnv87G2S with PermEnv, FwdSpec87G, FwdRaw87G and the self-call code in the closed ACVP 87 world). An L13-style scan
+  restricted to `L19d` reports 0 implicit binders and 2 flagged call fields, `HostEnv87G2S.term` (bounded by
+  `I.length = 8192`, which the scan does not recognise) and `HostEnv87G2S.slab` (key contracts on all inputs, as in
+  `HostEnv87G3S`); both hold in that witness.
+
+## L19f (ZKNOX_ethdilithium): non-vacuity
+
+- `L19f.ECode E` (runtime code in the frame): `ecode_envOf` (any calldata). `EAbi3`/`EAbi4` (ABI layout of the two
+  verify entries): `W.abi3a`, `W.abi3b`, `W.abi4a`, `W.abi4b`, each reject theorem applied in `W.*_fires`.
+- `EthMLDSA.Inv` (PRNG state): holds at `flip kec input` with offset 0 (used in `pyRead_stream`).
+- `contract_spec` (pk length, ctx bound, `expandNoble` key, `FIPS204.Enough`): `W.contract_spec_fires` (kec = 0,
+  budgets 24/2, `decide +kernel`).
+- `sstore2_code` / `deploy_returns`: `CreateOK`/`Returns` hypotheses of L3's deployment model; `deploy_exists` runs the
+  constructor itself.
+
+## L20b (DFQ44G3 host): non-vacuity
+
+- `HostEnv44G3S` (L18f's corrected form; terminal asked only on 10,240-byte inputs with selector < 256): every field but
+  `tail` holds in L19e's closed ACVP-44 witness frame (`W.hostCode_nonvacuous` for `HostCode44G`/`SelfCall44G`); with
+  `TailRt44G3`, `W.hostEnvS_nonvacuous` gives the whole structure jointly with `PermEnv`, `FwdSpec44G KC44`,
+  `FwdRaw44G KC44` and `KC44` of every self-call frame.
+- `TailSpec44G3S` / `TailRt44G3`: the statement of L20a's `tailSpec44G3S_rt` (proved by L20a from the bytes of the tail;
+  not imported here). `FwdRaw44G KC44`: `fwdRaw44G3_of`. `RefillSpec44G`: `refillSpec44G_sat` (and `refillSpec44G_of`).
+  `MuRun44G` / `Mu800Spec44G`: `mu_ne800_44`, `mu800Spec44G_of`.
+- Every other hypothesis of the headlines: `W.dfq44g3_closed_nonvacuous`, `W.dfq44g3_sel_nonvacuous`,
+  `W.dfq44g3_world_nonvacuous` (L19e's witnesses); `_fires` theorems apply the headlines on them (given `TR`).
+
+## L20c (context entry of ZKNOX_dilithium65, accept path with P symbolic): non-vacuity
+
+| Hypothesis / Prop | Witness | Coverage |
+|---|---|---|
+| `VerifierModel65S E v hp hh fw mx L12f.img170` of `L20c.verifierCtx65`, `ctxAccept65`, `verifierCtx65_fips` | `L20c.verifierModel65S_inhabited` (= `L12g.verifierModel65S_nonvacuous`), used in `L20c.verifierCtx65_closed`, `L20c.ctxAccept65_closedS` | the conclusion `VerifierCtxV (worldS img170 v) v .l65` with no hypothesis |
+| internal Props `Out`, `OutR`, `Bz`, `AgO` (L20c/Mem), `BytesOn` (L20c/CtxMem), structures `RowsAt` (L20c/Rows), `InvP` (L20c/TailRows) | `L20c.out_nonvacuous`, `outR_nonvacuous`, `bz_nonvacuous`, `agO_nonvacuous`, `bytesOn_nonvacuous`, `rowsAt_nonvacuous`, `invP_nonvacuous` | each is also established along the run in `frame_acceptC` |
+
+No new hypothesis structure on the world: `L19b.C65.CtxAccept65` (L19b's accept-domain hypothesis) is now a theorem
+(`L20c.ctxAccept65`) of the world model, in every world, not only in the reference world `envCtx`.
+
+## L20d: hypotheses
+
+- `L20d.Mu800 hp hh fw mx` (the 800-byte transcript path, pc 2216 -> 2419) is a closed statement about the bytecode
+  and the installed kernels, in the role of L17e's `ChalStage44` before its proof; it is **not** proved and has no
+  witness of truth in L20d (it was the open obligation). **Discharged by L21b:** `L21b.mu800_44 hp hh fw mx :
+  L20d.Mu800 hp hh fw mx` for all immutables (see the L21b block below). The conclusions that use it are stated with it as an explicit
+  hypothesis (`L20d.ctxAccept44_of`, `L20d.verifierCtx44_mu`, `L20d.verifierCtx44_closed_of_mu800`). Its antecedents
+  (`VCode44`, `SubCalls44 … img170`, calldata zero past its end) hold in the frames of `L17e.worldS44`
+  (`L17e.vcodeS44`, `L17e.subCalls44_nonvacuous`).
+- `L20d.At2004`, `L20d.MxMem`, `L20d.Inv`, `L20d.ZOkS` are memory/contract descriptions produced by the run
+  (`frame_accept_ctx` builds each from the frame), not assumptions of a final theorem.
+
+## L20e (ZKNOX_dilithium87 context entry, accept path): non-vacuity
+
+- No new hypothesis in the final statements: `L20e.verifierCtx87_closed` is closed (L17f's witness world
+  `worldS87 img170 v`, `L17f.verifierModel87S_nonvacuous`).
+- The intermediate structures `ChalMem`, `At3493P`, `TxMem`, `InvP`, `RowCtx`, `TailCtx`, `Tail8` and the clamp
+  predicates `L20e.J.Bz`, `L20e.S.B8`/`A8` are all built inside `frame_acceptP` / `frame_accept800` from the memory of
+  the actual run (`memC4`, `memT4`), so every one is inhabited on every input of `ctxAccept87`.
+
+## L20f (ZKNOX_ethdilithium, key read / setKey): non-vacuity
+
+- `KeyCode X ptr key`: `keyCode_keyFrame` (frame with the pointer code installed) and `keyCode_world` /
+  `setKey_then_keyCode` (from L15 worlds); `W.verify4_ctx_fires` applies `verify4_ctx` with `ECode`, `EAbi4`
+  (`W.abi4c`: |pk| = 20, |sig| = 2420, |ctx| = 256) and `KeyCode` all proved on one concrete frame.
+- `KAbi E`: `W.kabi` (22468-byte calldata); `W.setKey_fires` applies `setKey_run` with a CREATE answering `(1, [])`.
+- `Env6` adds only total functions (no Prop); `frame6` is defined from L15's world.
+
+## L21a (DFQ44G3/DFQ44G2 closed): non-vacuity
+
+- No new hypothesis structure. The only hypothesis of L20b's headlines (`TailRt44G3`) is discharged by L20a's theorem;
+  the G2 copy `L21a.G2.TailRt44G2` by `L20a.tailSpec44G2S_rt`. The tail's data premises (`L5.ForwardOutN 5`, the four
+  hint masks, terminal, key contract, helper) are produced by the host run itself (`stage_tail44G`), and every field
+  of `HostEnv44G{3,2}S` comes from L19e's `Env44G`; `L21a.W.hostEnvS_nonvacuous` / `W2.hostEnvS_nonvacuous` exhibit
+  them with no hypothesis on the ACVP-44 witness world, and the `_fires` theorems apply every headline there.
+
+## L21b (ZKNOX_dilithium ML-DSA-44 context entry, the 800-byte path): non-vacuity
+
+- `L20d.Mu800` is no longer an open obligation: `L21b.mu800_44 : ∀ hp hh fw mx, L20d.Mu800 hp hh fw mx` (proved from
+  the bytecode pieces of `L20d/PathsT.lean`, L17e's byte reversal at 4321, L20e's clamp `In8`/`B8` and the helper's
+  permutation `Helper170Ans.perm`). The conclusions L20d stated under it are now unconditional in the world model:
+  `L21b.ctxAccept44`, `L21b.verifierCtx44` (hypothesis `VerifierModel44S … img170` only),
+  `L21b.verifierCtx44_closed` (no hypothesis, L17e's witness world `worldS44 img170 v`), `L21b.verifierCtx44_fips`
+  and `_fips_closed`.
+- No new definition, structure or Prop is introduced by L21b (only theorems); the clamp predicates used
+  (`L20e.S.B8`, `In8`) are built in `mu800_44` from the memory of the run (`hB0`), so they are inhabited on every
+  input of the 800-byte path. The world-model hypothesis of `verifierCtx44` is inhabited by
+  `L17e.verifierModel44S_nonvacuous` (used in `verifierCtx44_closed`).
+
+## L21c (ZKNOX_ethdilithium accept path, part 1): non-vacuity
+
+- `KernelSpecs E` (hypothesis of the final theorems), `Core2Glue X`, `PreSpec X`: not provable inside L21c (they are the
+  open obligations / the L21d interface). Evidence that they are satisfiable on the deployed code:
+  `tools/l21c_kernels.py` executes the pinned runtime on 18 calls (3 keys × 3 message/ctx pairs × valid / flipped
+  signature) and checks at every one of the 14 kernel calls per run the entry stack, preconditions, postconditions
+  (`transformN`, `dotNoble`, `PhaseLane` bounds) and frames of `KernelSpecs`, `Core2In` at pc 3984 and `FinState` at
+  pc 2887 (w1 = w1Encode(UseHint(h, w')) of the reference), and the returned word; the same 18 runs also pass with
+  non-zero initial memory (Core2Run / PreSpec quantify over arbitrary `mem`). Optional in l0_check (`L21C_PYREF`,
+  `L21C_PYDEPS`, `L21C_PYTHON`).
+- `FinState`, `Core2In`: built at pcs 2887 / 3984 on every one of the runs above; `final_run` has only memory-layout
+  hypotheses that the same runs check.
+
+## L21d (ZKNOX_ethdilithium kernel routines): non-vacuity
+
+- `ECode E`: `L19f.ecode_envOf`; `L21d.kernelSpecs_envOf` applies the result to that environment.
+- `FwLay`, `MvLay`, `IvLay` are derived inside `kernelSpecsWith` from L21c's hypotheses (bounds, `Disj`), so they
+  hold whenever the interface's hypotheses do; `TabR` is inhabited by `_tablesDot`'s own output (`tabR_witness`),
+  `SplitR`/`AccR` by the outputs of the forward / matvec routines (the `ntt` / `matvec` fields build them).
+- `MvExtra` (added hypothesis): `mvExtra_witness` (concrete row memory `rowMem`); in the contract it is the layout
+  of `readPubKeyPacked`'s blob (key polynomials at stride 1056) and the free pointer ≥ 0x80 gives `96 ≤ F`.
+- `ArithOK E` is **not proved** (open obligation, an explicit hypothesis of `kernelSpecs`). Argument for its truth:
+  it states that the bytecode's inverse transform outputs the phases of NTT⁻¹(v)·256⁻¹ for the accumulator the
+  bytecode matvec computes from the bytecode forward transforms; the pinned runtime accepts the valid signatures of
+  L19f's pyrevm runs (l19f_deploy.py, 30 verify calls agree with the model), which go through exactly these calls.
+
+## L21e (wire front end: helper, joint witness, deployed forms): non-vacuity
+
+- `FrontHelper E h hc` (new structure): `frontHelper_nonvacuous` (a frame whose callee at h is the helper image) and
+  `frontHelper_w` inside the joint witness; `HPerm` (the old `hperm` as a definition): `hperm_nonvacuous`.
+- **The joint set of the wire headlines is now built, not argued** (closes the L9 rows 10/13 gap for the
+  `VerifierModel{44,65,87}S` forms): `world_hyps` gives `WireCode`, `VerifierModel{44,65,87}S`, `FrontHelper`,
+  `VerifyCall`, `hk256`, `hz` on one frame, and `wire_frontend{44,65,87}_*_closed` apply L17e/L12j/L17g's explicit
+  headlines and L21e's `_W` headlines (so L19a's `_V` headlines) to it with the key/transport hypotheses discharged on
+  the ACVP keys (explicit, partial mask, all derived, mode 1 explicit, mode 1 with a derived polynomial).
+- Deployed forms: `wire_frontend{44,65,87}_deployed_closed` (L19c's witness worlds, every hypothesis discharged).

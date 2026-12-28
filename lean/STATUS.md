@@ -218,3 +218,293 @@ and the calldata. Inherited frame limits: gas is not modelled (GAS reads 0, call
 3. Wire: `verify` for derived blocks and mode 1 on `VerifierCallV` (see "Wire front end").
 4. A Lean proof of the 2^256 + 800 unsatisfiability of the L2/L2b/L2c/L9 statements listed in `VACUOUS.md`.
 5. (Done by L15, see "World-level corollaries" above: `Installed`, `RunsCode`, `CallModelD`/`CallModelG`, `ExtCodeOf`, `ExtSizeOf`, `hcdz`, `hhash`, `hH`, `hhuge`, `D`, `hret` are derived from a creation transaction in a world model. What stays: keccak facts, the init code, `Deployed`, `CodeKept`, `KeyReg`, the ABI; completeness holds up to `WOut`.)
+
+## L19a (wave 26): wire `verify` for derived blocks, partial masks and mode 1 on the proved generic verifiers
+
+**Proved.** `L19a.wire_frontend{44,65,87}_nistD_V`, `_nistP_V`, `_soundD_V`, `_mode1_V`, `_mode1_sound_V`: L6d's /
+L6f's statements with `VerifierCallB` replaced by the world model `VerifierModel{44,65,87}S … L12f.img170` of the
+generic verifier (through `L17e.verifierCallV44`, `L12j.verifierCallV65`, `L17g.verifierCallV87`), under the SHAKE
+budget premise `hdef` of the explicit-key V headlines (nist forms: `verifyNoble … isSome`; sound forms: `walletCall … (serialize key) … isSome`, the
+collision disjunct covering a decoded key on which `walletCall` does not answer). `_CV` forms take `VerifierCallV`.
+`L19a.decode_keyBound`: every key that `Wire.decode` accepts satisfies `KeyBound` (explicit fields are 23-bit,
+derived coefficients and mode-1 NTT(t1·2^13) are below q): no transport produces a blob outside the generic contract.
+With this, item 3 of "Open items" is done; the wire front end's own SHAKE helper (`hperm`) stays a hypothesis, as in L6d/L6f.
+
+## L19b: the context entry of the generic verifiers (appended block)
+
+`verify(bytes pk, bytes m, bytes signature, bytes ctx)` (selector 0x067874cf, FIPS 204 Alg. 3 with
+M' = 0 ‖ |ctx| ‖ ctx ‖ M) of ZKNOX_dilithium{,65,87}, on the canonical calldata `L19b.verifyCtxInput`, in the world
+models of the V headlines (`VerifierModel{44,65,87}S`). Spec: `L19b.VerifierCtxV E v p x y err a b` — the call answers
+`(fipsCall p (fips x y) blob msg sig ctx err a b).bind replyCtx` (reverts for the three exceptional replies, the ABI
+bool word for a verdict) on every input with `KeyBound` where `fipsCall` answers.
+
+* **Proved from the bytecode, no extra hypothesis** (`L19b.C{44,65,87}.verifierCtx{44,65,87}_reject`): the ABI
+  decoding of the four arguments, and every rejection before the challenge: signature length (revert), key length /
+  `shape` (revert), |ctx| > 255 (revert), malformed hints and out-of-range response (the word 0), with the free pointer
+  P = 226 + |ctx| + |m| symbolic. For 87 both decode clones are covered (generic, and the one specialised to P = 258,
+  taken when |ctx| + |m| = 32).
+* **Conditional** (`L19b.verifierCtx{44,65,87}`): `VerifierCtxV` from the world model and `CtxAccept{44,65,87}`, the
+  accept-domain hypothesis (inputs with well-formed hints and an in-range response). Closed witnesses:
+  `L19b.ctxAccept{44,65,87}_closed`, `L19b.verifierCtxV_witness` (reference world `envCtx`, from `vc_inj`).
+* **Open:** the accept path (challenge stage with refills, matrix rows, μ = H(tr ‖ M') through the 800-byte transcript
+  path, final comparison) with P symbolic: L12g–L12j / L17e–L17g prove it at the concrete addresses of the digest entry
+  (P = 258) only.
+
+## L19c (wave 26): deployment of the generic verifiers ZKNOX_dilithium{,65,87}
+
+`L19c.V{44,65,87}.verifierModel{44,65,87}_of_deploy`: `VerifierModel{44,65,87}S E s hp H170 fw mx img170` (the world
+model of L12g/L17e/L17f, the hypothesis of `verifierCallV{44,65,87}`) for every frame E whose calls are L15's ideal
+calls (`callI X w2 (k + 2)`), derived from: a creation transaction (`DeployedX`) of the pinned init code
+(tests/generic/ZKNOX_dilithium*.bin, = solc 0.8.30 of the mainwt sources, `tools/l12_pin.sh`) followed by
+`abi.encode(hp)`, in a world w0 where hp < 2^160 holds f1600_170.hex; `CodeKept w1 w2`; `Kec X` (keccak of the two
+seeds, the two kernel images and the helper); `KFresh` (the two kernel addresses `newAddr s Imx`, `newAddr s Ifw` are
+without code in w0, not s, distinct). Headlines: `verifierCallV{44,65,87}_deployed(_frame)`;
+`verifierModel{44,65,87}_of_deploys` takes the helper's own creation (`stub11 |c| ++ c`, DeployF1600Helper.s.sol).
+
+- **The runtime depends on parameters**: s holds `immOut len N ws [hp, H170, fw, mx]`: the pinned runtime image with
+  the immutables hp (helper, 3 windows), H170 = keccak(f1600_170.hex) (1 window), fw = `newAddr s Ifw` (1 window),
+  mx = `newAddr s Imx` (1 window, 2 for 87). The kernels are installed byte for byte (`deploy_gen`).
+- **Frame model**: L3's creation frame lacks BYTE and MSTORE8, which the constructors use (first BYTE at pc 20177 of
+  the 65 init code), so L15's `Deployed` of these init codes cannot hold; L19c's `xstep`/`DeployedX` adds them (all
+  other instructions are L3's, `xstep_other`). CREATE is L15's (`createWX`: fresh address, the init code's frame).
+- **Method**: a generic symbolic machine (`L19c/Sym.lean`, sound by `returnsX_of_srun`) runs each constructor
+  (28-30k steps) in 6 `decide +kernel` chunks (`tools/l19c_gen.py`); JUMPDESTs of the init codes by segments
+  (`tools/l19c_jd.py`), of the runtimes by L3c's `chainG`, of the forward kernels by the existing `jdScanF*` scans
+  (`jdScanB_sound`); no EXTCODESIZE at a runtime start (`wcheck`), so the frame's end is the ideal call's answer.
+- **Non-vacuity**: `hyps{44,65,87}_nonvacuous`, `verifierModel{44,65,87}_deployed_nonvacuous`.
+- Remaining (model-level): keccak and the CREATE address are abstract (`Kec`, `KFresh`); gas is not modelled.
+
+## DFQ87G2 (ML-DSA-87, 3 slab contracts, Bogota): **closed** (L19d, wave 26)
+
+Supersedes the "Remains: DFQ87G2" line of the DFQ87G3 / DFQ87G2 section above.
+- **Bytes.** The runtime of DFQ87G2 is the runtime of DFQ87G3 with the forward kernel replaced (L18a: the DFQ87X2
+  kernel at 35779) and every byte behind the kernel moved down by 539 (tail 50276, host regions from 56319); in the host
+  regions only the 102 PUSH2 operands that name places behind the kernel differ, all by -539 (`tools/l19d_gen.py
+  --diff`, instruction by instruction on both artifacts). The earlier "1379 vs 1373 instructions" was a miscount.
+- **Generated.** `L19d/B/H{Code,Paths,Stage,Rf,Sp,Ctx,Rev}.lean`: `tools/l19d_gen.py` = L18b's generator with the places
+  behind the kernel moved by -539, run on artifacts/DFQ87G2.bin (all scenario asserts against the G2 bytes), `--check`ed.
+- **Proofs.** `tools/l19d_port.py` (`--check`ed) copies the L18b / L18e / L18f / L18c declarations that depend on the
+  place of the host (175 of them in the cone of the headlines; 119 others are reused as they are), with places moved and
+  G3 names mapped to the existing G2 analogues (L18a `Kern87G2`/`fwd87g2_*`, L18c `G2`, L18e `fwdRaw87G2_of`,
+  L18f `tailSpec87G2S_env`). Corrected forms only: `L19d.HostEnv87G2S` / `TailSpec87G2S` (terminal on selectors < 256,
+  as L18f's `HostEnv87G3S`), derived from L18c's `Env87G` (`L19d.hostEnvS_env`, `permEnv_env`, `L19d/F/Env.lean`).
+- **Headlines** (`L19d/F/Closed.lean`): `L19d.dfq87g2_correct_closed`, `dfq87g2_correct_ctx_closed`,
+  `dfq87g2_correct_sel_closed`, `dfq87g2_closed_sides`, `dfq87g2_correct_world`, `dfq87g2_correct_ctx_world`, with the
+  hypotheses of the DFQ87G3 ones (deployment `CtorCtxG … L18c.G2.initCode`, world frame, `KeyReg87G`, ABI, `hcdz`).
+- **Witnesses** (ACVP 87 key, `L19d/F/Witness.lean`, `L19d/Extra.lean`): `L19d.W.hostEnvS_nonvacuous`,
+  `hostEnv87G2S_nonvacuous`, `W.dfq87g2_closed/sel/world_nonvacuous`, `_fires` for the closed, ctx, world and sides forms.
+- Gate `L19dAxioms.lean` (664 theorems). Remaining hypotheses: as for DFQ87G3 (deployment, world, key registration, ABI).
+
+## L19e: DFQ44G3 / DFQ44G2 (ML-DSA-44, key-specific, 1 slab contract): deployment, forward kernel, self-call layer — **not closed**
+
+- **Deployment (`L19e/Ctor*`, `Img*`, `Jd*`, `Deploy`, `Key`, `Env`, generated by `tools/l19e_deploy_gen.py`, checked against the artifacts with `--artifacts KSROOT`).** The constructor returns `rtO G3.TOP G3.N G3.ps self` (61,082 bytes) / `rtO G2.TOP …` (60,529 bytes); `KeyReg44G` (one key contract, 51,834 slab bytes + the 64-byte tr directory, EXTCODESIZE 51,898); `Env44G` from the creation transaction (`deployed_env44g3/2`).
+- **Headline shape (`L19e/Headline`, `World`), generic in the verify theorem:** `dfq44g{3,2}_correct_of`, `_ctx_of`, world forms `dfq44g{3,2}_correct(_ctx)_world_of`; they take `VerifyIff44G` / `VerifyIff44GCtx` (the host proof) as hypothesis. Witnesses (`L19e/Witness`): ACVP 44 key, world, calldata (`dfq44g{3,2}_world_nonvacuous_closed`, `env44g{3,2}_nonvacuous`, `keyReg44G_nonvacuous`).
+- **Forward kernel of DFQ44G3 from byte 0 (`L19e/FData`, `FDec*`, `FPaths`, `Fwd3`, `H3*`; `tools/l19e_fwd_gen.py`, `tools/l19e_hint_reloc.py`):** `fwd44g3_resp` (582 bytes: deep 44 decoder + DFQ65G3's transform; ZRange44 or word 1), `fwd44g3_draw` (39 draw records), `fwd44g3_raw`, `fwd44g3_hints(_noble)` (L16k's 44 hint decoder relocated to 49420).
+- **Routes, code facts and self-calls of the deployed DFQ44G3 (`L19e/Route`, `Code3`, `Calls`, `WitnessC`):** `term_route44` (10,240 bytes, `QT44.termImage` at 18308), `shake/raw/term_dispatch44`; `G3c.disp_of_rt`, `kern_of_rt`, `termRoute_of_rt`, `shakeRoute_of_rt`, `rawRoute_of_rt`, `hcode_of_rt`; from `Env44G`: `selfKC`, `fwdSpec44G3`, `fwd_{resp,draw,hint}_env`, `term_env` (asked only on selectors < 256, per L18f), `shake_env`, `helperCallM_env`, `permEnv_env`; non-vacuity `kc44_nonvacuous`, `calls44g3_nonvacuous`.
+- **Remains:** the host of DFQ44G3 ([58189, 61028), aligned op for op with DFQ87G3's host, `VerifyIff44G` = port of L18b/L18e/L18f's host chain), the tail [50156, 58189) (port of L18d), and so the closed headlines `dfq44g{3,2}_correct_closed`, `_ctx_closed`, `_sel_closed`; the G2 forward kernel paths (the X2 44 kernel of L5e is proved at 1009 only; G2 = X2 kernel moved by +36336). Axiom gate: `L19eAxioms.lean` (376 theorems).
+
+## ZKNOX_ethdilithium (ML-DSA-44 with the Keccak PRNG, "ETH" variant; pinned solc 0.8.30 bytecode) (L19f)
+
+**Spec.** `L19f.EthMLDSA.verify kec pk M sig ctx` is nist-lean's `FIPS204.Verify .l44` with the Xof
+`EthMLDSA.xof kec nG nH` (state = keccak(input), block i = keccak(state ‖ be64 i), as pythonref's `Keccak256PRNG`),
+KECCAK-256 abstract (`kec`). **Proved:** same verdict structure as FIPS 204 (`fips_verdict_iff`, `eth_verdict_iff`,
+`GenVerdict`), same rejections on lengths and |ctx| > 255 for any XOF (`same_reject_len`, `same_reject_ctx`),
+monotonicity/uniqueness in the budgets (`verify_mono`, `verdict_unique`), equality with the Noble shape
+(`eth_eq_noble`); the Python PRNG reads the spec's stream (`pyRead_stream`, `py_h`); the contract's
+`verifyInternal` shape equals `coreNoble` on the PRNG Xof (`contractCore_eq`, `contract_spec`, witness
+`W.contract_spec_fires`).
+**Bytecode.** `tests/eth` (runtime 23265 bytes) recompiled byte for byte by `tools/l19f_pin.sh`; image, JUMPDEST
+table (4 kernel chunks), 37 segments and 6 pieces generated by `tools/l19f_gen.py` (`--check`). **Proved on the
+runtime (Evm4, lifted to Evm5):** short calldata and unknown selectors revert; `verify(bytes,bytes32,bytes)` returns
+0xffffffff·2^224 (= false) when |sig| ≠ 2420 and reverts when |pk| ≠ 20; `verify(bytes,bytes,bytes,bytes)` reverts in
+both cases; witnesses in `L19f.W`. Deployment: the constructor returns the runtime (`deploy_returns`,
+`deploy_exists`); SSTORE2's init code installs `0x00 ‖ data` (`sstore2_code`). Differential: `tests/eth/check_eth.py`
+(Lean replay of Keccak, PRNG, key blob, verify vs pythonref) and `tools/l19f_deploy.py` (pyrevm).
+**Remains:** the accept path of the runtime (key read via EXTCODECOPY, solc NTT kernels, sampleInBall with KECCAK256
+refills, final compare), the ctx > 255 path after the key read, setKey's CREATE frame (no CREATE in Evm4/Evm5 message
+frames), the world form (L15).
+
+## ML-DSA-44 DFQ44G3 / DFQ44G2: tail and G2 forward kernel (L20a)
+
+- **Tail of DFQ44G3 [50156, 58189) and DFQ44G2 [49603, 57636) from the deployed code (`L20a/Kernel`, `Glue`, `Tail`, `Code`; `tools/l20a_gen.py` `--check`ed against the artifacts and `inverse_inline(44, …, pack=True)`):** the interface `L20a.TailSpec44G3S E key Hm` / `TailSpec44G2S` (= `TailSpecAt44S E t0`, same shape as L18f's `TailSpec87G3S`: `ForwardOutN 5` at 3264, terminal at word 2144 asked only on selectors < 256, `∀ dir`, key contract at word 2336 = `runCode (L19e.slabG key ++ dir 0)`, masks at 3136 + 32r, marked helper at word 2176; returns word 2272 iff word 2208 = `take 32` of `Hm (MARK ‖ µ@2432 ‖ w1N44 key u h)`, else 2304); `tailSpec44G{3,2}S_of` (code hypotheses), `_rt` (runtime image + JUMPDEST chain), `_env` (from `L19e.Env44G`, as L18f's `tailSpec87G3S_env`).
+- **Forward kernel of DFQ44G2 from byte 0 (`L20a/X2At`, `Code2`, `Calls2`):** DFQ44X2's kernel moved to 37346 (`X2Code44 E kb`, generic in kb), hint decoder at 48867 (L19e's `H2`); `fwd44g2_resp`, `_draw`, `_raw`, `_hints(_noble)`, `KC44G2`, `fwdSpec44G2 : L19e.FwdSpec44G KC44G2`; from `Env44G` of G2: `selfKC2`, `fwd_{resp,draw,hint}_env2`, `term_env2`, `shake_env2`, `helperCallM_env2`, `permEnv_env2`.
+- **Witnesses (`L20a/Witness`, `WitnessC2`):** `rowInv44_nonvacuous`, `tailSpec44G{3,2}S_fires` (deployed worlds with the ACVP key), `tail44_premises_nonvacuous` (terminal, key contract and helper premises jointly in the deployed G3 env), `kc44g2_nonvacuous`, `kern44g2_nonvacuous`, `x2code44_nonvacuous`, `calls44g2_nonvacuous`. Axiom gate `L20aAxioms.lean` (129 theorems).
+- **Remains:** the host of DFQ44G3 / DFQ44G2 (`VerifyIff44G`, lot L20b) that consumes `TailSpec44G{3,2}S`, then the closed headlines. The data premises of the tail (`ForwardOutN`, masks) are discharged by the host, not here.
+
+## L20b: the host of DFQ44G3 [58189, 61028) and the DFQ44G3 headlines — **closed but for the tail hypothesis `TailRt44G3`**
+
+- **Host paths (`L20b/H*`, generated by `tools/l20b_gen.py`, `--check` against artifacts/DFQ44G3.bin from KSROOT).** The host of DFQ44G3 is aligned op for op with DFQ87G3's [56858, 59844); immutables fw 58559, helper 58593, T 58991, impl 0; c̃ of 32 bytes (padded block of 2 words in the refill).
+- **Host proofs (port of L18b/L18e/L18f to `HostEnv44G3S`, L18f's corrected form: terminal asked only on 10,240-byte inputs with selector < 256; L18b's vacuous unrestricted form is not used):** entry, decode (5 kernel calls), µ, challenge stage with the first block and the refill (`Rf`, `RfLoop`, `Pre`, `Refill`: `RefillSpec44G` proved from the bytes, `refillSpec44G_of`), `dfq44g3_verify_iff_fullR`, reject paths and selector form (`dfq44g3_verify_iff_fullR_sel`), context entry with the host's 800-byte sponge (`CtxEntry`, `CtxCore`, `CtxFull`, `Sp`, `Mu800`: `dfq44g3_verify_iff_fullR_ctx`).
+- **Environment (`L20b/Code`, `Env`):** `HC.hostCode_of_rt` (host regions, immutables, JUMPDESTs by kernel checks of the runtime image), `hostEnvS_env` (every field of `HostEnv44G3S` from L19e's `Env44G`; the tail from `TailRt44G3`).
+- **Headlines (`L20b/Closed`, `ClosedCtx`, `Witness`):** `verifyIff44G3`, `verifyIff44G3Ctx` (L19e's `VerifyIff44G … (fun _ => True)` / `VerifyIff44GCtx`), `dfq44g3_correct_closed`, `dfq44g3_correct_ctx_closed`, `dfq44g3_correct_sel_closed`, `dfq44g3_closed_sides`, `dfq44g3_correct_world`, `dfq44g3_correct_ctx_world`, each with the hypothesis `TR : TailRt44G3`; `_fires` on L19e's closed ACVP-44 witnesses.
+- **`TailRt44G3` is the statement of L20a's `L20a.tailSpec44G3S_rt`** (L20a's `TailSpec44G3S = TailSpecAt44S E 50156`, which unfolds to L20b's `TailSpec44G3S`): at the merge, `fun E s hc hjd key Hm => L20a.tailSpec44G3S_rt E s hc hjd key Hm` discharges it and every headline above is closed.
+- **Remains:** the merge with L20a; DFQ44G2's host (G3's moved by −553) is not ported. Gate: `L20bAxioms.lean` (167 theorems).
+
+## L20c: the context entry of ZKNOX_dilithium65, accept path proved (appended block)
+
+**Proved.** `L20c.verifierCtx65 (M : VerifierModel65S E v hp hh fw mx L12f.img170) : L19b.VerifierCtxV E v .l65 x y err a b`:
+the context entry `verify(bytes pk, bytes m, bytes signature, bytes ctx)` of the generic ML-DSA-65 verifier answers
+`(fipsCall .l65 (fips x y) blob m sig ctx err a b).bind replyCtx` on every input with `KeyBound` where `fipsCall`
+answers (its SHAKE budget), from the world model alone. L19b's `CtxAccept65` is a theorem (`L20c.ctxAccept65`).
+Closed witness: `L20c.verifierCtx65_closed` (world `worldS img170 v`). FIPS 204 form: `L20c.verifierCtx65_fips` (on the
+expanded key of pk: the ABI word 1 iff `FIPS204.Verify .l65 (FIPS204.shake x y) pk m sig ctx = some true`).
+
+The accepting run `L20c.frame_acceptC` (pc 0 -> RETURN) has the free pointer P = 226 + |ctx| + |m| symbolic: the
+challenge stage with its refills (`chalP`), the six matrix rows (`rows65P`, through a virtual digest frame
+`shM`/`cdV` so that L12h's row lemmas apply), μ = H(tr ‖ 0 ‖ |ctx| ‖ ctx ‖ m) by the helper (`tailMuP`) or, when the
+transcript is exactly 800 bytes (then P = 960), by the verifier's own sponge around the helper's Keccak-f
+(`tail800P`: five full blocks, the padded 120-byte block, the squeeze), and the final comparison. Gate:
+`L20cAxioms.lean` (282 theorems, propext/Classical.choice/Quot.sound), l0_check.sh L20c block, generator
+`tools/l20c_gen.py --check`. The open item "accept path with P symbolic" of the L19b block is closed for ML-DSA-65.
+
+- **L20d (ZKNOX_dilithium ML-DSA-44, context entry, accept path with P symbolic).** Proved (no sorry/axiom, gate
+  `L20dAxioms.lean`, 218 theorems on propext/Classical.choice/Quot.sound): the frame 0 -> 1969 on accepted hints with
+  P = 226 + |ctx| + |m| symbolic (`L20d.frame_ctx`, memory facts `L20d.MemT`), the challenge stage with the slot
+  P + 13152 symbolic incl. the refill routine (`L20d.chal44s`, ports of L17e Stage/Chal/RAbsorb/RDraw/RRun), the
+  four matrix calls (`L20d.rows44`), μ on transcripts of any length but 800 (`L20d.mu_std`), the ABI-bool return
+  (`L20d.end_ret`), the spec equation of `fipsCall` on the accept domain (`L20d.fips_core`), the assembled run
+  (`L20d.frame_accept_ctx`), `L19b.C44.CtxAccept44` from `VerifierModel44S` and `L20d.Mu800`
+  (`L20d.ctxAccept44_of`, `L20d.verifierCtx44_mu`) and `L20d.verifierCtx44_closed_of_mu800` (witness world
+  `L17e.worldS44 img170`). Correction to L19b: only transcripts of exactly 800 bytes (|ctx| + |m| = 734) take
+  `_shake256Prefix64Compact` (test `len - 800` at 2243-2251). **Remains:** `L20d.Mu800 1 0 2 3`, the 800-byte path
+  (pc 2216 -> 2419: state allocation, 5 full blocks + the padded 120-byte block through the helper's raw permutation,
+  the 64-byte squeeze, the final hash); its generated pieces are in `L20d/PathsT.lean` (`m8a`, `xK*`, `rev*`,
+  `xNext`, `xPad`, `xExit`, `sq32`, `sq0`).
+
+## ZKNOX_dilithium87, context entry `verify(bytes pk, bytes m, bytes signature, bytes ctx)`: accept path (L20e)
+
+**Closed.** `L20e.verifierCtx87_closed v x y err a b : VerifierCtxV (L17f.worldS87 L12f.img170 v) v .l87 x y err a b`
+with no hypothesis; `L20e.verifierCtx87` gives `VerifierCtxV` from `VerifierModel87S … img170` alone and
+`L20e.ctxAccept87` discharges L19b's `CtxAccept87`. The free pointer P = 226 + |ctx| + |m| is symbolic (affine
+pieces from `tools/l20e_gen.py`, class `PB P`); both decode clones (P = 258 and P ≠ 258) are covered.
+- Transcript ≠ 800 bytes (`ctx_call87`): frame 0 → 3458 (`frameP`), challenge stage at the slot P + 22648 with the
+  refill routine ported to a symbolic slot (`chalP`, `L20e.J.rf_run`), eight matrix rows (`rowsG`, `rowsK`), μ by the
+  helper, μ ‖ w1, compare (`tailP`).
+- Transcript = 800 bytes (|ctx| + |m| = 734, P = 960, `ctx_call800`): the verifier's own sponge (5660 alloc, 6358
+  absorb, 6510 xor, 6489 permutation by the helper on 800 bytes, 3971 squeeze; pieces from `tools/l20e_sgen.py`), KS
+  `Host/SpRun`/`Ctx800` ported to a memory clamp on [160, 960) ∪ [st, st + 936) (`L20e.S.block_full8`,
+  `blocks_run8`, `block_last8`), with the state at the free pointer left by the challenge stage (`chalPF`:
+  P + 34176 or P + 34976). Axiom gate: `L20eAxioms.lean` (37 theorems).
+
+## L20f: ZKNOX_ethdilithium continued (key read, ctx > 255, setKey, world forms) — **accept path not closed**
+
+- **Frame model `L20f.Env6` / `step6` (`L20f/Evm6`).** L5f's Evm5 (EXTCODESIZE via `xs`) plus KECCAK256 (`keccak`,
+  abstract), EXTCODECOPY from other accounts' code (`E.extcode`, already in `Env3`) and CREATE (`create value init`
+  answers `some (addr, code)`). No existing statement changed: Evm4/Evm5 runs lift (`run6_of_run`, `end6_of_end`,
+  `reach6_of_reach5/4`). World form `frame6 X w Q a I v k` = L15's `frame` with `xsW w` and `createW X w k a`.
+- **Key blob (`L20f/Blob`, `KeyWords`).** setKey's `abi.encode(aHat, tr, tHat)` = `keyBlob key` (22400 bytes when
+  |tr| = 64); 56 word lemmas `kw*` for the words the runtime reads.
+- **Key read + ctx > 255 (`L20f/KeyRead`, pieces `e4Ctx0/1` in `Paths`).** `verify4_ctx`: with `ECode`, `EAbi4`,
+  |sig| = 2420, |pk| = 20, |ctx| > 255 and `KeyCode X (keyPtr X.E po) key` (pointer code = 0x00 ‖ keyBlob key, size
+  22401) the verify(bytes,bytes,bytes,bytes) frame reverts; `verify4_ctx_spec` adds that no FIPS 204 / EthMLDSA verdict
+  exists. World: `verify4_ctx_world` (deployed contract, `CodeKept`, key contract code in the world).
+- **setKey (`L20f/SetKeyMem`, `SetKey`, pieces `kSet0/1`).** `setKey_run`: with `KAbi` (selector 0x218ebfa3, 22400-byte
+  argument, canonical head) and CREATE of `sstore2Init (keyData X.E)` answering `(a, c)`, `a ≠ 0`, `a < 2^160`, the
+  frame returns `keyOut a` (abi.encode of the pointer). World: `setKey_world` (CREATE of L15 installs `0 :: keyData`),
+  `setKey_then_keyCode` (that pointer is a `KeyCode` in every later frame).
+- **JUMPDEST chain of the runtime** (`L20f/Jd`, `chain_all`, kernel decide in 4 chunks).
+- Generator `tools/l20f_gen.py` (`--check`); gate `L20fAxioms.lean` (312 theorems); l0_check block "L20f".
+- **Remains:** the accept path of verify (decode, Keccak PRNG blocks via `run6_keccak`, sampleInBall, solc NTT/dot
+  kernels, final compare against `contractCore`) and so `L20f.ethVerify_correct` (see `/mnt/project-files/l20f/REPORT.md`);
+  verify3's key read; setKey's failed-CREATE revert; setKey with non-canonical ABI heads.
+
+## L21a: DFQ44G3 and DFQ44G2 closed (ML-DSA-44, key-specific, Bogota)
+
+- **DFQ44G3** (`L21a/Closed3.lean`): `L21a.tailRt44G3 : L20b.TailRt44G3` is `L20a.tailSpec44G3S_rt` (the two
+  `TailSpec44G3S` are definitionally equal). Hypothesis-free forms of L20b's headlines: `L21a.verifyIff44G3`,
+  `verifyIff44G3Ctx`, `dfq44g3_correct_closed`, `dfq44g3_correct_ctx_closed`, `dfq44g3_correct_sel_closed`,
+  `dfq44g3_closed_sides`, `dfq44g3_correct_world`, `dfq44g3_correct_ctx_world`; witnesses `L21a.W.hostEnvS_nonvacuous`
+  (no TR), `W.dfq44g3_{closed,world_closed,sides,ctx_closed,ctx_world_closed}_fires`, `W.dfq44g3_closed_nonvacuous`.
+- **DFQ44G2 host** (`L21a/G2`, namespace `L21a.G2`): the head [0, 870) and host [57636, 60475) of DFQ44G2 are DFQ44G3's
+  moved by −553 with only 99 PUSH2 operands changed, all by −553 (`tools/l21a_gen.py --diff`, instruction by
+  instruction; it also checks that every numeral the port moves is a DFQ44G3 instruction boundary / PUSH32 operand with
+  the same opcode in DFQ44G2). Generated pieces `L21a/G2/H*.lean` = `tools/l20b_gen.py` shifted, run on DFQ44G2.bin
+  (`--check`); the 26 hand-written L20b files copied by `tools/l21a_port.py` (`--check`): places −553, G3 names → L20a's
+  G2 kernel/self-call layer (`KC44G2`, `fwdSpec44G2`, `fwd44g2_raw`, `selfKC2`, `term_env2`, `helperCallM_env2`,
+  `permEnv_env2`) and L19e's G2 deployment.
+- **DFQ44G2 headlines** (`L21a/Closed2.lean`), TR discharged by `L20a.tailSpec44G2S_rt`: `L21a.verifyIff44G2`,
+  `verifyIff44G2Ctx`, `dfq44g2_correct_closed`, `_ctx_closed`, `_sel_closed`, `dfq44g2_closed_sides`,
+  `dfq44g2_correct_world`, `_ctx_world`; witnesses `L21a.W2.hostEnvS_nonvacuous`, `W2.dfq44g2_*_fires`,
+  `W2.dfq44g2_closed_nonvacuous`; `L21a/WitG2.lean` adds the G2 `_fires` helpers missing in L19e.
+- Gate `L21aAxioms.lean` (202 theorems, propext/Classical.choice/Quot.sound); l0_check block "L21a".
+
+## ZKNOX_dilithium (ML-DSA-44), context entry: the 800-byte transcript path (L21b) — **closed**
+
+- **`L21b.mu800_44 (hp hh fw mx) : L20d.Mu800 hp hh fw mx`** (`L21b/Mu800.lean`): pc 2216 -> 2419 on a transcript of
+  exactly 800 bytes (|ctx| + |m| = 734, P = 960): tr copied at 160 and the state taken at the free pointer st and
+  cleared (`m8a`), four full blocks (`L21b.blocks_run`), the fifth block and the padded 120-byte rest built at
+  st + 800 (`block_pad`, `xPad`), the padded block, `_squeezePrefixCompact` into P and P + 32 and the helper on
+  μ ‖ w1 (`block_last`, `xExit`, `sq32`, `sq0`); μ linked to `shake256` by `absorbN_mem`/`shake256_shakeP`.
+  Runs on L20d's generated pieces (`L20d/PathsT.lean`) and L17e's byte reversal returning to 4321 (`L17e.J.rev_a`);
+  the KS byte-only sponge lemmas are lifted through L20e's level-generic clamp (`L20e.S.In8`/`B8`: bytes only on
+  [160, 960) ∪ [st, st + 936); the matrix answers at P + 64 are words), imported, not copied.
+- **Finals (`L21b/Final.lean`):** `L21b.ctxAccept44` (`L19b.C44.CtxAccept44` from `VerifierModel44S … img170`),
+  `L21b.verifierCtx44` (`VerifierCtxV E v .l44` from the world model alone), **`L21b.verifierCtx44_closed`** (L17e's
+  witness world `worldS44 img170 v`, no hypothesis), `L21b.verifierCtx44_fips` / `_fips_closed` (the entry returns the
+  ABI word 1 iff `FIPS204.Verify .l44 (FIPS204.shake x y) pk m sig ctx = some true`, on `KeyBound` keys with the
+  SHAKE budget `fipsCall … isSome`). With L20c (65) and L20e (87), the generic verifiers' context entries are closed
+  for all three levels.
+- Gate: `L21bAxioms.lean` (21 theorems, propext/Classical.choice/Quot.sound), l0_check.sh block "L21b". No new
+  generator (all pieces were generated by `tools/l20d_gen.py`).
+
+
+## L21c (ZKNOX_ethdilithium accept path, part 1: interface, final hash stage, composition)
+
+- **Kernel interface `L21c.KernelSpecs E` (`L21c/Kernels`).** Pre/post on memory of the four solc kernels called from
+  `dilithiumCore2DotPacked` (entry 3984): `_tablesDot` (7366, ret 3996), `nttFwMontPackedDotTb` (12759, ret 4407 / 4058),
+  `_matvecRowDotMem` (16678, ret 4215), `nttInvPhaseTailTb` (21641, ret 4225), in terms of `transformN`, `dotNoble`,
+  `matrixInput`, `invScaled` (`PhaseLane`: error in [-2^30, 2^30+1]) and memory frames; the shapes of the table / split /
+  accumulator layouts are existential (`KernelSpecsWith E Tab Split Acc`). To be discharged by L21d.
+- **Final hash stage (`L21c/Final`, pieces `fin0..fin5`).** `final_run`: from pc 2887 (stack of `dilithiumCore2DotPacked`'s
+  return) with w1 (768 bytes), tr and mPrime in memory, the frame returns the word of
+  `wordBytes c̃ = finHash keccak tr mPrime w1` (five KECCAK256 sites 2920, 2941, 2980, 3006, 3016 via `run6_keccak`).
+- **Composition (`L21c/Accept`).** `verify4_accept_of_kernels` (contractCore verdict b ⇒ RETURN of the word of b) and
+  `ethVerify_correct_of_kernels` (EthMLDSA.Verify verdict ⇒ RETURN; ctx > 255 ⇒ revert and no verdict, from L20f) from
+  `KernelSpecs`, `Core2Glue` and `PreSpec`.
+- **Open:** `PreSpec` (pc 0 → 3984: decoding, hint parser 4425/22723, z unpack 4726, z bound, sampleInBall 2790..2886
+  with KECCAK 2806/2816 and refill 3199) and `Core2Glue` (3984 → 2887 given the kernels: core-2 glue, `writePhaseHint44`
+  21654, w1 packing). Both checked on 18 real runs (also with non-zero initial memory) by `tools/l21c_kernels.py`.
+- Generator `tools/l21c_gen.py` (`--check`); gate `L21cAxioms.lean` (78 theorems); l0_check block "L21c".
+
+## L21d: ZKNOX_ethdilithium accept path, part 2 — the solc kernel routines of `dilithiumCore2DotPacked`
+
+- **Bytecode, entry to return, with frames** (pinned runtime of L19f, any `E` with `ECode E`; generator
+  `tools/l21d_gen.py`, 83 segments / 20 pieces with SSA names and read-through of loads past stores):
+  `td_run`/`td_fp`/`td_fr` (`_tablesDot`, 7366 → ret, stack `F+0xb20, F+32`, free pointer F + 0x1220, only
+  [F, F+0x1220) changes from byte 96 on), `fw_run`/`fwOut_fr` (`nttFwMontPackedDotTb`, 12759, both loops, 7+8
+  iterations; only A's words and [d, d+4096) change), `mv_run`/`mvMem_fr` (`_matvecRowDotMem`, 16678, 16 iterations,
+  contiguous rows; only the 64 output words change), `iv_run`/`ivOut_fr` (`nttInvPhaseTailTb` + tail-called
+  `inverse`, 21641, 7+7 iterations; only the 64 words of the row change).
+- **L21c's interface** (`L21d/Kernels.lean` = L21c/Kernels.lean @940ddd5 in namespace `L21d.K`, plus `96 ≤ F` in
+  `tables` and `MvExtra` in `matvec`): `L21d.kernelSpecs : ECode E → ArithOK E → K.KernelSpecs E`
+  (`kernelSpecs_envOf` for L19f's `envOf`), with `TabR`/`SplitR`/`AccR` the regions written by the routines.
+- **Remains:** `ArithOK E` (the NTT / matvec / inverse arithmetic on the bytecode memory functions `fwOut`,
+  `mvMem`, `ivOut`); `writePhaseHint44` (L21c). Gate `L21dAxioms.lean` (123 theorems); l0_check block "L21d".
+
+## L21e: wire front end — helper from its bytes, closed joint witnesses, deployed forms
+
+- **`hperm` derived** (`L21e/Helper`). The front end's constructor stores `helperL = verifierL.f1600Helper()`, the
+  helper of the generic verifier (`f1600_170.hex`, `L12f.img170`). `FrontHelper E h hc` (calls of the front end to h
+  run the code `hc`, like the helper clause of `SubCalls`) and `h < 2^160` give `hperm`
+  (`hperm_of_frontHelper`, via L12h `helperSpec170_img`); in L15's world `(w h).code = img170` gives it directly
+  (`hperm_of_world`, via L12f `helper170_world`).
+- **Headlines without `hperm`** (`L21e/Front{44,65,87}`, generated): `wire_frontend{L}_{nistD,nistP,soundD,mode1,
+  mode1_sound}_W` = L19a's `_V` with `hperm` replaced by `HF : FrontHelper X.E h{L} L12f.img170`.
+- **Joint witness frame** (`L21e/World`): `wworld wire digest sig` (front end runtime with verifiers 4/5/6 and helper
+  1, ABI calldata of `verify(wire, digest, sig)`, generic verifier witness worlds of L17e/L12g/L17f at 4/5/6, helper
+  image at 1). `world_hyps`: `WireCode`, `VerifierModel{44,65,87}S`, `FrontHelper`, `VerifyCall`, `hk256`, `hz` hold
+  together for every wire key, digest and signature.
+- **Closed headlines** (`L21e/Closed{44,65,87}`; 65/87 generated): on the ACVP keys of L5j / L11 / L14b, XOF
+  budgets (255, 1), the zero digest and the empty signature, with no hypothesis:
+  `wire_frontend{L}_explicit_closed` (the explicit-key headline of L17e / L12j / L17g), `_explicitP_closed`,
+  `_partial_closed`, `_derived_closed`, `_mode1E_closed`, `_mode1D_closed`, `_partial_sound_closed`,
+  `_mode1D_sound_closed`, and `_rejects_closed` (the front end does not accept). Parametric forms
+  `_nistP_closed`/`_nistD_closed`/`_mode1_closed`/`_soundD_closed`/`_mode1_sound_closed` for every plan whose derived
+  polynomials take one block.
+- **Deployed forms** (`L21e/Deploy{44,65,87}`, generated): `wire_frontend{L}_{nistP,soundD,mode1,mode1_sound}_deployed`
+  take L19c's deployment of the verifier s with helper hp, `CodeKept`, the front end's calls as L15's ideal calls
+  (`hE`), and `WireCode X.E …` with the level's verifier s and helper hp; `VerifierModel{L}S`, `hperm` (helper kept at
+  hp, `helper_kept{L}`) and `hv` are derived. `wire_frontend{L}_deployed_closed`: they fire in L19c's witness world.
+- **Remains:** the front end's own constructor (that it stores `s` and `s.f1600Helper() = hp`; `WireCode` stays a
+  hypothesis of the deployed forms); an accepting ACVP signature in the closed forms (`hdef` and the FIPS verdict are
+  discharged by the empty signature, which FIPS 204 rejects); gas.
