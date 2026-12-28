@@ -222,3 +222,114 @@ No new hypothesis structure on the world: `L19b.C65.CtxAccept65` (L19b's accept-
   headlines and L21e's `_W` headlines (so L19a's `_V` headlines) to it with the key/transport hypotheses discharged on
   the ACVP keys (explicit, partial mask, all derived, mode 1 explicit, mode 1 with a derived polynomial).
 - Deployed forms: `wire_frontend{44,65,87}_deployed_closed` (L19c's witness worlds, every hypothesis discharged).
+
+## L22a (PreDecode / PreSpecK): non-vacuity
+
+- `KeyLt` has the witness `keyLt_empty`. For reduced keys it is the exact content of `Core2In.key_lt`, so L22a adds
+  nothing there. Without it, L21c's `PreSpec` is unsatisfiable on any frame with a key blob and a decodable signature
+  (see STATUS L22a).
+- `DecIn`/`SampleIn` (pc 2790), `HintRun`, `ZRun`: argued, not built in Lean. Each field matches a memory fact seen in
+  the concrete run of tools/l22a_gen.py (key table at 0x5ca0, mPrime at 0x5d00, masks at P+128, zp at P+256,
+  c̃ at zp+0x6540). `dec_accept` derives `SampleIn` from the two obligations and the bytecode segments.
+- `PreSample` (L22b) and `PreDecode` are frame properties. Their truth on the pinned runtime is argued in REPORT
+  (l22a). No closed witness frame is built.
+
+## L22b (ZKNOX_ethdilithium `sampleInBallKeccakPacked`): non-vacuity
+
+- `sample_run` / `sample_short`: every hypothesis is discharged on one concrete frame (`L22b.W.sample_run_fires`,
+  `L22b.W.sample_short_fires`: `L19f.envOf` with empty calldata, so `cdz` holds, Keccak = 0 < 2^256, free pointer 160,
+  c̃ = 32 zero bytes at 96; nH = 2 lets SampleIn end, nH = 1 does not).
+- The new predicates `CW`, `Lt64`, `Pool`, `TapeOK`, `LFrame` are internal invariants: `sample_pre` builds them from
+  the hypotheses of `sample_run` and `loop` preserves them, so they hold on the witness frame above.
+- `preSample` uses L22a's `SampleIn` (copied in `L22b/Split.lean`); its satisfiability is L22a's (`PreDecode`
+  produces it). `cdz` is satisfied by every EVM frame.
+
+## L22c (glue of dilithiumCore2DotPacked, writePhaseHint44, L21c/L21d join): non-vacuity
+
+- `Core2Lo`, `KeyContig` (new): `core2Lo_keyContig_witness` (a memory `layMem` with both layouts); on the contract,
+  `tools/l22c_layout.py` (optional in l0_check, `L22C_LAYOUT=1`) checks both at pc 3984 of the traced valid run.
+- `WpRun E` (new): proved from the bytecode (`wpRun`, for every `ECode E`); its premises are satisfiable
+  (`wpRun_premises`), so the theorem is not vacuous.
+- `KS2 E Tab Split Acc Ex` (new): built from L21c's `KernelSpecsWith` (`ks2_of_l21c`, Ex = True) and L21d's
+  (`ks2_of_l21d`, Ex = `MvExtra`), hence from `ArithOK` through `L21d.kernelSpecs`.
+- `Core2RunE`, `Core2RunEC` (new): proved (`core2RunE_of_kernels`, `core2RunEC_of_arith`).
+- `PreSpecX X` (new, hypothesis of the final theorems): L21c's `PreSpec` (whose non-vacuity L21c argues on its 18
+  traced runs) with `Core2Lo ∧ KeyContig` added at pc 3984; both added facts hold on the traced run
+  (`tools/l22c_layout.py`). Not proved here (L22a/b's obligation).
+
+## L22d (ArithOK split, tables, forward NTT): non-vacuity
+
+- `TabM` (new Prop): `tabM_witness` (the output of `_tablesDot` from any memory, via `tabR_witness`). `SplitM`:
+  `splitM_witness` (zero memory, zero vector). `AccRM`: `accRM_of_accR` from every `AccR` (inhabited per L21d).
+- `TabOK E`, `FwOK E` are proved for every E (`arith_tables`, `arith_fwd`), so they add no hypothesis; `MvIvOK E` is
+  the only remaining premise (`arithOK_of_mvIv`).
+- Internal Props (`RepW`, `RepWL`, `StepOK`, `PW`, `DW`, `LaneOK`) appear only as conclusions or as intermediate facts
+  built from the bytecode memory; none is a hypothesis of a delivered theorem.
+
+## L22e (matvec / inverse NTT arithmetic): non-vacuity
+
+- Internal hypothesis structures `MvIn`, `IvIn` and predicates `Wd`, `L4` are discharged inside the proofs: `MvIn`
+  from `AccRM` (in `arith_matvec`), `IvIn` from `TabM ∧ AccM` (`ivIn_of`); they add nothing to the public statements.
+- `AccM` (new) is a conclusion of `arith_matvec`; `AccRM` follows from L21d's `AccR` (inhabited by the matvec routine's
+  own output, L21d) via `accRM_of` under `TabR → TabM`, `SplitR → SplitM`.
+- `TabM mem F`: memory holding the `_TW_DOT` words at F (e.g. `fun a => TW.getD ((a-F)/32) 0` laid out by `mstore`) —
+  it is exactly what `_tablesDot` writes (L21d `tabR_witness`, L22d's goal).
+- `arithOK_of`'s two hypotheses are L22d's per-routine statements (true: bytecode behaviour agrees with the model on
+  L19f's pyrevm runs; a Python evaluation of L21d's generated `ivOut` against `invScaled ∘ transformN true` passed on
+  random inputs during L22e's development).
+
+## L22f (legacy ZKNOX_dilithium_sstore2: image, rejects, spec, deployment, setKey): non-vacuity
+
+- `LCode E` (new structure, the pinned legacy runtime): `L22f.lcode_envOf`; in L15's world `L22f.lcode_world` /
+  `lcode_deployed` (from the creation transaction with the pinned creation code).
+- `EAbi3`, `EAbi4`, `KAbi` (L19f / L20f, statements about the calldata only): decided on concrete calldata in
+  `L22f.W.abi3a/abi3b/abi4a/abi4b/kabi`; every reject theorem and `setKey_run` fire there (`W.*_fires`).
+- `hsz : E.cdsize < 2^32` (new hypothesis of `verify4_badsig`/`verify4_badpk`/`verify4_args`): decided in the
+  witnesses; for a real transaction calldata of 2^32 bytes costs ≥ 2^34 gas, above any block gas limit. It keeps
+  the four `bytes memory` allocations of the context entry below solc's 2^64 free-pointer panic bound even when the
+  ABI offsets alias.
+- `KeyReg X ptr pk nG nH` (new definition: the pointer holds `0x00 ‖ keyBlob key` for the SHAKE expansion `key` of
+  pk): `L22f.W.keyReg_nonvacuous` on the ACVP-44 key of L5j (`legKey_pkLit`: the SHAKE expansion evaluated in the
+  kernel by L5j), and `setKey_then_keyReg` produces it from a setKey transaction with that blob.
+- Not vacuous by construction but **open**: no theorem of L22f states an accept path; `legacy_spec` only says that
+  the FIPS 204 verdict is `coreNoble .l44 (FIPS204.shake …)` on the expanded key (the functional target).
+
+## L23a (the SHAKE helper V20 deployed on the devnet): non-vacuity
+
+- `MLDSA.KS.Helper.V.HelperCallV20` (new structure: the calls to hp run V20): `L23a.helperCallV20_nonvacuous` in a
+  concrete world with V20 at 1; `L23a.helperV20Spec_nonvacuous` (L12f's `Helper170Spec` for V20).
+- `VerifierModel65S … imgV20`: `L23a.L20cV.verifierModel65S_inhabited` (L12g's parametric witness world with V20);
+  every V20 headline fires there (`L23a.verifierCallV65_v20_closed`, `verifierCtx65_v20_closed`,
+  `wire_frontend65_v20_explicit_closed`).
+- `L23a.Dep.V65.Kec` (L19c's `Kec` with `helper : X.kec (imgV20 bytes) = 0xae0a…ac11`) and the deployment
+  hypotheses: `L23a.Dep.V65.hyps65_nonvacuous`, `verifierModel65_deployed_nonvacuous`,
+  `L23a.wire_frontend65_v20_deployed_closed` (all hypotheses discharged in L19c's witness world with V20).
+
+## L23b (devnet bytecode: tagged DFQ65G3, proxy, metadata): non-vacuity
+- `dfq65g3_proxy_correct(_ctx)`: every hypothesis holds together (`HypsP`, `HypsPctx`), `hkey`/`hpk` included, in
+  `dfq65g3_proxy_nonvacuous_closed` (world X0/wE, init g3Bin ++ devTag created at 1, proxy at 2 with slot 0 = 4, slabs
+  at 4, 5, L10's calldata, L11's ACVP key).
+- New Props: `VCode65M`/`Frame65M` (`vcode65M_dev`, `frame65M_nonvacuous`: the devnet runtime itself),
+  `WireCodeM` (`wireCodeM_dev`), `Sealed` (`seal65`, `sealW` from any `VCode65M`/`WireCodeM`), `WRetP`/`WOutP`
+  (definitions; `WRetP` holds in the witness iff FIPS 204 accepts, by the headline).
+
+## L23c (`HintRun` from the bytecode): non-vacuity
+
+- `hintRun` has no hypothesis besides the frame (it proves L22a's obligation `HintRun E` for all E); `HintRun`'s
+  own premises (`ECode`, bounds on so/cdsize/M) are satisfied in `L23c.W.hint_accept_fires` /
+  `hint_reject_fires` (`envOf` frames with the pinned image, `ecode_envOf`): an all-zero hint section (accepted:
+  ok ≠ 0, four zero masks) and counts 1,0,0,0 (rejected: ok = 0 and `hintsNoble … = none`).
+- New definitions (`padW`, `ohs`, `errW`, `Pk`, `cdS`) are functions, used only in conclusions or proved equal to
+  the bytecode's terms; no new hypothesis structure.
+
+## L23d (ZRun, ArithOK, KeyWords, composition): non-vacuity
+
+- `unpack_run` and `zRun` fire on a concrete frame (`L23d.W.unpack_run_fires`, `L23d.W.zRun_fires`: `L19f.envOf`
+  with 2420 zero calldata bytes, free pointer 96 / word 0 = 2^256 − 1): all their hypotheses are met there.
+- `KeyWords` (new definition): `L23d.W.keyWords_nonvacuous` (L22a's key-read memory `dTab`, `keyWords_dTab`).
+- `PreSpecXK` (new definition) is a conclusion (`preSpecXK_of`), not a hypothesis of the final theorems.
+- `cdz` (L22b's hypothesis, now in the final frame-form statement): `L23d.W.cdz0` on `envOf (fun _ => 0)`, and
+  `cdz_frame6` proves it for every frame of L15's world (calldata = the input list read with default 0), so the
+  world form `ethVerify_world_of_hint` has no `cdz` hypothesis.
+- The other hypotheses of `ethVerify_correct_of_hint` are those of L22a/L22c (KeyLt, cdsize < 2^30, EAbi4,
+  KeyCode, Enough) with their witnesses there; `HintRun` is L22a's open obligation (lot L23c).

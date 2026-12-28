@@ -1,0 +1,163 @@
+/- SPDX-License-Identifier: MIT -/
+import L22b.Lanes
+import L22b.Code
+import L22b.Paths
+import L22b.Cw
+import L22b.Stream
+import L22b.Loop
+import L22b.Entry
+import L22b.Split
+import L22b.Sample
+import L22b.Witness
+set_option autoImplicit false
+-- Theorems of L22b: ZKNOX_ethdilithium accept path, `sampleInBallKeccakPacked` in verifyInternal from pc 2790 to
+-- pc 3984 (KECCAK256 2806, 2816, refills 3199) against the Keccak PRNG stream and `sampleNoble` (`sample_run`,
+-- `sample_short`), the `PreSample` half of L21c's PreSpec (`preSample`, L22a's split), witnesses. Only propext,
+-- Classical.choice and Quot.sound are allowed.
+#print axioms L22b.pk4_lt
+#print axioms L22b.addr_j
+#print axioms L22b.shift_j
+#print axioms L22b.lane_get
+#print axioms L22b.lane_set
+#print axioms L22b.lane_add
+#print axioms L22b.k2791
+#print axioms L22b.r2791
+#print axioms L22b.k2799
+#print axioms L22b.r2799
+#print axioms L22b.k2807
+#print axioms L22b.r2807
+#print axioms L22b.k2817
+#print axioms L22b.r2817
+#print axioms L22b.k2824
+#print axioms L22b.r2824
+#print axioms L22b.k2833
+#print axioms L22b.r2833
+#print axioms L22b.k2842
+#print axioms L22b.r2842
+#print axioms L22b.k2851
+#print axioms L22b.r2851
+#print axioms L22b.k3036
+#print axioms L22b.r3036
+#print axioms L22b.k3045
+#print axioms L22b.r3045
+#print axioms L22b.k3060
+#print axioms L22b.r3060
+#print axioms L22b.k3129
+#print axioms L22b.r3129
+#print axioms L22b.k3136
+#print axioms L22b.r3136
+#print axioms L22b.k3143
+#print axioms L22b.r3143
+#print axioms L22b.k3176
+#print axioms L22b.r3176
+#print axioms L22b.k3184
+#print axioms L22b.r3184
+#print axioms L22b.k3200
+#print axioms L22b.r3200
+#print axioms L22b.k3210
+#print axioms L22b.r3210
+#print axioms L22b.k3815
+#print axioms L22b.r3815
+#print axioms L22b.k3833
+#print axioms L22b.r3833
+#print axioms L22b.sbA
+#print axioms L22b.sbB
+#print axioms L22b.sbC
+#print axioms L22b.sgBody
+#print axioms L22b.sgExit
+#print axioms L22b.mlHead
+#print axioms L22b.mlExit
+#print axioms L22b.noRf
+#print axioms L22b.rfA
+#print axioms L22b.rfB
+#print axioms L22b.dRej
+#print axioms L22b.dAcc0
+#print axioms L22b.dAcc1
+#print axioms L22b.sel4_cword
+#print axioms L22b.upd4_cword
+#print axioms L22b.cw_lane
+#print axioms L22b.cword_congr
+#print axioms L22b.cw_store
+#print axioms L22b.lt64_setF
+#print axioms L22b.sg_lt
+#print axioms L22b.sign_val
+#print axioms L22b.dAcc0_mem_eq
+#print axioms L22b.dAcc1_mem_eq
+#print axioms L22b.accA_eq
+#print axioms L22b.accL_eq
+#print axioms L22b.acc0_cw
+#print axioms L22b.lt64_ins
+#print axioms L22b.acc0_ins
+#print axioms L22b.acc1_ins
+#print axioms L22b.u8
+#print axioms L22b.wordBytes_length
+#print axioms L22b.block_eq
+#print axioms L22b.stream_succ
+#print axioms L22b.stream_length
+#print axioms L22b.wordBytes_get
+#print axioms L22b.stream_get
+#print axioms L22b.toNat_ofNat_byte
+#print axioms L22b.byteAt_lt
+#print axioms L22b.tape_cons
+#print axioms L22b.readMem_mstore0
+#print axioms L22b.be64_get
+#print axioms L22b.counter_byte
+#print axioms L22b.readMem_refill
+#print axioms L22b.readMem_block0
+#print axioms L22b.run6_refl
+#print axioms L22b.repr_lt
+#print axioms L22b.lt64_repr
+#print axioms L22b.ins_repr
+#print axioms L22b.wadd_lt
+#print axioms L22b.wshr1
+#print axioms L22b.lframe_refl
+#print axioms L22b.lframe_trans
+#print axioms L22b.wordAt_out
+#print axioms L22b.readMem_out
+#print axioms L22b.cw_out
+#print axioms L22b.refill
+#print axioms L22b.acc_frame
+#print axioms L22b.accM0_frame
+#print axioms L22b.accM1_frame
+#print axioms L22b.pool_frame
+#print axioms L22b.loop
+#print axioms L22b.loop_none
+#print axioms L22b.sigAcc_lt
+#print axioms L22b.sign_step
+#print axioms L22b.signs_run
+#print axioms L22b.little_take_succ
+#print axioms L22b.little_tape
+#print axioms L22b.cw_zero
+#print axioms L22b.lane_cword
+#print axioms L22b.packed_of_cw
+#print axioms L22b.sampleNoble_eq
+#print axioms L22b.sbA_eq
+#print axioms L22b.sbA_out
+#print axioms L22b.sbA_hi
+#print axioms L22b.sbA_F
+#print axioms L22b.sbA_64
+#print axioms L22b.run6_eq
+#print axioms L22b.sample_pre
+#print axioms L22b.sample_run
+#print axioms L22b.sampleNoble_none
+#print axioms L22b.sample_short
+#print axioms L22b.preSpecK_of_sample
+#print axioms L22b.verify4_accept_ofK
+#print axioms L22b.ethVerify_correct_ofK
+#print axioms L22b.ethVerify_correct_ofK_kernels
+#print axioms L22b.wordAt_fr
+#print axioms L22b.readMem_fr
+#print axioms L22b.keyPoly_fr
+#print axioms L22b.packed_fr
+#print axioms L22b.DecIn.frame
+#print axioms L22b.core2In_of_sampleIn
+#print axioms L22b.preSample
+#print axioms L22b.preSpecK_of_decode
+#print axioms L22b.W.cdz0
+#print axioms L22b.W.fp0
+#print axioms L22b.W.ctl0
+#print axioms L22b.W.ctb0
+#print axioms L22b.W.some2
+#print axioms L22b.W.none1
+#print axioms L22b.W.sample_run_fires
+#print axioms L22b.W.sample_short_fires

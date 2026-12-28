@@ -652,3 +652,85 @@ leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.l
 name = "L21e"
 globs = ["L21e.+"]
 leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L22a: ZKNOX_ethdilithium, PreSpec split at pc 2790 (PreDecode / PreSample), the decoding half from the bytecode.
+[[lean_lib]]
+name = "L22a"
+globs = ["L22a.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L22b: ZKNOX_ethdilithium accept path: `sampleInBallKeccakPacked` in verifyInternal (pc 2760 to 3984, KECCAK256
+# sites 2806, 2816, refill 3199) against the Keccak PRNG stream and `sampleNoble` (second half of L21c's PreSpec).
+[[lean_lib]]
+name = "L22b"
+globs = ["L22b.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L22c: ZKNOX_ethdilithium, the glue of dilithiumCore2DotPacked (pc 3984 -> 2887) with writePhaseHint44, and the
+# join of the L21c / L21d kernel interfaces (verify4_accept_of_arith, ethVerify_correct_of_arith).
+[[lean_lib]]
+name = "L22c"
+globs = ["L22c.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L22d (wave 29): ZKNOX_ethdilithium arithmetic, part 1: L21d's ArithOK split per routine (L22d/Split.lean),
+# the tables of `_tablesDot` and the forward NTT `nttFwMontPackedDotTb` against Noble's NTT.
+[[lean_lib]]
+name = "L22d"
+globs = ["L22d.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L22e (wave 29): ZKNOX_ethdilithium arithmetic, part 2: `_matvecRowDotMem` (row dot products and the in-word inverse
+# layers) and `nttInvPhaseTailTb` (the last six inverse layers and the phase fractions) on the bytecode memory functions.
+[[lean_lib]]
+name = "L22e"
+globs = ["L22e.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L22f: the legacy verifier ZKNOX_dilithium_sstore2 (ML-DSA-44, FIPS 204 with SHAKE, expanded key stored with
+# SSTORE2): pinned image, specification, reject paths, the context entry's ABI decoder, setKey, deployment.
+[[lean_lib]]
+name = "L22f"
+globs = ["L22f.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L22f: replay of FIPS 204 (nist-lean) and of the key blob against the deployed legacy contract (tools/l22f_deploy.py).
+[[lean_exe]]
+name = "legreplay"
+leanOptions = {autoImplicit = false, relaxedAutoImplicit = false}
+root = "L22f.Replay"
+supportInterpreter = false
+
+# L23a (wave 30): the SHAKE helper V20 (f1600_65.hex of ETHDILITHIUM main, deployed on the Hegota devnet with
+# ZKNOX_dilithium65 V22 and ZKNOX_mldsa_wire): port of L2..L2d (L23a/H), HelperSpec170 for V20, the generic ML-DSA-65
+# verifier, its ctx entry and the wire front end with the V20 helper.
+[[lean_lib]]
+name = "L23a"
+globs = ["L23a.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L23b: the devnet (ZKNoxHQ/HegotaDevnet a5d1ca3) bytecode: metadata independence of the generic/wire runtime proofs,
+# DFQ65G3 deployed with a trailing init-code tag, the EIP-1167 proxy (DELEGATECALL) in front of DFQ65G3.
+[[lean_lib]]
+name = "L23b"
+globs = ["L23b.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L23c: ZKNOX_ethdilithium, L22a's `HintRun` (`_parseHintCalldata44`, pc 4425 -> 3500) from the bytecode.
+[[lean_lib]]
+name = "L23c"
+globs = ["L23c.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L23d (wave 30): ZKNOX_ethdilithium, `_unpackZRotCalldata` (L22a's ZRun, pc 3508 -> 2753) from the bytecode, and
+# the composition of the accept path (L22a-e, L21c/d) modulo L23c's HintRun.
+[[lean_lib]]
+name = "L23d"
+globs = ["L23d.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# L23e: ZKNOX_ethdilithium closed (L23d's final theorems with L23c's hint parser).
+[[lean_lib]]
+name = "L23e"
+globs = ["L23e.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
