@@ -27,6 +27,11 @@ The repo contains a solidity verifier and a python signer.
     make test
     ```
      (or `make test_signer` or `make test_verifier`)
+* **Wire front end with the 4-way helper:**
+    ```bash
+    python3 bench/key-specific/keccak4x/build.py
+    forge test --match-path test/mldsa_wire4x.t.sol
+    ```
 
 ## BENCHMARKS
 
@@ -83,6 +88,19 @@ The key-specific comparison below takes the expanded key as its generic baseline
 | 87 | Osaka | 2,028,258 (`t10b0`) | 2,023,608 (`t10x0`) | -0.2 % |
 
 Same harness and keys as the table above, through the cold ERC-1967 proxy. `t10x7b3e3` derives 7 polynomials from 3 blocks each and one more from 3 blocks. On Osaka the cheapest transport derives no block, so the helper brings nothing there. The 4-way helper and this front end are not covered by the Lean proofs. [Results](bench/mldsa/tx/results4x/best4x.csv) · [Reproduce](bench/mldsa/tx/README.md#the-4-way-front-end)
+
+**Wire format.** `mode | mask | [rho] | tr | t1 | counts | A`. It is the format of `ZKNOX_mldsa_wire` with the block counts moved in front of the matrix: one byte per derived polynomial, in increasing order, instead of one byte at the head of each derived polynomial. The front end thus knows every polynomial to derive before it reads one. A key that derives no block is the same in both formats. The encoder and an independent expander are in [`bench/mldsa/tx/wire4x.py`](bench/mldsa/tx/wire4x.py).
+
+**Derivation.** Derived polynomials are taken four at a time in increasing order. Each call of the 4-way helper advances the four SHAKE128 streams by one block and returns their rate in 64-bit fields. A group stops as soon as none of its polynomials takes another block. A last group of one or two polynomials goes through the Keccak-f[1600] helper of the verifier, one block at a time.
+
+**Contracts.** The constructor takes the three verifiers and the 4-way helper; a zero helper sends every block through the verifier's helper. One deployment serves the three levels, and accounts keep their commitment to the expanded key: `verify` returns the same hash as `ZKNOX_mldsa_wire`, which is unchanged.
+
+| Contract | Osaka | Bogota |
+|:---|---:|---:|
+| 4-way helper | `test/f1600x4.hex`, 7,764 bytes, 49,627 gas per call, 1,705,371 gas to deploy | `test/f1600x4_8024.hex` (EIP-8024), 22,780 bytes, 43,673 gas per call, 35,412,596 gas to deploy |
+| `ZKNOX_mldsa_wire4x` | 4,769,347 gas to deploy | 34,244,341 gas to deploy |
+
+**Tests.** `forge test --match-path test/mldsa_wire4x.t.sol` (13 tests: transports of the oracle key against the expanded key of the JS tooling, verdicts, random keys against the independent expander, malformed keys, the helper against a Python Keccak-f[1600]). `python3 bench/mldsa/tx/fuzz_expand4x.py out/v4x` expands 1,200 random transports of the 300 benchmark keys under both helpers. `python3 bench/key-specific/keccak4x/test_keccak4x.py` checks every kernel variant.
 
 ### Key-specific ML-DSA-44, 65 and 87
 
@@ -186,6 +204,7 @@ The two `verify` entries are `verify(bytes,bytes32,bytes)` and `verify(bytes,byt
 | Generic verifiers | The constructors and the `verify` entry with a context. |
 | Compact wire transports | The assumption on the verifier in the `verify` theorems is stronger than what is proved of the generic contracts. The two proofs are not joined yet. |
 | `ZKNOX_ethdilithium`, `ZKNOX_dilithium_sstore2` | Nothing. |
+| `ZKNOX_mldsa_wire4x` and its 4-way Keccak-f[1600] helper | Nothing. Tested only (see above). |
 
 ### What the theorems assume
 
