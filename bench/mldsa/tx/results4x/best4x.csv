@@ -1,0 +1,13 @@
+level,rules,call,wire_route,wire_receipt,wire4x_route,wire4x_receipt,change,change_percent
+44,osaka,direct,wire t23b0,838263.74,wire4x t23x0,837407.74,-856.00,-0.10
+44,osaka,proxy,wire t23b0 proxy,846868.74,wire4x t23x0 proxy,846012.74,-856.00,-0.10
+44,amsterdam,direct,wire t10b4,982073.06,wire4x t10x4b1e1,973720.00,-8353.06,-0.85
+44,amsterdam,proxy,wire t10b4 proxy,990417.42,wire4x t10x4b1e1 proxy,979866.22,-10551.20,-1.07
+65,osaka,direct,wire t23b0,1215373.50,wire4x t23x0,1215373.50,0.00,0.00
+65,osaka,proxy,wire t23b0 proxy,1215373.50,wire4x t23x0 proxy,1215373.50,0.00,0.00
+65,amsterdam,direct,wire t10b16,1617236.89,wire4x t10x7b3e3,1541918.95,-75317.94,-4.66
+65,amsterdam,proxy,wire t10b15 proxy,1627032.00,wire4x t10x7b3e3 proxy,1552609.95,-74422.05,-4.57
+87,osaka,direct,wire t10b0,2009846.96,wire4x t10x0,2005196.96,-4650.00,-0.23
+87,osaka,proxy,wire t10b0 proxy,2028257.96,wire4x t10x0 proxy,2023607.96,-4650.00,-0.23
+87,amsterdam,direct,wire t10b37,2751384.00,wire4x t10x27b2e2,2580601.76,-170782.24,-6.21
+87,amsterdam,proxy,wire t10b36 proxy,2761624.00,wire4x t10x27b2e2 proxy,2596220.76,-165403.24,-5.99

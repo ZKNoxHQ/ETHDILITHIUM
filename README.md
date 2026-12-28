@@ -69,6 +69,21 @@ The key-specific comparison below takes the expanded key as its generic baseline
 
 [V25 report](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/62886bc9dfc7dea9e0ae3a87039dd2f006a1f291/verity/V25.md) · [Reproduce results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/62886bc9dfc7dea9e0ae3a87039dd2f006a1f291/bench/mldsa/tx/README.md) · [Decision record](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/62886bc9dfc7dea9e0ae3a87039dd2f006a1f291/DECISIONS.md)
 
+
+### Matrix blocks derived four at a time (`ZKNOX_mldsa_wire4x`)
+
+[`ZKNOX_mldsa_wire4x`](src/ZKNOX_mldsa_wire4x.sol) is the wire front end with the SHAKE128 blocks of the matrix derived four at a time. The polynomials of the matrix are independent, so four of them share one call of a 4-way Keccak-f[1600] helper per block ([`bench/key-specific/keccak4x`](bench/key-specific/keccak4x/README.md)): its four states are interleaved bit by bit in each word, so that a rotation of the four lanes is a rotation of the word. The wire format moves the block counts in front of the matrix; the expanded key and its hash are unchanged ([ADR-020](DECISIONS.md)).
+
+| ML-DSA | Fork | `ZKNOX_mldsa_wire` | `ZKNOX_mldsa_wire4x` | Change |
+|:---|:---|---:|---:|---:|
+| 44 | Bogota | 990,417 (`t10b4`) | **979,866** (`t10x4b1e1`) | -1.1 % |
+| 65 | Bogota | 1,627,032 (`t10b15`) | **1,552,610** (`t10x7b3e3`) | -4.6 % |
+| 87 | Bogota | 2,761,624 (`t10b36`) | **2,596,221** (`t10x27b2e2`) | -6.0 % |
+| 65 | Osaka | 1,215,374 (`t23b0`) | 1,215,374 (`t23x0`) | 0 |
+| 87 | Osaka | 2,028,258 (`t10b0`) | 2,023,608 (`t10x0`) | -0.2 % |
+
+Same harness and keys as the table above, through the cold ERC-1967 proxy. `t10x7b3e3` derives 7 polynomials from 3 blocks each and one more from 3 blocks. On Osaka the cheapest transport derives no block, so the helper brings nothing there. The 4-way helper and this front end are not covered by the Lean proofs. [Results](bench/mldsa/tx/results4x/best4x.csv) · [Reproduce](bench/mldsa/tx/README.md#the-4-way-front-end)
+
 ### Key-specific ML-DSA-44, 65 and 87
 
 The experimental [key-specific branch](https://github.com/ZKNoxHQ/ETHDILITHIUM/tree/keyspecific2) compiles each public key into contracts. The account registers the key once and passes an empty key argument to `verify`. Calldata falls from 23,812 to 2,596 bytes for ML-DSA-44, from 41,604 to 3,492 for ML-DSA-65 and from 72,484 to 4,804 for ML-DSA-87.
