@@ -222,3 +222,15 @@ No new hypothesis structure on the world: `L19b.C65.CtxAccept65` (L19b's accept-
   headlines and L21e's `_W` headlines (so L19a's `_V` headlines) to it with the key/transport hypotheses discharged on
   the ACVP keys (explicit, partial mask, all derived, mode 1 explicit, mode 1 with a derived polynomial).
 - Deployed forms: `wire_frontend{44,65,87}_deployed_closed` (L19c's witness worlds, every hypothesis discharged).
+
+## X4, W4 (wire front end with the four-way helper): non-vacuity
+
+- **The joint set of hypotheses of the headlines holds on one frame**, for every wire key, digest and signature and for each
+  of the two four-way helpers: `W4.world4_hyps` (`W4Code`, `VerifierModel{44,65,87}S`, `FrontHelper`, `X4Helper`,
+  `VerifyCall`, keccak bound, zero padding). `W4.wire4_{44,65,87}_closed` / `_sound_closed` apply the headlines to it with the
+  hypotheses on the key and the transport discharged on the ACVP keys. `X4Helper` holds there through the code of the
+  helper (`Runs4`), not through an immutable 0.
+- `hdef` (nist-lean's verifier answers at the SHAKE budgets) is discharged with the empty signature, which FIPS 204
+  rejects, as in L21e: no closed form runs an accepting signature.
+- The deployed forms (`W4/Deploy`) are not applied to a closed world here; their hypotheses on the verifier and its helper are
+  those of L21e's deployed forms, which fire in L19c's witness worlds, and the four-way helper adds the code of one account.

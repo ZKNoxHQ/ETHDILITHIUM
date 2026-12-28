@@ -87,7 +87,7 @@ The key-specific comparison below takes the expanded key as its generic baseline
 | 65 | Osaka | 1,215,374 (`t23b0`) | 1,215,374 (`t23x0`) | 0 |
 | 87 | Osaka | 2,028,258 (`t10b0`) | 2,023,608 (`t10x0`) | -0.2 % |
 
-Same harness and keys as the table above, through the cold ERC-1967 proxy. `t10x7b3e3` derives 7 polynomials from 3 blocks each and one more from 3 blocks. On Osaka the cheapest transport derives no block, so the helper brings nothing there. The 4-way helper and this front end are not covered by the Lean proofs. [Results](bench/mldsa/tx/results4x/best4x.csv) · [Reproduce](bench/mldsa/tx/README.md#the-4-way-front-end)
+Same harness and keys as the table above, through the cold ERC-1967 proxy. `t10x7b3e3` derives 7 polynomials from 3 blocks each and one more from 3 blocks. On Osaka the cheapest transport derives no block, so the helper brings nothing there. The two 4-way helpers and `verify` and `expandKey` of this front end are [proved in Lean](#what-is-proved) on their bytecode. [Results](bench/mldsa/tx/results4x/best4x.csv) · [Reproduce](bench/mldsa/tx/README.md#the-4-way-front-end)
 
 **Wire format.** `mode | mask | [rho] | tr | t1 | counts | A`. It is the format of `ZKNOX_mldsa_wire` with the block counts moved in front of the matrix: one byte per derived polynomial, in increasing order, instead of one byte at the head of each derived polynomial. The front end thus knows every polynomial to derive before it reads one. A key that derives no block is the same in both formats. The encoder and an independent expander are in [`bench/mldsa/tx/wire4x.py`](bench/mldsa/tx/wire4x.py).
 
@@ -191,6 +191,7 @@ For a key-specific layout the result reads: called on a key registered from the 
 | `ZKNOX_dilithium`, `ZKNOX_dilithium65`, `ZKNOX_dilithium87` | 44, 65, 87 | Osaka | `verify(bytes,bytes32,bytes)`, for expanded keys whose fields are below 2^23 | [L17e](lean/L17e), [L12j](lean/L12j), [L17g](lean/L17g) |
 | `ZKNOX_mldsa_wire`, key sent in full (`t23b0`) | 44, 65, 87 | Osaka | `verify` together with the generic verifier it calls, `setKey`, `expandKey` | [L17e](lean/L17e), [L12j](lean/L12j), [L17g](lean/L17g), [L6d](lean/L6d) |
 | `ZKNOX_mldsa_wire`, compact transports (`t10b…`, or matrix blocks derived on chain) | 44, 65, 87 | Osaka | `setKey` and `expandKey`; `verify` only under an assumption on the generic verifier (see below) | [L6d](lean/L6d), [L6f](lean/L6f) |
+| `ZKNOX_mldsa_wire4x` and its 4-way Keccak helpers | 44, 65, 87 | Osaka, Bogota | `verify` together with the generic verifier and the helpers it calls, for every valid transport, and `expandKey`; the two helpers from call to return | [W4](lean/W4), [X4](lean/X4) |
 
 The two `verify` entries are `verify(bytes,bytes32,bytes)` and `verify(bytes,bytes,bytes,bytes)`, the second one with a context.
 
@@ -203,6 +204,7 @@ The two `verify` entries are `verify(bytes,bytes32,bytes)` and `verify(bytes,byt
 | DFX, X, G and the tail row layouts | No proof of a whole contract. |
 | Generic verifiers | The constructors and the `verify` entry with a context. |
 | Compact wire transports | The assumption on the verifier in the `verify` theorems is stronger than what is proved of the generic contracts. The two proofs are not joined yet. |
+| `ZKNOX_mldsa_wire4x` | The constructor, and the revert on a wire key that the format does not allow. |
 | `ZKNOX_ethdilithium`, `ZKNOX_dilithium_sstore2` | Nothing. |
 | `ZKNOX_mldsa_wire4x` and its 4-way Keccak-f[1600] helper | Nothing. Tested only (see above). |
 

@@ -508,3 +508,36 @@ pieces from `tools/l20e_gen.py`, class `PB P`); both decode clones (P = 258 and 
 - **Remains:** the front end's own constructor (that it stores `s` and `s.f1600Helper() = hp`; `WireCode` stays a
   hypothesis of the deployed forms); an accepting ACVP signature in the closed forms (`hdef` and the FIPS verdict are
   discharged by the empty signature, which FIPS 204 rejects); gas.
+
+## X4, W4: the wire front end with the four-way helper (`ZKNOX_mldsa_wire4x`), ML-DSA-44, 65 and 87
+
+- **Four-way helpers (`X4`).** `runs_osaka` / `runs_bogota` (`X4/Call`): a frame that runs the bytes of `test/f1600x4.hex`
+  (7,764 bytes, loop kernel) or of `test/f1600x4_8024.hex` (22,780 bytes, EIP-8024 kernel) on 25 words holding four
+  interleaved states returns the words after Keccak-f[1600] on each state, then the rate of each state in 64-bit
+  fields. `X4Perm E h` is the resulting specification of the calls of E to h (`x4Perm_osaka`, `x4Perm_bogota`).
+  The kernels alone: `kernL{0,160}_run`, `kernR{0,160}_run`.
+- **Bytecode of the front end (`W4/Image`, `W4/Base`).** Pinned runtime of `tests/wire4x` (22,042 bytes, solc 0.8.30, see
+  `tests/wire4x/SOURCE`; `tools/wire4x_pin.sh` compiles again and compares). `W4Code E K`: the frame runs it with the
+  immutables K (three verifiers, their Keccak helpers, the four-way helper).
+- **Model of the format (`W4/Model`).** `Wire4x.encode` / `decode` / `expand`: the format of `Wire` with the block counts
+  in front of the polynomials of A. `decode_encode`: every valid transport of a key decodes to that key.
+- **Stages.** Derivation of the polynomials by groups of at most four, with one squeeze of the four-way helper per block
+  or the Keccak helper for a single one (`Lanes`, `Collect`, `CollectRun`, `Group*`, `Entry`); the loop over A (`ALoop`);
+  t1 from 23-bit fields (`Entry.t0Loop`) or through the forward transform (`N/Ntt.nttLoop`); the whole `_expand`
+  (`Whole.wholeRun`), for a symbolic level, form of t1 and mask.
+- **Run (`W4/Verify`).** `runs4`: on every wire key that the model decodes to a key K of level p, `verify` hashes
+  `serialize K`, calls the verifier of level p with the canonical calldata of `verify(serialize K, digest, sig)` and ends as
+  `frontOut` says on its answer. `W4/ExpandKey.expandKey4`: `expandKey` returns the ABI encoding of the expanded key.
+- **Headlines (`W4/Final`), one pair per level L:** `wire4_L_nist`: for every valid transport of a public key,
+  **the call returns the magic value and the hash of the expanded key ⇔ `FIPS204.Verify` accepts**. `wire4_L_sound`: on
+  every wire key that the model decodes, an accepting run gives FIPS 204 accept or a keccak256 collision. The verifier
+  is the world model of the proved generic verifier, the Keccak helper the bytes of f1600_170.hex, the four-way helper
+  the bytes of one of the two hex files (`X4Helper`; also the front end built without four-way helper, immutable 0).
+- **Deployed forms (`W4/Deploy`):** `wire4_L_{nist,sound}_deployed`, on L19c's deployment of the generic verifier and its
+  helper, the four-way helper being the code of its account.
+- **Closed forms (`W4/Closed`):** on the ACVP keys, with each of the two four-way helpers and every transport whose derived
+  polynomials take one block: `wire4_L_closed`, `_sound_closed`, `_rejects` (the empty signature is not accepted).
+- **Remains:** the constructor of the front end (`W4Code` is a hypothesis); the revert on a wire key that the model does
+  not decode (soundness takes the decoding as a hypothesis, as for `ZKNOX_mldsa_wire`); gas and the 1024-word stack limit.
+- Generators `tools/x4_gen.py`, `tools/x4w_gen.py`, `tools/x4w_ntt.py` (`--check`); gates `X4Axioms.lean` (185 theorems) and
+  `W4Axioms.lean` (752 theorems); l0_check blocks "X4" and "W4".
