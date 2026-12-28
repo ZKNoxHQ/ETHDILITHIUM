@@ -1,0 +1,12 @@
+ZKNOX_mldsa_wire4x.bin-runtime, ZKNOX_mldsa_wire4x.bin: output of
+  solc 0.8.30+commit.73712a01 (static Linux build from the GitHub release, sha256
+  f3e987dc6ecebd4bd350c48edcbc320b46cf9e3109bd3fc3d88f1acaf4c428f7)
+  --via-ir --optimize --optimize-runs 1000000 --evm-version osaka --bin --bin-runtime
+  InterfaceVerifier/=lib/InterfaceVerifier/src/ forge-std/=lib/forge-std/src/ sstore2/=lib/sstore2/contracts/
+  src/ZKNOX_mldsa_wire4x.sol
+run from the root of this repository (foundry.toml: optimizer_runs 1000000, via_ir, osaka). The sources that solc
+reads are listed in SOURCES.sha256.
+Runtime: 22,042 bytes (21,989 of code, 53 of CBOR metadata). Immutables (solc immutableReferences, operand offsets;
+the PUSH32 opcodes are one byte earlier): verifier44 at 696/6918, verifier65 at 586/6975, verifier87 at 177/7035,
+helper44 at 7104, helper65 at 7161, helper87 at 7221, the 4-way helper at 476/13021/13244.
+Check: tools/wire4x_pin.sh SOLC (l0_check.sh, step W4, when L6_SOLC is set).

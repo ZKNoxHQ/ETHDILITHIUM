@@ -659,3 +659,10 @@ leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.l
 name = "X4"
 globs = ["X4.+"]
 leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# W4: the wire front end with the four-way helper, ZKNOX_mldsa_wire4x (tests/wire4x), from its bytecode to FIPS 204
+# (ML-DSA-44, 65 and 87).
+[[lean_lib]]
+name = "W4"
+globs = ["W4.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}

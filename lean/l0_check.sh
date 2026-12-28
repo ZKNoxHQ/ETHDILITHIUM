@@ -45,7 +45,7 @@ for kind in ("lean_lib", "lean_exe"):
             bad.append(t["name"])
 if bad:
     sys.exit(f"FAIL: autoImplicit/relaxedAutoImplicit not off in {bad}")
-src = [p for d in ("Headline", "L11", "L12", "L12b", "L12c", "L12d", "L12e", "L12f", "L12g", "L12h", "L12i", "L12j", "L13", "L14a", "L14b", "L14c", "L15", "L16a", "L16b", "L16c", "L16d", "L16e", "L16f", "L16g", "L16h", "L16i", "L16j", "L16k", "L16l", "L16m", "L16n", "L17a", "L17b", "L17c", "L17d", "L17e", "L17f", "L17g", "L18a", "L18b", "L18c", "L18d", "L18e", "L18f", "L19a", "L19b", "L19c", "L19d", "L19e", "L19f", "L1b", "L1c", "L20a", "L20b", "L20c", "L20d", "L20e", "L20f", "L21a", "L21b", "L21c", "L21d", "L21e", "L3c", "L4c", "L4d", "L4e", "L5", "L5b", "L5c", "L5d", "L5e", "L5f", "L5g", "L5h", "L5i", "L5j", "L5k", "L6c", "L6d", "L6e", "L6f", "L7", "L9", "MLDSA", "MLDSAVerity", "vendor/standards") for p in Path(d).rglob("*.lean")]
+src = [p for d in ("Headline", "L11", "L12", "L12b", "L12c", "L12d", "L12e", "L12f", "L12g", "L12h", "L12i", "L12j", "L13", "L14a", "L14b", "L14c", "L15", "L16a", "L16b", "L16c", "L16d", "L16e", "L16f", "L16g", "L16h", "L16i", "L16j", "L16k", "L16l", "L16m", "L16n", "L17a", "L17b", "L17c", "L17d", "L17e", "L17f", "L17g", "L18a", "L18b", "L18c", "L18d", "L18e", "L18f", "L19a", "L19b", "L19c", "L19d", "L19e", "L19f", "L1b", "L1c", "L20a", "L20b", "L20c", "L20d", "L20e", "L20f", "L21a", "L21b", "L21c", "L21d", "L21e", "W4", "X4", "L3c", "L4c", "L4d", "L4e", "L5", "L5b", "L5c", "L5d", "L5e", "L5f", "L5g", "L5h", "L5i", "L5j", "L5k", "L6c", "L6d", "L6e", "L6f", "L7", "L9", "MLDSA", "MLDSAVerity", "vendor/standards") for p in Path(d).rglob("*.lean")]
 src += [p for p in Path(".").glob("*.lean")] + [Path("tools/DeployGen.lean"), Path("tools/GenFrames.lean"), Path("tools/GenFramesG.lean"), Path("tools/L12eGen.lean"), Path("tools/L14bGen.lean"), Path("tools/L16bGen.lean"), Path("tools/L5jGen.lean")]
 hits = [f"{p}:{i+1}" for p in src for i, l in enumerate(p.read_text().splitlines())
         if re.search(r"(autoImplicit|relaxedAutoImplicit)\s+true|-DautoImplicit=true", l)]
@@ -1276,3 +1276,49 @@ if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|of
 fi
 python3 tools/l21e_gen.py --check
 echo "L21e check: OK"
+
+# ---- X4, W4 blocks (appended): the four-way Keccak helpers of test/ and the wire front end that calls them,
+# ZKNOX_mldsa_wire4x, from their bytecode to FIPS 204 (ML-DSA-44, 65 and 87).
+for lib in X4 W4; do
+  echo "== $lib: autoImplicit, build, axioms, sorry/native scan"
+  while IFS= read -r f; do
+    grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+  done < <(find "$lib" -name '*.lean')
+  lake build "$lib"
+  tmpx="$(mktemp)"
+  lake env lean "${lib}Axioms.lean" > "$tmpx"
+  python3 - "$tmpx" "$lib" <<'PY'
+import re
+import sys
+from pathlib import Path
+lib = sys.argv[2]
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path(f"{lib}Axioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit(f"{lib}: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"{lib}: unexpected axiom report for {name}: {line}")
+print(f"OK: {lib}, the axiom dependencies of {len(results)} theorems.")
+PY
+  rm -f "$tmpx"
+  if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' "$lib" "${lib}Axioms.lean" tools/x4_gen.py tools/x4w_*.py; then
+    echo "FAIL: $lib uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+  fi
+done
+python3 tools/x4_gen.py --check
+python3 tools/x4w_gen.py --check
+python3 tools/x4w_ntt.py --check
+if [[ -n "${L6_SOLC:-}" ]]; then
+  bash tools/wire4x_pin.sh "$L6_SOLC"
+fi
+echo "X4, W4 check: OK"
