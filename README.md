@@ -77,7 +77,7 @@ The key-specific comparison below takes the expanded key as its generic baseline
 
 ### Matrix blocks derived four at a time (`ZKNOX_mldsa_wire4x`)
 
-[`ZKNOX_mldsa_wire4x`](src/ZKNOX_mldsa_wire4x.sol) is the wire front end with the SHAKE128 blocks of the matrix derived four at a time. The polynomials of the matrix are independent, so four of them share one call of a 4-way Keccak-f[1600] helper per block ([`bench/key-specific/keccak4x`](bench/key-specific/keccak4x/README.md)): its four states are interleaved bit by bit in each word, so that a rotation of the four lanes is a rotation of the word. The wire format moves the block counts in front of the matrix; the expanded key and its hash are unchanged ([ADR-020](DECISIONS.md)).
+[`ZKNOX_mldsa_wire4x`](src/ZKNOX_mldsa_wire4x.sol) is the wire front end with the SHAKE128 blocks of the matrix derived four at a time. The polynomials of the matrix are independent, so four of them share one call of a 4-way Keccak-f[1600] helper per block ([`bench/key-specific/keccak4x`](bench/key-specific/keccak4x/README.md)): it builds on [`ZKNOX_shake4x.sol`](src/ZKNOX_shake4x.sol), the 4-way SHAKE of this repository (commit 4b2fd43), which packs four Keccak states in each 256-bit word. Here the four states are interleaved bit by bit in each word, so that a rotation of the four lanes is a rotation of the word. The wire format moves the block counts in front of the matrix; the expanded key and its hash are unchanged ([ADR-020](DECISIONS.md)).
 
 | ML-DSA | Fork | `ZKNOX_mldsa_wire` | `ZKNOX_mldsa_wire4x` | Change |
 |:---|:---|---:|---:|---:|
