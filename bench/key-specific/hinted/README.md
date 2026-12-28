@@ -88,6 +88,14 @@ mu || w1' has seven blocks of 136 bytes for ML-DSA-44 and 65, nine for 87. Write
 | DFQ65G3H | 63,981 | 1,555 |
 | DFQ87G3H | 59,801 | 5,735 |
 
+## Prior work
+
+Supplying the intermediate states of a sequential computation, so that its steps can be rechecked side by side, is a known technique. It is applied here to the last SHAKE256 of ML-DSA in the EVM.
+
+* The closest precedent we know is the Keccak library of Cairo, [`cairo_keccak/keccak.cairo`](https://github.com/starkware-libs/cairo-lang/blob/082af75faa8e3a099bae8183e017398e211121f5/src/starkware/cairo/common/cairo_keccak/keccak.cairo#L334-L471) (StarkWare, 2022): a hint supplies the output of each permutation of the sponge, and `finalize_keccak` then checks the pairs of input and output three at a time, packed in one field element.
+* D. Boneh, J. Bonneau, B. Bünz and B. Fisch, [Verifiable Delay Functions](https://www.doi.org/10.1007/978-3-319-96884-1_25), CRYPTO 2018: l intermediate points of an iterated function serve as a proof that is checked in parallel time Θ(t/l).
+* Four Keccak states in one EVM word: [`src/ZKNOX_shake4x.sol`](../../../src/ZKNOX_shake4x.sol) of this repository (commit `4b2fd43`, February 2026).
+
 ## Making the hint
 
 The hint is a function of public data. A wallet or a relayer adds it to a signature of any FIPS 204 signer, in 2 to 3 ms:
