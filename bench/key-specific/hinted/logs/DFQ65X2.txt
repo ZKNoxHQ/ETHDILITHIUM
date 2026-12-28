@@ -1,0 +1,5 @@
+deploy [3587563, 9897897]
+dangling     ok
+otherroot    n=   1 mean 491664.00 min 491664 max 491664 receipt 566472.00
+swapped      n=   1 mean 491664.00 min 491664 max 491664 receipt 566472.00
+valid        n= 100 mean 491426.47 min 490869 max 492104 receipt 566230.87

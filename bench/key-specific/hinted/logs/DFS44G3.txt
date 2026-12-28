@@ -1,0 +1,3 @@
+deploy [79104031]
+otherroot    n=   1 mean 362981.00 min 362981 max 362981 receipt 417417.00
+valid        n= 100 mean 363468.04 min 362961 max 363983 receipt 418041.44
