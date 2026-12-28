@@ -652,3 +652,10 @@ leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.l
 name = "L21e"
 globs = ["L21e.+"]
 leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# X4: the four-way Keccak-f[1600] kernels (loop and EIP-8024) of bench/key-specific/keccak4x and the helper
+# of ZKNOX_mldsa_wire4x.
+[[lean_lib]]
+name = "X4"
+globs = ["X4.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
