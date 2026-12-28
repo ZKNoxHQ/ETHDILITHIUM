@@ -1,0 +1,2 @@
+OK: ML-DSA-87 normalized dot checks (1024 splits, 1024 key loads)
+OK: all 64 symbolic inverse outputs are unchanged

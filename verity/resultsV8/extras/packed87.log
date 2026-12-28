@@ -1,0 +1,3 @@
+ML-DSA-87 20-bit response, accepted range [121, 1048455]
+OK: 3584 packed rows (1536 valid, 2048 invalid), all 256 positions and dirty prefixes
+OK: 1536 packed and raw forward responses plus 256 raw challenges match FORWARD65_BOUNDED_CODE

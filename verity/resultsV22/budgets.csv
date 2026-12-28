@@ -1,0 +1,3 @@
+level,entry,n,proxy_mean100,proxy_mean1024,proxy_min,proxy_max,max_required_forwarded,probe,successes
+65,wallet,1124,583264.31,583274.12,582529,584221,595441,599999,1124
+65,fips,1124,583756.31,583766.12,583021,584713,595957,599999,1124

@@ -1,0 +1,157 @@
+Compiling 58 files with Solc 0.8.30
+Solc 0.8.30 finished in 136.23s
+Compiler run successful!
+
+Ran 1 test for test/oracle_hint_frames.t.sol:OracleHintFrame65Test
+[PASS] test_kernelHintFramesAgainstModel() (gas: 3002)
+Logs:
+  hint frames 600 accepted 260
+  disagreements 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 123.96ms (123.14ms CPU time)
+
+Ran 1 test for test/oracle_challenge_stream.t.sol:OracleChallengeStream44Test
+[PASS] test_productionChallengeCraftedStreams() (gas: 3134)
+Logs:
+  crafted streams 400 refills 189
+  mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 232.18ms (231.36ms CPU time)
+
+Ran 1 test for test/oracle_hint_frames.t.sol:OracleHintFrame87Test
+[PASS] test_kernelHintFramesAgainstModel() (gas: 3002)
+Logs:
+  hint frames 600 accepted 250
+  disagreements 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 164.41ms (163.69ms CPU time)
+
+Ran 1 test for test/oracle_challenge_stream.t.sol:OracleChallengeStream65Test
+[PASS] test_productionChallengeCraftedStreams() (gas: 3134)
+Logs:
+  crafted streams 400 refills 212
+  mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 220.48ms (219.78ms CPU time)
+
+Ran 1 test for test/oracle_challenge_stream.t.sol:OracleChallengeStream87Test
+[PASS] test_productionChallengeCraftedStreams() (gas: 3134)
+Logs:
+  crafted streams 400 refills 196
+  mismatches 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 256.49ms (255.86ms CPU time)
+
+Ran 1 test for test/oracle_hint_frames.t.sol:OracleHintFrame44Test
+[PASS] test_kernelHintFramesAgainstModel() (gas: 3002)
+Logs:
+  hint frames 600 accepted 254
+  disagreements 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 114.86ms (113.99ms CPU time)
+
+Ran 1 test for test/verify_internal_dirty.t.sol:VerifyInternalDirty65Test
+[PASS] test_verifyInternalInDirtyMemory() (gas: 2999)
+Logs:
+  variants 104 accepted 16
+  disagreements 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 2.06s (2.06s CPU time)
+
+Ran 1 test for test/helper_matrix.t.sol:HelperMatrixE2E44Test
+[PASS] test_e2eUnderEveryAcceptedHelper() (gas: 3014)
+Logs:
+  test/f1600_170.hex 110 0
+  test/f1600_65_v7.hex 110 0
+  test/f1600_65_v8.hex 110 0
+  test/f1600_65_v9.hex 110 0
+  test/f1600_65_v10.hex 110 0
+  test/f1600_65_v11.hex 110 0
+  test/f1600_65.hex 110 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 4.13s (4.13s CPU time)
+
+Ran 1 test for test/verify_internal_dirty.t.sol:VerifyInternalDirty87Test
+[PASS] test_verifyInternalInDirtyMemory() (gas: 2999)
+Logs:
+  variants 104 accepted 16
+  disagreements 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 2.83s (2.82s CPU time)
+
+Ran 1 test for test/verify_internal_dirty.t.sol:VerifyInternalDirty44Test
+[PASS] test_verifyInternalInDirtyMemory() (gas: 2999)
+Logs:
+  variants 104 accepted 16
+  disagreements 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 1.81s (1.81s CPU time)
+
+Ran 1 test for test/helper_matrix.t.sol:HelperMatrixE2E65Test
+[PASS] test_e2eUnderEveryAcceptedHelper() (gas: 3014)
+Logs:
+  test/f1600_170.hex 110 0
+  test/f1600_65_v6.hex 110 0
+  test/f1600_65_v7.hex 110 0
+  test/f1600_65_v8.hex 110 0
+  test/f1600_65_v9.hex 110 0
+  test/f1600_65_v10.hex 110 0
+  test/f1600_65_v11.hex 110 0
+  test/f1600_65.hex 110 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 6.36s (6.36s CPU time)
+
+Ran 2 tests for test/oracle_response_rows.t.sol:OracleResponseRows44Test
+[PASS] test_kernelEveryFieldEveryEdge() (gas: 3106)
+Logs:
+  row decodes 14340 disagreements 0
+
+[PASS] test_kernelRowsAtLimits() (gas: 3013)
+Logs:
+  rows at the limits 32 disagreements 0
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 14.26s (14.26s CPU time)
+
+Ran 1 test for test/helper_matrix.t.sol:HelperMatrixE2E87Test
+[PASS] test_e2eUnderEveryAcceptedHelper() (gas: 3014)
+Logs:
+  test/f1600_170.hex 110 0
+  test/f1600_65_v7.hex 110 0
+  test/f1600_65_v8.hex 110 0
+  test/f1600_65_v9.hex 110 0
+  test/f1600_65_v10.hex 110 0
+  test/f1600_65_v11.hex 110 0
+  test/f1600_65.hex 110 0
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 6.97s (6.97s CPU time)
+
+Ran 2 tests for test/oracle_response_rows.t.sol:OracleResponseRows65Test
+[PASS] test_kernelEveryFieldEveryEdge() (gas: 3106)
+Logs:
+  row decodes 17925 disagreements 0
+
+[PASS] test_kernelRowsAtLimits() (gas: 3013)
+Logs:
+  rows at the limits 32 disagreements 0
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 18.80s (18.99s CPU time)
+
+Ran 2 tests for test/oracle_response_rows.t.sol:OracleResponseRows87Test
+[PASS] test_kernelEveryFieldEveryEdge() (gas: 3106)
+Logs:
+  row decodes 25095 disagreements 0
+
+[PASS] test_kernelRowsAtLimits() (gas: 3013)
+Logs:
+  rows at the limits 32 disagreements 0
+
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 27.17s (27.36s CPU time)
+
+Ran 1 test for test/helper_matrix.t.sol:HelperMatrixShakeTest
+[PASS] test_everyAcceptedHelperIsShake256() (gas: 2889)
+Logs:
+  SHAKE256 lengths 1404 x 8 helpers, raw states 64
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 36.79s (36.79s CPU time)
+
+Ran 16 test suites in 51.73s (122.30s CPU time): 19 tests passed, 0 failed, 0 skipped (19 total tests)

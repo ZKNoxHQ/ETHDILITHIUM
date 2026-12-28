@@ -1,0 +1,12 @@
+ML-DSA-44 Lean output matches matrix image and phase boundaries 22346 bytes 675f409fe5ffbb905b90fb8022ad785d479c1645ea953bda2984b714e7da5f47
+First 256 stores end at 14625 inverse at 14806 phase tail at 20132
+Deployed matrix exactly matches the complete Lean object
+18 EVM rows of 20680 bytes all consumed 39682 gas per row
+ML-DSA-65 Lean output matches matrix image and phase boundaries 22818 bytes b699bf0c3dd88d997b39058758b63fee37a28dfc50a361a155a24cd916b03651
+First 256 stores end at 16161 inverse at 16342 phase tail at 21668
+Deployed matrix exactly matches the complete Lean object
+18 EVM rows of 24816 bytes all consumed 39476 gas per row
+ML-DSA-87 Lean output matches matrix image and phase boundaries 24571 bytes e3348a1c43b54c8518b227c6c5c1a69daf9dc5a24ef732facfbac2ac9349b2cc
+First 256 stores end at 19233 inverse at 19352 phase tail at 23449
+Deployed matrix exactly matches the complete Lean object
+18 EVM rows of 33088 bytes all consumed 46241 gas per row

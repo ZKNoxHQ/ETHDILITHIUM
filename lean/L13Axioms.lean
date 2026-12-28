@@ -1,0 +1,40 @@
+/- SPDX-License-Identifier: MIT
+   L13: the axiom gate of the vacuity proofs (every theorem of L13/Checks, L13/Huge, L13/Unsat). -/
+import L13.Unsat
+set_option autoImplicit false
+
+#print axioms L13.entryN_ok
+#print axioms L13.exitN_ok
+#print axioms L13.k12739
+#print axioms L13.Kh_length
+#print axioms L13.Nh_ne_800
+#print axioms L13.Nh_ne_136
+#print axioms L13.dispatch_huge
+#print axioms L13.r12739
+#print axioms L13.crawN_ok
+#print axioms L13.c1N_ok
+#print axioms L13.helper_huge_run
+#print axioms L13.getD_rep0
+#print axioms L13.getD_enc0
+#print axioms L13.cdOfL_Kh
+#print axioms L13.helper_huge
+#print axioms L13.huge_conflict
+#print axioms L13.huge_conflict136
+#print axioms L13.Kh_map_length
+#print axioms L13.Kh_ne_800
+#print axioms L13.Kh_not_covered
+#print axioms L13.Kh_long
+#print axioms L13.code_core_unsat
+#print axioms L13.hostEnv_helperCall_unsat
+#print axioms L13.dfq65x2_verify_nist_code_unsat
+#print axioms L13.code2_core_unsat
+#print axioms L13.dfq65x2_verify_nist_code2_unsat
+#print axioms L13.dfq65x2_verify_ctx_nist_code2_unsat
+#print axioms L13.code3_core_unsat
+#print axioms L13.dfq65x2_verify_nist_code3_unsat
+#print axioms L13.dfq65x2_verify_ctx_nist_code3_unsat
+#print axioms L13.deployed5_core_unsat
+#print axioms L13.deployed5_hyps_unsat
+#print axioms L13.dfq65x2_verify_nist_deployed5_unsat
+#print axioms L13.Kh_huge
+#print axioms L13.callModel4_hhuge_unsat

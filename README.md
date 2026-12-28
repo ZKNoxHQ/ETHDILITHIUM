@@ -42,7 +42,7 @@ Results from the [mldsa-verity branch](https://github.com/ZKNoxHQ/ETHDILITHIUM/t
 
 Direct and proxy figures show mean cold execution gas over 100 signed 32-byte digests per parameter set using `verify(bytes,bytes32,bytes)`. Solidity 0.8.30, via IR, Osaka, 1M optimizer runs.
 
-Expanded public keys are supplied through calldata. No per-key storage or cache is required.
+Expanded public keys are supplied through calldata. No per-key storage or cache is required. The former ML-DSA-44 verifier, whose key is a 20-byte SSTORE2 pointer, is kept as [`ZKNOX_dilithium_sstore2`](src/legacy/ZKNOX_dilithium_sstore2.sol).
 
 ¹ Mean gas for a standalone transaction through the proxy, including intrinsic gas, calldata and the EIP-7623 floor.
 
@@ -63,7 +63,7 @@ V25 of the mldsa-verity branch adds a stateless front end, [`ZKNOX_mldsa_wire`](
 
 Mean gas of a standalone transaction through a cold ERC-1967 proxy, on the same 100 signed digests per level. `t10b15` carries the 10-bit `t1` and leaves 15 SHAKE128 blocks of the matrix to the chain. `t23b0` carries the transformed `t1` and the whole matrix in 23-bit fields. Called without a proxy, the front end reaches 982,073, 1,617,237 and 2,751,384 gas on Bogota. The transport is chosen per transaction and does not change the key hash.
 
-The figures come from the revm harness of the branch. The Bogota rows use the Amsterdam gas schedule, which Bogota inherits. For the expanded key the harness gives the receipts and the execution gas of the Geth runs of this page. The wire-key rows have not been replayed with Geth. The front end has no audit and no Lean proof.
+The figures come from the revm harness of the branch. The Bogota rows use the Amsterdam gas schedule, which Bogota inherits. For the expanded key the harness gives the receipts and the execution gas of the Geth runs of this page. The wire-key rows have not been replayed with Geth. The front end has no audit. Its Lean proof is described in [lean/STATUS.md](lean/STATUS.md).
 
 The key-specific comparison below takes the expanded key as its generic baseline. Against the wire key its saving per transaction is lower by 548,551, 1,050,624 and 1,892,352 gas on Bogota, and by 149,508 and 327,438 gas for ML-DSA-65 and ML-DSA-87 on Osaka.
 
@@ -99,7 +99,7 @@ Execution gas by layout. The G3 column is the slab key with the G3 kernel, the S
 | 65 | Bogota | 521,123 | 505,567 | 499,026 | 482,816 | **478,832** |  |
 | 87 | Bogota | 687,909 | 671,477 | 662,153 | 640,408 | **634,904** |  |
 
-The generic and DFX figures are Geth measurements. The other layouts are measured with the revm harness of the branch on the same keys and digests, which reproduces the Geth figures of DFX to the unit. They have not been replayed with Geth. The linked runtimes, the slab terminals, the slab arithmetic, the UseHint and packing stage of the ML-DSA-44 slab layouts, the translated forward kernels of G3 and the S layout have no audit and no Lean proof.
+The generic and DFX figures are Geth measurements. The other layouts are measured with the revm harness of the branch on the same keys and digests, which reproduces the Geth figures of DFX to the unit. They have not been replayed with Geth. None of these layouts has an audit. [lean/STATUS.md](lean/STATUS.md) lists the ones whose deployed bytecode is proved in Lean (DFQ44X2, DFQ65X2, DFQ65G2, DFQ65G3, DFQ87X2, DFQ87G3, DFS44G3 and DFS44G3C) and the hypotheses that remain. DFX, X, G, the tail rows, DFQ44G2, DFQ44G3 and DFQ87G2 have no complete proof.
 
 #### Deployment gas
 
@@ -132,6 +132,59 @@ With DFX the first column was 47, 31 and 24 on Osaka and 98, 82 and 71 on Bogota
 For ML-DSA-65, KF already stores the key in three data contracts. With shared contracts deployed, the slab key recovers its additional per-key cost relative to KF after 187 transactions on Osaka and 933 on Bogota, where DFX took 860 and 6,091.
 
 [S layout](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/aa1686a878764ed8fdac004fbb23c6baccc72bf2/bench/key-specific/sring/README.md) · [S results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/aa1686a878764ed8fdac004fbb23c6baccc72bf2/bench/key-specific/sring/logs/results.txt) · [G3 layouts](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/aa1686a878764ed8fdac004fbb23c6baccc72bf2/bench/key-specific/deep/README.md) · [G3 results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/aa1686a878764ed8fdac004fbb23c6baccc72bf2/bench/key-specific/deep/logs/summary.csv) · [Tail layouts](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/aa1686a878764ed8fdac004fbb23c6baccc72bf2/bench/key-specific/tail/README.md) · [tail results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/aa1686a878764ed8fdac004fbb23c6baccc72bf2/bench/key-specific/tail/logs/summary.csv) · [Slab keys](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/aa1686a878764ed8fdac004fbb23c6baccc72bf2/bench/key-specific/slab/README.md) · [slab results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/aa1686a878764ed8fdac004fbb23c6baccc72bf2/bench/key-specific/slab/logs/summary.csv) · [X and G layouts](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/aa1686a878764ed8fdac004fbb23c6baccc72bf2/bench/key-specific/glam/README.md) · [44 and 87 implementation and replay](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/aa1686a878764ed8fdac004fbb23c6baccc72bf2/bench/key-specific/levels/README.md) · [65 implementation and replay](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/aa1686a878764ed8fdac004fbb23c6baccc72bf2/bench/key-specific/README.md) · [65 DFX break-even calculations](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/aa1686a878764ed8fdac004fbb23c6baccc72bf2/bench/key-specific/fast/logs/crossover.txt)
+
+## FORMAL VERIFICATION IN LEAN
+
+The [`lean/`](lean) project (Lean 4.36.0) proves that deployed EVM bytecode returns the verdict of ML-DSA.Verify. The proofs start from the bytes of the contracts, so for a proved contract solc, the Yul sources and the generators do not have to be trusted.
+
+### How the proof is built
+
+1. **Specification.** `ML-DSA.Verify` of FIPS 204 and the SHAKE functions of FIPS 202 are transcribed in Lean. The transcription is proved equal to an independent one, the Lean note `000014-standards` of Anthropic, for the three levels and contexts of at most 255 bytes.
+2. **Bytecode.** A model of the EVM runs the bytes of each contract: ABI decoding, SHAKE, SampleInBall, NTT, matrix product, UseHint, the final comparison and the rejection paths.
+3. **Link.** A model of the verifier of [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum) connects the two: the bytecode agrees with it, and it agrees with FIPS 204.
+
+For a key-specific layout the result reads: called on a key registered from the public key `pk`, the deployed contract returns the success word if and only if FIPS 204 accepts `(pk, message, signature, context)`.
+
+### What is proved
+
+| Contract | ML-DSA | Fork | Proved on the bytecode | Theorems |
+|:---|:---|:---|:---|:---|
+| DFQ44X2 | 44 | Osaka | constructor, both `verify` entries, key contracts | [L14a](lean/L14a), [L15](lean/L15) |
+| DFS44G3, DFS44G3C | 44 | Bogota | constructor, both `verify` entries, key contracts | [L16l](lean/L16l), [L16m](lean/L16m), [L16n](lean/L16n) |
+| DFQ65X2 | 65 | Osaka | constructor, both `verify` entries, key contracts | [Headline](lean/Headline.lean), [L15](lean/L15) |
+| DFQ65G2, DFQ65G3 | 65 | Bogota | constructor, both `verify` entries, key contracts | [L3c](lean/L3c), [L15](lean/L15) |
+| DFQ87X2 | 87 | Osaka | constructor, both `verify` entries, key contracts | [L14c](lean/L14c), [L15](lean/L15) |
+| DFQ87G3 | 87 | Bogota | constructor, both `verify` entries, key contracts | [L18f](lean/L18f) |
+| `ZKNOX_dilithium`, `ZKNOX_dilithium65`, `ZKNOX_dilithium87` | 44, 65, 87 | Osaka | `verify(bytes,bytes32,bytes)`, for expanded keys whose fields are below 2^23 | [L17e](lean/L17e), [L12j](lean/L12j), [L17g](lean/L17g) |
+| `ZKNOX_mldsa_wire`, key sent in full (`t23b0`) | 44, 65, 87 | Osaka | `verify` together with the generic verifier it calls, `setKey`, `expandKey` | [L17e](lean/L17e), [L12j](lean/L12j), [L17g](lean/L17g), [L6d](lean/L6d) |
+| `ZKNOX_mldsa_wire`, compact transports (`t10b…`, or matrix blocks derived on chain) | 44, 65, 87 | Osaka | `setKey` and `expandKey`; `verify` only under an assumption on the generic verifier (see below) | [L6d](lean/L6d), [L6f](lean/L6f) |
+
+The two `verify` entries are `verify(bytes,bytes32,bytes)` and `verify(bytes,bytes,bytes,bytes)`, the second one with a context.
+
+### What is not proved
+
+| Item | State |
+|:---|:---|
+| DFQ87G2 | Constructor, key contracts and tail proved. The host is missing. |
+| DFQ44G2, DFQ44G3 | Key contracts and terminal arithmetic only. |
+| DFX, X, G and the tail row layouts | No proof of a whole contract. |
+| Generic verifiers | The constructors and the `verify` entry with a context. |
+| Compact wire transports | The assumption on the verifier in the `verify` theorems is stronger than what is proved of the generic contracts. The two proofs are not joined yet. |
+| `ZKNOX_ethdilithium`, `ZKNOX_dilithium_sstore2` | Nothing. |
+
+### What the theorems assume
+
+- **Deployment.** The contract was created from the proved init code and its code has not changed. For the generic verifiers and the wire front end, the installed code, kernels and helper are assumed.
+- **Key.** The registered key is the expansion of `pk`. Lean does not check the transaction that registers it.
+- **SHAKE helper.** The X2 constructors accept several builds of the helper. The proof covers one, `f1600_65.hex`. The generic verifiers are proved with `f1600_170.hex`.
+- **EVM.** The model of the EVM is written for this project. Gas is not modelled: a call that runs out of gas is outside the theorems. KECCAK256 is an abstract function.
+- **Rejected signatures.** The challenge sampler of the contracts has no bound. If SHAKE never supplied enough draws, the contract would run out of gas instead of returning the failure word. It never accepts in that case, and every valid signature terminates.
+
+### Checking
+
+`lean/l0_check.sh` builds the project and checks that the listed theorems depend only on the three standard axioms of Lean (`propext`, `Classical.choice`, `Quot.sound`) and that the sources contain no `sorry`. The last full run, on 2026-12-26, covered 13,774 theorems. A build from scratch takes several hours on 4 cores and 16 GB. Without its optional inputs the script skips the comparisons with the Solidity sources and the tests in revm: its header lists them.
+
+The proofs do not replace an audit. [lean/STATUS.md](lean/STATUS.md) gives every theorem name and hypothesis, and [lean/VACUOUS.md](lean/VACUOUS.md) lists the early statements that must not be used.
 
 ## EXAMPLE 
 An example of key generation, signature and verification in python is provided in the directory `pythonref/`.

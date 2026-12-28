@@ -1,0 +1,7 @@
+ML-DSA-44
+wallet proxy, max minimum forwarded 491264 success at 499999 1024
+fips proxy, max minimum forwarded 491753 success at 499999 1024
+wallet 1024 cold calls, previous mean 470337.06 current mean 470326.06 range 469668 471233 below 500000 1024 improved 1024
+fips 1024 cold calls, previous mean 470767.06 current mean 470756.06 range 470098 471663 below 500000 1024 improved 1024
+wallet_proxy 1024 cold calls, previous mean 480643.06 current mean 480632.06 range 479974 481539 below 500000 1024 improved 1024
+fips_proxy 1024 cold calls, previous mean 481108.06 current mean 481097.06 range 480439 482004 below 500000 1024 improved 1024

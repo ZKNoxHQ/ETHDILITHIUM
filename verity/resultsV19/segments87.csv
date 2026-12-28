@@ -1,0 +1,6 @@
+segment,v18,v19,saved
+dot_and_first_inverse_steps,289008,287472,1536
+remaining_inverse,69248,69008,240
+hint_and_encoding,13912,13672,240
+permutation_bodies,221914,221914,0
+sponge_and_dispatch,7377,7165,212

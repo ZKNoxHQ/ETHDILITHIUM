@@ -1,0 +1,9 @@
+Compiler run successful. Artifact(s) can be found in directory "out".
+ML-DSA-44 forward x5: reference 122337, cold 88465, warm 85965, saved (cold) 33872
+ML-DSA-44 matrix x4: reference 216426, cold 146386, warm 143886, saved (cold) 70040
+Compiler run successful. Artifact(s) can be found in directory "out".
+ML-DSA-65 forward x6: reference 146790, cold 105642, warm 103142, saved (cold) 41148
+ML-DSA-65 matrix x6: reference 325164, cold 238900, warm 236400, saved (cold) 86264
+Compiler run successful. Artifact(s) can be found in directory "out".
+ML-DSA-87 forward x8: reference 195696, cold 139996, warm 137496, saved (cold) 55700
+ML-DSA-87 matrix x8: reference 549546, cold 374686, warm 372186, saved (cold) 174860

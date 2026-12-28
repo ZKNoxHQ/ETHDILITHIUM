@@ -1,0 +1,3 @@
+OK: ML-DSA-65 normalized dot checks (768 splits, 768 key loads)
+OK: 64 exact symbolic phase words against the signed ML-DSA-87 inverse
+OK: 1 exact symbolic phase words after bias and 63 matching projected linear forms

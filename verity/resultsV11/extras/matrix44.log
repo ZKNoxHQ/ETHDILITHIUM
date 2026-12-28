@@ -1,0 +1,10 @@
+Compiler run successful. Artifact(s) can be found in directory "out".
+OK: 8380417 ML-DSA-44 residues at both phase bounds and all 176 cell/hint pairs
+MATRIX44_CODE 23031 bytes, keccak256 0xed79e6b5d494f647bd0ea5f98731064b8fe8a19672f7768a11d826f2a61a25ed
+OK: 2 matching extreme canonical differences
+OK: unrestricted 1026 matching 64-word outputs
+OK: canonical 1026 matching 64-word outputs
+OK: canonical split, unrestricted key 1026 matching 64-word outputs
+OK: 256 isolated hint bits, 3336 matching packed and full rows
+Reference kernel: all 3336 outputs match, previous row execution gas 40382
+Row kernel execution gas, excluding intrinsic and caller overhead 40382

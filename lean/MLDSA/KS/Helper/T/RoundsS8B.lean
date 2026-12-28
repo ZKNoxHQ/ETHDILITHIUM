@@ -1,0 +1,11 @@
+/- SPDX-License-Identifier: MIT
+   Kernel checks of rounds 6 to 11 of the helper against the templates with memory [544, 552) zero (see T/RoundS8.lean). -/
+import MLDSA.KS.Helper.T.RoundS8
+namespace MLDSA.KS.Helper
+theorem roundS8_6_ok : roundOKS8 6 = true := by decide +kernel
+theorem roundS8_7_ok : roundOKS8 7 = true := by decide +kernel
+theorem roundS8_8_ok : roundOKS8 8 = true := by decide +kernel
+theorem roundS8_9_ok : roundOKS8 9 = true := by decide +kernel
+theorem roundS8_10_ok : roundOKS8 10 = true := by decide +kernel
+theorem roundS8_11_ok : roundOKS8 11 = true := by decide +kernel
+end MLDSA.KS.Helper

@@ -1,0 +1,10 @@
+Compiler run successful. Artifact(s) can be found in directory "compiled".
+ML-DSA-44 initcode sha256 ccdee438f20f10a9b5d232287e347757b867131e40a202901e92f75276a2a6ef
+ML-DSA-65 initcode sha256 36379c6a7a354d69a9213cea7002ac55ea8b9f1602719ac380c57e5147e8af58
+ML-DSA-87 initcode sha256 1900945fcbc5532b41285d8cbf8a9f957cdb690240c23b2fb88b9c8c2b9c53ba
+ML-DSA-44 OK 315 complete traces, 111 valid, 204 invalid, 1575 NTTs, 1260 matrix rows, max absolute inverse phase error 884572435
+ML-DSA-44 case digest 7ee9e06cef3e56d68fadc451498c8983d5584992ba1a30d7aea645859471a035
+ML-DSA-65 OK 315 complete traces, 111 valid, 204 invalid, 1890 NTTs, 1890 matrix rows, max absolute inverse phase error 886241282
+ML-DSA-65 case digest ff17af1ebf4907eebddfedf9bcd4e387f83c5b63619cae63a0de07ab1926d824
+ML-DSA-87 OK 315 complete traces, 111 valid, 204 invalid, 2520 NTTs, 2520 matrix rows, max absolute inverse phase error 893178662
+ML-DSA-87 case digest 1ee81364a1b01ddddbb773d55ec10f732ca2d5259da009b51be2fb7e22a63ce2

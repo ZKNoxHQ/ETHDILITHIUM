@@ -1,0 +1,3 @@
+level,version,osaka_creation_gas,init_with_argument,runtime,matrix,forward,runtime_total,fresh_helper_gas,fresh_verifier_gas,fresh_total_gas
+65,previous,10731739,27327,5287,23650,21469,50406,3607966,10731955,14339921
+65,current,10515779,26877,5287,22818,21266,49371,3607966,10515995,14123961

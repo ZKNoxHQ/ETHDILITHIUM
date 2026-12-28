@@ -1,0 +1,17 @@
+level,case,path,metric,n,previous_mean,current_mean,saved_mean,saved_percent,min_saved,max_saved,improved,regressed
+65,wallet,direct,execution,100,568920.31,567401.31,1519.00,0.27,1519,1519,100,0
+65,wallet,direct,receipt,100,1364881.20,1364881.20,0.00,0.00,0,0,0,0
+65,wallet,proxy,execution,100,584783.31,583264.31,1519.00,0.26,1519,1519,100,0
+65,wallet,proxy,receipt,100,1364881.20,1364881.20,0.00,0.00,0,0,0,0
+65,digest,direct,execution,100,569367.31,567848.31,1519.00,0.27,1519,1519,100,0
+65,digest,direct,receipt,100,1366311.20,1366311.20,0.00,0.00,0,0,0,0
+65,digest,proxy,execution,100,585275.31,583756.31,1519.00,0.26,1519,1519,100,0
+65,digest,proxy,receipt,100,1366311.20,1366311.20,0.00,0.00,0,0,0,0
+65,KAT,direct,execution,100,825683.25,824164.25,1519.00,0.18,1519,1519,100,0
+65,KAT,direct,receipt,100,1475509.30,1474825.75,683.55,0.05,0,1519,45,0
+65,KAT,proxy,execution,100,842170.33,840651.33,1519.00,0.18,1519,1519,100,0
+65,KAT,proxy,receipt,100,1483440.19,1482695.88,744.31,0.05,0,1519,49,0
+65,setKey,direct,execution,1,10366.00,10366.00,0.00,0.00,0,0,0,0
+65,setKey,direct,receipt,1,1231160.00,1231160.00,0.00,0.00,0,0,0,0
+65,setKey,proxy,execution,1,28642.00,28642.00,0.00,0.00,0,0,0,0
+65,setKey,proxy,receipt,1,1231160.00,1231160.00,0.00,0.00,0,0,0,0

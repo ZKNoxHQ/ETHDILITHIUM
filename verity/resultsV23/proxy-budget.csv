@@ -1,0 +1,5 @@
+level,entry,bytes,memory_expansion,calldatacopy,cold_access,proxy_overhead,proxy_cap,max_forwarded_to_implementation,max_direct_requirement,max_proxy_requirement,direct_shortfall,successes
+44,Digest32,23940,3342,2250,4700,10341,499999,482037,468738,486489,0,100
+44,Wallet32,23812,3319,2238,4700,10306,499999,482072,468274,485982,0,100
+87,Digest32,72612,16874,6813,4700,28436,799999,759537,793841,834847,34304,0
+87,Wallet32,72484,16826,6801,4700,28376,799999,759596,793377,834316,33781,0

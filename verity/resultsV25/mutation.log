@@ -1,0 +1,65 @@
+Mutation run of test/mldsa_wire.t.sol on src/ZKNOX_mldsa_wire.sol and src/ZKNOX_mldsa_wire_ntt.sol, bench/mldsa/tx/mutate.py.
+61 edits, one at a time: 59 detected by at least one test, 2 equivalent, 0 undetected.
+Columns: outcome, edit, failing tests among 54, names of the failing tests or the reason of an equivalence.
+
+detected    slow path accepts q                        1 failing  test_crafted_streams
+detected    block test accepts q, first group          1 failing  test_crafted_streams
+detected    block test accepts q, last group           1 failing  test_crafted_streams
+detected    group test accepts q                       1 failing  test_crafted_streams
+detected    bit 23 not masked, block                   4 failing  test_random_keys
+detected    bit 23 not masked, group                  27 failing  test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    field mask drops a bit, block             32 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_random_keys, test_transports_expand, test_transports_verify
+detected    field mask drops a bit, group             32 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_random_keys, test_transports_expand, test_transports_verify
+detected    block accepted without its test           38 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    block test reads seven groups             20 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    fast path with seven words left            1 failing  test_crafted_streams
+detected    fast path with pending fields             32 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_random_keys, test_transports_expand, test_transports_verify
+equivalent  fast path never taken                      0 failing  the loop taken instead gives the same words, for more gas
+detected    fast path keeps the block for the loop    39 failing  test_crafted_streams, test_edge_keys, test_helper_answers, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    24-bit spread, block                      32 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_random_keys, test_transports_expand, test_transports_verify
+detected    24-bit spread, group                      32 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_random_keys, test_transports_expand, test_transports_verify
+detected    third lane of a group                     34 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    carry of pending fields                   32 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_random_keys, test_transports_expand, test_transports_verify
+detected    pending fields on the slow path           34 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    a block read short of a group             38 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    one block too many                        33 failing  test_crafted_streams, test_helper_answers, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    polynomial not ended at 256               32 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_random_keys, test_transports_expand, test_transports_verify
+detected    column and row swapped                    38 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    domain byte                               38 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    last rate byte                            38 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    rho lanes in reverse order                37 failing  test_edge_keys, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    template not copied                       38 failing  test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    helper answer of any length                1 failing  test_helper_answers
+detected    zero blocks accepted                       6 failing  test_malformed
+detected    block count not skipped                   39 failing  test_crafted_streams, test_edge_keys, test_helper_answers, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    end of the key not checked                 7 failing  test_levels, test_malformed
+detected    stray mask bits accepted                   2 failing  test_malformed
+detected    reserved mode bits accepted                6 failing  test_malformed
+detected    level without verifier accepted            2 failing  test_malformed
+detected    mask bit order                            33 failing  test_crafted_streams, test_helper_answers, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    level 3 shape                             17 failing  test_as_sig_verifier, test_edge_keys, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_same_verdict_as_verifier, test_transports_expand, test_transports_verify
+detected    explicit polynomial stride                52 failing  test_as_sig_verifier, test_crafted_streams, test_edge_keys, test_helper_answers, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_same_verdict_as_verifier, test_transports_expand, test_transports_verify, test_verifier_answers
+detected    explicit word read one byte off           38 failing  test_as_sig_verifier, test_crafted_streams, test_edge_keys, test_levels, test_random_keys, test_same_verdict_as_verifier, test_transports_expand, test_transports_verify
+detected    explicit word stored twice                38 failing  test_as_sig_verifier, test_crafted_streams, test_edge_keys, test_levels, test_random_keys, test_same_verdict_as_verifier, test_transports_expand, test_transports_verify
+detected    23-bit spread, explicit word              38 failing  test_as_sig_verifier, test_crafted_streams, test_edge_keys, test_levels, test_random_keys, test_same_verdict_as_verifier, test_transports_expand, test_transports_verify
+detected    23-bit spread, unrolled loop              32 failing  test_crafted_streams, test_edge_keys, test_levels, test_random_keys, test_same_verdict_as_verifier, test_transports_expand, test_transports_verify
+detected    23-bit spread, last words                 20 failing  test_crafted_streams, test_levels, test_random_keys, test_transports_expand, test_transports_verify
+detected    23-bit loop one word long                  1 failing  test_crafted_streams
+equivalent  t1 bound dropped                           0 failing  a key that ends inside t1 also fails the test of its end
+detected    t1 stride                                 43 failing  test_as_sig_verifier, test_edge_keys, test_levels, test_malformed, test_other_key_other_hash, test_random_keys, test_transports_expand, test_transports_verify
+detected    hash word not forwarded                   18 failing  test_as_sig_verifier, test_same_verdict_as_verifier, test_transports_verify
+detected    key hash on a shorter range               13 failing  test_same_verdict_as_verifier, test_transports_verify, test_verifier_answers
+detected    key hash not returned                     13 failing  test_same_verdict_as_verifier, test_transports_verify, test_verifier_answers
+detected    signature length word                     18 failing  test_as_sig_verifier, test_same_verdict_as_verifier, test_transports_verify
+detected    signature offset word                     18 failing  test_as_sig_verifier, test_same_verdict_as_verifier, test_transports_verify
+detected    tr length word                            44 failing  test_as_sig_verifier, test_crafted_streams, test_edge_keys, test_levels, test_malformed, test_random_keys, test_same_verdict_as_verifier, test_transports_expand, test_transports_verify
+detected    verifier revert swallowed                  1 failing  test_verifier_answers
+detected    verdict of any length                      1 failing  test_verifier_answers
+detected    t1 lane 0 times 2^14                      37 failing  test_as_sig_verifier, test_edge_keys, test_levels, test_malformed, test_random_keys, test_transports_expand, test_transports_verify
+detected    t1 lane 3 from another field              37 failing  test_as_sig_verifier, test_edge_keys, test_levels, test_malformed, test_random_keys, test_transports_expand, test_transports_verify
+detected    t1 lane mask                              37 failing  test_as_sig_verifier, test_edge_keys, test_levels, test_malformed, test_random_keys, test_transports_expand, test_transports_verify
+detected    t1 group stride                           37 failing  test_as_sig_verifier, test_edge_keys, test_levels, test_malformed, test_random_keys, test_transports_expand, test_transports_verify
+detected    t1 word of a column                       31 failing  test_as_sig_verifier, test_levels, test_malformed, test_random_keys, test_transports_expand, test_transports_verify
+detected    halves of an expanded word swapped        37 failing  test_as_sig_verifier, test_edge_keys, test_levels, test_malformed, test_random_keys, test_transports_expand, test_transports_verify
+detected    difference lanes of an expanded word      37 failing  test_as_sig_verifier, test_edge_keys, test_levels, test_malformed, test_random_keys, test_transports_expand, test_transports_verify
+detected    expanded word stride                      37 failing  test_as_sig_verifier, test_edge_keys, test_levels, test_malformed, test_random_keys, test_transports_expand, test_transports_verify
