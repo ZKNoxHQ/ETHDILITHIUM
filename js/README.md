@@ -1,18 +1,25 @@
-# Deploy a PKContract
+# Deploy an account
 
 ## Prerequisites
-Deploying a PKContract requires the installation of `noble` library
 ```
-npm install @noble/hashes
-npm install @noble/post-quantum
+cd js && npm ci
 ```
 
 ## Deploying a generated public key
 In order to deploy an ERC4337 account using MLDSA (NIST version) and ECDSA on-chain using javascript, simply run
 ```
-node execute.js <wallet_private_key>
+node execute.js <wallet_private_key> [rpc_url]
 ```
-Note that for now, this deploys a dummy MLDSA key whose seed is `deadbeef...deadbeef`, on Arbitrum Sepolia.
+Note that for now, this deploys a dummy MLDSA key whose seed is `deadbeef...deadbeef`, on Sepolia,
+through the `mldsa_k1` factory of [Kohaku](https://github.com/ethereum/kohaku/blob/master/packages/pq-account/deployments/deployments.json).
+The factory takes the expanded key itself. The account passes it to `setKey` of its verifier, which stores it with SSTORE2.
+
+`test_execute_fork.js` creates the same account on a local fork of Sepolia and checks that it accepts a
+valid pair of signatures and rejects a wrong ML-DSA one:
+```
+anvil --fork-url <sepolia_rpc_url>
+node test_execute_fork.js http://127.0.0.1:8545
+```
 
 The key is stored in the expanded form the verifier reads
 (`expandPublicKey` in `utils_mldsa.js`): `A_hat = ExpandA(rho)`,

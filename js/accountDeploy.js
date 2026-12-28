@@ -3,19 +3,20 @@ import { ethers } from 'ethers';
 const ACCOUNT_FACTORY_ABI = [
     "function createAccount(bytes calldata preQuantumPubKey, bytes calldata postQuantumPubKey) external returns (address)",
     "function getAddress(bytes calldata preQuantumPubKey, bytes calldata postQuantumPubKey) public view returns (address)",
-    "function entryPoint() public view returns (address)",
-    "function preQuantumLogic() public view returns (address)",
-    "function postQuantumLogic() public view returns (address)",
-    "function hybridVerifierLogic() public view returns (address)"
+    "function ENTRY_POINT() public view returns (address)",
+    "function PRE_QUANTUM_LOGIC() public view returns (address)",
+    "function POST_QUANTUM_LOGIC() public view returns (address)"
 ];
 
 /**
- * Deploy an ERC4337 account using the PKContract address
+ * Deploy an ERC4337 account through the Kohaku factory (ZKNOX_AccountFactory).
+ * publicKeyData is the expanded ML-DSA-44 key of preparePublicKeyForDeployment,
+ * not the address of a contract: the account passes it to setKey of its verifier.
  */
 export async function deployERC4337Account(
     factoryAddress,
     preQuantumPubKey,
-    pkContractAddress,
+    publicKeyData,
     providerUrl,
     privateKey
 ) {
@@ -23,7 +24,7 @@ export async function deployERC4337Account(
         console.log("\n🏭 Deploying ERC4337 Account...");
         console.log("- Factory address:", factoryAddress);
         console.log("- Pre-quantum public key:", preQuantumPubKey);
-        console.log("- Post-quantum PK contract:", pkContractAddress);
+        console.log("- Post-quantum public key:", ethers.dataLength(publicKeyData), "bytes");
         
         const provider = new ethers.JsonRpcProvider(providerUrl);
         const wallet = new ethers.Wallet(privateKey, provider);
@@ -41,25 +42,18 @@ export async function deployERC4337Account(
         
         // Get factory configuration
         console.log("\n🔧 Factory Configuration:");
-        const entryPoint = await factory.entryPoint();
-        const preQuantumLogic = await factory.preQuantumLogic();
-        const postQuantumLogic = await factory.postQuantumLogic();
-        const hybridVerifierLogic = await factory.hybridVerifierLogic();
+        const entryPoint = await factory.ENTRY_POINT();
+        const preQuantumLogic = await factory.PRE_QUANTUM_LOGIC();
+        const postQuantumLogic = await factory.POST_QUANTUM_LOGIC();
         
         console.log("- EntryPoint:", entryPoint);
         console.log("- Pre-quantum logic:", preQuantumLogic);
         console.log("- Post-quantum logic:", postQuantumLogic);
-        console.log("- Hybrid verifier logic:", hybridVerifierLogic);
-        
-        // Encode the post-quantum public key (PKContract address)
-        // The contract expects bytes, so we encode the address
-        const postQuantumPubKey = ethers.AbiCoder.defaultAbiCoder().encode(
-            ['address'],
-            [pkContractAddress]
-        );
         
         // Calculate the expected account address
-        const expectedAddress = await factory.getAddress(preQuantumPubKey, postQuantumPubKey);
+        // (factory.getAddress is the ethers method that returns the factory's own
+        // address, so the function of the ABI is named by its signature)
+        const expectedAddress = await factory["getAddress(bytes,bytes)"](preQuantumPubKey, publicKeyData);
         console.log("\n📍 Expected account address:", expectedAddress);
         
         // Check if account already exists
@@ -77,7 +71,7 @@ export async function deployERC4337Account(
         console.log("\n⛽ Estimating gas...");
         const estimatedGas = await factory.createAccount.estimateGas(
             preQuantumPubKey,
-            postQuantumPubKey
+            publicKeyData
         );
         console.log("- Estimated gas:", estimatedGas.toString());
         
@@ -90,7 +84,7 @@ export async function deployERC4337Account(
         console.log("\n🚀 Creating ERC4337 account...");
         const tx = await factory.createAccount(
             preQuantumPubKey,
-            postQuantumPubKey,
+            publicKeyData,
             {
                 gasLimit: estimatedGas * 120n / 100n
             }
