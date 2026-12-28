@@ -1,0 +1,82 @@
+/- SPDX-License-Identifier: MIT
+   L12j: the whole refill routine `_refillBall` of the generic ML-DSA-44 verifier, from its entry (3537) to its
+   return (2496): KS `Host/RfRun.lean` `rf_run` on the generic code, and L12i's `RefillRun65` proved. -/
+import L17e.RDraw
+import L5h.Rf44
+
+set_option autoImplicit false
+
+namespace L17e.J
+open MLDSA MLDSA.KS MLDSA.KS.Evm MLDSA.KS.Evm2 MLDSA.KS.Evm3 MLDSA.KS.Evm4 MLDSA.KS.Q MLDSA.KS.Host L17a
+open MLDSA.KS.Dec (bt)
+open MLDSA.Ball (Packed insertE lane)
+
+section
+variable {E : Env3} {hp hh fw mx : Nat}
+
+/-- **The refill routine**, from its entry at 3537 to its return at 2496. `out` is the answer of the helper on
+    c~; when the sampler of the base model draws the challenge c from its candidates followed by m blocks of the
+    sponge of P on c~, the 256 lanes of the polynomial at 15458 hold c, coefficient k in lane k xor 3. -/
+theorem rf_run (C : VCode44 E hp hh fw mx) (P : (Nat → Nat) → Nat → Nat)
+    (hperm : ∀ S, (∀ i, S i < 2^64) → E.toEnv.call hp (encState S) = some (encState (P S)))
+    (hPl : ∀ S, (∀ i, S i < 2^64) → ∀ i, P S i < 2^64)
+    (cdz : ∀ i, E.cdsize ≤ i → E.toEnv.cd i = 0)
+    (R : List Nat) (M : Nat → Nat) (rds : Nat) (buf : List Nat)
+    (hM : Bz M) (hfp : wordAt M 64 = 21794) (hlen : wordAt M 13410 = 32) (out : List Nat)
+    (hout : E.toEnv.call hp (readMem M 13442 32) = some out) (hol : out.length = 136)
+    (hob : ∀ v ∈ out, v < 256) (m : Nat) (c : Nat → Nat)
+    (hc : sampleNoble .l44 (Rec.sgnOf out) (out.drop 8 ++ blocks P m (absorb P (readMem M 13442 32))) = some c) :
+    ∃ M' rds' buf', Run E ⟨3537, 13410 :: hp :: 15426 :: 2496 :: R, M, rds⟩ buf ⟨2496, R, M', rds'⟩ buf' ∧
+      Bz M' ∧ PolyAt M' 15458 (fun k => c (lane k)) ∧ (∀ x, 96 ≤ x → x < 13410 → M' x = M x) := by
+  obtain ⟨M1, r1, hSt, hSl, hb1, hrate, hzero, hfr1⟩ :=
+    rf_absorb C P hperm hPl cdz R M rds buf hM hfp hlen out hout hol hob
+  generalize hS : absorb P (readMem M 13442 32) = S at hSt hSl hc
+  -- the sign register
+  have r2 := rev_d C (wordAt M1 15234) (0x7fffffffffffffff8 :: 217 :: 2496 :: hp :: 15266 :: 15426 :: 15258 ::
+    21794 :: R) M1 136 out
+  have r3 := tRf2 E hp hh fw mx C (swar (wordAt M1 15234)) 217 2496 hp 15266 15426 15258 21794 R M1 136 out
+  have esr : wand (wshl 3 (swar (wordAt M1 15234))) 0x7fffffffffffffff8 = 8 * Rec.sgnOf out := by
+    rw [sr_val, ← Nat.and_two_pow_sub_one_eq_mod]
+    have := (swar_lanesZ hb1 (show 13410 ≤ 15234 by omega)).2.2.2
+    rw [show (2^64 - 1 : Nat) = 0xffffffffffffffff from rfl]
+    rw [← wand]
+    rw [this]
+    show 8 * le64 M1 (15234 + 24) = 8 * Rec.sgn8 (fun a => out.getD a 0)
+    rw [← le64_sgn, le64_congr M1 (fun a => out.getD a 0) (15234 + 24) 0 (fun t ht => by
+      rw [show 15234 + 24 + t = 15258 + t by omega, hrate t (by omega), Nat.zero_add])]
+  rw [esr] at r3
+  have r4 := tOuter E hp hh fw mx C 15266 217 2496 hp (8 * Rec.sgnOf out) 15426 15258 21794 R M1 136 out
+  rw [show wadd 15426 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0 = 15394 by decide] at r4
+  generalize hM2 : mstore M1 0 0x100000000007fe00000000000000000000000000000000000 = M2 at r4
+  have f2 : ∀ x, 32 ≤ x → M2 x = M1 x := fun x hx => by rw [← hM2]; exact Rec.mstore_out _ _ _ _ (Or.inr (by omega))
+  have b2 : Bz M2 := by rw [← hM2]; exact bz_mstore hb1 _ _
+  have p2 : PolyAt M2 15458 (fun _ => 0) := by
+    intro k hk
+    apply (Hint.wordN_zero_iff 8 _ _).mpr
+    intro t ht
+    rw [f2 _ (by omega), show 15458 + 8 * k + t = 15458 + (8 * k + t) by omega, hzero _ (by omega)]
+  have s2 : ScrAt M2 := by rw [← hM2]; exact scr_mstore M1
+  have t2 : StAt M2 21794 S := stAt_frame M1 M2 21794 S hSt (fun x a1 a2 => f2 x (by omega))
+  -- the fold over the tape
+  have hT : ∀ v ∈ out.drop 8 ++ blocks P m S, v < 256 := by
+    intro v hv
+    rcases List.mem_append.mp hv with h | h
+    · exact hob v (List.mem_of_mem_drop h)
+    · exact blocks_lt P m S v h
+  obtain ⟨s', hfold⟩ := MLDSA.KS.H44.sample_fy44 (Rec.sgnOf out) _ hT c hc
+  have erd : readMem M2 15266 (15394 - 15266) = out.drop 8 := by
+    rw [show 15394 - 15266 = 128 by omega]
+    apply rm_of_getD _ _ _ _ (by rw [List.length_drop, hol])
+    intro t ht
+    rw [f2 _ (by omega), show 15266 + t = 15258 + (8 + t) by omega, hrate _ (by omega), getD_drop']
+  obtain ⟨M3, rds3, buf3, r5, u1, u2, u3⟩ := rf_blocks C P hperm hPl R m 15266 217 (8 * Rec.sgnOf out) (fun _ => 0)
+    S M2 136 out (by omega) (by omega) (by decide) b2 p2 s2 t2 hSl s' (fun k => c (lane k))
+    (by rw [erd, Nat.mul_div_cancel_left _ (by decide : 0 < 8)]; exact hfold)
+  refine ⟨M3, rds3, buf3, run_trans r1 (run_trans r2 (run_trans r3 (run_trans r4 r5))), u2, u1, ?_⟩
+  intro x a1 a2
+  rw [u3 x (by omega) (by omega) (by omega), f2 x (by omega)]
+  exact hfr1 x (Or.inr a1) (by omega) (by omega) (by omega)
+
+end
+
+end L17e.J

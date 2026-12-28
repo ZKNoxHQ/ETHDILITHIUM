@@ -1,0 +1,3 @@
+ACVP_ML-DSA-44_sigVer-FIPS204.json: nist-lean 2.0.0 release (test/KAT, usnistgov/ACVP-Server 975de31).
+All other files: test/KAT of ethdilithium branch mldsa-verity at 62886bc9dfc7dea9e0ae3a87039dd2f006a1f291, unchanged.
+Read by tests/check_nist.py.

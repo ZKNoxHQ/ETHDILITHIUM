@@ -1,0 +1,16 @@
+name = "standards"
+defaultTargets = ["Standards", "Forms", "Run"]
+leanOptions = {autoImplicit = false}
+
+[[lean_lib]]
+name = "Standards"
+globs = ["Standards.+"]
+
+[[lean_lib]]
+name = "Run"
+globs = ["Run.+"]
+
+[[lean_lib]]
+name = "Forms"
+globs = ["Forms.+"]
+leanOptions = {linter.deprecated = false, linter.unusedSimpArgs = false}
