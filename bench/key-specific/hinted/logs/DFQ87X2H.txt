@@ -1,0 +1,24 @@
+deploy [4233830, 8981122]
+badmsg       n= 100 mean 574353.28 min 573639 max 575028 receipt 679742.92
+badsig       n= 100 mean 574436.68 min 573477 max 575470 receipt 679827.88
+boundaries   n=  30 mean 775105.43 min 574367 max 2085464 receipt 889948.90
+boundaries_tail n=  64 mean 804564.91 min 574519 max 955764 receipt 920412.59
+dangling     ok
+direct       ok
+direct-sized ok
+fips         n= 100 mean 1154754.31 min 574660 max 1708948 receipt 1286838.83
+fips-ctx     n= 100 mean 1154765.19 min 574671 max 1708959 receipt 1287000.27
+hint-bit     n=4800 mean 573921.00 min 573921 max 573921 receipt 679244.96
+hint-long    n=   1 mean 126486.00 min 126486 max 126486 receipt 231810.00
+hint-message n=   1 mean 573921.00 min 573921 max 573921 receipt 679245.00
+hint-none    n=   1 mean 112038.00 min 112038 max 112038 receipt 207730.00
+hint-other   n=   1 mean 573921.00 min 573921 max 573921 receipt 679197.00
+hint-short   n=   1 mean 126468.00 min 126468 max 126468 receipt 231780.00
+hint-zero    n=   1 mean 573921.00 min 573921 max 573921 receipt 672045.00
+otherkey     n=  99 mean 574353.25 min 573639 max 575028 receipt 679743.43
+otherroot    n=   1 mean 573921.00 min 573921 max 573921 receipt 679245.00
+pk           ok
+setKey       ok
+shortsig     n= 100 mean 115810.74 min 115434 max 116100 receipt 214017.90
+swapped      n=   1 mean 573921.00 min 573921 max 573921 receipt 679245.00
+valid        n= 100 mean 574352.28 min 573638 max 575027 receipt 679745.40
