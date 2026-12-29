@@ -132,7 +132,7 @@ Execution gas by layout. The G3 column is the slab key with the G3 kernel, the S
 | 65 | Bogota | 521,123 | 505,567 | 499,026 | 482,816 | **478,832** |  |
 | 87 | Bogota | 687,909 | 671,477 | 662,153 | 640,408 | **634,904** |  |
 
-The generic and DFX figures are Geth measurements. The other layouts are measured with the revm harness of the branch on the same keys and digests, which reproduces the Geth figures of DFX to the unit. They have not been replayed with Geth. None of these layouts has an audit. [lean/STATUS.md](lean/STATUS.md) lists the ones whose deployed bytecode is proved in Lean (DFQ44X2, DFQ65X2, DFQ65G2, DFQ65G3, DFQ87X2, DFQ87G3, DFS44G3 and DFS44G3C) and the hypotheses that remain. DFX, X, G, the tail rows, DFQ44G2, DFQ44G3 and DFQ87G2 have no complete proof.
+The generic and DFX figures are Geth measurements. The other layouts are measured with the revm harness of the branch on the same keys and digests, which reproduces the Geth figures of DFX to the unit. They have not been replayed with Geth. None of these layouts has an audit. [lean/STATUS.md](lean/STATUS.md) lists the ones whose deployed bytecode is proved in Lean (every X2, G2 and G3 layout of DFQ at the three levels, DFS44G3 and DFS44G3C) and the hypotheses that remain. DFX, X, G and the tail rows have no complete proof.
 
 #### Deployment gas
 
@@ -184,41 +184,38 @@ For a key-specific layout the result reads: called on a key registered from the 
 |:---|:---|:---|:---|:---|
 | DFQ44X2 | 44 | Osaka | constructor, both `verify` entries, key contracts | [L14a](lean/L14a), [L15](lean/L15) |
 | DFS44G3, DFS44G3C | 44 | Bogota | constructor, both `verify` entries, key contracts | [L16l](lean/L16l), [L16m](lean/L16m), [L16n](lean/L16n) |
+| DFQ44G2, DFQ44G3 | 44 | Bogota | constructor, both `verify` entries, key contracts | [L21a](lean/L21a) |
 | DFQ65X2 | 65 | Osaka | constructor, both `verify` entries, key contracts | [Headline](lean/Headline.lean), [L15](lean/L15) |
 | DFQ65G2, DFQ65G3 | 65 | Bogota | constructor, both `verify` entries, key contracts | [L3c](lean/L3c), [L15](lean/L15) |
 | DFQ87X2 | 87 | Osaka | constructor, both `verify` entries, key contracts | [L14c](lean/L14c), [L15](lean/L15) |
-| DFQ87G3 | 87 | Bogota | constructor, both `verify` entries, key contracts | [L18f](lean/L18f) |
-| `ZKNOX_dilithium`, `ZKNOX_dilithium65`, `ZKNOX_dilithium87` | 44, 65, 87 | Osaka | `verify(bytes,bytes32,bytes)`, for expanded keys whose fields are below 2^23 | [L17e](lean/L17e), [L12j](lean/L12j), [L17g](lean/L17g) |
-| `ZKNOX_mldsa_wire`, key sent in full (`t23b0`) | 44, 65, 87 | Osaka | `verify` together with the generic verifier it calls, `setKey`, `expandKey` | [L17e](lean/L17e), [L12j](lean/L12j), [L17g](lean/L17g), [L6d](lean/L6d) |
-| `ZKNOX_mldsa_wire`, compact transports (`t10b…`, or matrix blocks derived on chain) | 44, 65, 87 | Osaka | `setKey` and `expandKey`; `verify` only under an assumption on the generic verifier (see below) | [L6d](lean/L6d), [L6f](lean/L6f) |
+| DFQ87G2, DFQ87G3 | 87 | Bogota | constructor, both `verify` entries, key contracts | [L19d](lean/L19d), [L18f](lean/L18f) |
+| `ZKNOX_dilithium`, `ZKNOX_dilithium65`, `ZKNOX_dilithium87` | 44, 65, 87 | Osaka | constructor, both `verify` entries, for expanded keys whose fields are below 2^23 | [L19c](lean/L19c), [L17e](lean/L17e), [L12j](lean/L12j), [L17g](lean/L17g), [L21b](lean/L21b), [L20c](lean/L20c), [L20e](lean/L20e) |
+| `ZKNOX_mldsa_wire`, all transports: key sent in full (`t23b0`), `t10b…`, matrix blocks derived on chain | 44, 65, 87 | Osaka | `verify` together with the generic verifier and the SHAKE helper it calls, `setKey`, `expandKey` | [L21e](lean/L21e), [L19a](lean/L19a), [L17e](lean/L17e), [L12j](lean/L12j), [L17g](lean/L17g), [L6d](lean/L6d), [L6f](lean/L6f) |
 | `ZKNOX_mldsa_wire4x` and its 4-way Keccak helpers | 44, 65, 87 | Osaka, Bogota | `verify` together with the generic verifier and the helpers it calls, for every valid transport, and `expandKey`; the two helpers from call to return | [W4](lean/W4), [X4](lean/X4) |
 
-The two `verify` entries are `verify(bytes,bytes32,bytes)` and `verify(bytes,bytes,bytes,bytes)`, the second one with a context.
+The two `verify` entries are `verify(bytes,bytes32,bytes)` and `verify(bytes,bytes,bytes,bytes)`, the second one with a context. The two wire front ends only have the first one.
 
 ### What is not proved
 
 | Item | State |
 |:---|:---|
-| DFQ87G2 | Constructor, key contracts and tail proved. The host is missing. |
-| DFQ44G2, DFQ44G3 | Key contracts and terminal arithmetic only. |
 | DFX, X, G and the tail row layouts | No proof of a whole contract. |
-| Generic verifiers | The constructors and the `verify` entry with a context. |
-| Compact wire transports | The assumption on the verifier in the `verify` theorems is stronger than what is proved of the generic contracts. The two proofs are not joined yet. |
-| `ZKNOX_mldsa_wire4x` | The constructor, and the revert on a wire key that the format does not allow. |
-| `ZKNOX_ethdilithium`, `ZKNOX_dilithium_sstore2` | Nothing. |
-| `ZKNOX_mldsa_wire4x` and its 4-way Keccak-f[1600] helper | Nothing. Tested only (see above). |
+| `ZKNOX_mldsa_wire` | Its own constructor. The theorems assume that the installed front end holds the addresses of the three verifiers and of their helpers. |
+| `ZKNOX_mldsa_wire4x` | Its own constructor, and the revert on a wire key that the format does not allow. |
+| `ZKNOX_ethdilithium` | No theorem says yet that it accepts the right signatures. Proved so far: its specification (FIPS 204 with a Keccak generator in place of SHAKE), the deployment, `setKey`, the rejection of wrong lengths and of contexts above 255 bytes, and the final hash ([L19f](lean/L19f), [L20f](lean/L20f), [L21c](lean/L21c), [L21d](lean/L21d)). |
+| `ZKNOX_dilithium_sstore2` | Nothing. |
 
 ### What the theorems assume
 
-- **Deployment.** The contract was created from the proved init code and its code has not changed. For the generic verifiers and the wire front end, the installed code, kernels and helper are assumed.
+- **Deployment.** The contract was created from the proved init code and its code has not changed. The generic verifiers must be deployed with the helper `f1600_170.hex`, and the two kernels they create must land on unused addresses. For the two wire front ends the installed code is assumed.
 - **Key.** The registered key is the expansion of `pk`. Lean does not check the transaction that registers it.
-- **SHAKE helper.** The X2 constructors accept several builds of the helper. The proof covers one, `f1600_65.hex`. The generic verifiers are proved with `f1600_170.hex`.
-- **EVM.** The model of the EVM is written for this project. Gas is not modelled: a call that runs out of gas is outside the theorems. KECCAK256 is an abstract function.
+- **SHAKE helper.** The X2 constructors accept several builds of the helper. The proof covers one, `f1600_65.hex`. The generic verifiers are proved with `f1600_170.hex`, and `ZKNOX_mldsa_wire4x` with that helper and either of the two 4-way helpers, or none.
+- **EVM.** The model of the EVM is written for this project. Gas is not modelled: a call that runs out of gas is outside the theorems. KECCAK256 is an abstract function. The wire front ends answer with a hash of the expanded key, so for a wire key that was not produced from `pk` by the reference encoder, acceptance implies the FIPS 204 verdict unless KECCAK256 has a collision on that key.
 - **Rejected signatures.** The challenge sampler of the contracts has no bound. If SHAKE never supplied enough draws, the contract would run out of gas instead of returning the failure word. It never accepts in that case, and every valid signature terminates.
 
 ### Checking
 
-`lean/l0_check.sh` builds the project and checks that the listed theorems depend only on the three standard axioms of Lean (`propext`, `Classical.choice`, `Quot.sound`) and that the sources contain no `sorry`. The last full run, on 2026-12-26, covered 13,774 theorems. A build from scratch takes several hours on 4 cores and 16 GB. Without its optional inputs the script skips the comparisons with the Solidity sources and the tests in revm: its header lists them.
+`lean/l0_check.sh` builds the project and checks that the listed theorems depend only on the three standard axioms of Lean (`propext`, `Classical.choice`, `Quot.sound`) and that the sources contain no `sorry`. The last full run, on 2026-12-28, covered 18,412 theorems. A build from scratch takes several hours on 4 cores and 16 GB. Without its optional inputs the script skips the comparisons with the Solidity sources and the tests in revm: its header lists them.
 
 The proofs do not replace an audit. [lean/STATUS.md](lean/STATUS.md) gives every theorem name and hypothesis, and [lean/VACUOUS.md](lean/VACUOUS.md) lists the early statements that must not be used.
 
