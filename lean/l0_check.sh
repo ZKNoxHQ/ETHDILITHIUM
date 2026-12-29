@@ -45,7 +45,7 @@ for kind in ("lean_lib", "lean_exe"):
             bad.append(t["name"])
 if bad:
     sys.exit(f"FAIL: autoImplicit/relaxedAutoImplicit not off in {bad}")
-src = [p for d in ("Headline", "L11", "L12", "L12b", "L12c", "L12d", "L12e", "L12f", "L12g", "L12h", "L12i", "L12j", "L13", "L14a", "L14b", "L14c", "L15", "L16a", "L16b", "L16c", "L16d", "L16e", "L16f", "L16g", "L16h", "L16i", "L16j", "L16k", "L16l", "L16m", "L16n", "L17a", "L17b", "L17c", "L17d", "L17e", "L17f", "L17g", "L18a", "L18b", "L18c", "L18d", "L18e", "L18f", "L19a", "L19b", "L19c", "L19d", "L19e", "L19f", "L1b", "L1c", "L20a", "L20b", "L20c", "L20d", "L20e", "L20f", "L21a", "L21b", "L21c", "L21d", "L21e", "W4", "X4", "H4", "L3c", "L4c", "L4d", "L4e", "L5", "L5b", "L5c", "L5d", "L5e", "L5f", "L5g", "L5h", "L5i", "L5j", "L5k", "L6c", "L6d", "L6e", "L6f", "L7", "L9", "MLDSA", "MLDSAVerity", "vendor/standards") for p in Path(d).rglob("*.lean")]
+src = [p for d in ("Headline", "L11", "L12", "L12b", "L12c", "L12d", "L12e", "L12f", "L12g", "L12h", "L12i", "L12j", "L13", "L14a", "L14b", "L14c", "L15", "L16a", "L16b", "L16c", "L16d", "L16e", "L16f", "L16g", "L16h", "L16i", "L16j", "L16k", "L16l", "L16m", "L16n", "L17a", "L17b", "L17c", "L17d", "L17e", "L17f", "L17g", "L18a", "L18b", "L18c", "L18d", "L18e", "L18f", "L19a", "L19b", "L19c", "L19d", "L19e", "L19f", "L1b", "L1c", "L20a", "L20b", "L20c", "L20d", "L20e", "L20f", "L21a", "L21b", "L21c", "L21d", "L21e", "L22a", "L22b", "L22c", "L22d", "L22e", "L22f", "L23a", "L23b", "L23c", "L23d", "L23e", "L3c", "L4c", "L4d", "L4e", "L5", "L5b", "L5c", "L5d", "L5e", "L5f", "L5g", "L5h", "L5i", "L5j", "L5k", "L6c", "L6d", "L6e", "L6f", "L7", "L9", "X4", "W4", "H4", "MLDSA", "MLDSAVerity", "vendor/standards") for p in Path(d).rglob("*.lean")]
 src += [p for p in Path(".").glob("*.lean")] + [Path("tools/DeployGen.lean"), Path("tools/GenFrames.lean"), Path("tools/GenFramesG.lean"), Path("tools/L12eGen.lean"), Path("tools/L14bGen.lean"), Path("tools/L16bGen.lean"), Path("tools/L5jGen.lean")]
 hits = [f"{p}:{i+1}" for p in src for i, l in enumerate(p.read_text().splitlines())
         if re.search(r"(autoImplicit|relaxedAutoImplicit)\s+true|-DautoImplicit=true", l)]
@@ -1276,6 +1276,453 @@ if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|of
 fi
 python3 tools/l21e_gen.py --check
 echo "L21e check: OK"
+# ---- L22a block (appended): ZKNOX_ethdilithium, first half of L21c's PreSpec: the split PreDecode/PreSample
+# (PreSpecK, with KeyLt and cdsize < 2^30), pc 0 -> 4425 from the bytecode (front_run), the decoding branches
+# (dH0, dZ, dF, dT) and preDecode_of (from the open obligations HintRun/ZRun).
+echo "== L22a: autoImplicit, build, axioms, sorry/native scan, generator"
+for f in L22a/*.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L22a
+tmp22a="$(mktemp)"
+lake env lean L22aAxioms.lean > "$tmp22a"
+python3 - "$tmp22a" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L22aAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L22a: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L22a: unexpected axiom report for {name}: {line}")
+print(f"OK: L22a, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp22a"
+if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L22a L22aAxioms.lean tools/l22a_gen.py; then
+  echo "FAIL: L22a uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 tools/l22a_gen.py --check
+echo "L22a check: OK"
+
+# ---- L22b block (appended): ZKNOX_ethdilithium accept path, `sampleInBallKeccakPacked` in verifyInternal from pc
+# 2790 to pc 3984 (KECCAK256 2806, 2816, refills 3199) against the Keccak PRNG stream and `sampleNoble`
+# (sample_run; sample_short for a stream cut too short), the PreSample half of L21c's PreSpec (L22a's split at 2790).
+echo "== L22b: autoImplicit, build, axioms, sorry/native scan, generator"
+for f in L22b/*.lean L22bAxioms.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L22b
+tmp22b="$(mktemp)"
+lake env lean L22bAxioms.lean > "$tmp22b"
+python3 - "$tmp22b" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L22bAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L22b: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L22b: unexpected axiom report for {name}: {line}")
+print(f"OK: L22b, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp22b"
+if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L22b L22bAxioms.lean tools/l22b_gen.py; then
+  echo "FAIL: L22b uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 tools/l22b_gen.py --check
+echo "L22b check: OK"
+
+# ---- L22c block (appended): ZKNOX_ethdilithium accept path, part 3: the glue of dilithiumCore2DotPacked
+# (pc 3984 -> 2887) around the four kernel calls, writePhaseHint44 from the pinned runtime (wpRun), the join of the
+# L21c / L21d kernel interfaces, and verify4_accept_of_arith / ethVerify_correct_of_arith (ArithOK + PreSpecX).
+echo "== L22c: autoImplicit, build, axioms, sorry/native scan, generator"
+for f in L22c/*.lean L22cAxioms.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L22c
+tmp22c="$(mktemp)"
+lake env lean L22cAxioms.lean > "$tmp22c"
+python3 - "$tmp22c" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L22cAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L22c: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L22c: unexpected axiom report for {name}: {line}")
+print(f"OK: L22c, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp22c"
+if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L22c L22cAxioms.lean tools/l22c_gen.py tools/l22c_layout.py; then
+  echo "FAIL: L22c uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 tools/l22c_gen.py --check
+if [ "${L22C_LAYOUT:-0}" = "1" ]; then python3 tools/l22c_layout.py; fi
+echo "L22c check: OK"
+
+# ---- L22d block (appended): ZKNOX_ethdilithium arithmetic, part 1: L21d's ArithOK split per routine
+# (L22d/Split.lean: TabOK, FwOK, MvIvOK), the tables of _tablesDot (arith_tables) and the forward NTT
+# nttFwMontPackedDotTb equal to the lane split of Noble's NTT(f mod q) (arith_fwd); kernel-checked abstract runs
+# of the pieces (L22d/Chk.lean), generated data checked against L21d's pieces and the Solidity _TW_DOT.
+echo "== L22d: autoImplicit, build, axioms, sorry/native scan, generator"
+for f in L22d/*.lean L22dAxioms.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L22d
+tmp22d="$(mktemp)"
+lake env lean L22dAxioms.lean > "$tmp22d"
+python3 - "$tmp22d" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L22dAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L22d: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L22d: unexpected axiom report for {name}: {line}")
+for need in ("L22d.arith_tables", "L22d.arith_fwd", "L22d.arithOK_of_split", "L22d.arithOK_of_mvIv"):
+    if need not in expected:
+        raise SystemExit(f"L22d: {need} is not gated")
+print(f"OK: L22d, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp22d"
+if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L22d L22dAxioms.lean tools/l22d_gen.py tools/l22d_lean.py tools/l22d_abs.py; then
+  echo "FAIL: L22d uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 tools/l22d_gen.py --check
+echo "L22d check: OK"
+
+# ---- L22e block (appended): ZKNOX_ethdilithium arithmetic, part 2: _matvecRowDotMem (AccRM -> AccM, L19f's
+# RowSpec) and nttInvPhaseTailTb + inverse (PhaseLane of transformN true v / 256), MvIvOK, and L21d's ArithOK
+# from the two remaining per-routine obligations (TabR -> TabM, SplitR -> SplitM).
+echo "== L22e: autoImplicit, build, axioms, sorry/native scan, generators"
+for f in L22e/*.lean L22eAxioms.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L22e
+tmp22e="$(mktemp)"
+lake env lean L22eAxioms.lean > "$tmp22e"
+python3 - "$tmp22e" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L22eAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L22e: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L22e: unexpected axiom report for {name}: {line}")
+print(f"OK: L22e, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp22e"
+if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L22e L22eAxioms.lean tools/l22e_*.py; then
+  echo "FAIL: L22e uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+for g in gen slots iter inv blk col; do python3 -I "tools/l22e_$g.py" --check; done
+echo "L22e check: OK"
+
+# ---- L22f block (appended): the legacy verifier ZKNOX_dilithium_sstore2 (ML-DSA-44, FIPS 204 with SHAKE, expanded
+# key stored with SSTORE2): pinned image (tests/legacy), JUMPDEST checks, reject paths of both verify entries (with
+# the ABI decoder of the context entry), FIPS 204 specification, deployment, setKey (Evm6), world forms, witnesses.
+echo "== L22f: autoImplicit, build, axioms, sorry/native scan, generator, pin and replay"
+for f in L22f/*.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L22f
+tmp22f="$(mktemp)"
+lake env lean L22fAxioms.lean > "$tmp22f"
+python3 - "$tmp22f" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L22fAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L22f: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L22f: unexpected axiom report for {name}: {line}")
+print(f"OK: L22f, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp22f"
+if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L22f L22fAxioms.lean tools/l22f_gen.py; then
+  echo "FAIL: L22f uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 tools/l22f_gen.py --check
+if [[ -n "${L6_SOLC:-}" && -n "${L22F_ROOT:-}" ]]; then
+  # L22f: ZKNOX_dilithium_sstore2 recompiled byte for byte from the pinned sources (tests/legacy); with pyrevm,
+  # pythonref and the KAT file of the main checkout, deployment, setKey, both verify entries, and the replay of the
+  # contract's answers against nist-lean's FIPS204.Verify (legreplay).
+  lake build legreplay
+  bash tools/l22f_pin.sh "$L22F_ROOT" "$L6_SOLC" "${L0_WIRE_PY:-python3}" \
+    ${L22F_PYTHONREF:+"$L22F_PYTHONREF" "${L22F_DEPS:-}" "${L22F_KAT:-}" "$PWD/.lake/build/bin/legreplay"}
+fi
+echo "L22f check: OK"
+
+# ---- L23a block (appended): the SHAKE helper actually deployed on the devnet with ZKNOX_dilithium65, f1600_65.hex
+# "V20" (tests/l23a/f1600_65_v20.hex, 17,286 bytes, keccak 0xae0a…ac11): L2..L2d's proof of the KS helper ported to
+# V20 (L23a/H: tools/l23a_gen.py generates the image and the pieces, tools/l23a_port.py copies the L2..L2d checks
+# with V20's places, tools/L23aGenFrames.lean the frame templates), L12g's HelperSpec170 for V20; the ML-DSA-65
+# verifier, its context entry and the wire front end with V20 (L23a/V: tools/l23a_vport.py); the deployment of
+# ZKNOX_dilithium65 with V20 (L23a/Dep: tools/l23a_dep.py, the L19c tools with V20); headlines in L23a/Final.lean.
+echo "== L23a: autoImplicit, generators, build, axioms, sorry/native scan"
+for f in $(find L23a -name '*.lean') L23aAxioms.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+python3 -I tools/l23a_gen.py --check
+python3 -I tools/l23a_port.py --check
+python3 -I tools/l23a_vport.py --check
+python3 -I tools/l23a_dep.py --check
+if [[ -n "${L23A_MAINWT:-}" && -n "${L23A_DEVNET:-}" ]]; then
+  # V20 = the output of the main checkout's pythonref/gen_f1600_65.py = the devnet's bin/f1600_65.hex, whose code
+  # hash the devnet's DeployMldsaMain.s.sol and ZKNOX_dilithium65.sol pin.
+  python3 tools/l23a_gen.py --artifacts "$L23A_MAINWT" "$L23A_DEVNET"
+fi
+lake build L23a.H.T.FrameDefs
+tmp23f="$(mktemp)"
+lake env lean tools/L23aGenFrames.lean > "$tmp23f"
+cmp "$tmp23f" L23a/H/T/Frames.lean || { echo "FAIL: L23a/H/T/Frames.lean differs from tools/L23aGenFrames.lean"; exit 1; }
+rm -f "$tmp23f"
+lake build L23a
+tmp23a="$(mktemp)"
+lake env lean L23aAxioms.lean > "$tmp23a"
+python3 - "$tmp23a" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L23aAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L23a: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L23a: unexpected axiom report for {name}: {line}")
+print(f"OK: L23a, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp23a"
+if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L23a L23aAxioms.lean tools/l23a_gen.py tools/l23a_port.py tools/l23a_vport.py tools/l23a_dep.py tools/L23aGenFrames.lean; then
+  echo "FAIL: L23a uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+echo "L23a check: OK"
+# ---- L23b block (appended): the bytecode deployed on HegotaDevnet (a5d1ca3). DFQ65G3 created with a tag after its
+# init code (CtorT, Deploy), DELEGATECALL (Evm7, World7) and the EIP-1167 proxy (Proxy), the headline
+# dfq65g3_proxy_correct(_ctx) with its closed witness (Wit), no DELEGATECALL in DFQ65G3 (NoDel), metadata
+# independence of the generic ML-DSA-65 verifier and of the wire front end (Meta, Meta65, MetaWire) with the
+# devnet runtimes pinned in tests/l23b (tools/l23b_gen.py).
+echo "== L23b: autoImplicit, build, axioms, sorry/native scan, generators"
+for f in L23b/*.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L23b
+tmp23b="$(mktemp)"
+lake env lean L23bAxioms.lean > "$tmp23b"
+python3 - "$tmp23b" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L23bAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L23b: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L23b: unexpected axiom report for {name}: {line}")
+print(f"OK: L23b, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp23b"
+if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L23b L23bAxioms.lean tools/l23b_gen.py tools/l23b_ctor.py; then
+  echo "FAIL: L23b uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 tools/l23b_ctor.py --check
+python3 tools/l23b_gen.py --check
+echo "L23b check: OK"
+
+# ---- L23c block (appended): ZKNOX_ethdilithium, L22a's `HintRun` (`_parseHintCalldata44`, pc 4425 -> 3500) from the
+# bytecode: `L23c.hintRun : HintRun E` for every frame (row helper 0x58c3 with its slow loop, count / padding / order
+# tests against L5e's HintAcc44, hence Noble's/FIPS 204 hintsNoble .l44 via L5e.hints44_noble), preDecode_of_zrun.
+echo "== L23c: autoImplicit, build, axioms, sorry/native scan, generator"
+for f in L23c/*.lean L23cAxioms.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L23c
+tmp23c="$(mktemp)"
+lake env lean L23cAxioms.lean > "$tmp23c"
+python3 - "$tmp23c" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L23cAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L23c: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L23c: unexpected axiom report for {name}: {line}")
+print(f"OK: L23c, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp23c"
+if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L23c L23cAxioms.lean tools/l23c_gen.py; then
+  echo "FAIL: L23c uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+python3 tools/l23c_gen.py --check
+echo "L23c check: OK"
+
+# ---- L23d block (appended): ZKNOX_ethdilithium `_unpackZRotCalldata` (L22a's ZRun) from the bytecode (symbolic
+# bit cells for the calldata windows, the MULMOD rotations and the lazy lanes), L21d's ArithOK (L22d + L22e,
+# TW = twDot), the key pointer words (Core2Lo, KeyContig), and the composition `ethVerify_correct_of_hint` /
+# `ethVerify_world_of_hint` with L22a's HintRun as the one remaining hypothesis.
+echo "== L23d: autoImplicit, build, axioms, sorry/native scan, generator"
+for f in L23d/*.lean L23dAxioms.lean; do
+  grep -q '^set_option autoImplicit false' "$f" || { echo "FAIL: $f lacks set_option autoImplicit false"; exit 1; }
+done
+lake build L23d
+tmp23d="$(mktemp)"
+lake env lean L23dAxioms.lean > "$tmp23d"
+python3 - "$tmp23d" <<'PY'
+import re
+import sys
+from pathlib import Path
+results = []
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.startswith(" ") and results:
+        results[-1] += " " + line.strip()
+    else:
+        results.append(line)
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L23dAxioms.lean").read_text(), re.M)
+if not expected or len(results) != len(expected):
+    raise SystemExit("L23d: missing axiom reports")
+for name, line in zip(expected, results, strict=True):
+    if line == f"'{name}' does not depend on any axioms":
+        continue
+    m = re.fullmatch(r"'(.+)' depends on axioms: \[(.*)\]", line)
+    if not m or m[1] != name or set(m[2].split(", ")) - allowed:
+        raise SystemExit(f"L23d: unexpected axiom report for {name}: {line}")
+print(f"OK: L23d, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp23d"
+if grep -rnE '\bsorry\b|\badmit\b|^\s*axiom |native_decide|bv_decide|BVDecide|ofReduceBool|_native' L23d L23dAxioms.lean tools/l23d_gen.py; then
+  echo "FAIL: L23d uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+PYTHONDONTWRITEBYTECODE=1 python3 tools/l23d_gen.py --check
+echo "L23d check: OK"
+
+# ---- L23e block (appended): ZKNOX_ethdilithium closed (L23d final theorems with L23c.hintRun).
+echo "== L23e: build, axioms, sorry/native scan"
+grep -q '^set_option autoImplicit false' L23e/Close.lean || { echo "FAIL: L23e/Close.lean lacks autoImplicit false"; exit 1; }
+lake build L23e
+tmp23e="$(mktemp)"
+lake env lean L23eAxioms.lean > "$tmp23e"
+python3 - "$tmp23e" <<'PY'
+import re, sys
+from pathlib import Path
+out = Path(sys.argv[1]).read_text()
+ok = {"propext", "Classical.choice", "Quot.sound"}
+expected = re.findall(r"^#print axioms (\S+)", Path("L23eAxioms.lean").read_text(), re.M)
+results = re.findall(r"'(\S+)' depends on axioms: \[([^\]]*)\]", out)
+if len(results) != len(expected):
+    raise SystemExit("L23e: missing axiom reports")
+for name, axs in results:
+    if not {a.strip() for a in axs.split(",") if a.strip()} <= ok:
+        raise SystemExit(f"L23e: unexpected axiom report for {name}: {axs}")
+print(f"OK: L23e, the axiom dependencies of {len(results)} theorems.")
+PY
+rm -f "$tmp23e"
+if grep -rnE '\bsorry\b|\badmit\b|^axiom |native_decide|bv_decide' L23e L23eAxioms.lean; then
+  echo "FAIL: L23e uses sorry/admit/axiom/native_decide/bv_decide"; exit 1
+fi
+echo "L23e check: OK"
 
 # ---- X4, W4 blocks (appended): the four-way Keccak helpers of test/ and the wire front end that calls them,
 # ZKNOX_mldsa_wire4x, from their bytecode to FIPS 204 (ML-DSA-44, 65 and 87).

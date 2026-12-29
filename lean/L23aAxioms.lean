@@ -1,0 +1,123 @@
+/- SPDX-License-Identifier: MIT -/
+-- The theorems of L23a (the SHAKE helper V20 deployed on the devnet with ZKNOX_dilithium65: its proof from its bytes
+-- (L23a/H), the ML-DSA-65 verifier, context entry and wire front end with V20 (L23a/V), the deployment of
+-- ZKNOX_dilithium65 with V20 (L23a/Dep), headlines (L23a/Final) and witnesses). Each must depend on propext,
+-- Classical.choice, Quot.sound at most.
+import L23a.Final
+import L23a.Witness
+import L23a.Dep.W65
+import L23a.V.L20c.Witness
+
+set_option autoImplicit false
+
+#print axioms MLDSA.KS.Helper.V.helper_raw
+#print axioms MLDSA.KS.Helper.V.helper_short
+#print axioms MLDSA.KS.Helper.V.shortCheck_all
+#print axioms MLDSA.KS.Helper.V.helper_long
+#print axioms MLDSA.KS.Helper.V.helper_shake_all
+#print axioms MLDSA.KS.Helper.V.imgV20_length
+#print axioms MLDSA.KS.Helper.V.helperByte_lt
+#print axioms MLDSA.KS.Helper.V.imgV20_getD
+#print axioms MLDSA.KS.Helper.V.walk_mono
+#print axioms MLDSA.KS.Helper.V.reaches_walk
+#print axioms MLDSA.KS.Helper.V.sJds_lt
+#print axioms MLDSA.KS.Helper.V.sJds_isJD
+#print axioms MLDSA.KS.Helper.V.rawJds_sub
+#print axioms MLDSA.KS.Helper.V.hcode_of_runsC
+#print axioms MLDSA.KS.Helper.V.hcodeRaw_of
+#print axioms MLDSA.KS.Helper.V.helperSpec170_v20
+#print axioms MLDSA.KS.Helper.V.helperV20_spec
+#print axioms MLDSA.KS.Helper.V.helperCallV20_world
+#print axioms MLDSA.KS.Helper.V.helperV20_world
+#print axioms L23a.wV20_code
+#print axioms L23a.helperCallV20_nonvacuous
+#print axioms L23a.helperV20Spec_nonvacuous
+#print axioms L23a.helperSpec_v20
+#print axioms L23a.verifierCallV65_v20
+#print axioms L23a.verifierCallV65_v20_closed
+#print axioms L23a.verifierCtx65_v20
+#print axioms L23a.verifierCtx65_v20_closed
+#print axioms L23a.wire_frontend65_v20_explicit_closed
+#print axioms L23a.verifierCallV65_v20_deployed
+#print axioms L23a.L12jV.chalStage65_proved
+#print axioms L23a.L12jV.verifierCallV65
+#print axioms L23a.L12jV.wire_frontend65_nist
+#print axioms L23a.L12jV.wire_frontend65_sound
+#print axioms L23a.L12jV.verifierCallV65_closed
+#print axioms L23a.L20cV.ctxAccept65
+#print axioms L23a.L20cV.verifierCtx65
+#print axioms L23a.L20cV.verifierCtx65_closed
+#print axioms L23a.L20cV.ctxAccept65_closedS
+#print axioms L23a.L20cV.verifierCtx65_fips
+#print axioms L23a.L20cV.verifierModel65S_inhabited
+#print axioms L23a.L19aV.wire_frontend65_nistD_V
+#print axioms L23a.L19aV.wire_frontend65_nistP_V
+#print axioms L23a.L19aV.wire_frontend65_soundD_V
+#print axioms L23a.L19aV.wire_frontend65_mode1_V
+#print axioms L23a.L19aV.wire_frontend65_mode1_sound_V
+#print axioms L23a.L21eV.hperm_of_frontHelper
+#print axioms L23a.L21eV.hperm_of_world
+#print axioms L23a.L21eV.frontHelper_nonvacuous
+#print axioms L23a.L21eV.hperm_nonvacuous
+#print axioms L23a.L21eV.wire_frontend65_nistD_W
+#print axioms L23a.L21eV.wire_frontend65_nistP_W
+#print axioms L23a.L21eV.wire_frontend65_soundD_W
+#print axioms L23a.L21eV.wire_frontend65_mode1_W
+#print axioms L23a.L21eV.wire_frontend65_mode1_sound_W
+#print axioms L23a.L21eV.wire_frontend65_explicit_closed
+#print axioms L23a.L21eV.wire_frontend65_nistP_closed
+#print axioms L23a.L21eV.wire_frontend65_mode1_closed
+#print axioms L23a.L21eV.wire_frontend65_nistD_closed
+#print axioms L23a.L21eV.wire_frontend65_soundD_closed
+#print axioms L23a.L21eV.wire_frontend65_mode1_sound_closed
+#print axioms L23a.L21eV.wire_frontend65_explicitP_closed
+#print axioms L23a.L21eV.wire_frontend65_partial_closed
+#print axioms L23a.L21eV.wire_frontend65_derived_closed
+#print axioms L23a.L21eV.wire_frontend65_mode1E_closed
+#print axioms L23a.L21eV.wire_frontend65_mode1D_closed
+#print axioms L23a.L21eV.wire_frontend65_partial_sound_closed
+#print axioms L23a.L21eV.wire_frontend65_mode1D_sound_closed
+#print axioms L23a.L21eV.wire_frontend65_rejects_closed
+#print axioms L23a.L21eV.helper_kept65
+#print axioms L23a.L21eV.wire_frontend65_nistP_deployed
+#print axioms L23a.L21eV.wire_frontend65_soundD_deployed
+#print axioms L23a.L21eV.wire_frontend65_mode1_deployed
+#print axioms L23a.L21eV.wire_frontend65_mode1_sound_deployed
+#print axioms L23a.L21eV.wire_frontend65_deployed_closed
+#print axioms L23a.Dep.V65.run_all
+#print axioms L23a.Dep.V65.genOK
+#print axioms L23a.Dep.V65.rt_chain
+#print axioms L23a.Dep.V65.rt_starts
+#print axioms L23a.Dep.V65.imm142
+#print axioms L23a.Dep.V65.imm867
+#print axioms L23a.Dep.V65.imm900
+#print axioms L23a.Dep.V65.imm2301
+#print axioms L23a.Dep.V65.imm2345
+#print axioms L23a.Dep.V65.imm2469
+#print axioms L23a.Dep.V65.kt_ok
+#print axioms L23a.Dep.V65.imgV20_ne
+#print axioms L23a.Dep.V65.free_off
+#print axioms L23a.Dep.V65.img_byte
+#print axioms L23a.Dep.V65.scan_eq
+#print axioms L23a.Dep.V65.fwd_all
+#print axioms L23a.Dep.V65.fwd_code
+#print axioms L23a.Dep.V65.mat_all
+#print axioms L23a.Dep.V65.verifierModel65_of_deploy
+#print axioms L23a.Dep.V65.verifierCallV65_deployed
+#print axioms L23a.Dep.V65.verifierCallV65_deployed_frame
+#print axioms L23a.Dep.V65.verifierModel65_of_deploys
+#print axioms L23a.Dep.V65.kecW_lt
+#print axioms L23a.Dep.V65.XW_kec
+#print axioms L23a.Dep.V65.XW_new
+#print axioms L23a.Dep.V65.kecW_len
+#print axioms L23a.Dep.V65.kec_W
+#print axioms L23a.Dep.V65.new_mx
+#print axioms L23a.Dep.V65.new_fw
+#print axioms L23a.Dep.V65.new_init
+#print axioms L23a.Dep.V65.kfresh_W
+#print axioms L23a.Dep.V65.code_w0W
+#print axioms L23a.Dep.V65.deployed_W
+#print axioms L23a.Dep.V65.hyps65_nonvacuous
+#print axioms L23a.Dep.V65.verifierModel65_deployed_nonvacuous
+#print axioms L23a.Dep.V65.segs_sub
+#print axioms L23a.Dep.V65.init_jd

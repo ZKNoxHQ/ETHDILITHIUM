@@ -194,6 +194,8 @@ For a key-specific layout the result reads: called on a key registered from the 
 | `ZKNOX_dilithium`, `ZKNOX_dilithium65`, `ZKNOX_dilithium87` | 44, 65, 87 | Osaka | constructor, both `verify` entries, for expanded keys whose fields are below 2^23 | [L19c](lean/L19c), [L17e](lean/L17e), [L12j](lean/L12j), [L17g](lean/L17g), [L21b](lean/L21b), [L20c](lean/L20c), [L20e](lean/L20e) |
 | `ZKNOX_mldsa_wire`, all transports: key sent in full (`t23b0`), `t10b…`, matrix blocks derived on chain | 44, 65, 87 | Osaka | `verify` together with the generic verifier and the SHAKE helper it calls, `setKey`, `expandKey` | [L21e](lean/L21e), [L19a](lean/L19a), [L17e](lean/L17e), [L12j](lean/L12j), [L17g](lean/L17g), [L6d](lean/L6d), [L6f](lean/L6f) |
 | `ZKNOX_mldsa_wire4x` and its 4-way Keccak helpers | 44, 65, 87 | Osaka, Bogota | `verify` together with the generic verifier and the helpers it calls, for every valid transport, and `expandKey`; the two helpers from call to return | [W4](lean/W4), [X4](lean/X4) |
+| HegotaDevnet deployment of DFQ65G3 | 65 | Bogota | both `verify` entries called through its EIP-1167 proxy, contract created from the tagged init code | [L23b](lean/L23b) |
+| `ZKNOX_ethdilithium` (Keccak generator in place of SHAKE) | 44 | Osaka | constructor, `setKey`, `verify(bytes,bytes,bytes,bytes)` | [L23e](lean/L23e), [L20f](lean/L20f), [L19f](lean/L19f) |
 
 The two `verify` entries are `verify(bytes,bytes32,bytes)` and `verify(bytes,bytes,bytes,bytes)`, the second one with a context. The two wire front ends only have the first one.
 
@@ -205,20 +207,20 @@ The two `verify` entries are `verify(bytes,bytes32,bytes)` and `verify(bytes,byt
 | Hinted layouts (DFQ44X2H and the five others) | The constructor, the registration of the key and the `verify` entry with a context. |
 | `ZKNOX_mldsa_wire` | Its own constructor. The theorems assume that the installed front end holds the addresses of the three verifiers and of their helpers. |
 | `ZKNOX_mldsa_wire4x` | Its own constructor, and the revert on a wire key that the format does not allow. |
-| `ZKNOX_ethdilithium` | No theorem says yet that it accepts the right signatures. Proved so far: its specification (FIPS 204 with a Keccak generator in place of SHAKE), the deployment, `setKey`, the rejection of wrong lengths and of contexts above 255 bytes, and the final hash ([L19f](lean/L19f), [L20f](lean/L20f), [L21c](lean/L21c), [L21d](lean/L21d)). |
-| `ZKNOX_dilithium_sstore2` | Nothing. |
+| `ZKNOX_ethdilithium` | The `verify(bytes,bytes32,bytes)` entry: only the rejection of wrong lengths is proved. |
+| `ZKNOX_dilithium_sstore2` | No theorem says that it accepts the right signatures. Proved: the deployment, `setKey` and the rejection of wrong lengths ([L22f](lean/L22f)). |
 
 ### What the theorems assume
 
-- **Deployment.** The contract was created from the proved init code and its code has not changed. The generic verifiers must be deployed with the helper `f1600_170.hex`, and the two kernels they create must land on unused addresses. For the two wire front ends and the hinted layouts the installed code is assumed.
-- **Key.** The registered key is the expansion of `pk`. Lean does not check the transaction that registers it.
-- **SHAKE helper.** The X2 constructors accept several builds of the helper. The proof covers one, `f1600_65.hex`. The generic verifiers are proved with `f1600_170.hex`, and `ZKNOX_mldsa_wire4x` with that helper and either of the two 4-way helpers, or none.
+- **Deployment.** The contract was created from the proved init code and its code has not changed. The generic verifiers must be deployed with the helper `f1600_170.hex` (for ML-DSA-65, also `test/f1600_65.hex`), and the two kernels they create must land on unused addresses. For the two wire front ends and the hinted layouts the installed code is assumed.
+- **Key.** The registered key is the expansion of `pk`. Lean does not check the transaction that registers it. For the proxy of HegotaDevnet, the proxy code and its storage are assumed too.
+- **SHAKE helper.** The X2 constructors accept several builds of the helper. The proof covers one, `bench/key-specific/fast/f1600_65.hex`. The generic verifiers are proved with `f1600_170.hex`. `ZKNOX_dilithium65`, and the wire front end in front of it, are also proved with `test/f1600_65.hex`, the helper deployed on HegotaDevnet ([L23a](lean/L23a)). `ZKNOX_mldsa_wire4x` is proved with `f1600_170.hex` and either of the two 4-way helpers, or none.
 - **EVM.** The model of the EVM is written for this project. Gas is not modelled: a call that runs out of gas is outside the theorems. KECCAK256 is an abstract function. The wire front ends answer with a hash of the expanded key, so for a wire key that was not produced from `pk` by the reference encoder, acceptance implies the FIPS 204 verdict unless KECCAK256 has a collision on that key.
 - **Rejected signatures.** The challenge sampler of the contracts has no bound. If SHAKE never supplied enough draws, the contract would run out of gas instead of returning the failure word. It never accepts in that case, and every valid signature terminates.
 
 ### Checking
 
-`lean/l0_check.sh` builds the project and checks that the listed theorems depend only on the three standard axioms of Lean (`propext`, `Classical.choice`, `Quot.sound`) and that the sources contain no `sorry`. The last full run, on 2026-12-28, covered 18,412 theorems. It predates the proofs of the hinted layouts, whose own step of the script passes with 1,620 more theorems. A build from scratch takes several hours on 4 cores and 16 GB. Without its optional inputs the script skips the comparisons with the Solidity sources and the tests in revm: its header lists them.
+`lean/l0_check.sh` builds the project and checks that the listed theorems depend only on the three standard axioms of Lean (`propext`, `Classical.choice`, `Quot.sound`) and that the sources contain no `sorry`. The last full run, on 2026-12-29, covered 21,018 theorems. A build from scratch takes several hours on 4 cores and 16 GB. Without its optional inputs the script skips the comparisons with the Solidity sources and the tests in revm: its header lists them.
 
 The proofs do not replace an audit. [lean/STATUS.md](lean/STATUS.md) gives every theorem name and hypothesis, and [lean/VACUOUS.md](lean/VACUOUS.md) lists the early statements that must not be used.
 
