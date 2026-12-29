@@ -7,7 +7,7 @@ Six key-specific verifiers that read 600 more bytes behind the signature and has
 | Osaka | `DFQ44X2H` | `DFQ65X2H` | `DFQ87X2H` | 24,576 bytes |
 | Bogota profile (EIP-7954, EIP-8024) | `DFS44G3H` | `DFQ65G3H` | `DFQ87G3H` | 65,536 bytes |
 
-The result of `verify` is the one of FIPS 204 on `pk, message, signature, context`. The hint is not part of the signature and adds no assumption: the contract recomputes all of it. There is no Lean proof of these six runtimes and no audit. The proofs of [lean](../../lean) are about the layouts they come from.
+The result of `verify` is the one of FIPS 204 on `pk, message, signature, context`. The hint is not part of the signature and adds no assumption: the contract recomputes all of it. This is [proved in Lean](../../../lean/STATUS.md) on the bytecode of the six runtimes and of their helpers, for `verify(bytes,bytes32,bytes)`: the contract accepts if and only if FIPS 204 accepts the signature and the 600 bytes are its hint. The entry with a context, the constructors and the gas are not proved, and there is no audit.
 
 ## Gas
 

@@ -541,3 +541,35 @@ pieces from `tools/l20e_gen.py`, class `PB P`); both decode clones (P = 258 and 
   not decode (soundness takes the decoding as a hypothesis, as for `ZKNOX_mldsa_wire`); gas and the 1024-word stack limit.
 - Generators `tools/x4_gen.py`, `tools/x4w_gen.py`, `tools/x4w_ntt.py` (`--check`); gates `X4Axioms.lean` (185 theorems) and
   `W4Axioms.lean` (752 theorems); l0_check blocks "X4" and "W4".
+
+## H4: the preloaded-key verifiers with a hinted SHAKE256, ML-DSA-44, 65 and 87
+
+Contracts of `bench/key-specific/hinted`: DFQ44X2H, DFQ65X2H, DFQ87X2H (Osaka), DFS44G3H, DFQ65G3H, DFQ87G3H (Bogota), with their
+helpers helper65x, helper87x, helper65g, helper87g. The caller appends 600 bytes to the signature: three intermediate states of
+the last SHAKE256 of the verification.
+
+- **Final theorems (`H4/World{44X2,65X2,87X2,44G3,65G3,87G3}`).** `world_iff`: in a frame that holds the bytes of the runtime, on the
+  calldata of `verify(bytes,bytes32,bytes)`, **the call returns the success word ⇔ the signature has the right length,
+  `FIPS204.Verdict` accepts its first 2,420 / 3,309 / 4,627 bytes, and the last 600 bytes are the hint of that signature
+  (`HintFor`)**. `world_sound`: what the contract accepts, FIPS 204 accepts, whatever the 600 bytes are.
+- **Honest hint (`H4/Honest`, `honest_exists` in `H4/Z*`).** A signature that FIPS 204 accepts has a hint of 600 bytes, and only one.
+- **Intermediate states (`H4/HintStates`).** If each call of the four-way permutation maps a claimed state to the next claimed one,
+  all the claimed states are the ones of the sponge (`hintStates65`, `hintStates87`). The permutation is any function: nothing is
+  assumed on Keccak.
+- **Four-way permutation (`X4`).** The loop kernel (Osaka) and the EIP-8024 kernel (Bogota) apply Keccak-f[1600] to the four
+  interleaved states: `kernL{0,160}_run`, `kernR{0,160}_run`.
+- **Helpers (`H4/Run65x`, `Run87x`, `Run65g`, `Run87g`).** From the bytes of the four files `generated/helper*.hex`: the hinted
+  route answers the last block of SHAKE256 when the hint is right, and otherwise an answer that the contract refuses. The ordinary routes: `H4/Old65x`
+  (SHAKE256 and the permutation of helper65x) and `H4/Raw87x` (the permutation of helper87x).
+- **Runtimes (`H4/V*`, `H4/Sim*`).** A runtime with a hint is the proved runtime (L5j, L14c, L16, L18, MLDSA/KS) with its last hash
+  replaced and the rest moved. `H4/Sim` is a checker, proved sound in `H4/SimT`, of a lockstep execution of two codes; the files `H4/V*`
+  are the certificates, checked by the kernel. `H4/Self*G3`: the calls of a Bogota contract to itself.
+- **What `World*` assumes.** The frame holds the runtime with the values that the deployment writes; a STATICCALL to the helper, to
+  the contract or to the terminal kernel returns what their code returns; the key contracts answer as the compiled key. No field
+  states a property of SHAKE256 or of Keccak.
+- **Closed world (`H4/Wit*`).** `world_exists`: for every public key, message and signature these hypotheses hold together.
+  `accepts`: in that world, a signature that FIPS 204 accepts is accepted with some 600 bytes behind it.
+- **Remains:** the entry `verify(bytes,bytes,bytes,bytes)` with a context (transcripts of 128 bytes and more go through their own
+  sponge first); the constructors, and the registration of the key (the key contracts are those of the proved layouts); gas and the 1,024-word stack limit.
+- Generators `tools/x4_gen.py`, `tools/h4_gen.py`, `tools/h4_sim_gen.py` (`--check`); gate `H4Axioms.lean` (1,620 theorems);
+  l0_check block "H4".

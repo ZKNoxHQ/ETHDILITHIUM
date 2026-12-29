@@ -666,3 +666,10 @@ leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.l
 name = "W4"
 globs = ["W4.+"]
 leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# H4: the hinted key-specific verifiers DFQ44X2H, DFQ65X2H, DFQ87X2H, DFS44G3H, DFQ65G3H, DFQ87G3H and their
+# SHAKE256 helpers (bench/key-specific/hinted).
+[[lean_lib]]
+name = "H4"
+globs = ["H4.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}

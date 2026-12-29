@@ -188,6 +188,8 @@ For a key-specific layout the result reads: called on a key registered from the 
 | DFQ65G2, DFQ65G3 | 65 | Bogota | constructor, both `verify` entries, key contracts | [L3c](lean/L3c), [L15](lean/L15) |
 | DFQ87X2 | 87 | Osaka | constructor, both `verify` entries, key contracts | [L14c](lean/L14c), [L15](lean/L15) |
 | DFQ87G3 | 87 | Bogota | constructor, both `verify` entries, key contracts | [L18f](lean/L18f) |
+| [DFQ44X2H, DFQ65X2H, DFQ87X2H](bench/key-specific/hinted/README.md) | 44, 65, 87 | Osaka | `verify(bytes,bytes32,bytes)` with the hinted SHAKE256 helper it calls: accepts if and only if FIPS 204 accepts and the hint is the one of the signature | [H4](lean/H4), [X4](lean/X4) |
+| [DFS44G3H, DFQ65G3H, DFQ87G3H](bench/key-specific/hinted/README.md) | 44, 65, 87 | Bogota | the same | [H4](lean/H4), [X4](lean/X4) |
 | `ZKNOX_dilithium`, `ZKNOX_dilithium65`, `ZKNOX_dilithium87` | 44, 65, 87 | Osaka | `verify(bytes,bytes32,bytes)`, for expanded keys whose fields are below 2^23 | [L17e](lean/L17e), [L12j](lean/L12j), [L17g](lean/L17g) |
 | `ZKNOX_mldsa_wire`, key sent in full (`t23b0`) | 44, 65, 87 | Osaka | `verify` together with the generic verifier it calls, `setKey`, `expandKey` | [L17e](lean/L17e), [L12j](lean/L12j), [L17g](lean/L17g), [L6d](lean/L6d) |
 | `ZKNOX_mldsa_wire`, compact transports (`t10b…`, or matrix blocks derived on chain) | 44, 65, 87 | Osaka | `setKey` and `expandKey`; `verify` only under an assumption on the generic verifier (see below) | [L6d](lean/L6d), [L6f](lean/L6f) |
@@ -202,6 +204,7 @@ The two `verify` entries are `verify(bytes,bytes32,bytes)` and `verify(bytes,byt
 | DFQ87G2 | Constructor, key contracts and tail proved. The host is missing. |
 | DFQ44G2, DFQ44G3 | Key contracts and terminal arithmetic only. |
 | DFX, X, G and the tail row layouts | No proof of a whole contract. |
+| Hinted layouts (DFQ44X2H and the five others) | The constructor and the `verify` entry with a context. |
 | Generic verifiers | The constructors and the `verify` entry with a context. |
 | Compact wire transports | The assumption on the verifier in the `verify` theorems is stronger than what is proved of the generic contracts. The two proofs are not joined yet. |
 | `ZKNOX_mldsa_wire4x` | The constructor, and the revert on a wire key that the format does not allow. |
