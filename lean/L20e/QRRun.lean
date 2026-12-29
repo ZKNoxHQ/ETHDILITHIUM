@@ -1,0 +1,86 @@
+/- SPDX-License-Identifier: MIT
+   L17g (port of L12j and L17e): the whole refill routine `_refillBall` of the generic ML-DSA-87 verifier, from its entry (5742) to its
+   return (4673): KS `Host/RfRun.lean` `rf_run (Q := Q)` on the generic code (L17f's `ChalRefill87` follows in L17g/Chal). -/
+import L20e.QRDraw
+import L14c.Rf87
+
+set_option autoImplicit false
+set_option maxHeartbeats 400000
+
+namespace L20e.J
+open MLDSA MLDSA.KS MLDSA.KS.Evm MLDSA.KS.Evm2 MLDSA.KS.Evm3 MLDSA.KS.Evm4 MLDSA.KS.Q MLDSA.KS.Host L17b
+open MLDSA.KS.Dec (bt)
+open MLDSA.Ball (Packed insertE lane)
+
+open L17g.J (tRf0 tXor0 tXor32 tRf1 tRf2 tOuter tInRej tInAcc tInLast tInDone tInMore tSqN tSqZ tRevA0 tRevA1
+  tRevD0 tRevD1 tRevE0 tRevE1)
+
+section
+variable {E : Env3} {hp hh fw mx : Nat}
+
+/-- **The refill routine**, from its entry at 5742 to its return at 4673. `out` is the answer of the helper on
+    c~; when the sampler of the base model draws the challenge c from its candidates followed by m blocks of the
+    sponge of P on c~, the 256 lanes of the polynomial at (Q + 2048) hold c, coefficient k in lane k xor 3. -/
+theorem rf_run {Q : Nat} [hQ : L20e.QB Q] (C : VCode87 E hp hh fw mx) (P : (Nat → Nat) → Nat → Nat)
+    (hperm : ∀ S, (∀ i, S i < 2^64) → E.toEnv.call hp (encState S) = some (encState (P S)))
+    (hPl : ∀ S, (∀ i, S i < 2^64) → ∀ i, P S i < 2^64)
+    (cdz : ∀ i, E.cdsize ≤ i → E.toEnv.cd i = 0)
+    (R : List Nat) (M : Nat → Nat) (rds : Nat) (buf : List Nat)
+    (hM : Bz Q M) (hfp : wordAt M 64 = (Q + 11528)) (hlen : wordAt M Q = 64) (out : List Nat)
+    (hout : E.toEnv.call hp (readMem M (Q + 32) 64) = some out) (hol : out.length = 136)
+    (hob : ∀ v ∈ out, v < 256) (m : Nat) (c : Nat → Nat)
+    (hc : sampleNoble .l87 (Rec.sgnOf out) (out.drop 8 ++ blocks P m (absorb P (readMem M (Q + 32) 64))) = some c) :
+    ∃ M' rds' buf', Run E ⟨5742, Q :: hp :: (Q + 2016) :: 4673 :: R, M, rds⟩ buf ⟨4673, R, M', rds'⟩ buf' ∧
+      Bz Q M' ∧ PolyAt M' (Q + 2048) (fun k => c (lane k)) ∧ (∀ x, 96 ≤ x → x < Q → M' x = M x) := by
+  obtain ⟨M1, r1, hSt, hSl, hb1, hrate, hzero, hfr1⟩ :=
+    rf_absorb (Q := Q) C P hperm hPl cdz R M rds buf hM hfp hlen out hout hol hob
+  generalize hS : absorb P (readMem M (Q + 32) 64) = S at hSt hSl hc
+  -- the sign register
+  have r2 := rev_d C (wordAt M1 (Q + 1824)) (0x7fffffffffffffff8 :: 196 :: 4673 :: hp :: (Q + 1856) :: (Q + 2016) :: (Q + 1848) ::
+    (Q + 11528) :: R) M1 136 out
+  have r3 := tRf2 E hp hh fw mx C (swar (wordAt M1 (Q + 1824))) 196 4673 hp (Q + 1856) (Q + 2016) (Q + 1848) (Q + 11528) R M1 136 out
+  have esr : wand (wshl 3 (swar (wordAt M1 (Q + 1824)))) 0x7fffffffffffffff8 = 8 * Rec.sgnOf out := by
+    rw [sr_val, ← Nat.and_two_pow_sub_one_eq_mod]
+    have := (swar_lanesZ (Q := Q) hb1 (show Q ≤ (Q + 1824) by qo)).2.2.2
+    rw [show (2^64 - 1 : Nat) = 0xffffffffffffffff from rfl]
+    rw [← wand]
+    rw [this]
+    show 8 * le64 M1 ((Q + 1824) + 24) = 8 * Rec.sgn8 (fun a => out.getD a 0)
+    rw [← le64_sgn, le64_congr M1 (fun a => out.getD a 0) ((Q + 1824) + 24) 0 (fun t ht => by
+      rw [show (Q + 1824) + 24 + t = (Q + 1848) + t by qo, hrate t (by qo), Nat.zero_add])]
+  rw [esr] at r3
+  have r4 := tOuter E hp hh fw mx C (Q + 1856) 196 4673 hp (8 * Rec.sgnOf out) (Q + 2016) (Q + 1848) (Q + 11528) R M1 136 out
+  rw [show wadd (Q + 2016) 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0 = (Q + 1984) by wq] at r4
+  generalize hM2 : mstore M1 0 0x100000000007fe00000000000000000000000000000000000 = M2 at r4
+  have f2 : ∀ x, 32 ≤ x → M2 x = M1 x := fun x hx => by rw [← hM2]; exact Rec.mstore_out _ _ _ _ (Or.inr (by qo))
+  have b2 : Bz Q M2 := by rw [← hM2]; exact bz_mstore (Q := Q) hb1 _ _
+  have p2 : PolyAt M2 (Q + 2048) (fun _ => 0) := by
+    intro k hk
+    apply (Hint.wordN_zero_iff 8 _ _).mpr
+    intro t ht
+    rw [f2 _ (by qo), show (Q + 2048) + 8 * k + t = (Q + 2048) + (8 * k + t) by qo, hzero _ (by qo)]
+  have s2 : ScrAt M2 := by rw [← hM2]; exact scr_mstore M1
+  have t2 : StAt M2 (Q + 11528) S := stAt_frame M1 M2 (Q + 11528) S hSt (fun x a1 a2 => f2 x (by qo))
+  -- the fold over the tape
+  have hT : ∀ v ∈ out.drop 8 ++ blocks P m S, v < 256 := by
+    intro v hv
+    rcases List.mem_append.mp hv with h | h
+    · exact hob v (List.mem_of_mem_drop h)
+    · exact blocks_lt P m S v h
+  obtain ⟨s', hfold⟩ := MLDSA.KS.H87.sample_fy87 (Rec.sgnOf out) _ hT c hc
+  have erd : readMem M2 (Q + 1856) ((Q + 1984) - (Q + 1856)) = out.drop 8 := by
+    rw [show (Q + 1984) - (Q + 1856) = 128 by qo]
+    apply rm_of_getD _ _ _ _ (by rw [List.length_drop, hol])
+    intro t ht
+    rw [f2 _ (by qo), show (Q + 1856) + t = (Q + 1848) + (8 + t) by qo, hrate _ (by qo), getD_drop']
+  obtain ⟨M3, rds3, buf3, r5, u1, u2, u3⟩ := rf_blocks (Q := Q) C P hperm hPl R m (Q + 1856) 196 (8 * Rec.sgnOf out) (fun _ => 0)
+    S M2 136 out (by qo) (by qo) (by wq) b2 p2 s2 t2 hSl s' (fun k => c (lane k))
+    (by rw [erd, Nat.mul_div_cancel_left _ (by wq : 0 < 8)]; exact hfold)
+  refine ⟨M3, rds3, buf3, run_trans r1 (run_trans r2 (run_trans r3 (run_trans r4 r5))), u2, u1, ?_⟩
+  intro x a1 a2
+  rw [u3 x (by qo) (by qo) (by qo), f2 x (by qo)]
+  exact hfr1 x (Or.inr a1) (by qo) (by qo) (by qo)
+
+end
+
+end L20e.J

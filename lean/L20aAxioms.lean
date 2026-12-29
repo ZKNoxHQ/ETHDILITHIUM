@@ -1,0 +1,144 @@
+/- SPDX-License-Identifier: MIT
+   L20a: axiom gate (every public theorem of L20a depends at most on propext, Classical.choice, Quot.sound). -/
+import L20a.Calls2
+import L20a.Code
+import L20a.Code2
+import L20a.Data
+import L20a.Glue
+import L20a.Kernel
+import L20a.Tail
+import L20a.Witness
+import L20a.WitnessC2
+import L20a.X2At
+
+set_option autoImplicit false
+
+#print axioms L20a.fwd44g2_resp
+#print axioms L20a.fwd44g2_draw
+#print axioms L20a.fwd44g2_raw
+#print axioms L20a.fwd44g2_hints
+#print axioms L20a.fwd44g2_hints_noble
+#print axioms L20a.fwdSpec44G2
+#print axioms L20a.selfKC2
+#print axioms L20a.fwd_resp_env2
+#print axioms L20a.fwd_draw_env2
+#print axioms L20a.fwd_hint_env2
+#print axioms L20a.term_env2
+#print axioms L20a.shake_env2
+#print axioms L20a.helperCallM_env2
+#print axioms L20a.permEnv_env2
+#print axioms L20a.seg3_glue
+#print axioms L20a.seg3_inv
+#print axioms L20a.jd3_sub
+#print axioms L20a.seg2_glue
+#print axioms L20a.seg2_inv
+#print axioms L20a.jd2_sub
+#print axioms L20a.jd_of_sub
+#print axioms L20a.tailSpec44G3S_rt
+#print axioms L20a.tailSpec44G2S_rt
+#print axioms L20a.tailSpec44G3S_env
+#print axioms L20a.tailSpec44G2S_env
+#print axioms L20a.G2c.r_p1
+#print axioms L20a.G2c.r_disp
+#print axioms L20a.G2c.r_b39
+#print axioms L20a.G2c.r_b802
+#print axioms L20a.G2c.r_sel
+#print axioms L20a.G2c.r_b818
+#print axioms L20a.G2c.r_b37345
+#print axioms L20a.G2c.k_entry
+#print axioms L20a.G2c.k_entryJ
+#print axioms L20a.G2c.k_dec
+#print axioms L20a.G2c.k_push
+#print axioms L20a.G2c.k_pushJ
+#print axioms L20a.G2c.k_bodyJ
+#print axioms L20a.G2c.k_body
+#print axioms L20a.G2c.k_bodyR
+#print axioms L20a.G2c.k_rejJ
+#print axioms L20a.G2c.k_rej
+#print axioms L20a.G2c.k_rejR
+#print axioms L20a.G2c.k_otherJ
+#print axioms L20a.G2c.k_hint
+#print axioms L20a.G2c.k_hintJ
+#print axioms L20a.G2c.k_draw
+#print axioms L20a.G2c.k_drawJ
+#print axioms L20a.G2c.k_raw
+#print axioms L20a.G2c.k_rawJ
+#print axioms L20a.G2c.k_recJ
+#print axioms L20a.G2c.k_path
+#print axioms L20a.G2c.k_liftJ
+#print axioms L20a.G2c.k_lift
+#print axioms L20a.G2c.k_back
+#print axioms L20a.G2c.k_backJ
+#print axioms L20a.G2c.k_hcode
+#print axioms L20a.G2c.r_rA
+#print axioms L20a.G2c.r_b829
+#print axioms L20a.G2c.r_rB
+#print axioms L20a.G2c.r_b838
+#print axioms L20a.G2c.r_b844
+#print axioms L20a.G2c.r_rC
+#print axioms L20a.G2c.r_b855
+#print axioms L20a.G2c.r_b18307
+#print axioms L20a.G2c.r_b1129
+#print axioms L20a.G2c.r_rR
+#print axioms L20a.G2c.r_b864
+#print axioms L20a.G2c.r_term
+#print axioms L20a.G2c.r_helper
+#print axioms L20a.G2c.jd_more
+#print axioms L20a.G2c.jd_kern
+#print axioms L20a.G2c.push_bytes
+#print axioms L20a.G2c.push32_len
+#print axioms L20a.G2c.seg
+#print axioms L20a.G2c.byte
+#print axioms L20a.G2c.jdL
+#print axioms L20a.G2c.push0
+#print axioms L20a.G2c.disp_of_rt
+#print axioms L20a.G2c.kern_of_rt
+#print axioms L20a.G2c.termRoute_of_rt
+#print axioms L20a.G2c.shakeRoute_of_rt
+#print axioms L20a.G2c.rawRoute_of_rt
+#print axioms L20a.G2c.hcode_of_rt
+#print axioms L20a.glueOK44_parts
+#print axioms L20a.calls44
+#print axioms L20a.row0_44
+#print axioms L20a.row44
+#print axioms L20a.final44
+#print axioms L20a.rowsG44_ge
+#print axioms L20a.cdOfG44_word
+#print axioms L20a.cdOfG44_mask
+#print axioms L20a.inl_row44G
+#print axioms L20a.inl44G_plainB
+#print axioms L20a.inl44G_plain
+#print axioms L20a.inv_call44G
+#print axioms L20a.term_selN
+#print axioms L20a.row_kernel44
+#print axioms L20a.row_step44
+#print axioms L20a.jd44_mem
+#print axioms L20a.rm_rows192
+#print axioms L20a.glue44_run
+#print axioms L20a.slab_in44
+#print axioms L20a.tail44
+#print axioms L20a.tailAt44S
+#print axioms L20a.glueOK44_G3
+#print axioms L20a.glueOK44_G2
+#print axioms L20a.tailSpec44G3S_of
+#print axioms L20a.tailSpec44G2S_of
+#print axioms L20a.wordAt_zero44
+#print axioms L20a.rowInv44_nonvacuous
+#print axioms L20a.tailSpec44G3S_fires
+#print axioms L20a.tailSpec44G2S_fires
+#print axioms L20a.stash44_words
+#print axioms L20a.tail44_premises_nonvacuous
+#print axioms L20a.W.kc44g2_nonvacuous
+#print axioms L20a.W.kern44g2_nonvacuous
+#print axioms L20a.W.x2code44_nonvacuous
+#print axioms L20a.W.calls44g2_nonvacuous
+#print axioms L20a.entryX_plain
+#print axioms L20a.entryX_run
+#print axioms L20a.rawX_plain
+#print axioms L20a.rawX_run
+#print axioms L20a.liftX_ret
+#print axioms L20a.to_otherX
+#print axioms L20a.x2_response
+#print axioms L20a.x2_raw
+#print axioms L20a.x2_draw
+#print axioms L20a.to_hintsX
