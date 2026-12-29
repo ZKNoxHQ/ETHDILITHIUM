@@ -209,7 +209,6 @@ The two `verify` entries are `verify(bytes,bytes32,bytes)` and `verify(bytes,byt
 | Compact wire transports | The assumption on the verifier in the `verify` theorems is stronger than what is proved of the generic contracts. The two proofs are not joined yet. |
 | `ZKNOX_mldsa_wire4x` | The constructor, and the revert on a wire key that the format does not allow. |
 | `ZKNOX_ethdilithium`, `ZKNOX_dilithium_sstore2` | Nothing. |
-| `ZKNOX_mldsa_wire4x` and its 4-way Keccak-f[1600] helper | Nothing. Tested only (see above). |
 
 ### What the theorems assume
 
@@ -239,4 +238,12 @@ This repo provides an optimized version of DILITHIUM. Order of magnitudes were g
 ----
 
 _Acknowledgements._ Giacomo Pope for the [original](https://github.com/GiacomoPope/dilithium-py/) python implementation.
-On `perf/dot-kernels`, the Keccak-f[1600] / SHAKE256 helper comes from [pq-ratchets](https://github.com/MuncleUscles/pq-ratchets) (MIT): the stride-two core is by Thomas Marchand ([Th0rgal](https://github.com/Th0rgal), pq-ratchets #615 and #47 here), the SHAKE256 wrapper and the replay harness of `test/f1600_replay` are by Edgars Nemše ([MuncleUscles](https://github.com/MuncleUscles), #44 here), with the other pq-ratchets contributors named in `pythonref/gen_f1600_170.py`. The Solidity sponge glue of `src/ZKNOX_shake_fast.sol` comes from [fireblocks-labs/evm-ml-dsa-verifier](https://github.com/fireblocks-labs/evm-ml-dsa-verifier) (MIT).
+The one-way Keccak-f[1600] / SHAKE256 helpers are adapted from [pq-ratchets](https://github.com/MuncleUscles/pq-ratchets) (MIT):
+- `test/f1600_170.hex`: the stride-two core is by Thomas Marchand ([Th0rgal](https://github.com/Th0rgal), pq-ratchets #615 and #47 here), the SHAKE256 wrapper and the replay harness of `test/f1600_replay` are by Edgars Nemše ([MuncleUscles](https://github.com/MuncleUscles), #44 here);
+- `test/f1600_65.hex` and the key-specific verifiers: the packed core is by [evgk](https://github.com/evgk) (pq-ratchets #943), with thanks to banse for #652.
+
+The other pq-ratchets contributors are named in [`pythonref/gen_f1600_170.py`](pythonref/gen_f1600_170.py) and [`pythonref/gen_f1600_65.py`](pythonref/gen_f1600_65.py). The four-way Keccak kernels are not derived from this code, but the Osaka hinted helper of ML-DSA-44 and 65 embeds the packed one-way helper for its other hashes.
+
+The [hinted verifiers](bench/key-specific/hinted/README.md) recheck a sponge from its intermediate states. The closest precedent we know is the Keccak library of Cairo, [`cairo_keccak/keccak.cairo`](https://github.com/starkware-libs/cairo-lang/blob/082af75faa8e3a099bae8183e017398e211121f5/src/starkware/cairo/common/cairo_keccak/keccak.cairo#L334-L471) (StarkWare, 2022). The other references are in [Prior work](bench/key-specific/hinted/README.md#prior-work).
+
+The Solidity sponge glue of `src/ZKNOX_shake_fast.sol` comes from [fireblocks-labs/evm-ml-dsa-verifier](https://github.com/fireblocks-labs/evm-ml-dsa-verifier) (MIT).
