@@ -8,7 +8,7 @@
 
 **Gates.** Every theorem gated in `*Axioms.lean` uses at most `propext`, `Classical.choice` and `Quot.sound`. None uses sorry or native_decide, and MLDSAVerity uses no bv_decide. Statements that are vacuous are listed in `VACUOUS.md` and marked `@[deprecated]`; the unsatisfiability of each hypothesis set is proved in Lean (L9 for `deployed4` and `VerifierCall`, L13 for `code`, `code2`, `code3` and `deployed5`).
 
-## Current state (2026-12-28, lots up to L23e)
+## Current state (2026-12-29, lots up to L23e, X4, W4 and H4)
 
 Later lots close items that earlier sections list as open. This table is the current state; the sections below keep the detail lot by lot.
 
@@ -18,8 +18,10 @@ Later lots close items that earlier sections list as open. This table is the cur
 | DFS44G3, DFS44G3C | closed, both entries | L16l, L16m, L16n |
 | DFQ87G3, DFQ87G2 | closed, both entries | `L18f/Closed.lean`, `L19d/F/Closed.lean` |
 | DFQ44G3, DFQ44G2 | closed, both entries | `L21a/Closed3.lean`, `L21a/Closed2.lean` |
+| DFQ44X2H, DFQ65X2H, DFQ87X2H, DFS44G3H, DFQ65G3H, DFQ87G3H | `verify(bytes,bytes32,bytes)` closed; constructors, key registration and the context entry are open | H4 (`H4/World*`, `honest_exists`, `H4/Wit*`) |
 | Generic verifiers 44/65/87 | closed: constructor, both entries, under `KeyBound` | L19c (`verifierModel*_of_deploy`), L17e/L12j/L17g, `L21b.verifierCtx44`, `L20c.verifierCtx65`, `L20e.verifierCtx87` |
 | Wire front end | `verify`, `setKey`, `expandKey` for all transports; its constructor is open (`WireCode` is a hypothesis) | L21e, L19a, L6d, L6f |
+| `ZKNOX_mldsa_wire4x` and its two four-way helpers | `verify` and `expandKey` for all valid transports; its constructor is open (`W4Code` is a hypothesis) | X4, W4 (`W4/Final`, `Deploy`, `Closed`) |
 | `ZKNOX_ethdilithium` | closed for the context entry, constructor and `setKey`; the accept path of `verify(bytes,bytes32,bytes)` is open | `L23e.ethVerify_correct`, `L23e.ethVerify_world`, L20f, L19f |
 | HegotaDevnet bytecode | DFQ65G3 through its proxy, both entries; ZKNOX_dilithium65 and the wire front end with the helper V20 | `L23b.dfq65g3_proxy_correct(_ctx)`, `L23a/Final.lean` |
 | `ZKNOX_dilithium_sstore2` | deployment, `setKey` and rejects; accept path open | L22f |
@@ -749,3 +751,68 @@ for the reduced key expanded from pk, calldata below 2^30 bytes, Keccak budget `
 `EthMLDSA.Verify` (FIPS 204 at the Keccak-PRNG XOF, ctx ≤ 255) is returned as the ABI word of b; for ctx > 255 the call
 reverts and there is no verdict. They are L23d's theorems with L23c's `hintRun` for the last hypothesis. No closed
 joint witness yet (an accepting witness would need the verifier run in the kernel); each component has its own.
+
+## X4, W4: the wire front end with the four-way helper (`ZKNOX_mldsa_wire4x`), ML-DSA-44, 65 and 87
+
+- **Four-way helpers (`X4`).** `runs_osaka` / `runs_bogota` (`X4/Call`): a frame that runs the bytes of `test/f1600x4.hex`
+  (7,764 bytes, loop kernel) or of `test/f1600x4_8024.hex` (22,780 bytes, EIP-8024 kernel) on 25 words holding four
+  interleaved states returns the words after Keccak-f[1600] on each state, then the rate of each state in 64-bit
+  fields. `X4Perm E h` is the resulting specification of the calls of E to h (`x4Perm_osaka`, `x4Perm_bogota`).
+  The kernels alone: `kernL{0,160}_run`, `kernR{0,160}_run`.
+- **Bytecode of the front end (`W4/Image`, `W4/Base`).** Pinned runtime of `tests/wire4x` (22,042 bytes, solc 0.8.30, see
+  `tests/wire4x/SOURCE`; `tools/wire4x_pin.sh` compiles again and compares). `W4Code E K`: the frame runs it with the
+  immutables K (three verifiers, their Keccak helpers, the four-way helper).
+- **Model of the format (`W4/Model`).** `Wire4x.encode` / `decode` / `expand`: the format of `Wire` with the block counts
+  in front of the polynomials of A. `decode_encode`: every valid transport of a key decodes to that key.
+- **Stages.** Derivation of the polynomials by groups of at most four, with one squeeze of the four-way helper per block
+  or the Keccak helper for a single one (`Lanes`, `Collect`, `CollectRun`, `Group*`, `Entry`); the loop over A (`ALoop`);
+  t1 from 23-bit fields (`Entry.t0Loop`) or through the forward transform (`N/Ntt.nttLoop`); the whole `_expand`
+  (`Whole.wholeRun`), for a symbolic level, form of t1 and mask.
+- **Run (`W4/Verify`).** `runs4`: on every wire key that the model decodes to a key K of level p, `verify` hashes
+  `serialize K`, calls the verifier of level p with the canonical calldata of `verify(serialize K, digest, sig)` and ends as
+  `frontOut` says on its answer. `W4/ExpandKey.expandKey4`: `expandKey` returns the ABI encoding of the expanded key.
+- **Headlines (`W4/Final`), one pair per level L:** `wire4_L_nist`: for every valid transport of a public key,
+  **the call returns the magic value and the hash of the expanded key ⇔ `FIPS204.Verify` accepts**. `wire4_L_sound`: on
+  every wire key that the model decodes, an accepting run gives FIPS 204 accept or a keccak256 collision. The verifier
+  is the world model of the proved generic verifier, the Keccak helper the bytes of f1600_170.hex, the four-way helper
+  the bytes of one of the two hex files (`X4Helper`; also the front end built without four-way helper, immutable 0).
+- **Deployed forms (`W4/Deploy`):** `wire4_L_{nist,sound}_deployed`, on L19c's deployment of the generic verifier and its
+  helper, the four-way helper being the code of its account.
+- **Closed forms (`W4/Closed`):** on the ACVP keys, with each of the two four-way helpers and every transport whose derived
+  polynomials take one block: `wire4_L_closed`, `_sound_closed`, `_rejects` (the empty signature is not accepted).
+- **Remains:** the constructor of the front end (`W4Code` is a hypothesis); the revert on a wire key that the model does
+  not decode (soundness takes the decoding as a hypothesis, as for `ZKNOX_mldsa_wire`); gas and the 1024-word stack limit.
+- Generators `tools/x4_gen.py`, `tools/x4w_gen.py`, `tools/x4w_ntt.py` (`--check`); gates `X4Axioms.lean` (185 theorems) and
+  `W4Axioms.lean` (752 theorems); l0_check blocks "X4" and "W4".
+
+## H4: the preloaded-key verifiers with a hinted SHAKE256, ML-DSA-44, 65 and 87
+
+Contracts of `bench/key-specific/hinted`: DFQ44X2H, DFQ65X2H, DFQ87X2H (Osaka), DFS44G3H, DFQ65G3H, DFQ87G3H (Bogota), with their
+helpers helper65x, helper87x, helper65g, helper87g. The caller appends 600 bytes to the signature: three intermediate states of
+the last SHAKE256 of the verification.
+
+- **Final theorems (`H4/World{44X2,65X2,87X2,44G3,65G3,87G3}`).** `world_iff`: in a frame that holds the bytes of the runtime, on the
+  calldata of `verify(bytes,bytes32,bytes)`, **the call returns the success word ⇔ the signature has the right length,
+  `FIPS204.Verdict` accepts its first 2,420 / 3,309 / 4,627 bytes, and the last 600 bytes are the hint of that signature
+  (`HintFor`)**. `world_sound`: what the contract accepts, FIPS 204 accepts, whatever the 600 bytes are.
+- **Honest hint (`H4/Honest`, `honest_exists` in `H4/Z*`).** A signature that FIPS 204 accepts has a hint of 600 bytes, and only one.
+- **Intermediate states (`H4/HintStates`).** If each call of the four-way permutation maps a claimed state to the next claimed one,
+  all the claimed states are the ones of the sponge (`hintStates65`, `hintStates87`). The permutation is any function: nothing is
+  assumed on Keccak.
+- **Four-way permutation (`X4`).** The loop kernel (Osaka) and the EIP-8024 kernel (Bogota) apply Keccak-f[1600] to the four
+  interleaved states: `kernL{0,160}_run`, `kernR{0,160}_run`.
+- **Helpers (`H4/Run65x`, `Run87x`, `Run65g`, `Run87g`).** From the bytes of the four files `generated/helper*.hex`: the hinted
+  route answers the last block of SHAKE256 when the hint is right, and otherwise an answer that the contract refuses. The ordinary routes: `H4/Old65x`
+  (SHAKE256 and the permutation of helper65x) and `H4/Raw87x` (the permutation of helper87x).
+- **Runtimes (`H4/V*`, `H4/Sim*`).** A runtime with a hint is the proved runtime (L5j, L14c, L16, L18, MLDSA/KS) with its last hash
+  replaced and the rest moved. `H4/Sim` is a checker, proved sound in `H4/SimT`, of a lockstep execution of two codes; the files `H4/V*`
+  are the certificates, checked by the kernel. `H4/Self*G3`: the calls of a Bogota contract to itself.
+- **What `World*` assumes.** The frame holds the runtime with the values that the deployment writes; a STATICCALL to the helper, to
+  the contract or to the terminal kernel returns what their code returns; the key contracts answer as the compiled key. No field
+  states a property of SHAKE256 or of Keccak.
+- **Closed world (`H4/Wit*`).** `world_exists`: for every public key, message and signature these hypotheses hold together.
+  `accepts`: in that world, a signature that FIPS 204 accepts is accepted with some 600 bytes behind it.
+- **Remains:** the entry `verify(bytes,bytes,bytes,bytes)` with a context (transcripts of 128 bytes and more go through their own
+  sponge first); the constructors, and the registration of the key (the key contracts are those of the proved layouts); gas and the 1,024-word stack limit.
+- Generators `tools/x4_gen.py`, `tools/h4_gen.py`, `tools/h4_sim_gen.py` (`--check`); gate `H4Axioms.lean` (1,620 theorems);
+  l0_check block "H4".

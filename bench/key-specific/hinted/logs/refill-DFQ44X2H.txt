@@ -1,0 +1,25 @@
+stream none
+accepted     n=   8 mean 369286.88 min 337190 max 470402 receipt 442486.88
+other-ball   n=   8 mean 369287.88 min 337191 max 470403 receipt 442490.88
+wrong-hint   n=   8 mean 369287.88 min 337191 max 470403 receipt 442487.88
+wrong-z      n=   8 mean 369287.88 min 337191 max 470403 receipt 442490.88
+stream edge
+accepted     n=   8 mean 377998.88 min 345902 max 479114 receipt 451195.88
+other-ball   n=   8 mean 377999.88 min 345903 max 479115 receipt 451214.88
+wrong-hint   n=   8 mean 377999.88 min 345903 max 479115 receipt 451196.88
+wrong-z      n=   8 mean 377999.88 min 345903 max 479115 receipt 451181.88
+stream late
+accepted     n=   8 mean 402838.00 min 370431 max 504260 receipt 476033.50
+other-ball   n=   8 mean 402905.00 min 370498 max 504327 receipt 476105.00
+wrong-hint   n=   8 mean 402839.00 min 370432 max 504261 receipt 476034.50
+wrong-z      n=   8 mean 402839.00 min 370432 max 504261 receipt 476027.00
+stream second
+accepted     n=   8 mean 410907.00 min 378500 max 512329 receipt 484102.50
+other-ball   n=   8 mean 410974.00 min 378567 max 512396 receipt 484166.50
+wrong-hint   n=   8 mean 410908.00 min 378501 max 512330 receipt 484103.50
+wrong-z      n=   8 mean 410908.00 min 378501 max 512330 receipt 484103.50
+stream third
+accepted     n=   8 mean 429061.00 min 396654 max 530483 receipt 502243.00
+other-ball   n=   8 mean 429128.00 min 396721 max 530550 receipt 502313.00
+wrong-hint   n=   8 mean 429062.00 min 396655 max 530484 receipt 502244.00
+wrong-z      n=   8 mean 429062.00 min 396655 max 530484 receipt 502239.50

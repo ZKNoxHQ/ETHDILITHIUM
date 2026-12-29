@@ -1141,3 +1141,30 @@ Retirés depuis la première version de cet ADR (zip 1.0.0, jamais poussé) :
 - Les vérifieurs V23 ne changent pas : mêmes codehash, même ABI, même clé étendue. Le frontal pèse 14 834 octets.
 - Dans une transaction à frames d'EIP-8141, un vérifieur de contrat s'exécute en contexte pur : un seul contrat, aucun appel hors précompilés. Ni les vérifieurs V23 ni le frontal n'y tournent tels quels, et le mempool public n'admet que les vérifieurs du protocole.
 - Le frontal n'a pas de modèle Lean. Ses garanties sont différentielles : outillage JS, expanseur Python indépendant, flux SHAKE128 fabriqués, campagne de 61 mutations.
+
+## ADR-020 — Blocs SHAKE128 de la matrice dérivés par quatre (frontal `ZKNOX_mldsa_wire4x`)
+
+**Contexte**
+
+Sous les règles de Glamsterdam, le frontal `ZKNOX_mldsa_wire` (ADR-019) équilibre plancher et exécution : chaque bloc SHAKE128 dérivé en chaîne retire 161 octets de calldata (10 304 gas de plancher) et coûte une permutation Keccak-f[1600] du helper du vérifieur, environ 22 500 gas avec sa lecture. Les polynômes de la matrice sont indépendants : leurs SHAKE128 n'ont aucune dépendance entre eux.
+
+**Décision**
+
+- Une permutation Keccak-f[1600] à quatre voies, écrite pour ce dépôt dans `bench/key-specific/keccak4x/keccak4x.py` à partir de la disposition de `src/ZKNOX_shake4x.sol` (quatre états dans un mot de 256 bits). Disposition entrelacée : le bit z de l'état k est au bit 4z + k du mot, de sorte qu'une rotation de 64 bits des quatre voies est une rotation du mot entier de 4s bits, sans masque. Theta, pi et chi ne changent pas ; les constantes de tour sont étalées en quartets.
+- Un helper à part, sans état : calldata l'état de 800 octets, retour l'état permuté puis les 21 voies du débit en champs de 64 bits (1 472 octets), obtenues par six échanges delta par mot. Osaka : boucle de deux tours, 7 764 octets (`test/f1600x4.hex`), 49 627 gas par appel mesurés dans revm. Bogota : 24 tours déroulés, réécrits par `deep/resident.py` pour EIP-8024, 22 780 octets (`test/f1600x4_8024.hex`), 43 673 gas par appel.
+- Un nouveau frontal `ZKNOX_mldsa_wire4x`, à côté de `ZKNOX_mldsa_wire` qui ne change pas. Même rôle, même ABI, même haché de clé étendue. Le format de transport ne diffère que par la place des comptes de blocs : un octet par polynôme dérivé, en f croissant, entre t1 et A, au lieu d'un octet en tête de chaque polynôme. Le frontal connaît ainsi tous les polynômes à dériver avant d'en lire un. Une clé sans polynôme dérivé est la même dans les deux formats.
+- Les polynômes dérivés sont pris par groupes de quatre en f croissant ; un appel du helper par bloc fait avancer les quatre. Le groupe s'arrête dès qu'aucun polynôme ne prend de bloc de plus. Un dernier groupe d'un ou deux polynômes passe par le helper du vérifieur, bloc par bloc. Le constructeur prend l'adresse du helper à quatre voies en quatrième argument ; zéro fait tout passer par le helper du vérifieur.
+
+Écartés :
+- garder le format de `ZKNOX_mldsa_wire` : la place de chaque compte dépend de ce que les blocs du polynôme précédent remplissent, il faudrait dériver avant de savoir quoi dériver ;
+- la disposition en champs de 64 bits (état k aux bits 64k..64k+63) : 53 000 gas par permutation sur Osaka, 47 000 sur Bogota, contre 44 700 et 38 700 en entrelacé, que la conversion du débit (environ 4 500 gas) ne rattrape pas ;
+- la permutation déroulée sur Osaka : 52 500 gas pour 44 ko de code, au-delà de la limite de 24 576 octets ;
+- modifier `ZKNOX_mldsa_wire` : ses preuves Lean portent sur son bytecode actuel.
+
+**Conséquences**
+
+- Sur 100 clés par niveau, par un proxy ERC-1967, sous les règles de Glamsterdam : 979 866, 1 552 610 et 2 596 221 gas pour `t10x4b1e1`, `t10x7b3e3` et `t10x27b2e2`, contre 990 417, 1 627 032 et 2 761 624 pour le meilleur transport de `ZKNOX_mldsa_wire` : -1,1 %, -4,6 % et -6,0 %. En direct : 973 720, 1 541 919 et 2 580 602 contre 982 073, 1 617 237 et 2 751 384.
+- Sous les règles d'Osaka, aucun gain : le meilleur transport n'y dérive aucun bloc (`t23x0` au 65, `t10x0` au 87). Les écarts de 856 et 4 650 gas aux niveaux 44 et 87 viennent du code compilé du nouveau frontal, pas du helper.
+- Sur Bogota, un appel du helper à quatre voies fait avancer quatre polynômes d'un bloc chacun pour environ 49 000 gas, lecture des quatre blocs comprise, contre environ 4 × 22 500 par le helper du vérifieur. Le compte froid du helper (3 000 gas sous EIP-8038) est payé une fois par transaction.
+- Déploiement, une fois pour toutes les clés et les trois niveaux : helper 1 705 371 gas sur Osaka, 35 412 596 sur Bogota ; frontal 4 769 347 et 34 244 341.
+- Les deux helpers à quatre voies (`lean/X4`) et le nouveau frontal (`lean/W4`) sont prouvés en Lean à partir de leur bytecode : aux trois niveaux et pour tout transport valide, `verify` accepte si et seulement si ML-DSA.Verify accepte. Restent hors des preuves le constructeur du frontal, le revert sur une clé de transport mal formée et le gas. Autres contrôles : vecteurs Forge (`test/mldsa_wire4x.t.sol`), 1 200 clés de transport aléatoires sur les 300 clés du banc (`bench/mldsa/tx/fuzz_expand4x.py`), helper contre une Keccak-f Python sur des états aléatoires.

@@ -1,0 +1,3 @@
+deploy [92712072]
+random-flip  n= 960 mean 586351.02 min 240384 max 719817 receipt 680260.12
+random-valid n= 960 mean 673494.64 min 634800 max 719654 receipt 767402.78

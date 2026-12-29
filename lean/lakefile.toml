@@ -734,3 +734,24 @@ leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.l
 name = "L23e"
 globs = ["L23e.+"]
 leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# X4: the four-way Keccak-f[1600] kernels (loop and EIP-8024) of bench/key-specific/keccak4x and the helper
+# of ZKNOX_mldsa_wire4x.
+[[lean_lib]]
+name = "X4"
+globs = ["X4.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# W4: the wire front end with the four-way helper, ZKNOX_mldsa_wire4x (tests/wire4x), from its bytecode to FIPS 204
+# (ML-DSA-44, 65 and 87).
+[[lean_lib]]
+name = "W4"
+globs = ["W4.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}
+
+# H4: the hinted key-specific verifiers DFQ44X2H, DFQ65X2H, DFQ87X2H, DFS44G3H, DFQ65G3H, DFQ87G3H and their
+# SHAKE256 helpers (bench/key-specific/hinted).
+[[lean_lib]]
+name = "H4"
+globs = ["H4.+"]
+leanOptions = {maxRecDepth = 200000, maxHeartbeats = 2000000, backward.isDefEq.lazyWhnfCore = false, autoImplicit = false, relaxedAutoImplicit = false}

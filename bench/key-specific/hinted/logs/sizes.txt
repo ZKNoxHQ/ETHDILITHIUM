@@ -1,0 +1,10 @@
+helper65x runtime 24487 spare 89
+helper65g runtime 24667 spare 40869
+helper87x runtime 19445 spare 5131
+helper87g runtime 34477 spare 31059
+DFQ44X2H runtime 23964 spare 612
+DFQ65X2H runtime 24246 spare 330
+DFQ87X2H runtime 24365 spare 211
+DFS44G3H runtime 50949 spare 14587
+DFQ65G3H runtime 63981 spare 1555
+DFQ87G3H runtime 59801 spare 5735

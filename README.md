@@ -27,6 +27,11 @@ The repo contains a solidity verifier and a python signer.
     make test
     ```
      (or `make test_signer` or `make test_verifier`)
+* **Wire front end with the 4-way helper:**
+    ```bash
+    python3 bench/key-specific/keccak4x/build.py
+    forge test --match-path test/mldsa_wire4x.t.sol
+    ```
 
 ## BENCHMARKS
 
@@ -68,6 +73,34 @@ The figures come from the revm harness of the branch. The Bogota rows use the Am
 The key-specific comparison below takes the expanded key as its generic baseline. Against the wire key its saving per transaction is lower by 548,551, 1,050,624 and 1,892,352 gas on Bogota, and by 149,508 and 327,438 gas for ML-DSA-65 and ML-DSA-87 on Osaka.
 
 [V25 report](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/62886bc9dfc7dea9e0ae3a87039dd2f006a1f291/verity/V25.md) · [Reproduce results](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/62886bc9dfc7dea9e0ae3a87039dd2f006a1f291/bench/mldsa/tx/README.md) · [Decision record](https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/62886bc9dfc7dea9e0ae3a87039dd2f006a1f291/DECISIONS.md)
+
+
+### Matrix blocks derived four at a time (`ZKNOX_mldsa_wire4x`)
+
+[`ZKNOX_mldsa_wire4x`](src/ZKNOX_mldsa_wire4x.sol) is the wire front end with the SHAKE128 blocks of the matrix derived four at a time. The polynomials of the matrix are independent, so four of them share one call of a 4-way Keccak-f[1600] helper per block ([`bench/key-specific/keccak4x`](bench/key-specific/keccak4x/README.md)): it builds on [`ZKNOX_shake4x.sol`](src/ZKNOX_shake4x.sol), the 4-way SHAKE of this repository (commit 4b2fd43), which packs four Keccak states in each 256-bit word. Here the four states are interleaved bit by bit in each word, so that a rotation of the four lanes is a rotation of the word. The wire format moves the block counts in front of the matrix; the expanded key and its hash are unchanged ([ADR-020](DECISIONS.md)).
+
+| ML-DSA | Fork | `ZKNOX_mldsa_wire` | `ZKNOX_mldsa_wire4x` | Change |
+|:---|:---|---:|---:|---:|
+| 44 | Bogota | 990,417 (`t10b4`) | **979,866** (`t10x4b1e1`) | -1.1 % |
+| 65 | Bogota | 1,627,032 (`t10b15`) | **1,552,610** (`t10x7b3e3`) | -4.6 % |
+| 87 | Bogota | 2,761,624 (`t10b36`) | **2,596,221** (`t10x27b2e2`) | -6.0 % |
+| 65 | Osaka | 1,215,374 (`t23b0`) | 1,215,374 (`t23x0`) | 0 |
+| 87 | Osaka | 2,028,258 (`t10b0`) | 2,023,608 (`t10x0`) | -0.2 % |
+
+Same harness and keys as the table above, through the cold ERC-1967 proxy. `t10x7b3e3` derives 7 polynomials from 3 blocks each and one more from 3 blocks. On Osaka the cheapest transport derives no block, so the helper brings nothing there. The two 4-way helpers and `verify` and `expandKey` of this front end are [proved in Lean](#what-is-proved) on their bytecode. [Results](bench/mldsa/tx/results4x/best4x.csv) · [Reproduce](bench/mldsa/tx/README.md#the-4-way-front-end)
+
+**Wire format.** `mode | mask | [rho] | tr | t1 | counts | A`. It is the format of `ZKNOX_mldsa_wire` with the block counts moved in front of the matrix: one byte per derived polynomial, in increasing order, instead of one byte at the head of each derived polynomial. The front end thus knows every polynomial to derive before it reads one. A key that derives no block is the same in both formats. The encoder and an independent expander are in [`bench/mldsa/tx/wire4x.py`](bench/mldsa/tx/wire4x.py).
+
+**Derivation.** Derived polynomials are taken four at a time in increasing order. Each call of the 4-way helper advances the four SHAKE128 streams by one block and returns their rate in 64-bit fields. A group stops as soon as none of its polynomials takes another block. A last group of one or two polynomials goes through the Keccak-f[1600] helper of the verifier, one block at a time.
+
+**Contracts.** The constructor takes the three verifiers and the 4-way helper; a zero helper sends every block through the verifier's helper. One deployment serves the three levels, and accounts keep their commitment to the expanded key: `verify` returns the same hash as `ZKNOX_mldsa_wire`, which is unchanged.
+
+| Contract | Osaka | Bogota |
+|:---|---:|---:|
+| 4-way helper | `test/f1600x4.hex`, 7,764 bytes, 49,627 gas per call, 1,705,371 gas to deploy | `test/f1600x4_8024.hex` (EIP-8024), 22,780 bytes, 43,673 gas per call, 35,412,596 gas to deploy |
+| `ZKNOX_mldsa_wire4x` | 4,769,347 gas to deploy | 34,244,341 gas to deploy |
+
+**Tests.** `forge test --match-path test/mldsa_wire4x.t.sol` (13 tests: transports of the oracle key against the expanded key of the JS tooling, verdicts, random keys against the independent expander, malformed keys, the helper against a Python Keccak-f[1600]). `python3 bench/mldsa/tx/fuzz_expand4x.py out/v4x` expands 1,200 random transports of the 300 benchmark keys under both helpers. `python3 bench/key-specific/keccak4x/test_keccak4x.py` checks every kernel variant.
 
 ### Key-specific ML-DSA-44, 65 and 87
 
@@ -156,33 +189,38 @@ For a key-specific layout the result reads: called on a key registered from the 
 | DFQ65G2, DFQ65G3 | 65 | Bogota | constructor, both `verify` entries, key contracts | [L3c](lean/L3c), [L15](lean/L15) |
 | DFQ87X2 | 87 | Osaka | constructor, both `verify` entries, key contracts | [L14c](lean/L14c), [L15](lean/L15) |
 | DFQ87G2, DFQ87G3 | 87 | Bogota | constructor, both `verify` entries, key contracts | [L19d](lean/L19d), [L18f](lean/L18f) |
+| [DFQ44X2H, DFQ65X2H, DFQ87X2H](bench/key-specific/hinted/README.md) | 44, 65, 87 | Osaka | `verify(bytes,bytes32,bytes)` with the hinted SHAKE256 helper it calls: accepts if and only if FIPS 204 accepts and the hint is the one of the signature | [H4](lean/H4), [X4](lean/X4) |
+| [DFS44G3H, DFQ65G3H, DFQ87G3H](bench/key-specific/hinted/README.md) | 44, 65, 87 | Bogota | the same | [H4](lean/H4), [X4](lean/X4) |
 | `ZKNOX_dilithium`, `ZKNOX_dilithium65`, `ZKNOX_dilithium87` | 44, 65, 87 | Osaka | constructor, both `verify` entries, for expanded keys whose fields are below 2^23 | [L19c](lean/L19c), [L17e](lean/L17e), [L12j](lean/L12j), [L17g](lean/L17g), [L21b](lean/L21b), [L20c](lean/L20c), [L20e](lean/L20e) |
 | `ZKNOX_mldsa_wire`, all transports: key sent in full (`t23b0`), `t10b…`, matrix blocks derived on chain | 44, 65, 87 | Osaka | `verify` together with the generic verifier and the SHAKE helper it calls, `setKey`, `expandKey` | [L21e](lean/L21e), [L19a](lean/L19a), [L17e](lean/L17e), [L12j](lean/L12j), [L17g](lean/L17g), [L6d](lean/L6d), [L6f](lean/L6f) |
+| `ZKNOX_mldsa_wire4x` and its 4-way Keccak helpers | 44, 65, 87 | Osaka, Bogota | `verify` together with the generic verifier and the helpers it calls, for every valid transport, and `expandKey`; the two helpers from call to return | [W4](lean/W4), [X4](lean/X4) |
 | HegotaDevnet deployment of DFQ65G3 | 65 | Bogota | both `verify` entries called through its EIP-1167 proxy, contract created from the tagged init code | [L23b](lean/L23b) |
 | `ZKNOX_ethdilithium` (Keccak generator in place of SHAKE) | 44 | Osaka | constructor, `setKey`, `verify(bytes,bytes,bytes,bytes)` | [L23e](lean/L23e), [L20f](lean/L20f), [L19f](lean/L19f) |
 
-The two `verify` entries are `verify(bytes,bytes32,bytes)` and `verify(bytes,bytes,bytes,bytes)`, the second one with a context. The wire front end only has the first one.
+The two `verify` entries are `verify(bytes,bytes32,bytes)` and `verify(bytes,bytes,bytes,bytes)`, the second one with a context. The two wire front ends only have the first one.
 
 ### What is not proved
 
 | Item | State |
 |:---|:---|
 | DFX, X, G and the tail row layouts | No proof of a whole contract. |
+| Hinted layouts (DFQ44X2H and the five others) | The constructor, the registration of the key and the `verify` entry with a context. |
 | `ZKNOX_mldsa_wire` | Its own constructor. The theorems assume that the installed front end holds the addresses of the three verifiers and of their helpers. |
+| `ZKNOX_mldsa_wire4x` | Its own constructor, and the revert on a wire key that the format does not allow. |
 | `ZKNOX_ethdilithium` | The `verify(bytes,bytes32,bytes)` entry: only the rejection of wrong lengths is proved. |
 | `ZKNOX_dilithium_sstore2` | No theorem says that it accepts the right signatures. Proved: the deployment, `setKey` and the rejection of wrong lengths ([L22f](lean/L22f)). |
 
 ### What the theorems assume
 
-- **Deployment.** The contract was created from the proved init code and its code has not changed. The generic verifiers must be deployed with the helper `f1600_170.hex` (for ML-DSA-65, also `test/f1600_65.hex`), and the two kernels they create must land on unused addresses. For the wire front end the installed code is assumed.
+- **Deployment.** The contract was created from the proved init code and its code has not changed. The generic verifiers must be deployed with the helper `f1600_170.hex` (for ML-DSA-65, also `test/f1600_65.hex`), and the two kernels they create must land on unused addresses. For the two wire front ends and the hinted layouts the installed code is assumed.
 - **Key.** The registered key is the expansion of `pk`. Lean does not check the transaction that registers it. For the proxy of HegotaDevnet, the proxy code and its storage are assumed too.
-- **SHAKE helper.** The X2 constructors accept several builds of the helper. The proof covers one, `bench/key-specific/fast/f1600_65.hex`. The generic verifiers are proved with `f1600_170.hex`. `ZKNOX_dilithium65`, and the wire front end in front of it, are also proved with `test/f1600_65.hex`, the helper deployed on HegotaDevnet ([L23a](lean/L23a)).
-- **EVM.** The model of the EVM is written for this project. Gas is not modelled: a call that runs out of gas is outside the theorems. KECCAK256 is an abstract function. The wire front end answers with a hash of the expanded key, so for a wire key that was not produced from `pk` by the reference encoder, acceptance implies the FIPS 204 verdict unless KECCAK256 has a collision on that key.
+- **SHAKE helper.** The X2 constructors accept several builds of the helper. The proof covers one, `bench/key-specific/fast/f1600_65.hex`. The generic verifiers are proved with `f1600_170.hex`. `ZKNOX_dilithium65`, and the wire front end in front of it, are also proved with `test/f1600_65.hex`, the helper deployed on HegotaDevnet ([L23a](lean/L23a)). `ZKNOX_mldsa_wire4x` is proved with `f1600_170.hex` and either of the two 4-way helpers, or none.
+- **EVM.** The model of the EVM is written for this project. Gas is not modelled: a call that runs out of gas is outside the theorems. KECCAK256 is an abstract function. The wire front ends answer with a hash of the expanded key, so for a wire key that was not produced from `pk` by the reference encoder, acceptance implies the FIPS 204 verdict unless KECCAK256 has a collision on that key.
 - **Rejected signatures.** The challenge sampler of the contracts has no bound. If SHAKE never supplied enough draws, the contract would run out of gas instead of returning the failure word. It never accepts in that case, and every valid signature terminates.
 
 ### Checking
 
-`lean/l0_check.sh` builds the project and checks that the listed theorems depend only on the three standard axioms of Lean (`propext`, `Classical.choice`, `Quot.sound`) and that the sources contain no `sorry`. The last full run, on 2026-12-28, covered 18,461 theorems. A build from scratch takes several hours on 4 cores and 16 GB. Without its optional inputs the script skips the comparisons with the Solidity sources and the tests in revm: its header lists them.
+`lean/l0_check.sh` builds the project and checks that the listed theorems depend only on the three standard axioms of Lean (`propext`, `Classical.choice`, `Quot.sound`) and that the sources contain no `sorry`. The last full run, on 2026-12-29, covered 21,018 theorems. A build from scratch takes several hours on 4 cores and 16 GB. Without its optional inputs the script skips the comparisons with the Solidity sources and the tests in revm: its header lists them.
 
 The proofs do not replace an audit. [lean/STATUS.md](lean/STATUS.md) gives every theorem name and hypothesis, and [lean/VACUOUS.md](lean/VACUOUS.md) lists the early statements that must not be used.
 
@@ -200,4 +238,12 @@ This repo provides an optimized version of DILITHIUM. Order of magnitudes were g
 ----
 
 _Acknowledgements._ Giacomo Pope for the [original](https://github.com/GiacomoPope/dilithium-py/) python implementation.
-On `perf/dot-kernels`, the Keccak-f[1600] / SHAKE256 helper comes from [pq-ratchets](https://github.com/MuncleUscles/pq-ratchets) (MIT): the stride-two core is by Thomas Marchand ([Th0rgal](https://github.com/Th0rgal), pq-ratchets #615 and #47 here), the SHAKE256 wrapper and the replay harness of `test/f1600_replay` are by Edgars Nemše ([MuncleUscles](https://github.com/MuncleUscles), #44 here), with the other pq-ratchets contributors named in `pythonref/gen_f1600_170.py`. The Solidity sponge glue of `src/ZKNOX_shake_fast.sol` comes from [fireblocks-labs/evm-ml-dsa-verifier](https://github.com/fireblocks-labs/evm-ml-dsa-verifier) (MIT).
+The one-way Keccak-f[1600] / SHAKE256 helpers are adapted from [pq-ratchets](https://github.com/MuncleUscles/pq-ratchets) (MIT):
+- `test/f1600_170.hex`: the stride-two core is by Thomas Marchand ([Th0rgal](https://github.com/Th0rgal), pq-ratchets #615 and #47 here), the SHAKE256 wrapper and the replay harness of `test/f1600_replay` are by Edgars Nemše ([MuncleUscles](https://github.com/MuncleUscles), #44 here);
+- `test/f1600_65.hex` and the key-specific verifiers: the packed core is by [evgk](https://github.com/evgk) (pq-ratchets #943), with thanks to banse for #652.
+
+The other pq-ratchets contributors are named in [`pythonref/gen_f1600_170.py`](pythonref/gen_f1600_170.py) and [`pythonref/gen_f1600_65.py`](pythonref/gen_f1600_65.py). The four-way Keccak kernels are not derived from this code, but the Osaka hinted helper of ML-DSA-44 and 65 embeds the packed one-way helper for its other hashes.
+
+The [hinted verifiers](bench/key-specific/hinted/README.md) recheck a sponge from its intermediate states. The closest precedent we know is the Keccak library of Cairo, [`cairo_keccak/keccak.cairo`](https://github.com/starkware-libs/cairo-lang/blob/082af75faa8e3a099bae8183e017398e211121f5/src/starkware/cairo/common/cairo_keccak/keccak.cairo#L334-L471) (StarkWare, 2022). The other references are in [Prior work](bench/key-specific/hinted/README.md#prior-work).
+
+The Solidity sponge glue of `src/ZKNOX_shake_fast.sol` comes from [fireblocks-labs/evm-ml-dsa-verifier](https://github.com/fireblocks-labs/evm-ml-dsa-verifier) (MIT).

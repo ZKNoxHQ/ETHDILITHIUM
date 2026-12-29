@@ -333,3 +333,27 @@ No new hypothesis structure on the world: `L19b.C65.CtxAccept65` (L19b's accept-
   world form `ethVerify_world_of_hint` has no `cdz` hypothesis.
 - The other hypotheses of `ethVerify_correct_of_hint` are those of L22a/L22c (KeyLt, cdsize < 2^30, EAbi4,
   KeyCode, Enough) with their witnesses there; `HintRun` is L22a's open obligation (lot L23c).
+
+## X4, W4 (wire front end with the four-way helper): non-vacuity
+
+- **The joint set of hypotheses of the headlines holds on one frame**, for every wire key, digest and signature and for each
+  of the two four-way helpers: `W4.world4_hyps` (`W4Code`, `VerifierModel{44,65,87}S`, `FrontHelper`, `X4Helper`,
+  `VerifyCall`, keccak bound, zero padding). `W4.wire4_{44,65,87}_closed` / `_sound_closed` apply the headlines to it with the
+  hypotheses on the key and the transport discharged on the ACVP keys. `X4Helper` holds there through the code of the
+  helper (`Runs4`), not through an immutable 0.
+- `hdef` (nist-lean's verifier answers at the SHAKE budgets) is discharged with the empty signature, which FIPS 204
+  rejects, as in L21e: no closed form runs an accepting signature.
+- The deployed forms (`W4/Deploy`) are not applied to a closed world here; their hypotheses on the verifier and its helper are
+  those of L21e's deployed forms, which fire in L19c's witness worlds, and the four-way helper adds the code of one account.
+
+## H4 (preloaded-key verifiers with a hinted SHAKE256): non-vacuity
+
+- **The joint set of hypotheses of `world_iff` holds on one frame**, for every public key that expands, every message of 32 bytes and
+  every string in the place of the signature: `H4.V{44X2,65X2,87X2,44G3,65G3,87G3}.W.world_exists`. The calls to the helper and to the
+  contract answer what a run of their code returns (`Wit.ans`).
+- `W.accepts`: in this frame the success word is returned for each signature that FIPS 204 accepts, so the accepting side is reached
+  as soon as one exists. No ACVP signature is run in the kernel.
+- In this frame EXTCODECOPY of the root key contract gives the directory, and 0 for the bytes before it, which the runtimes do
+  not read; the addresses are constants.
+- The hypotheses on SHAKE256 of `H4/Z*` (`HEnv*`) quantify over lists of numbers, reduced modulo 256 (`shakeM`), and are derived from the code
+  in `World*.henv`.
